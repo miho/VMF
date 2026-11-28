@@ -8,7 +8,6 @@ namespace Vmf.CSharp.Conformance;
 
 public class GenericEnumBindingTests
 {
-    private const string JavaType = "eu.mihosoft.vmf.conformance.externalbinding.host.DispatchMode";
     private static readonly JournalBinding Binding = new("enum-generic", 1, value => ((GenericModeProfile)value).Id!, null,
         JournalValueCodecs.Standard.WithImmutable<DispatchMode>("probe.generic-mode/v1",
             mode => Enum.GetName(mode) ?? throw new ArgumentException(nameof(mode)), Enum.Parse<DispatchMode>));
@@ -56,28 +55,6 @@ public class GenericEnumBindingTests
             Assert.Equal(ThreadPhase.TERMINATED, replayed.Latest);
             Assert.Equal(new ThreadPhase?[] { ThreadPhase.NEW, null, ThreadPhase.BLOCKED }, replayed.Samples.ToArray());
         }
-    }
-
-    [Fact]
-    public void ClosedGenericRetainsNullableNativeTypesAndExternalMetadata()
-    {
-        var profile = Fixture();
-        ModeSamples<DispatchMode?> typed = profile;
-        IReadOnlyModeSamples<DispatchMode?> view = typed.AsReadOnly();
-        Assert.Null(view.Latest);
-        Assert.Null(view.Samples[1]);
-        Assert.Equal(DispatchMode.UNDER_REVIEW, view.Samples[0]);
-        typed.Latest = DispatchMode.READY;
-        Assert.Equal(DispatchMode.READY, view.Latest);
-
-        var reflected = ModelSnapshot.Reflection.Reflect(profile);
-        Assert.Equal(typeof(DispatchMode?), reflected.FindProperty("latest")!.ValueType);
-        Assert.Equal(typeof(DispatchMode?), reflected.FindProperty("samples")!.ValueType);
-        var metadata = ModelSnapshot.TypeCatalog.Find(typeof(GenericModeProfile))!;
-        var argument = Assert.Single(Assert.Single(metadata.DirectSupertypes).Arguments);
-        Assert.Equal(ModelValueKind.External, argument.Kind);
-        Assert.Equal(JavaType, argument.Name);
-        Assert.Equal(JavaType, Assert.Single(metadata.Properties, property => property.Name == "samples").ValueType.Name);
     }
 
     [Fact]

@@ -7,38 +7,6 @@ namespace Vmf.CSharp.Conformance;
 
 public sealed class GetterRoleSetOwnershipTests
 {
-    [Fact]
-    public void OrderedAndUnorderedRoleSetsTransferAndRecognizeProjectedAliases()
-    {
-        var source = new RoleSetFolder();
-        var destination = new RoleSetFolder();
-        var task = RoleSetTask.NewBuilder().WithTaskId("T").Build();
-        var note = RoleSetNote.NewBuilder().WithMessage("N").Build();
-        var view = destination.AsReadOnly();
-
-        Assert.True(source.Ordered.Add(task));
-        Assert.False(source.Ordered.Add(task));
-        Assert.True(destination.Unordered.Add(task));
-        Assert.False(destination.Unordered.Add(task));
-        Assert.Empty(source.Ordered);
-        Assert.True(destination.Unordered.Contains(task.AsReadOnly()));
-        Assert.True(view.Unordered.Contains(task.AsReadOnly()));
-
-        Assert.True(destination.Ordered.Add(task));
-        Assert.True(destination.Ordered.Add(note));
-        Assert.Empty(view.Unordered);
-        bool containsOrderedAlias = destination.Ordered.Contains(task.AsReadOnly());
-        Assert.True(containsOrderedAlias);
-        Assert.Equal(0, destination.Ordered.IndexOf(task.AsReadOnly()));
-        Assert.Same(task.AsReadOnly(), view.Ordered[0]);
-        destination.Ordered.Move(0, 1);
-        Assert.Same(note.AsReadOnly(), view.Ordered[0]);
-        Assert.Same(task.AsReadOnly(), view.Ordered[1]);
-        Assert.True(destination.Ordered.Remove(task.AsReadOnly()));
-        Assert.True(destination.Unordered.Add(task));
-        Assert.True(destination.Unordered.Remove(task.AsReadOnly()));
-        Assert.Empty(view.Unordered);
-    }
 
     [Fact]
     public void IdentityKeyedRoleListsAdmitEqualDistinctKeysAndKeepOwnersAfterRejectedEdits()

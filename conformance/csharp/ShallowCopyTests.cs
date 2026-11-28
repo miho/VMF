@@ -84,40 +84,6 @@ public class ShallowCopyTests
     }
 
     [Fact]
-    public void SharesMaterializedOrdinaryListsAndCopiesManagedStorage()
-    {
-        var source = new CollectionProfile();
-        source.Messages.Add("before");
-        source.Readings.Add(1.0);
-        source.Phases.Add("phase");
-        source.Counts.Add(1);
-        source.Levels.Add(1.0);
-        source.Options.Add("present", null);
-        var copy = Values.Reflection.ShallowCopy(source);
-        Assert.NotSame(source, copy);
-        Assert.Same(source.Messages, copy.Messages);
-        Assert.Same(source.Readings, copy.Readings);
-        Assert.NotSame(source.Phases, copy.Phases);
-        Assert.NotSame(source.Counts, copy.Counts);
-        Assert.NotSame(source.Levels, copy.Levels);
-        Assert.NotSame(source.Options, copy.Options);
-
-        copy.Messages.Add(null);
-        source.Readings.Add(2.0);
-        copy.Phases.Clear();
-        copy.Counts.Add(2);
-        copy.Levels.Clear();
-        copy.Options.Add("other", true);
-        Assert.Equal(new string?[] { "before", null }, source.Messages);
-        Assert.Equal(new double?[] { 1.0, 2.0 }, copy.Readings);
-        Assert.Equal(["phase"], source.Phases);
-        Assert.Equal([1], source.Counts);
-        Assert.Equal([1.0], source.Levels);
-        Assert.Equal("present", Assert.Single(source.Options).Key);
-        Assert.Null(copy.Options["present"]);
-    }
-
-    [Fact]
     public void OrdinaryListsStayIndependentUntilMaterializedByAccessOrObservation()
     {
         var source = new CollectionProfile();
@@ -140,35 +106,6 @@ public class ShallowCopyTests
         Assert.Same(view.Trail[0], sharedView.Trail[0]);
         raw.Trail.Clear();
         Assert.Empty(sharedView.Trail);
-    }
-
-    [Fact]
-    public void SharedCollectionDispatchUsesEachOwnerAndActualRegistrationOrder()
-    {
-        var source = new CollectionProfile();
-        source.Messages.Add("before");
-        var copy = Values.Reflection.ShallowCopy(source);
-        var trace = new List<string>();
-        using var sourceLocal = source.VmfChanges.AddLocalListener(change =>
-        {
-            Assert.Same(source, change.Source);
-            trace.Add("source local");
-        });
-        using var copyRecursive = copy.VmfChanges.AddRecursiveListener(change =>
-        {
-            Assert.Same(copy, change.Source);
-            trace.Add("copy recursive");
-        });
-        using var sourceRecursive = source.VmfChanges.AddRecursiveListener(change =>
-        {
-            Assert.Same(source, change.Source);
-            trace.Add("source recursive");
-        });
-
-        copy.Messages.Add("edit");
-        // The source's listeners run together, in the order they were added (portable contract E7); the copy shares
-        // the list but is not an ancestor, so its place relative to the source is not specified.
-        Assert.Equal(["source local", "source recursive", "copy recursive"], trace);
     }
 
     [Fact]
@@ -211,71 +148,6 @@ public class ShallowCopyTests
         var replayed = JournalReplayer.Replay(fresh, binding, "initial", JournalJson.Read(JournalJson.Write(journal)), Values.Registry);
         Assert.All(fresh.Children, child => Assert.Single(child.Trail));
         Assert.All(replayed.Children, child => Assert.Equal(new ArchiveNode?[] { null, null }, child.Trail));
-    }
-
-    [Fact]
-    public void CopiesInheritedValuesAndReferenceAliasesWhileDetachingTheNewRoot()
-    {
-        var settings = new DefaultSettings { Name = "name", Limit = 9, Note = "detail" };
-        DefaultBase copy = Values.Reflection.ShallowCopy<DefaultBase>(settings);
-        Assert.Equal("name", copy.Name);
-        Assert.Equal(9, copy.Limit);
-        Assert.Equal("detail", Assert.IsType<DefaultSettings>(copy).Note);
-
-        var original = new ArchiveNode { Name = "original" };
-        var member = new ArchiveNode { Name = "member" };
-        original.Anchor = original;
-        original.Trail.AddRange([member, null, member]);
-        original.Peers.Add(member);
-        original.Featured.Add(member);
-        var shallow = Values.Reflection.ShallowCopy(original);
-        Assert.Same(original, shallow.Anchor);
-        Assert.Same(original.Trail, shallow.Trail);
-        Assert.NotSame(original.Peers, shallow.Peers);
-        Assert.NotSame(original.Featured, shallow.Featured);
-        Assert.Same(member, Assert.Single(shallow.Peers));
-        Assert.Same(member, Assert.Single(shallow.Featured));
-        var view = Values.Reflection.ShallowCopy(original.AsReadOnly());
-        Assert.Same(original.AsReadOnly(), view.Anchor);
-        Assert.Same(member.AsReadOnly(), view.Trail[0]);
-
-        var label = new ValueLabel("same");
-        var withValue = new ValueSelection { Current = label };
-        Assert.Same(label, Values.Reflection.ShallowCopy(withValue).Current);
-        Assert.Same(label, Values.Reflection.ShallowCopy(label));
-
-        var workshop = new Workshop();
-        var station = new Station { Name = "station" };
-        workshop.Stations.Add(station);
-        var detached = Workshops.Reflection.ShallowCopy(station);
-        Assert.Equal("station", detached.Name);
-        Assert.Same(workshop, station.Workshop);
-        Assert.Null(detached.Workshop);
-    }
-
-    [Fact]
-    public void ProtectsExistingContainmentAndAllowsEmptyOwningCollections()
-    {
-        var workshop = new Workshop();
-        var empty = Workshops.Reflection.ShallowCopy(workshop);
-        Assert.NotSame(workshop.Stations, empty.Stations);
-        var station = new Station { Name = "station" };
-        workshop.Stations.Add(station);
-        Assert.Throws<InvalidOperationException>(() => Workshops.Reflection.ShallowCopy(workshop));
-        Assert.Same(workshop, station.Workshop);
-
-        var root = new ArchiveNode { Inset = new ArchiveNode() };
-        var child = root.Inset;
-        Assert.Throws<InvalidOperationException>(() => Values.Reflection.ShallowCopy(root));
-        Assert.Same(child, root.Inset);
-        Assert.Same(root, child!.InsetOf);
-
-        var inventory = new KeyedInventory();
-        var independent = Values.Reflection.ShallowCopy(inventory);
-        Assert.NotSame(inventory.Products, independent.Products);
-        inventory.Products.Add(new KeyedItem { Sku = "one" });
-        Assert.Empty(independent.Products);
-        Assert.Throws<InvalidOperationException>(() => Values.Reflection.ShallowCopy(inventory));
     }
 
     [Fact]

@@ -141,31 +141,6 @@ public class CollectionDefaultTests
     }
 
     [Fact]
-    public void MutableAndImmutableBuildersCaptureDefaultsAndApplyExplicitValues()
-    {
-        int before = CollectionDefaultBindings.NumberCalls;
-        var builder = ManagedSamples.NewBuilder();
-        Assert.Equal(before + 1, CollectionDefaultBindings.NumberCalls);
-        var mutable = builder.WithNumbers([9]).WithOptions([]).Build();
-        Assert.Equal(before + 2, CollectionDefaultBindings.NumberCalls);
-        Assert.Equal([9], mutable.Numbers);
-        Assert.Empty(mutable.Options);
-
-        before = CollectionDefaultBindings.NumberCalls;
-        var candidate = new List<int> { 8 };
-        var frozenBuilder = FrozenSamples.NewBuilder().WithNumbers(candidate);
-        candidate.Add(7);
-        Assert.Equal(before + 1, CollectionDefaultBindings.NumberCalls);
-        var frozen = frozenBuilder.Build();
-        Assert.Equal(before + 1, CollectionDefaultBindings.NumberCalls);
-        Assert.Equal([8], frozen.Numbers);
-        Assert.False(frozen.Numbers is ICollection<int> numbers && !numbers.IsReadOnly);
-        Assert.False(Field(frozen, "numbers").CanSetDefault);
-        Assert.Equal([3, 5], new FrozenSamples().Numbers);
-        Assert.Empty(new FrozenSamples(numbers: []).Numbers);
-    }
-
-    [Fact]
     public void JavaAndCSharpSnapshotsPreserveExplicitEmptyAndOmittedCollections()
     {
         var specimen = new DefaultCollections

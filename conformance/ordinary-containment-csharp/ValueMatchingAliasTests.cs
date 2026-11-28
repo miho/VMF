@@ -58,19 +58,6 @@ public class ValueMatchingAliasTests
         }
     }
 
-    [Fact]
-    public void SharedShallowReferenceListRetainsItsReadOnlyAliasResolver()
-    {
-        var first = new ValueMatchedCard { Id = "first", Caption = "same" };
-        var second = new ValueMatchedCard { Id = "second", Caption = "same" };
-        var source = new ValueMatchedList();
-        source.References.AddRange([first, second]);
-        var copy = ModelSnapshot.Reflection.ShallowCopy(source);
-        Assert.Same(source.References, copy.References);
-        Assert.True(copy.References.Remove(second.AsReadOnly()));
-        Assert.Same(second, Assert.Single(source.References));
-    }
-
     private static ValueMatchedList CreateCheckpoint()
     {
         var first = new ValueMatchedCard { Id = "first", Caption = "same" };

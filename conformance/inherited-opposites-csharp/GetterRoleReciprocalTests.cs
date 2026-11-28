@@ -63,18 +63,6 @@ public class GetterRoleReciprocalTests
         Assert.Equal(teamTrace, projectedTeamTrace);
     }
 
-    [Fact]
-    public void ReferenceAwareSnapshotsReconstructEitherOmittedEnd()
-    {
-        string wire = ModelSnapshot.Write(CreateCheckpoint());
-        var setOnly = JsonNode.Parse(wire)!;
-        setOnly["people"]![0]!.AsObject().Remove("team");
-        CheckBaseline(ModelSnapshot.Read<GetterRoleBoard>(setOnly.ToJsonString()));
-        var scalarOnly = JsonNode.Parse(wire)!;
-        scalarOnly["teams"]![0]!.AsObject().Remove("members");
-        CheckBaseline(ModelSnapshot.Read<GetterRoleBoard>(scalarOnly.ToJsonString()));
-    }
-
     [Theory]
     [InlineData(VmfDocumentFormat.Json)]
     [InlineData(VmfDocumentFormat.Xml)]

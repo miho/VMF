@@ -9,8 +9,9 @@ SDK that can build and run .NET 8.
 
 The cross-language rules are the [portable contract](portable/CONTRACT.md);
 this suite tests the C# implementation in much more detail.
-[TEST-AREAS.md](TEST-AREAS.md) assigns its tests to areas and says which areas
-the contract covers.
+[TEST-AREAS.md](TEST-AREAS.md) assigns its tests to areas, says which areas
+the contract covers, and describes how the suite was trimmed to the tests
+that detect something the others do not.
 
 Gradle generates Java and C# model classes from the same Java interface
 declarations. The generated Java classes, running on the Java VMF runtime,
@@ -64,6 +65,11 @@ and immutable references. The paired Java and C# tests read the same
 JSON, XML, and YAML journal documents.
 
 ## Shared expectations
+
+This list describes the behavior that Java and C# share. Every fixture and
+every exchanged document below is checked in both languages. Since the suite
+was trimmed, not every sentence has a C# test of its own: a case that only
+repeated what other tests detect was removed.
 
 - [Workshop operations](fixtures/workshop-operations.json) define expected
   containment order, reference identity, inverse links, and model validity

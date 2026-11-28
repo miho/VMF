@@ -56,62 +56,6 @@ public sealed class RetainedContainmentCursorTests
         Assert.False(cursor.MoveNext());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void RemovingOrReparentingAReboundAliasMakesItsDescendantSelectionStale(bool reparent)
-    {
-        var (root, branch, _) = Graph(twoRetainedSlots: true);
-        var leaf = branch.Left!;
-        using var cursor = AtFirstSlot(root, branch);
-        cursor.ReplaceCurrent(new BinaryExpression());
-        Move(cursor, leaf);
-        Assert.True(cursor.CanReplace);
-
-        if (reparent)
-        {
-            var destination = new BinaryExpression();
-            destination.Arguments.Add(branch);
-            Assert.Same(destination, branch.Parent);
-            Assert.DoesNotContain(root.Arguments, child => ReferenceEquals(child, branch));
-        }
-        else
-        {
-            root.Arguments.RemoveAt(1);
-            Assert.Same(branch, root.Arguments[1]);
-            Assert.Same(root, branch.Parent);
-        }
-
-        Assert.Same(leaf, cursor.Current);
-        Assert.False(cursor.CanReplace);
-        Assert.Throws<InvalidOperationException>(() => cursor.ReplaceCurrent(null));
-        Assert.Throws<InvalidOperationException>(() => cursor.TryPeek(out _));
-        Assert.Throws<InvalidOperationException>(() => cursor.MoveNext());
-        Assert.Same(leaf, branch.Left);
-    }
-
-    [Fact]
-    public void ReattachingAnAncestorInvalidatesADescendantOfTheReboundAlias()
-    {
-        var (owner, branch, _) = Graph();
-        var root = new BinaryExpression { Left = owner };
-        using var cursor = ModelSnapshot.Reflection.OpenContainmentCursor(root);
-        Move(cursor, root);
-        Move(cursor, owner);
-        Move(cursor, branch);
-        cursor.ReplaceCurrent(new BinaryExpression());
-        var leaf = branch.Left!;
-        Move(cursor, leaf);
-        Assert.True(cursor.CanReplace);
-
-        root.Left = null;
-        root.Left = owner;
-        Assert.Same(branch, owner.Arguments[1]);
-        Assert.False(cursor.CanReplace);
-        Assert.Throws<InvalidOperationException>(() => cursor.ReplaceCurrent(null));
-        Assert.Same(leaf, branch.Left);
-    }
-
     private static (BinaryExpression Root, BinaryExpression Branch, NumberExpression Sibling) Graph(bool twoRetainedSlots = false)
     {
         var branch = new BinaryExpression

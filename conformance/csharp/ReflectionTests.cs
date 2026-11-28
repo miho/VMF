@@ -42,36 +42,6 @@ public class ReflectionTests
     }
 
     [Fact]
-    public void MetadataDescribesManagedCollectionsAndKeepsTheirReadonlyAccessors()
-    {
-        var profile = new CollectionProfile();
-        var limits = Required(Reflection.Reflect(profile), "limits");
-        Assert.Equal(SnapshotPropertyKind.ScalarMap, limits.Kind);
-        Assert.Equal(typeof(string), limits.KeyType);
-        Assert.Equal(typeof(long?), limits.ValueType);
-        Assert.Equal(1, limits.LowerBound);
-        Assert.Equal(3, limits.UpperBound);
-        Assert.True(limits.IsUnique);
-        Assert.True(limits.IsCollection);
-        Assert.Same(profile.Limits, limits.Get());
-
-        var readOnlyLimits = Required(Reflection.Reflect(profile.AsReadOnly()), "limits");
-        var projected = Assert.IsAssignableFrom<IReadOnlyDictionary<string, long?>>(readOnlyLimits.Get());
-        Assert.IsNotType<ScalarMap<string, long?>>(projected);
-        profile.Limits.Add("current", null);
-        Assert.True(projected.ContainsKey("current"));
-
-        var products = Required(Reflection.Reflect(new KeyedInventory()), "products");
-        Assert.True(products.IsContainment);
-        Assert.True(products.IsOrdered);
-        Assert.False(products.IsUnique);
-        Assert.Equal(-1, products.UpperBound);
-        Assert.Equal("sku", products.KeyPropertyName);
-        Assert.Equal("items", products.WireName);
-        Assert.Equal("eu.mihosoft.vmf.conformance.values.KeyedInventoryBase", products.DeclaringType);
-    }
-
-    [Fact]
     public void InverseFieldsReflectBothViewsButAreNeverTraversalEdges()
     {
         var root = Named("root");

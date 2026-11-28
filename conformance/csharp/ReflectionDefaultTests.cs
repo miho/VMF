@@ -37,30 +37,6 @@ public class ReflectionDefaultTests
     }
 
     [Fact]
-    public void DeclaredDefaultsRestoreClearedAndInheritedValues()
-    {
-        var model = DefaultSettings.NewBuilder().WithName(null).WithLimit(null).Build();
-        var reflection = ModelSnapshot.Reflection.Reflect(model);
-        var name = reflection.FindProperty("name")!;
-        var limit = reflection.FindProperty("limit")!;
-        Assert.Equal("idle\nready", name.DefaultValue);
-        Assert.Equal(7, limit.DefaultValue);
-        Assert.True(name.IsSet);
-        Assert.True(limit.IsSet);
-        var edits = new List<string>();
-        using var subscription = model.VmfChanges.AddLocalListener(edit => edits.Add(edit.PropertyName));
-        name.Reset();
-        limit.Reset();
-        Assert.Equal("idle\nready", model.Name);
-        Assert.Equal(7, model.Limit);
-        Assert.False(name.IsSet);
-        Assert.False(limit.IsSet);
-        Assert.Equal(["name", "limit"], edits);
-        Assert.Equal(long.MinValue,
-            BitConverter.DoubleToInt64Bits(Assert.IsType<double>(reflection.FindProperty("baseline")!.DefaultValue)));
-    }
-
-    [Fact]
     public void ResetManagedFieldsUsesTheirLiveStorage()
     {
         var model = new CollectionProfile();

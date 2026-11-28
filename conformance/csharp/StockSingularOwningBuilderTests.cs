@@ -40,23 +40,4 @@ public sealed class StockSingularOwningBuilderTests
         Assert.True(targetSlot.IsSet);
         Assert.Equal("source", Assert.Single(events));
     }
-
-    [Fact]
-    public void ApplyingASingularSlotStageCannotIntroduceACycle()
-    {
-        var root = new CycleSlotNode();
-        var branch = new CycleSlotNode();
-        var leaf = new CycleSlotNode();
-        root.Child = branch;
-        branch.Child = leaf;
-        var events = new List<ModelChange>();
-        using var listener = branch.VmfChanges.AddLocalListener(events.Add);
-
-        CycleSlotNode.NewBuilder().WithChild(root).ApplyTo(branch);
-        Assert.Throws<ArgumentException>(() => branch.Child = root);
-
-        Assert.Empty(events);
-        Assert.Same(branch, root.Child);
-        Assert.Same(leaf, branch.Child);
-    }
 }

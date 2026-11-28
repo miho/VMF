@@ -5,56 +5,6 @@ namespace Vmf.CSharp.Conformance;
 
 public sealed partial class HookReferenceDefaultsTests
 {
-    [Fact]
-    public void RootHookRunsOnTheConcreteLeafBeforeItsOwnProviders()
-    {
-        HookReferenceDefaultBindings.Events.Clear();
-        var root = new RootHookSelection();
-        Calls("hook-root", "earlier", "queue", "zulu");
-        Initialized(root, root.AsReadOnly(), root.Queue, root.Earlier, root.Zulu);
-
-        var leaf = new RootHookSelectionLeaf();
-        Calls("hook-leaf", "ahead", "earlier", "queue", "zulu");
-        Initialized(leaf, leaf.AsReadOnly(), leaf.Queue, leaf.Earlier, leaf.Zulu);
-        Assert.Equal("early", leaf.Ahead);
-        var builder = RootHookSelectionLeaf.NewBuilder();
-        Calls("queue", "ahead", "earlier", "zulu");
-        var built = builder.Build();
-        Calls("hook-leaf", "ahead", "earlier", "zulu");
-        Initialized(built, built.AsReadOnly(), built.Queue, built.Earlier, built.Zulu);
-        var empty = builder.WithQueue([]).Build();
-        Calls("hook-leaf", "ahead", "earlier", "zulu");
-        Assert.Empty(empty.Queue);
-        Assert.Same(Field(built).DefaultValue, Field(empty).DefaultValue);
-
-        var deep = ModelSnapshot.Reflection.DeepCopy(leaf);
-        Calls("hook-leaf", "ahead", "earlier", "zulu");
-        var shallow = ModelSnapshot.Reflection.ShallowCopy(leaf);
-        Calls("hook-leaf", "ahead", "earlier", "zulu");
-        Assert.Equal(["hook-member", "seed"], deep.Queue.Select(member => member.Code));
-        Assert.Equal(["hook-member", "seed"], shallow.Queue.Select(member => member.Code));
-        Assert.NotSame(leaf.Queue[0], deep.Queue[1]);
-        Assert.Same(deep.Queue[1], Fallback(deep));
-        Assert.Same(leaf.Queue[0], shallow.Queue[1]);
-        Assert.Same(Field(leaf).DefaultValue, Field(shallow).DefaultValue);
-    }
-
-    [Fact]
-    public void ClosestDeclaredHookReplacesTheRootHook()
-    {
-        HookReferenceDefaultBindings.Events.Clear();
-        var owner = new RootHookOverride();
-        Calls("hook-child-local", "earlier", "queue", "zulu");
-        Initialized(owner, owner.AsReadOnly(), owner.Queue, owner.Earlier, owner.Zulu);
-        var builder = RootHookOverride.NewBuilder();
-        Calls("queue", "earlier", "zulu");
-        builder.Build();
-        Calls("hook-child-local", "earlier", "zulu");
-        var copy = ModelSnapshot.Reflection.DeepCopy(owner);
-        Calls("hook-child-local", "earlier", "zulu");
-        Assert.Equal(["hook-member", "seed"], copy.Queue.Select(member => member.Code));
-        Assert.Same(copy.Queue[1], Fallback(copy));
-    }
 
     [Fact]
     public void StandaloneHookCopiesItsUnorderedMembersAndFallback()

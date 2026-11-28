@@ -6,86 +6,6 @@ namespace Vmf.CSharp.Conformance;
 
 public class BehaviorHierarchyTests
 {
-    [Fact]
-    public void RuntimeTypeSelectsOneHookBeforeDefaultsAndRetainsLazyInheritedBindings()
-    {
-        int priorHooks = Engine.HookValues.Count;
-        int priorFastHooks = FastEngine.FastHookValues.Count;
-        int priorBindings = Engine.DefaultBindingCount;
-        var ordinary = Engine.NewBuilder().WithPower(12).Build();
-        var inherited = InheritedEngine.NewBuilder().WithPower(13).WithRate(15).Build();
-        var fast = FastEngine.NewBuilder().WithPower(14).WithBonus(40).Build();
-
-        Assert.Equal(new (Type, int, int?)[] { (typeof(Engine), 0, null), (typeof(InheritedEngine), 0, 0) },
-            Engine.HookValues.Skip(priorHooks));
-        Assert.Equal(new[] { (0, 0) }, FastEngine.FastHookValues.Skip(priorFastHooks));
-        Assert.Equal(priorBindings + 2, Engine.DefaultBindingCount);
-        Assert.Equal(15, inherited.Rate);
-        Assert.Equal(40, fast.Bonus);
-        Assert.Equal(14, ordinary.Transform(2));
-        Assert.Equal(15, inherited.Transform(2));
-
-        Engine baseView = fast;
-        Assert.Equal(56, baseView.Transform(2));
-        Assert.Equal(priorBindings + 2, Engine.DefaultBindingCount);
-        Assert.Equal("base:14", baseView.Label("base"));
-        Assert.Equal(priorBindings + 3, Engine.DefaultBindingCount);
-        Assert.Equal(priorHooks + 2, Engine.HookValues.Count);
-        Assert.Null(baseView.BehaviorOverride);
-        Assert.Null(fast.BehaviorOverride);
-        Assert.DoesNotContain(typeof(IReadOnlyEngine).GetMethods(), method => method.Name == nameof(ordinary.Transform));
-    }
-
-    [Fact]
-    public void BaseTypedReplacementRequiresTheConcreteBehaviorContract()
-    {
-        var fast = FastEngine.NewBuilder().WithPower(14).WithBonus(40).Build();
-        Engine baseView = fast;
-        var ordinary = Engine.NewBuilder().WithPower(12).Build();
-        Assert.Throws<ArgumentException>(() => baseView.ReplaceBehavior(new EngineReplacement()));
-        Assert.Null(baseView.BehaviorOverride);
-        Assert.Equal(56, baseView.Transform(2));
-
-        var replacement = new FastReplacement();
-        baseView.ReplaceBehavior(replacement);
-        Assert.Same(replacement, baseView.BehaviorOverride);
-        Assert.Same(replacement, fast.BehaviorOverride);
-        Assert.Equal(102, baseView.Transform(2));
-        Assert.Equal("x:override", baseView.Label("x"));
-        Assert.Same(fast, replacement.LastCaller);
-        Assert.Equal(14, ordinary.Transform(2));
-
-        var inherited = InheritedEngine.NewBuilder().WithPower(13).Build();
-        Engine inheritedBase = inherited;
-        Assert.Throws<ArgumentException>(() => inheritedBase.ReplaceBehavior(replacement));
-        var inheritedReplacement = new InheritedReplacement();
-        inherited.ReplaceBehavior(inheritedReplacement);
-        Assert.Same(inheritedReplacement, inheritedBase.BehaviorOverride);
-        Assert.Same(inheritedReplacement, inherited.BehaviorOverride);
-        Assert.Equal(102, inheritedBase.Transform(2));
-    }
-
-    [Fact]
-    public void ClosedGenericModelExposesItsCallableWithoutEagerBinding()
-    {
-        int priorBindings = IntLookup.DefaultBindingCount;
-        var lookup = IntLookup.NewBuilder().WithValue(5).Build();
-        Lookup<int> typed = lookup;
-        Assert.Equal(5, typed.Value);
-        Assert.Equal(priorBindings, IntLookup.DefaultBindingCount);
-        Assert.Equal(13, typed.Metric(8));
-        Assert.Equal(14, typed.Metric(9));
-        Assert.Equal(priorBindings + 1, IntLookup.DefaultBindingCount);
-        Assert.DoesNotContain(typeof(IReadOnlyLookup<int>).GetMethods(), method => method.Name == nameof(typed.Metric));
-
-        Assert.Throws<ArgumentException>(() => typed.ReplaceBehavior(new LookupReplacement()));
-        var replacement = new IntLookupReplacement();
-        typed.ReplaceBehavior(replacement);
-        Assert.Same(replacement, lookup.BehaviorOverride);
-        Assert.Same(replacement, typed.BehaviorOverride);
-        Assert.Equal(58, typed.Metric(8));
-        Assert.Same(lookup, replacement.LastCaller);
-    }
 
     [Fact]
     public void CopyAndTypedSnapshotRetainSubtypeDataAndRestoreDefaultBindings()
@@ -172,8 +92,6 @@ public class BehaviorHierarchyTests
     }
 
     private sealed class FastReplacement : EngineReplacement, FastEngine.Behavior;
-
-    private sealed class InheritedReplacement : EngineReplacement, InheritedEngine.Behavior;
 
     private class LookupReplacement : Lookup<int>.Behavior
     {

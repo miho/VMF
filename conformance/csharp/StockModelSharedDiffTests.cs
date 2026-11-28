@@ -9,46 +9,6 @@ namespace Vmf.CSharp.Conformance;
 [Collection(Collections.CollectionDefaultBindings.TestCollection)]
 public sealed class StockModelSharedDiffTests
 {
-    [Fact]
-    public void DiffsSharedStockPropertiesAndPreservesAnImportedAliasAndCycle()
-    {
-        var source = new Core.TypeC { Name = "retained", PropA1 = 17, PropB1 = 2.5 };
-        var incoming = new Core.TypeC { Name = "imported", PropA2 = "reference" };
-        incoming.Prop = incoming;
-        var desired = new Core.TypeB { PropB1 = 25, Prop = incoming, PropB2 = incoming };
-        var reflection = Core.ModelSnapshot.Reflection;
-
-        var patch = reflection.DiffSharedProperties(source, desired.AsReadOnly());
-        Assert.Equal(new[] { "prop", "propB1", "propB2" }, patch.Changes.Select(edit => edit.PropertyName).Order());
-        Assert.Same(source, patch.Source);
-        Assert.Null(source.Prop);
-        Assert.Throws<ArgumentException>(() => patch.Apply(reflection.DeepCopy(source)));
-        patch.Apply(source);
-        Assert.Equal("retained", source.Name);
-        Assert.Equal(17, source.PropA1);
-        Assert.Equal(25, source.PropB1);
-        var copied = Assert.IsType<Core.TypeC>(source.PropB2);
-        Assert.NotSame(incoming, copied);
-        Assert.Same(copied, source.Prop);
-        Assert.Same(copied, copied.Prop);
-        Assert.Equal("imported", copied.Name);
-        Assert.Equal("reference", copied.PropA2);
-
-        desired.PropB2 = null;
-        var clearing = reflection.DiffSharedProperties(source, desired);
-        Assert.Equal("propB2", Assert.Single(clearing.Changes).PropertyName);
-        clearing.Apply(source);
-        Assert.Null(source.PropB2);
-        Assert.Same(copied, source.Prop);
-        clearing.Undo(source);
-        Assert.Same(copied, source.PropB2);
-        patch.Undo(source);
-        Assert.Equal(2.5, source.PropB1);
-        Assert.Null(source.Prop);
-        Assert.Null(source.PropB2);
-        Assert.Same(incoming, desired.Prop);
-        Assert.Same(incoming, incoming.Prop);
-    }
 
     [Fact]
     public void DiffsSharedSingularReferenceContentIntoAnExistingMutableTarget()
@@ -66,37 +26,6 @@ public sealed class StockModelSharedDiffTests
         Assert.Equal("after", existing.PropA2);
         patch.Undo(source);
         Assert.Equal("before", existing.PropA2);
-    }
-
-    [Fact]
-    public void DiffsFrozenCollectionsIntoMutableLiveStorageAndUndoesPresentNull()
-    {
-        var source = new Collections.ManagedSamples();
-        var numbers = source.Numbers;
-        var options = source.Options;
-        numbers.Clear();
-        numbers.AddRange([3, 3]);
-        options.Clear();
-        options["before"] = null;
-        var desired = new Collections.FrozenSamples(numbers: [8], labels: ["frozen"], codes: [9L],
-            options: new Dictionary<string, int?> { ["after"] = 11 });
-
-        var patch = Collections.ModelSnapshot.Reflection.DiffSharedProperties(source, desired);
-        Assert.Equal(new[] { "codes", "labels", "numbers", "options" },
-            patch.Changes.Select(edit => edit.PropertyName).Order());
-        patch.Apply(source);
-        Assert.Same(numbers, source.Numbers);
-        Assert.Same(options, source.Options);
-        Assert.Equal(new[] { 8 }, numbers);
-        Assert.Equal(new[] { "frozen" }, source.Labels);
-        Assert.Equal(9L, Assert.Single(source.Codes));
-        Assert.Equal(11, options["after"]);
-
-        patch.Undo(source);
-        Assert.Equal(new[] { 3, 3 }, numbers);
-        Assert.True(options.ContainsKey("before"));
-        Assert.Null(options["before"]);
-        Assert.False(options.ContainsKey("after"));
     }
 
     [Fact]

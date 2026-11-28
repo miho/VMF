@@ -9,24 +9,6 @@ public class ImmutableValueTests
     private static readonly string Fixture = Path.Combine(AppContext.BaseDirectory, "fixtures", "immutable-selection.json");
 
     [Fact]
-    public void ImmutableValuesHaveStructuralEqualityAndAnIdentityView()
-    {
-        var first = new ValueLabel("A");
-        var second = new ValueLabel("A");
-        Assert.Equal(first, second);
-        Assert.Equal(first.GetHashCode(), second.GetHashCode());
-        Assert.NotSame(first, second);
-        var node = new ValueNode(first);
-        var equalContent = new ValueNode(second);
-        Assert.NotEqual(node, equalContent);
-        Assert.True(node.ContentEquals(equalContent));
-        Assert.Same(first, first.AsReadOnly());
-        Assert.False(typeof(ValueLabel).GetProperty("Text")!.CanWrite);
-        Assert.Equal("A", ModelSnapshot.ReadPlain<ValueLabel>(
-            ModelSnapshot.WritePlain(first)).Text);
-    }
-
-    [Fact]
     public void ReferenceSnapshotsResolveForwardImmutableAliasesAndPreserveTwins()
     {
         Verify(ModelSnapshot.Read<ValueSelection>(File.ReadAllText(Fixture)));

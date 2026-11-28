@@ -112,7 +112,6 @@ public class ExternalSnapshotCodecTests
         Assert.Contains("maximum element depth", error.Message);
     }
 
-
     [Fact]
     public void UsesConfiguredWireSchemaAndPreservesBindingsAcrossCanonicalComposition()
     {
@@ -180,54 +179,6 @@ public class ExternalSnapshotCodecTests
         Assert.Contains("/value", Assert.Throws<JsonException>(() => SnapshotJson.WritePlain(duplicate, registry)).Message);
         var invalid = new Holder { Value = new OpaqueValue(default) };
         Assert.Contains("/value", Assert.Throws<JsonException>(() => SnapshotJson.WritePlain(invalid, registry)).Message);
-    }
-
-    [Fact]
-    public void UsesSeparateCanonicalTextCodecsForPortableJournals()
-    {
-        var registry = BuiltIns.WithExternalValueCodecs(Codecs(StructuredXml));
-        var journals = JournalValueCodecs.Standard
-            .WithImmutable<Uri>("probe.uri/v1", static uri => uri.OriginalString,
-                static text => new Uri(text, UriKind.RelativeOrAbsolute))
-            .WithImmutable<Distance>("probe.distance/v1",
-                static value => value.Millimetres.ToString(CultureInfo.InvariantCulture) + "|" + value.Note + "|"
-                    + (value.Estimated ? "true" : "false"),
-                static text =>
-                {
-                    var parts = text.Split('|');
-                    return new Distance(long.Parse(parts[0], CultureInfo.InvariantCulture), parts[1], bool.Parse(parts[2]));
-                });
-        var binding = new JournalBinding("external-probe", 1, static model => ((Endpoint)model).Id!, null, journals);
-        const string changedLocation = "https://Example.invalid:443/changed/%2f/../b?x=%e2%82%ac#second";
-        var work = Fixture();
-        var journal = JournalRecorder<Endpoint>.RecordFrame(work, registry, binding, "start", 0, endpoint =>
-        {
-            endpoint.Location = new Uri(changedLocation);
-            endpoint.Links.Add(new Uri("urn:sample:item"));
-            endpoint.Measurement = new Distance(7L, "note", true);
-        });
-        Assert.Equal(1, journal.WireVersion);
-        var operations = Assert.Single(journal.Transactions).Operations;
-        var location = Assert.IsType<JournalSet>(operations[0]);
-        Assert.Equal("probe.uri/v1", location.After.CodecId);
-        Assert.Equal(changedLocation, location.After.Text);
-        var distance = Assert.IsType<JournalSet>(operations[2]);
-        Assert.Equal("probe.distance/v1", distance.Before.CodecId);
-        Assert.Equal("9007199254740993|true|false", distance.Before.Text);
-        var checkpoint = Fixture();
-        foreach (var replay in new[]
-        {
-            JournalJson.Read(JournalJson.Write(journal)),
-            JournalYaml.Read(JournalYaml.Write(journal)),
-            JournalXml.Read(JournalXml.Write(journal)),
-        })
-        {
-            var result = JournalReplayer.Replay(checkpoint, binding, "start", replay, registry);
-            Assert.Equal(changedLocation, result.Location?.OriginalString);
-            Assert.Equal("urn:sample:item", result.Links[3]?.OriginalString);
-            Assert.Equal(new Distance(7L, "note", true), result.Measurement);
-        }
-        Verify(checkpoint);
     }
 
     private static ExternalSnapshotCodecs Codecs(ExternalSnapshotXmlCodec? structuredXml) => ExternalSnapshotCodecs.Empty

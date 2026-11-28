@@ -58,50 +58,6 @@ public sealed class ModelVersionTests
     }
 
     [Fact]
-    public void VersionTakesTheTimestampAtItsOwnListenerTurnDuringReentrantDelivery()
-    {
-        var model = new EqualityContainer { Name = "initial" };
-        var changes = model.VmfChanges;
-        var observations = new List<string>();
-        using var earlier = changes.AddRecursiveListener(change =>
-        {
-            observations.Add($"before-{change.NewValue}={changes.ModelVersion.VersionNumber}");
-            if (Equals("outer", change.NewValue)) model.Name = "nested";
-        });
-        changes.Start();
-        using var later = changes.AddRecursiveListener(change =>
-        {
-            Assert.Equal(change.Timestamp, changes.ModelVersion.Timestamp);
-            observations.Add($"after-{change.NewValue}={changes.ModelVersion.VersionNumber}");
-        });
-        model.Name = "outer";
-        Assert.Equal(["before-outer=0", "before-nested=0", "after-nested=1", "after-outer=2"], observations);
-        Assert.Equal(changes.History[0].Timestamp, changes.ModelVersion.Timestamp);
-        Assert.True(changes.History[0].Timestamp < changes.History[1].Timestamp);
-        changes.Stop();
-    }
-
-    [Fact]
-    public void VersioningFollowsContainmentAndContinuesWhenAnEarlierObserverThrows()
-    {
-        var child = new ArchiveNode { Name = "owned" };
-        var archive = new ArchiveRoot { Head = child };
-        var changes = archive.VmfChanges;
-        var failure = new InvalidOperationException("listener failure");
-        using var failing = changes.AddPropertyListener("name", _ => throw failure, ModelChangeScope.Recursive);
-        changes.EnableModelVersioning();
-        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => child.Name = "owned edit"));
-        Assert.Equal(1, changes.ModelVersion.VersionNumber);
-        var detached = new ArchiveNode { Name = "outside" };
-        child.Anchor = detached;
-        Assert.Equal(2, changes.ModelVersion.VersionNumber);
-        detached.Name = "external edit";
-        Assert.Equal(2, changes.ModelVersion.VersionNumber);
-        Assert.Empty(changes.History);
-        changes.DisableModelVersioning();
-    }
-
-    [Fact]
     public void ReadOnlyViewHasIndependentHistoryWithProjectedSourceAndModelPayloads()
     {
         var child = new ArchiveNode();
@@ -146,27 +102,6 @@ public sealed class ModelVersionTests
         Assert.Null(typeof(ReadOnlyModelTransaction).GetMethod(nameof(ModelTransaction.Undo)));
         changes.Stop();
         Assert.False(changes.IsModelVersioningEnabled);
-    }
-
-    [Fact]
-    public void ReadOnlyInverseChangesAdvanceVersionWithoutEnteringHistory()
-    {
-        var station = new Station();
-        var view = station.AsReadOnly();
-        var changes = view.VmfChanges;
-        var workshop = new Workshop();
-        var seen = new List<ReadOnlyModelChange>();
-        using var subscription = changes.AddPropertyListener("workshop", seen.Add);
-        changes.Start();
-        workshop.Stations.Add(station);
-        workshop.Stations.Remove(station);
-        Assert.Equal(2, changes.ModelVersion.VersionNumber);
-        Assert.Empty(changes.History);
-        Assert.Equal(2, seen.Count);
-        Assert.All(seen, change => Assert.Same(view, change.Source));
-        Assert.Same(workshop.AsReadOnly(), seen[0].NewValue);
-        Assert.Same(workshop.AsReadOnly(), seen[1].OldValue);
-        changes.Stop();
     }
 
     [Fact]

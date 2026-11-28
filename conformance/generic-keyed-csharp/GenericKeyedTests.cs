@@ -19,38 +19,6 @@ public class GenericKeyedTests
     });
 
     [Fact]
-    public void OpenAndClosedLookupUseOneIndexThroughBothGenericParents()
-    {
-        var registry = Specimen();
-        Storage<WarehouseEntry> storage = registry.Primary!;
-        IOutgoingStorage<WarehouseEntry> secondary = registry.Primary!;
-        IReadOnlyStorage<IReadOnlyWarehouseEntry> readOnly = registry.Primary!.AsReadOnly();
-        IReadOnlyOutgoingStorage<IReadOnlyWarehouseEntry> readOnlySecondary = registry.Primary.AsReadOnly();
-        IReadOnlyStorage<IReadOnlyStorageRecord> widened = storage.AsReadOnly();
-        WarehouseEntry first = storage.FindOwnedBySlot("A")!;
-        WarehouseEntry second = secondary.FindOwnedBySlot("B")!;
-        Assert.Same(first, storage.Owned[0]);
-        Assert.Same(second, secondary.Owned[1]);
-        Assert.Same(readOnly.Owned[0], readOnlySecondary.FindOwnedBySlot("A"));
-        Assert.Same(first.AsReadOnly(), widened.FindOwnedBySlot("A"));
-        Assert.Equal("slot", ModelSnapshot.Reflection.Reflect(registry.Primary).FindProperty("owned")!.KeyPropertyName);
-
-        Assert.Throws<ArgumentException>(() => second.Slot = "A");
-        Assert.Throws<ArgumentException>(() => registry.Reserve!.Owned.Add(second));
-        Assert.Equal("B", second.Slot);
-        Assert.Same(second, secondary.Owned[1]);
-        Assert.Single(registry.Reserve!.Owned);
-        Assert.Throws<ArgumentException>(() =>
-            Warehouse.NewBuilder().WithOwned([Entry("x", "duplicate"), Entry("y", "duplicate")]).Build());
-        second.Slot = "C";
-        Assert.Same(second, secondary.FindOwnedBySlot("C"));
-        registry.Reserve.Owned.Add(second);
-        Assert.Null(storage.FindOwnedBySlot("B"));
-        Assert.Null(storage.FindOwnedBySlot("C"));
-        Assert.Same(second, registry.Reserve.FindOwnedBySlot("C"));
-    }
-
-    [Fact]
     public void ConcreteBoundPreservesDerivedTypedLookupRekeyAndReplay()
     {
         const string checkpointId = "concrete-key-bound";

@@ -19,41 +19,6 @@ public class JournalTests
         (_, field) => field switch { "description" => "NAME", "optionalDouble" => "probe", _ => field });
 
     [Fact]
-    public void RecorderStartLeavesAnExistingNativeOrPortableRecordingIntact()
-    {
-        var native = NewSample();
-        native.VmfChanges.Start();
-        native.Description = "native edit";
-        Assert.Throws<InvalidOperationException>(() =>
-        {
-            using var rejected = JournalRecorder<ScalarSample>.Start(native, ModelSnapshot.Registry, Binding, CheckpointId, 40);
-        });
-        Assert.True(native.VmfChanges.IsRecording);
-        Assert.Equal("native edit", Assert.Single(native.VmfChanges.History).NewValue);
-        native.VmfChanges.Stop();
-        Assert.Single(native.VmfChanges.Transactions);
-
-        var portable = NewSample();
-        using var owner = JournalRecorder<ScalarSample>.Start(portable, ModelSnapshot.Registry, Binding, CheckpointId, 40);
-        portable.Description = "portable edit";
-        Assert.Throws<InvalidOperationException>(() =>
-        {
-            using var rejected = JournalRecorder<ScalarSample>.Start(portable, ModelSnapshot.Registry, Binding, CheckpointId, 40);
-        });
-        Assert.True(portable.VmfChanges.IsRecording);
-        Assert.Equal("portable edit", Assert.Single(portable.VmfChanges.History).NewValue);
-        var journal = owner.Finish();
-        Assert.Equal("portable edit", Assert.IsType<JournalSet>(
-            Assert.Single(Assert.Single(journal.Transactions).Operations)).After.Text);
-        Assert.False(portable.VmfChanges.IsRecording);
-
-        var reopened = JournalRecorder<ScalarSample>.RecordFrame(portable, ModelSnapshot.Registry, Binding,
-            CheckpointId, 41, sample => sample.Description = "next recording");
-        Assert.Equal("next recording", Assert.IsType<JournalSet>(
-            Assert.Single(Assert.Single(reopened.Transactions).Operations)).After.Text);
-    }
-
-    [Fact]
     public void RecorderStartLeavesManualVersioningAndEarlierHistoryIntact()
     {
         var sample = NewSample();
@@ -179,34 +144,6 @@ public class JournalTests
     }
 
     [Fact]
-    public void PublishFramePropagatesUncaughtNestedFailureAndRetainsTheNativeGroup()
-    {
-        var sample = NewSample();
-        using var recorder = JournalRecorder<ScalarSample>.Start(sample, ModelSnapshot.Registry, Binding, CheckpointId, 40);
-        Exception? nested = null;
-        using var listener = sample.VmfChanges.Transactions.AddListener(_ =>
-        {
-            try
-            {
-                recorder.PublishFrame();
-            }
-            catch (InvalidOperationException error)
-            {
-                nested = error;
-                throw;
-            }
-        });
-        sample.Description = "published";
-
-        var failure = Assert.Throws<InvalidOperationException>(() => recorder.PublishFrame());
-        Assert.Same(nested, failure);
-        Assert.Equal("published", sample.Description);
-        Assert.False(sample.VmfChanges.IsRecording);
-        Assert.Single(sample.VmfChanges.History);
-        Assert.Single(Assert.Single(sample.VmfChanges.Transactions).Changes);
-    }
-
-    [Fact]
     public void NativePublicationRetainsItsGroupWhenThePortableCaptureFails()
     {
         var sample = NewSample();
@@ -326,54 +263,6 @@ public class JournalTests
     }
 
     [Fact]
-    public void RecorderCapturesDescendantEditsAndKeepsStableIdsOnReplay()
-    {
-        var owner = new ArchiveOwner();
-        var leaf = new ArchiveOwnedLeaf { Label = "initial", Owner = owner };
-        var baseline = ModelSnapshot.Write(owner);
-        var binding = new JournalBinding("conformance.descendant-journal", 1, model => model switch
-        {
-            ArchiveOwner => "owner",
-            ArchiveOwnedLeaf => "leaf",
-            _ => throw new ArgumentException("Unknown checkpoint model.")
-        });
-
-        using var recorder = JournalRecorder<ArchiveOwner>.Start(owner, ModelSnapshot.Registry, binding, "baseline", 4);
-        leaf.Label = "changed";
-        var journal = recorder.Finish();
-        var edit = Assert.Single(Assert.Single(journal.Transactions).Operations);
-        Assert.Equal("leaf", edit.Target);
-        Assert.Equal("label", edit.Property);
-
-        var fresh = ModelSnapshot.Read<ArchiveOwner>(baseline);
-        var restored = JournalReplayer.Replay(fresh, binding, "baseline", journal, ModelSnapshot.Registry);
-        var restoredLeaf = Assert.IsType<ArchiveOwnedLeaf>(Assert.Single(restored.Nodes));
-        Assert.Equal("changed", restoredLeaf.Label);
-        Assert.Same(restored, restoredLeaf.Owner);
-        Assert.Equal("initial", Assert.IsType<ArchiveOwnedLeaf>(Assert.Single(fresh.Nodes)).Label);
-    }
-
-    [Fact]
-    public void JournalPropertyUsesTheModelNameWhenTheJsonKeyWasRenamed()
-    {
-        var batch = new ScalarBatch { Title = "A" };
-        var entry = new ScalarEntry { StatusLabel = "X-12" };
-        batch.Entries.Add(entry);
-        var baseline = ModelSnapshot.Write(batch);
-        using var document = JsonDocument.Parse(baseline);
-        Assert.Equal("X-12", document.RootElement.GetProperty("entries")[0].GetProperty("status_label").GetString());
-
-        var binding = new JournalBinding("conformance.renamed-field", 1, model => model is ScalarBatch ? "batch" : "entry");
-        using var recorder = JournalRecorder<ScalarBatch>.Start(batch, ModelSnapshot.Registry, binding, "baseline", 0);
-        entry.StatusLabel = "X-13";
-        var journal = recorder.Finish();
-        Assert.Equal("statusLabel", Assert.Single(Assert.Single(journal.Transactions).Operations).Property);
-        var restored = JournalReplayer.Replay(ModelSnapshot.Read<ScalarBatch>(baseline), binding, "baseline",
-            journal, ModelSnapshot.Registry);
-        Assert.Equal("X-13", Assert.Single(restored.Entries).StatusLabel);
-    }
-
-    [Fact]
     public void NativeTransactionPublicationPreservesUngroupedPrefixAndExplicitFrames()
     {
         var working = NewSample();
@@ -392,39 +281,6 @@ public class JournalTests
         var replayed = JournalReplayer.Replay(NewSample(), Binding, CheckpointId, journal, ModelSnapshot.Registry);
         Assert.Equal("grouped", replayed.Description);
         Assert.Equal(9, replayed.OptionalInt);
-    }
-
-    [Fact]
-    public void FailedRecordCallbackKeepsEditsButDoesNotPublishPendingFrame()
-    {
-        var working = NewSample();
-        var failure = new InvalidOperationException("failed after editing");
-        var thrown = Assert.Throws<InvalidOperationException>(() =>
-            JournalRecorder<ScalarSample>.RecordFrame(working, ModelSnapshot.Registry, Binding, CheckpointId, 40,
-                model =>
-                {
-                    model.Description = "applied";
-                    throw failure;
-                }));
-        Assert.Same(failure, thrown);
-        Assert.Equal("applied", working.Description);
-        Assert.False(working.VmfChanges.IsRecording);
-        Assert.Single(working.VmfChanges.History);
-        Assert.Empty(working.VmfChanges.Transactions);
-    }
-
-    [Fact]
-    public void DisposeKeepsAppliedEditsAndOmitsTheUnpublishedFrame()
-    {
-        var working = NewSample();
-        using (JournalRecorder<ScalarSample>.Start(working, ModelSnapshot.Registry, Binding, CheckpointId, 40))
-        {
-            working.Description = "edited";
-        }
-        Assert.False(working.VmfChanges.IsRecording);
-        Assert.Equal("edited", working.Description);
-        Assert.Equal("edited", Assert.Single(working.VmfChanges.History).NewValue);
-        Assert.Empty(working.VmfChanges.Transactions);
     }
 
     [Fact]

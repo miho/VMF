@@ -123,77 +123,6 @@ public class BulkListAliasTests
     }
 
     [Fact]
-    public void OwningBulkObserverFailuresPreserveOtherInversesAndNestedEdits()
-    {
-        var (source, first, second, spare) = NewGraph(spareBetweenMatches: true);
-        var children = source.Children;
-        var destination = new ValueMatchedList();
-        var inserted = new ValueMatchedCard { Id = "inserted", Caption = "inserted" };
-        var trace = new List<string>();
-        var firstFailure = new InvalidOperationException("first inverse");
-        var secondFailure = new InvalidOperationException("second inverse");
-        var listFailure = new InvalidOperationException("list observer");
-        using var firstObserver = first.VmfChanges.AddPropertyListener("owner", _ =>
-        {
-            if (first.Owner is not null) return;
-            Assert.Same(spare, Assert.Single(children));
-            Assert.Same(source, second.Owner);
-            trace.Add("first inverse");
-            Assert.Throws<ArgumentException>(() => children.RemoveAll([spare]));
-            trace.Add("guarded");
-            destination.Children.Add(first);
-            trace.Add("adopted");
-            throw firstFailure;
-        });
-        using var secondObserver = second.VmfChanges.AddPropertyListener("owner", _ =>
-        {
-            Assert.Null(second.Owner);
-            trace.Add("second inverse");
-            throw secondFailure;
-        });
-        using var listObserver = children.AddListener(change =>
-        {
-            if (change.Removed.Count != 0)
-            {
-                trace.Add("first removal");
-                children.Add(inserted);
-                throw listFailure;
-            }
-            trace.Add("first insertion");
-        });
-        using var laterObserver = children.AddListener(change =>
-        {
-            if (change.Removed.Count != 0)
-            {
-                Assert.Equal(new[] { 0, 2, 3 }, change.Removed.Select(slot => slot.Index));
-                Assert.Same(first, change.Removed[0].Value);
-                Assert.Same(second, change.Removed[1].Value);
-                Assert.Null(change.Removed[2].Value);
-                Assert.Equal(2, children.Count);
-                Assert.Same(inserted, children[1]);
-                trace.Add("later removal");
-            }
-            else
-            {
-                trace.Add("later insertion");
-            }
-        });
-        var error = Assert.Throws<InvalidOperationException>(() => children.RemoveAll([second.AsReadOnly(), null]));
-        Assert.Same(firstFailure, error);
-        Assert.Equal(new Exception[] { secondFailure, listFailure }, ModelChanges.GetSuppressedObserverExceptions(error));
-        Assert.Equal(new[]
-        {
-            "first inverse", "guarded", "adopted", "second inverse",
-            "first removal", "first insertion", "later insertion", "later removal"
-        }, trace);
-        Assert.Same(destination, first.Owner);
-        Assert.Same(first, Assert.Single(destination.Children));
-        Assert.Null(second.Owner);
-        Assert.Same(spare, children[0]);
-        Assert.Same(source, inserted.Owner);
-    }
-
-    [Fact]
     public void ReciprocalIdentityListDoesNotNormalizeTheHeldViewForBulkMatching()
     {
         var member = new Eu.Mihosoft.Vmftest.Referenceends.Member();
@@ -214,47 +143,6 @@ public class BulkListAliasTests
         Assert.Null(Assert.Single(member.Teams));
         Assert.Empty(team.Members);
         Assert.Equal(new[] { 0, 2 }, Assert.Single(edits).Removed.Select(pair => pair.Index));
-    }
-
-    [Fact]
-    public void InstanceProjectionIdentityIsIndependentOfModelListLookup()
-    {
-        var archive = new Eu.Mihosoft.Vmf.Conformance.Values.ArchiveNode();
-        var node = new Eu.Mihosoft.Vmf.Conformance.Values.ArchiveNode();
-        var alias = node.AsReadOnly();
-        Assert.Same(alias, node.AsReadOnly());
-        Assert.True(alias.Equals(alias));
-        Assert.False(alias.Equals(node));
-        Assert.False(node.Equals(alias));
-        Assert.Equal(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(alias), alias.GetHashCode());
-
-        var trail = archive.Trail;
-        trail.AddRange([node, null, node]);
-        var projected = archive.AsReadOnly().Trail;
-        Assert.Same(alias, projected[0]);
-        Assert.Contains(alias, projected);
-        Assert.Same(alias, projected[2]);
-        Assert.True(trail.Contains(alias));
-        Assert.Equal(0, trail.IndexOf(alias));
-        Assert.False(trail.RemoveAll([alias]));
-        Assert.True(trail.Remove(alias));
-        Assert.True(trail.Remove(alias));
-        Assert.Null(Assert.Single(trail));
-
-        var parent = new LegacyContainer();
-        var child = new LegacyChild();
-        var childAlias = child.AsReadOnly();
-        parent.Children.Add(child);
-        Assert.True(parent.Children.Contains(childAlias));
-        Assert.Contains(childAlias, parent.AsReadOnly().Children);
-        Assert.True(parent.Children.Remove(childAlias));
-        Assert.Null(child.Owner);
-
-        var values = new Eu.Mihosoft.Vmf.Conformance.Values.CollectionProfile().Messages;
-        values.AddRange(["value", null]);
-        Assert.Contains(new string("value"), values);
-        Assert.True(values.Remove(new string("value")));
-        Assert.Null(Assert.Single(values));
     }
 
     [Theory]
@@ -315,54 +203,6 @@ public class BulkListAliasTests
     }
 
     [Fact]
-    public void StructuralOwningReplayReportsAndDetachesTheReceiversOwnChild()
-    {
-        var source = new ValueMatchedList();
-        source.Children.Add(null);
-        var target = new LegacyContainer();
-        var child = new LegacyChild();
-        target.Children.Add(child);
-        source.VmfChanges.Start();
-        source.Children.RemoveAt(0);
-        source.VmfChanges.Stop();
-        var removal = Assert.Single(source.VmfChanges.History);
-
-        var events = new List<ModelListChange<LegacyChild?>>();
-        using (target.Children.AddListener(events.Add))
-        {
-            removal.Apply(target);
-        }
-        Assert.Empty(target.Children);
-        Assert.Null(child.Owner);
-        Assert.Same(child, Assert.Single(Assert.Single(events).Removed).Value);
-    }
-
-    [Fact]
-    public void OrdinaryOppositeCanUndoBulkRemovalWhenTheRemovedIdentityIsAlreadyPresent()
-    {
-        var member = new Eu.Mihosoft.Vmftest.Referenceends.Member();
-        var restored = new Eu.Mihosoft.Vmftest.Referenceends.Team();
-        var replaced = new Eu.Mihosoft.Vmftest.Referenceends.Team();
-        var teams = member.Teams;
-        teams.AddRange([restored, replaced]);
-
-        var changes = member.VmfChanges;
-        changes.Start();
-        Assert.True(teams.RemoveAll([restored]));
-        changes.Stop();
-        var removal = Assert.Single(changes.History);
-        teams[0] = restored;
-
-        Assert.True(removal.CanUndo);
-        Assert.True(removal.Undo());
-        Assert.Equal(2, teams.Count);
-        Assert.Same(restored, teams[0]);
-        Assert.Same(restored, teams[1]);
-        Assert.Same(member, Assert.Single(restored.Members));
-        Assert.Empty(replaced.Members);
-    }
-
-    [Fact]
     public void SharedShallowSequencePublishesTheSparseRemovalToBothOwners()
     {
         var (owner, _, second, _) = NewGraph();
@@ -376,32 +216,6 @@ public class BulkListAliasTests
         Assert.True(copy.References.RemoveAll([second.AsReadOnly(), null]));
         Assert.Equal(new[] { 0, 1, 2, 4 }, Assert.IsType<ModelCollectionChange>(Assert.Single(firstWatch)).Removed.Select(pair => pair.Index!.Value));
         Assert.Equal(new[] { 0, 1, 2, 4 }, Assert.IsType<ModelCollectionChange>(Assert.Single(secondWatch)).Removed.Select(pair => pair.Index!.Value));
-    }
-
-    [Fact]
-    public void SparseReferenceAndOwnershipFiltersRoundTripTheSameV1Positions()
-    {
-        const string checkpoint = "bulk-filter";
-        var binding = new JournalBinding("ordinary-list-bulk", 1, value => value is ValueMatchedCard card ? card.Id! : "list");
-        var (graph, _, second, spare) = NewGraph();
-        string saved = ModelSnapshot.Write(graph);
-        using var recorder = JournalRecorder<ValueMatchedList>.Start(graph, ModelSnapshot.Registry, binding, checkpoint, 20);
-        Assert.True(graph.References.RemoveAll([second.AsReadOnly(), null]));
-        Assert.NotNull(recorder.PublishFrame());
-        Assert.True(graph.Children.RemoveAll([second.AsReadOnly(), null]));
-        var journal = JournalJson.Read(JournalJson.Write(recorder.Finish()));
-        Assert.Equal(1, journal.WireVersion);
-        Assert.Equal(new[] { 0, 1, 2, 4 }, Assert.IsType<JournalListEdit>(Assert.Single(journal.Transactions[0].Operations)).Indices);
-        Assert.Equal(new[] { 0, 1, 2 }, Assert.IsType<JournalListEdit>(Assert.Single(journal.Transactions[1].Operations)).Indices);
-
-        var baseline = ModelSnapshot.Read<ValueMatchedList>(saved);
-        var replayed = JournalReplayer.Replay(baseline, binding, checkpoint, journal, ModelSnapshot.Registry);
-        var replayedSpare = Assert.IsType<ValueMatchedCard>(Assert.Single(replayed.Children));
-        Assert.Same(replayedSpare, Assert.Single(replayed.References));
-        Assert.Same(replayed, replayedSpare.Owner);
-        Assert.Equal(spare.Id, replayedSpare.Id);
-        Assert.Equal(4, baseline.Children.Count);
-        Assert.Same(baseline.Children[0], baseline.References[4]);
     }
 
     private static (ValueMatchedList Graph, ValueMatchedCard First, ValueMatchedCard Second, ValueMatchedCard Spare) NewGraph(

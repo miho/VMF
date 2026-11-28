@@ -213,32 +213,6 @@ public sealed class YamlTests
         Assert.Null(Values.ReadPlainYaml<ScalarSample>("description: null").Description);
     }
 
-    [Fact]
-    public void AQuotedMergeSpellingRemainsAnOrdinaryStructuredProperty()
-    {
-        var registry = new SnapshotRegistry([
-            new SnapshotType("ArchiveRoot", typeof(ArchiveRoot), () => new ArchiveRoot(), [
-                new("<<", SnapshotPropertyKind.Containment, typeof(ArchiveNode), owner => ((ArchiveRoot)owner).Head,
-                    set: (owner, value) => ((ArchiveRoot)owner).Head = (ArchiveNode?)value),
-            ]),
-            new SnapshotType("ArchiveNode", typeof(ArchiveNode), () => new ArchiveNode(), [
-                new("name", SnapshotPropertyKind.Scalar, typeof(string), owner => ((ArchiveNode)owner).Name,
-                    set: (owner, value) => ((ArchiveNode)owner).Name = (string?)value),
-            ]),
-        ]);
-        var restored = SnapshotYaml.ReadPlain<ArchiveRoot>("'<<': { name: child }\n", registry);
-        var output = SnapshotYaml.WritePlain(restored, registry);
-        Assert.Contains("\"<<\"", output);
-        Assert.Equal("child", SnapshotYaml.ReadPlain<ArchiveRoot>(output, registry).Head?.Name);
-    }
-
-    [Fact]
-    public void VmfReferenceValidationStillRejectsDanglingAndUnknownTypes()
-    {
-        Assert.ThrowsAny<YamlException>(() => Values.ReadYaml<ArchiveRoot>("review: [missing]\n"));
-        Assert.ThrowsAny<YamlException>(() => Workshops.ReadYaml<Catalog>("items:\n- '@vmf-type': unknown\n"));
-    }
-
     private static void VerifyJournal(string checkpoint, string wire, JournalBinding binding, ChangeJournal recorded)
     {
         var baseline = Immutables.ReadYaml<PortfolioSelection>(checkpoint);

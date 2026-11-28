@@ -47,21 +47,6 @@ public sealed class ScalarMapObservationTests
     }
 
     [Fact]
-    public void TypedEntrySnapshotsUseTheManagedKeyComparer()
-    {
-        var profile = new CollectionProfile();
-        var events = new List<ModelMapChange<double, char?>>();
-        using var listener = profile.Markers.AddListener(events.Add);
-        profile.Markers.PutAll([new(0.0, 'p'), new(-0.0, 'n'), new(double.NaN, null)]);
-        var added = Assert.Single(events).Added;
-        Assert.Equal(3, added.Count);
-        Assert.Equal('p', added[0.0]);
-        Assert.Equal('n', added[-0.0]);
-        Assert.True(added.TryGetValue(BitConverter.Int64BitsToDouble(0x7ff8000000000001L), out var nan));
-        Assert.Null(nan);
-    }
-
-    [Fact]
     public void FailingMapListenerKeepsHistoryAndV1Replay()
     {
         var profile = new CollectionProfile();

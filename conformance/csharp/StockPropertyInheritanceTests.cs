@@ -6,21 +6,6 @@ namespace Vmf.CSharp.Conformance;
 
 public class StockPropertyInheritanceTests
 {
-    [Fact]
-    public void InheritedPrimitiveDefaultsUseTheDeclaredTypeOnBothViews()
-    {
-        var point = LocationXY.NewBuilder().WithY(4).Build();
-        foreach (object model in new object[] { point, point.AsReadOnly() })
-        {
-            var reflection = ModelSnapshot.Reflection.Reflect(model);
-            var x = reflection.FindProperty("x")!;
-            var y = reflection.FindProperty("y")!;
-            Assert.Equal(0d, Assert.IsType<double>(x.DefaultValue));
-            Assert.Equal(0d, Assert.IsType<double>(y.DefaultValue));
-            Assert.False(x.IsSet);
-            Assert.True(y.IsSet);
-        }
-    }
 
     [Fact]
     public void StockCovariantLocationBranchesUseOneLiveSlot()

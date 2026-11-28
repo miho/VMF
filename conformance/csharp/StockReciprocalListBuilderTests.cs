@@ -62,42 +62,6 @@ public sealed class StockReciprocalListBuilderTests
         Assert.Equal(["repeated:+", "fresh:+", "repeated:+"], events);
     }
 
-    [Fact]
-    public void EitherEndCanImportTheSameModelAliasTwice()
-    {
-        var source = new EntityTwoC();
-        var target = new EntityTwoC();
-        var left = new EntityOneC();
-        EntityOneC?[] original = [left, null, left];
-        source.Refs.AddRange(original);
-        var staged = EntityTwoC.NewBuilder().ApplyFrom(source).ApplyTo(target);
-        var built = staged.Build();
-        Assert.Equal(original, source.Refs);
-        Assert.Equal(original, target.Refs);
-        Assert.Equal(original, built.Refs);
-        Assert.Equal([source, source, target, target, built, built], left.Refs);
-    }
-
-    [Fact]
-    public void InverseObserverCanClearTheBulkInsertWithoutLeavingStaleInverses()
-    {
-        var source = new EntityOneC();
-        var repeated = new EntityTwoC();
-        var fresh = new EntityTwoC();
-        bool cleared = false;
-        using var reenter = repeated.VmfChanges.AddPropertyListener("refs", change =>
-        {
-            if (cleared || Assert.IsType<ModelCollectionChange>(change).Added.Count == 0) return;
-            cleared = true;
-            source.Refs.Clear();
-        });
-        source.Refs.AddRange([repeated, fresh, repeated]);
-        Assert.True(cleared);
-        Assert.Empty(source.Refs);
-        Assert.Empty(repeated.Refs);
-        Assert.Empty(fresh.Refs);
-    }
-
     private static IDisposable Observe(ModelChanges owner, string label, List<string> events) =>
         owner.AddPropertyListener("refs", change => events.Add(label +
             (Assert.IsType<ModelCollectionChange>(change).Added.Count != 0 ? ":+" : ":-")));

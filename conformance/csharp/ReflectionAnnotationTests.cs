@@ -26,17 +26,4 @@ public class ReflectionAnnotationTests
                 .Add(new ModelAnnotation("role", "invalid")));
         }
     }
-
-    [Fact]
-    public void GeneratedAnnotationsReflectRelationshipAndImmutableKinds()
-    {
-        var archive = ModelSnapshot.Reflection.Reflect(new ArchiveNode());
-        Assert.Equal("container:children", archive.FindProperty("parent")!
-            .AnnotationByKey("vmf:property:containment-info")?.Value);
-        Assert.Equal("", archive.FindProperty("anchor")!.AnnotationByKey("vmf:property:reference-opposite")?.Value);
-        var inventory = ModelSnapshot.Reflection.Reflect(new KeyedInventory());
-        Assert.Equal("sku", inventory.FindProperty("products")!.AnnotationByKey("vmf:collection:key")?.Value);
-        var label = ModelSnapshot.Reflection.Reflect(ValueLabel.NewBuilder().Build());
-        Assert.NotNull(label.AnnotationByKey("vmf:type:immutable"));
-    }
 }

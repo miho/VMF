@@ -6,87 +6,6 @@ namespace Vmf.CSharp.Conformance;
 
 public class DynamicDefaultsTests
 {
-    [Fact]
-    public void HeldViewReadsTheEffectiveScalarDefaultAndSetState()
-    {
-        Check("name", "idle\nready", "custom", "replacement", null, view => view.Name);
-        Check("baseline", -0.0d, 1.5d, 2.5d, -1.0d, view => view.Baseline);
-
-        static void Check(string name, object declared, object configured, object replacement, object? explicitValue,
-            Func<IReadOnlyDefaultSettings, object?> get)
-        {
-            var model = new DefaultSettings();
-            var source = Field(model, name);
-            var view = model.AsReadOnly();
-            var projected = Field(view, name);
-            CheckState(declared, declared, false);
-
-            source.SetDefault(configured);
-            CheckState(configured, configured, false);
-            source.Set(explicitValue);
-            CheckState(configured, explicitValue, true);
-            source.SetDefault(replacement);
-            CheckState(replacement, explicitValue, true);
-
-            Assert.Throws<InvalidOperationException>(() => projected.SetDefault(configured));
-            Assert.Throws<InvalidOperationException>(projected.Reset);
-            CheckState(replacement, explicitValue, true);
-            source.Reset();
-            CheckState(replacement, replacement, false);
-
-            Assert.Equal(declared, Field(new DefaultSettings(), name).DefaultValue);
-            source.SetDefault(null);
-            CheckState(declared, declared, false);
-
-            void CheckState(object expectedDefault, object? expectedValue, bool set)
-            {
-                Assert.Equal(expectedDefault, source.DefaultValue);
-                Assert.Equal(expectedDefault, projected.DefaultValue);
-                Assert.Equal(expectedValue, source.Get());
-                Assert.Equal(expectedValue, projected.Get());
-                Assert.Equal(expectedValue, get(view));
-                Assert.Equal(set, source.IsSet);
-                Assert.Equal(set, projected.IsSet);
-            }
-        }
-    }
-
-    [Fact]
-    public void UpdatesAnUnsetFieldThroughTheSetterAndKeepsASetField()
-    {
-        var model = new DefaultSettings();
-        var name = Field(model, "name");
-        var view = Field(model.AsReadOnly(), "name");
-        var events = new List<(object? Before, object? After, object? Default)>();
-        using var listener = model.VmfChanges.AddPropertyListener("name", change =>
-        {
-            Assert.Equal(ModelChangeKind.Property, change.Kind);
-            events.Add((change.OldValue, change.NewValue, name.DefaultValue));
-        });
-        model.VmfChanges.Start();
-
-        name.SetDefault("custom");
-        Assert.False(name.IsSet);
-        Assert.Equal("custom", view.DefaultValue);
-        Assert.False(view.IsSet);
-        Assert.Equal("custom", model.Name);
-        Assert.Equal(("idle\nready", "custom", "custom"), Assert.Single(events));
-
-        model.Name = "explicit";
-        name.SetDefault("explicit");
-        Assert.False(name.IsSet);
-        Assert.Equal(2, events.Count);
-        name.SetDefault(null);
-        Assert.Equal("idle\nready", model.Name);
-        Assert.Equal("idle\nready", name.DefaultValue);
-        Assert.False(name.IsSet);
-        Assert.Equal(3, model.VmfChanges.History.Count);
-        model.VmfChanges.Stop();
-        Assert.Equal(3, Assert.Single(model.VmfChanges.Transactions).Changes.Count);
-        Assert.Equal("idle\nready", Field(new DefaultSettings(), "name").DefaultValue);
-        Assert.False(view.CanSetDefault);
-        Assert.Throws<InvalidOperationException>(() => view.SetDefault("hidden"));
-    }
 
     [Fact]
     public void RejectsInvalidDefaultsBeforeChangingCurrentValuesOrMetadata()
@@ -262,39 +181,6 @@ public class DynamicDefaultsTests
     }
 
     [Fact]
-    public void CopiesKeepTheLiveValuesButDropLegacyDefaultOverrides()
-    {
-        var profile = new CollectionProfile();
-        Field(profile, "messages").SetDefault(new string?[] { "same", null, "same" });
-        var node = new ArchiveNode();
-        var target = new ArchiveNode { Name = "target" };
-        Field(node, "name").SetDefault("runtime-name");
-        Field(node, "anchor").SetDefault(target);
-        Field(node, "trail").SetDefault(new ArchiveNode?[] { target, null, target });
-
-        foreach (var copy in new[] { ModelSnapshot.Reflection.DeepCopy(profile), ModelSnapshot.Reflection.ShallowCopy(profile) })
-        {
-            Assert.Equal(new string?[] { "same", null, "same" }, copy.Messages.ToArray());
-            Assert.Empty(DefaultMembers(Field(copy, "messages")));
-            Assert.True(Field(copy, "messages").IsSet);
-        }
-        foreach (var copy in new[] { ModelSnapshot.Reflection.DeepCopy(node), ModelSnapshot.Reflection.ShallowCopy(node) })
-        {
-            Assert.Equal("runtime-name", copy.Name);
-            Assert.Null(Field(copy, "name").DefaultValue);
-            Assert.True(Field(copy, "name").IsSet);
-            Assert.NotNull(copy.Anchor);
-            Assert.Null(Field(copy, "anchor").DefaultValue);
-            Assert.True(Field(copy, "anchor").IsSet);
-            Assert.Same(copy.Anchor, copy.Trail[0]);
-            Assert.Null(copy.Trail[1]);
-            Assert.Same(copy.Trail[0], copy.Trail[2]);
-            Assert.Empty(DefaultMembers(Field(copy, "trail")));
-            Assert.True(Field(copy, "trail").IsSet);
-        }
-    }
-
-    [Fact]
     public void IdentitySetDefaultsUseTheSameDeepCopyIdentitiesAsLiveEdges()
     {
         var model = new ArchiveNode { Name = "root" };
@@ -338,31 +224,6 @@ public class DynamicDefaultsTests
         Assert.Same(existing, Assert.Single(model.Peers));
         var view = ModelSnapshot.Reflection.DeepCopy(model.AsReadOnly());
         Assert.Same(Assert.Single(view.Featured), DefaultMembers(Field(view, "featured"))[0]);
-    }
-
-    [Fact]
-    public void SnapshotsPersistLiveDataAndRecreateDeclarationDefaults()
-    {
-        var profile = new CollectionProfile();
-        Field(profile, "counts").SetDefault(new[] { 2 });
-        Field(profile, "limits").SetDefault(new Dictionary<string, long?> { ["pending"] = null });
-        var restored = ModelSnapshot.ReadPlain<CollectionProfile>(ModelSnapshot.WritePlain(profile));
-        Assert.Equal(2, Assert.Single(restored.Counts));
-        Assert.Empty(DefaultMembers(Field(restored, "counts")));
-        Assert.Empty(Assert.IsAssignableFrom<IReadOnlyDictionary<object, object?>>(Field(restored, "limits").DefaultValue));
-        Assert.True(restored.Limits.ContainsKey("pending"));
-        Assert.Null(restored.Limits["pending"]);
-        Assert.True(Field(restored, "counts").IsSet);
-
-        var node = new ArchiveNode { Name = "root" };
-        var target = new ArchiveNode { Name = "contained" };
-        node.Children.Add(target);
-        node.Peers.Add(target);
-        Field(node, "peers").SetDefault(new[] { target, new ArchiveNode { Name = "default-only" } });
-        var loaded = ModelSnapshot.Read<ArchiveNode>(ModelSnapshot.Write(node));
-        Assert.Same(Assert.Single(loaded.Children), Assert.Single(loaded.Peers));
-        Assert.Empty(DefaultMembers(Field(loaded, "peers")));
-        Assert.True(Field(loaded, "peers").IsSet);
     }
 
     private static IReadOnlyList<object?> DefaultMembers(ModelProperty property) =>

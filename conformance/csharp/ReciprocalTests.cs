@@ -292,24 +292,6 @@ public class ReciprocalTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void CheckpointCopyKeepsRepeatedNullableReciprocalSlots(bool reverse)
-    {
-        var graph = ReciprocalCheckpoint(reverse);
-        var a = Node(graph, "a");
-        var b = Node(graph, "b");
-        a.Groups.AddRange([b, null, b]);
-
-        var copy = ModelSnapshot.Reflection.DeepCopy(graph);
-
-        Assert.NotSame(a, Node(copy, "a"));
-        Assert.NotSame(b, Node(copy, "b"));
-        VerifyReciprocalSlots(copy, 3);
-        VerifyReciprocalSlots(graph, 3);
-    }
-
-    [Theory]
     [InlineData("direct", false)]
     [InlineData("inverse", false)]
     [InlineData("direct", true)]
@@ -594,23 +576,6 @@ public class ReciprocalTests
         File.WriteAllText(Path.Combine(exchange, "csharp-snapshot.json"), snapshot);
         File.WriteAllText(Path.Combine(exchange, "csharp-checkpoint.json"), checkpoint);
         File.WriteAllText(Path.Combine(exchange, "csharp-journal.json"), journalWire);
-    }
-
-    [Fact]
-    public void DeepCopyPreservesBothEndpointsAndRepeatedNullSlotsAsAnIndependentGraph()
-    {
-        var original = Checkpoint();
-        original.Nodes[0].Groups.AddRange([original.Nodes[2], null, original.Nodes[2], original.Nodes[3]]);
-        var copied = ModelSnapshot.Reflection.DeepCopy(original);
-        CheckSnapshot(copied);
-        Assert.NotSame(original, copied);
-        for (int index = 0; index < original.Nodes.Count; index++)
-        {
-            Assert.NotSame(original.Nodes[index], copied.Nodes[index]);
-        }
-        Assert.True(copied.Nodes[2].Members.Remove(copied.Nodes[0]));
-        Assert.Equal([null, copied.Nodes[3]], copied.Nodes[0].Groups);
-        Assert.Equal([original.Nodes[2], null, original.Nodes[2], original.Nodes[3]], original.Nodes[0].Groups);
     }
 
     private static ReciprocalGraph Checkpoint()

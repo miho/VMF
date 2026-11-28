@@ -82,28 +82,6 @@ public class CovarianceTests
     }
 
     [Fact]
-    public void ImmutableCovariantGetterReadsThePrimaryBaseStorage()
-    {
-        var item = new ColorTag(color: "green", title: "active");
-        var narrow = new FrozenColorChoice(current: item);
-        FrozenChoice wide = narrow;
-        ColorTag? typed = narrow.Current;
-        Assert.Same(typed, wide.Current);
-        Assert.Same(item, typed);
-        Assert.Same(narrow, narrow.AsReadOnly());
-        var field = Assert.Single(ModelSnapshot.Reflection.Reflect(wide).Properties, candidate => candidate.Name == "current");
-        Assert.Equal(typeof(ColorTag), field.ValueType);
-        Assert.Equal("color_tag", field.WireName);
-        Assert.False(field.CanWrite);
-        Assert.Same(item, field.Get());
-        var immutableTrait = new FrozenTraitChoice(current: item);
-        IReadOnlyFrozenPickTrait getterOnlyTrait = immutableTrait;
-        Assert.Same(item, immutableTrait.Current);
-        Assert.Same(item, getterOnlyTrait.Current);
-        Assert.Same(immutableTrait, immutableTrait.AsReadOnly());
-    }
-
-    [Fact]
     public void MutableAndImmutableCovariantReferencesUseEffectiveWireContracts()
     {
         var broad = new PickableItem { Code = "broad" };

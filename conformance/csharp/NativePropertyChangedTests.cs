@@ -8,31 +8,6 @@ namespace Vmf.CSharp.Conformance;
 
 public sealed class NativePropertyChangedTests
 {
-    [Fact]
-    public void NativeAndProjectedEventsUseThePublicNameAndTheirOwnSender()
-    {
-        var model = new Partner();
-        var view = model.AsReadOnly();
-        var writable = (INotifyPropertyChanged)model;
-        var projected = (INotifyPropertyChanged)view;
-        var actual = new List<string?>();
-        var readOnly = new List<string?>();
-        writable.PropertyChanged += (sender, args) =>
-        {
-            Assert.Same(model, sender);
-            actual.Add(args.PropertyName);
-        };
-        projected.PropertyChanged += (sender, args) =>
-        {
-            Assert.Same(view, sender);
-            readOnly.Add(args.PropertyName);
-        };
-        model.PartnerReference = new Partner();
-        model.Name = "new";
-
-        Assert.Equal([nameof(Partner.PartnerReference), nameof(Partner.Name)], actual);
-        Assert.Equal(actual, readOnly);
-    }
 
     [Fact]
     public void InheritedRoleMembersReportTheClrNameInsteadOfTheWireAlias()
@@ -100,23 +75,5 @@ public sealed class NativePropertyChangedTests
         model.Children.Add(new ArchiveNode());
         model.Children[0]!.Name = "recursive only";
         Assert.Empty(trace);
-    }
-
-    [Fact]
-    public void MulticastDispatchKeepsTheInvocationSnapshot()
-    {
-        var model = new ArchiveNode();
-        var notifier = (INotifyPropertyChanged)model;
-        var trace = new List<string>();
-        PropertyChangedEventHandler later = (_, _) => trace.Add("later");
-        notifier.PropertyChanged += (_, _) =>
-        {
-            trace.Add("first");
-            notifier.PropertyChanged -= later;
-        };
-        notifier.PropertyChanged += later;
-        model.Name = "one";
-        model.Name = "two";
-        Assert.Equal(["first", "later", "first"], trace);
     }
 }

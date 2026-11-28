@@ -16,40 +16,6 @@ public class KeyedRedeclarationTests
     });
 
     [Fact]
-    public void IdenticalParentLookupsShareOneStorageThroughEveryProjection()
-    {
-        var warehouse = Specimen();
-        IStockOwner stock = warehouse;
-        IBackupOwner backup = warehouse;
-        ICombinedStock combined = warehouse;
-        IReadOnlyCombinedStock view = warehouse.AsReadOnly();
-        StockEntry first = combined.FindItemsBySku("A")!;
-        Assert.Same(warehouse.Items, stock.Items);
-        Assert.Same(stock.Items, backup.Items);
-        Assert.Same(stock.Items, combined.Items);
-        Assert.Same(first, warehouse.Items[0]);
-        Assert.Same(first.AsReadOnly(), view.FindItemsBySku("A"));
-        Assert.Same(first.AsReadOnly(), warehouse.AsReadOnly().FindItemsBySku("A"));
-        Assert.Throws<ArgumentException>(() => first.Sku = "B");
-        Assert.Same(first, stock.FindItemsBySku("A"));
-        first.Sku = "C";
-        Assert.Same(first, backup.FindItemsBySku("C"));
-
-        var separate = StandardStock.NewBuilder().WithItems([Entry("other", "other")]).Build();
-        using var separateJson = JsonDocument.Parse(ModelSnapshot.Write(separate));
-        Assert.True(separateJson.RootElement.TryGetProperty("stock", out _));
-        Assert.False(separateJson.RootElement.TryGetProperty("receipts", out _));
-        separate.Items.Add(first);
-        Assert.Null(combined.FindItemsBySku("C"));
-        Assert.Same(first, separate.FindItemsBySku("C"));
-
-        var direct = DirectStock.NewBuilder().WithItems([Entry("direct", "D")]).Build();
-        using var directJson = JsonDocument.Parse(ModelSnapshot.Write(direct));
-        Assert.True(directJson.RootElement.TryGetProperty("direct_stock", out _));
-        Assert.Same(direct.Items[0].AsReadOnly(), direct.AsReadOnly().FindItemsBySku("D"));
-    }
-
-    [Fact]
     public void RedeclarationChangesSnapshotNameAndRetainsLogicalJournalProperty()
     {
         var model = Specimen();

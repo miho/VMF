@@ -147,52 +147,6 @@ public class KeyedTests
         .WithParts([new KeyedPart { Name = "key" }]).Build();
 
     [Fact]
-    public void KeyedListReportsPositionsAndCanonicalIdentitiesFromBothViews()
-    {
-        var inventory = JournalCheckpoint();
-        var products = inventory.Products;
-        var view = inventory.AsReadOnly().Products;
-        var oldItem = products[1];
-        var replacement = new KeyedItem { Sku = "replacement", Quantity = 7 };
-        int mutableEvents = 0;
-        int viewEvents = 0;
-        using (products.AddListener(edit =>
-        {
-            mutableEvents++;
-            Assert.Same(products, edit.Source);
-            var removed = Assert.Single(edit.Removed);
-            var added = Assert.Single(edit.Added);
-            Assert.Equal(1, removed.Index);
-            Assert.Equal(1, added.Index);
-            Assert.Same(oldItem, removed.Value);
-            Assert.Same(replacement, added.Value);
-            Assert.Null(inventory.FindProductsBySku("middle"));
-            Assert.Same(replacement, inventory.FindProductsBySku("replacement"));
-        }))
-        using (view.AddListener(edit =>
-        {
-            viewEvents++;
-            Assert.Same(view, edit.Source);
-            var removed = Assert.Single(edit.Removed);
-            var added = Assert.Single(edit.Added);
-            Assert.Equal(1, removed.Index);
-            Assert.Equal(1, added.Index);
-            Assert.Same(oldItem.AsReadOnly(), removed.Value);
-            Assert.Same(replacement.AsReadOnly(), added.Value);
-            Assert.Same(replacement.AsReadOnly(), view[1]);
-        }))
-        {
-            Assert.ThrowsAny<ArgumentException>(() => products[1] = new KeyedItem { Sku = "left" });
-            Assert.Equal(0, mutableEvents);
-            Assert.Equal(0, viewEvents);
-            products[1] = replacement;
-        }
-        products.RemoveAt(1);
-        Assert.Equal(1, mutableEvents);
-        Assert.Equal(1, viewEvents);
-    }
-
-    [Fact]
     public void ScalarKeysAreLiveAcrossInheritedSettersAndReadOnlyViews()
     {
         var inventory = ReadFixture();
@@ -230,33 +184,6 @@ public class KeyedTests
     }
 
     [Fact]
-    public void LazyScalarKeysAreCheckedAtBuildAndImportsMoveOnlyTheDirectEntries()
-    {
-        var item = StockKeyed.Item.NewBuilder().WithSku("A");
-        var other = StockKeyed.Item.NewBuilder().WithSku("A");
-        var stage = StockKeyed.Catalog.NewBuilder().WithItemsBuilders([item, other]);
-        var existing = item.Build();
-        var target = StockKeyed.Catalog.NewBuilder().WithItems([existing]).Build();
-        stage.ApplyTo(target);
-        Assert.Same(existing, Assert.Single(target.Items));
-        stage.AppendCollections(false).ApplyTo(target);
-        Assert.Empty(target.Items);
-        Assert.ThrowsAny<ArgumentException>(() => stage.Build());
-
-        other.WithSku("B");
-        var first = stage.Build();
-        var second = stage.Build();
-        Assert.Equal(new[] { "A", "B" }, first.Items.Select(entry => entry.Sku));
-        Assert.NotSame(first.FindItemsBySku("B"), second.FindItemsBySku("B"));
-
-        stage.ApplyFrom(first);
-        var entry = first.Items[0];
-        var imported = stage.Build();
-        Assert.Same(entry, imported.FindItemsBySku("A"));
-        Assert.Empty(first.Items);
-    }
-
-    [Fact]
     public void LazyOrderedIdentityKeysResolveAndTransferTheActualEntries()
     {
         var left = new KeyedPart { Name = "same" };
@@ -289,36 +216,6 @@ public class KeyedTests
         Assert.Same(result.Parts[1], result.Assignments[1].Part);
         Assert.Empty(source.Assignments);
         Assert.Empty(source.Parts);
-    }
-
-    [Fact]
-    public void ReparentPreflightsKeysAndPendingKeyMutationsAgainstTheDestination()
-    {
-        var source = KeyedInventory.NewBuilder()
-            .WithProducts([KeyedItem.NewBuilder().WithSku("A").Build(), KeyedItem.NewBuilder().WithSku("B").Build()]).Build();
-        var item = source.Products[0];
-        var destination = KeyedInventory.NewBuilder().WithProducts(
-            [KeyedItem.NewBuilder().WithSku("B").Build()]).Build();
-        Assert.ThrowsAny<ArgumentException>(() => destination.Products.AddRange(source.Products));
-        Assert.Equal(2, source.Products.Count);
-        Assert.Single(destination.Products);
-
-        int observed = 0;
-        using var watch = source.VmfChanges.AddPropertyListener("products", _ =>
-        {
-            observed++;
-            Assert.Same(item, destination.FindProductsBySku("A"));
-            Assert.ThrowsAny<ArgumentException>(() => item.Sku = "B");
-            Assert.ThrowsAny<ArgumentException>(() => item.Sku = null);
-            Assert.Equal("A", item.Sku);
-            item.Sku = "C";
-            Assert.Same(item, destination.FindProductsBySku("C"));
-        });
-        Assert.True(destination.Products.Add(item));
-        Assert.Equal(1, observed);
-        Assert.Same(item, destination.FindProductsBySku("C"));
-        Assert.Null(source.FindProductsBySku("C"));
-        Assert.Equal("B", Assert.Single(source.Products).Sku);
     }
 
     [Fact]

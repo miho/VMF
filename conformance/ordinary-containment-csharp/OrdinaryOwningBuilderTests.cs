@@ -55,46 +55,6 @@ public sealed class OrdinaryOwningBuilderTests
     }
 
     [Fact]
-    public void SameSourceAppendKeepsBothOwningAliasesAndAppendsANullSlot()
-    {
-        var source = BuilderSource();
-        var list = source.Children;
-        var repeated = list[0]!;
-        var events = new List<string>();
-        using var listener = Watch(source, "source", events);
-
-        var staged = LegacyContainer.NewBuilder().ApplyFrom(source);
-        Assert.Empty(events);
-        Assert.Same(source, repeated.Owner);
-        staged.ApplyTo(source);
-
-        Assert.Same(list, source.Children);
-        Assert.Equal(["null", "a", "null", "b", "a"], Names(source));
-        Assert.Same(repeated, list[1]);
-        Assert.Same(repeated, list[4]);
-        Assert.Same(source, repeated.Owner);
-        Assert.Equal(["source:[]:[0]"], events);
-    }
-
-    [Fact]
-    public void SameSourceReplacementCopiesSlotsThroughOrdinaryInsertion()
-    {
-        var source = BuilderSource();
-        var list = source.Children;
-        var repeated = list[0]!;
-        var events = new List<string>();
-        using var listener = Watch(source, "source", events);
-
-        LegacyContainer.NewBuilder().AppendCollections(false).ApplyFrom(source).ApplyTo(source);
-
-        Assert.Same(list, source.Children);
-        Assert.Equal(["null", "b", "a"], Names(source));
-        Assert.Same(repeated, list[2]);
-        Assert.Same(source, repeated.Owner);
-        Assert.Equal(["source:[0, 1, 2, 3]:[]", "source:[]:[0, 1, 2]"], events);
-    }
-
-    [Fact]
     public void DistinctReplacementTransfersTheOriginalChildrenAndKeepsLiveLists()
     {
         var source = BuilderSource();
@@ -142,32 +102,6 @@ public sealed class OrdinaryOwningBuilderTests
         Assert.Same(leaf, Assert.Single(branch.Children));
         Assert.Same(root, branch.__vmfContainerLink.Owner);
         Assert.Same(branch, leaf.__vmfContainerLink.Owner);
-    }
-
-    [Fact]
-    public void ReplacementRechecksAContainmentCycleIntroducedByAnEarlierObserver()
-    {
-        var root = new BuilderCycleNode();
-        var target = new BuilderCycleNode { Caption = "branch" };
-        var leaf = new BuilderCycleNode();
-        target.Children.Add(leaf);
-        var events = new List<string>();
-        using var list = target.Children.AddListener(_ => events.Add("children"));
-        using var listener = target.VmfChanges.AddPropertyListener("caption", change =>
-        {
-            events.Add(change.PropertyName);
-            root.Children.Add(target);
-        });
-        var staged = BuilderCycleNode.NewBuilder().WithCaption("changed").WithChildren([root]).AppendCollections(false);
-
-        Assert.Throws<ArgumentException>(() => staged.ApplyTo(target));
-
-        Assert.Equal(["caption"], events);
-        Assert.Equal("changed", target.Caption);
-        Assert.Same(target, Assert.Single(root.Children));
-        Assert.Same(leaf, Assert.Single(target.Children));
-        Assert.Same(root, target.__vmfContainerLink.Owner);
-        Assert.Same(target, leaf.__vmfContainerLink.Owner);
     }
 
     private static LegacyContainer BuilderSource()

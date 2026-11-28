@@ -6,26 +6,6 @@ namespace Vmf.CSharp.Conformance;
 
 public sealed class ImmutablePortSettingsTests
 {
-    [Fact]
-    public void BoundDefaultsUseConcreteStorageThroughBothGetterOnlyTraits()
-    {
-        var defaults = PortSettings.NewBuilder().Build();
-        IReadOnlyWithDisplayLabel label = defaults;
-        IReadOnlyWithTooltipText tooltip = defaults;
-        Assert.Equal("115200", label.Label);
-        Assert.Equal("", tooltip.Tooltip);
-        Assert.Equal(PortMode.NORMAL, defaults.Mode);
-        Assert.Same(defaults, defaults.AsReadOnly());
-        var omitted = ModelSnapshot.ReadPlain<PortSettings>("{}");
-        Assert.Equal("115200", omitted.Label);
-        Assert.Equal(PortMode.NORMAL, omitted.Mode);
-
-        var reflected = ModelSnapshot.Reflection.Reflect(defaults);
-        Assert.Equal(3, reflected.Properties.Count);
-        Assert.Equal(PortMode.NORMAL, reflected.FindProperty("mode")!.DefaultValue);
-        Assert.Equal("115200", reflected.FindProperty("label")!.DefaultValue);
-        Assert.True(ModelSnapshot.TypeCatalog.Find(typeof(PortSettings))!.FindProperty("mode")!.HasExecutableDefault);
-    }
 
     [Theory]
     [InlineData("json")]

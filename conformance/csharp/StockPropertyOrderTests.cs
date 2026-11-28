@@ -46,44 +46,6 @@ public class StockPropertyOrderTests
             .Properties.Select(property => property.Name).ToArray());
     }
 
-    [Theory]
-    [InlineData("json")]
-    [InlineData("yaml")]
-    [InlineData("xml")]
-    public void StockNarrowedValueUsesScalarSnapshotsAndV1Journals(string format)
-    {
-        var baseline = Inherited.NewBuilder().WithValue(7).Build();
-        foreach (bool references in new[] { false, true })
-        {
-            var codec = SnapshotCodec(format, references);
-            Assert.Equal(7, codec.Read(codec.Write(baseline)).Value);
-        }
-
-        var recorded = JournalRecorder<Inherited>.RecordFrame(new Inherited { Value = 7 },
-            ModelSnapshot.Registry, Binding, CheckpointId, 0, reading =>
-            {
-                reading.Value = 14;
-                reading.Value = null;
-                reading.Value = -24;
-            });
-        (Func<ChangeJournal, string> Write, Func<string, ChangeJournal> Read) storage = format switch
-        {
-            "json" => (JournalJson.Write, JournalJson.Read),
-            "yaml" => (JournalYaml.Write, JournalYaml.Read),
-            "xml" => (JournalXml.Write, JournalXml.Read),
-            _ => throw new ArgumentOutOfRangeException(nameof(format)),
-        };
-        var edits = storage.Read(storage.Write(recorded));
-        Assert.Equal(1, edits.WireVersion);
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(JournalJson.Write(recorded)), JsonNode.Parse(JournalJson.Write(edits))));
-
-        var snapshot = SnapshotCodec(format, references: true);
-        var checkpoint = snapshot.Read(snapshot.Write(baseline));
-        var replayed = JournalReplayer.Replay(checkpoint, Binding, CheckpointId, edits, ModelSnapshot.Registry);
-        Assert.Equal(7, checkpoint.Value);
-        Assert.Equal(-24, replayed.Value);
-    }
-
     private static (Func<Inherited, string> Write, Func<string, Inherited> Read) SnapshotCodec(string format, bool references) =>
         (format, references) switch
         {

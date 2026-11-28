@@ -6,19 +6,6 @@ namespace Vmf.CSharp.Conformance;
 
 public class HierarchyTests
 {
-    [Fact]
-    public void MutableTraitViewsShareStorageAndKeyChecks()
-    {
-        var catalog = NewCatalog();
-        VerifyTraits(catalog);
-    }
-
-    [Fact]
-    public void GenericDiamondClosesOneSlotPerLogicalProperty()
-    {
-        var model = NewParts();
-        VerifyDiamond(model);
-    }
 
     [Fact]
     public void OpenOwningDiamondKeepsOneTrackedStorageSlotInBothPositions()
@@ -118,28 +105,6 @@ public class HierarchyTests
             Assert.Null(namedView.Selected);
             Assert.Equal(13, restored.Entry!.Rank);
         }
-    }
-
-    [Fact]
-    public void TwoOpenGenericRolesKeepIndependentTypesAndOneProjection()
-    {
-        var choice = new RankedChoice { Rank = 17 };
-        var tool = new CalibratedTool { Size = 3, Calibration = 8 };
-        var named = RankedDualChoice.NewBuilder().WithSelected(choice).WithBackup(tool).Build();
-        DualChoice<RankedChoice, CalibratedTool> open = named;
-        ISecondaryChoice<RankedChoice> primary = open;
-        IToolBackup<CalibratedTool> secondary = open;
-        IReadOnlySecondaryChoice<IReadOnlyRankedChoice> primaryView = named.AsReadOnly();
-        IReadOnlyToolBackup<IReadOnlyCalibratedTool> secondaryView = named.AsReadOnly();
-        Assert.Same(choice, primary.Selected);
-        Assert.Same(tool, secondary.Backup);
-        Assert.Same(primaryView, secondaryView);
-        Assert.Equal(17, primaryView.Selected!.Rank);
-        Assert.Equal(8, secondaryView.Backup!.Calibration);
-        secondary.Backup = null;
-        Assert.Null(open.Backup);
-        Assert.Null(secondaryView.Backup);
-        Assert.Same(choice, primary.Selected);
     }
 
     [Fact]

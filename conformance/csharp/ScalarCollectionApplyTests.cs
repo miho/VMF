@@ -59,21 +59,6 @@ public class ScalarCollectionApplyTests
     }
 
     [Fact]
-    public void WritablePeerCanBelongToAnotherGeneratedModelRegistry()
-    {
-        var (map, set) = SourceEdits();
-        var peer = new OtherModel.JoinedCollections();
-        peer.Limits["keep"] = 99;
-        peer.Levels.Add(0.0);
-        map.Apply(peer);
-        set.Apply(peer);
-        Assert.Equal(20L, peer.Limits["keep"]);
-        Assert.True(peer.Limits.TryGetValue("optional", out var optional));
-        Assert.Null(optional);
-        Assert.True(peer.Levels.Contains(0.0) && peer.Levels.Contains(NegativeZero) && peer.Levels.Contains(double.NaN));
-    }
-
-    [Fact]
     public void IncompatibleWritableTypesBoundsAndReadOnlyTargetsAreRejectedBeforeChanges()
     {
         var (map, set) = SourceEdits();

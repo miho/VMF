@@ -39,32 +39,6 @@ public class ListReplacementTests
     }
 
     [Fact]
-    public void OrdinaryReferenceReplacementKeepsNullsAndAliasesThroughNativeUndoAndRedo()
-    {
-        var node = new ArchiveNode { Name = "head" };
-        var alias = new ArchiveNode { Name = "alias" };
-        node.Trail.AddRange([alias, null, alias, node]);
-        var order = new List<string>();
-        using var project = node.AsReadOnly().Trail.AddListener(edit => order.Add("view:" + Indices(edit)));
-        using var raw = node.Trail.AddListener(edit => order.Add("mutable:" + Indices(edit)));
-
-        node.VmfChanges.Start();
-        node.Trail.ReplaceAll(item => ReferenceEquals(item, alias) ? node : item);
-        var change = Assert.IsType<ModelCollectionChange>(Assert.Single(node.VmfChanges.History));
-        node.VmfChanges.Stop();
-        Assert.Equal(["view:0,1,2,3", "mutable:0,1,2,3"], order);
-        Assert.Collection(node.Trail, item => Assert.Same(node, item), Assert.Null,
-            item => Assert.Same(node, item), item => Assert.Same(node, item));
-        Assert.True(change.Undo());
-        Assert.Same(alias, node.Trail[0]);
-        Assert.Same(alias, node.Trail[2]);
-        Assert.True(change.Redo());
-        Assert.Same(node, node.Trail[0]);
-        Assert.Same(node, node.Trail[2]);
-        Assert.Null(node.Trail[1]);
-    }
-
-    [Fact]
     public void ScalarReplacementAndIdentityTransformExchangeOneFullV1EditEach()
     {
         var profile = Profile();

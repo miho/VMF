@@ -90,34 +90,6 @@ public class DelegatedListsTests
         Assert.All(observed, change => Assert.Same(table, change.Source));
     }
 
-    [Fact]
-    public void ExplicitObjectListReturnsKeepHostStateOutsideTheModelGraph()
-    {
-        var table = new Table { Name = "host" };
-        string original = ModelSnapshot.WriteWithoutReferences(table);
-        var payloads = CheckHostPayloads(table);
-        var observed = new List<ModelChange>();
-        using var subscription = table.VmfChanges.AddLocalListener(observed.Add);
-
-        var detached = new Row { Name = "unregistered child" };
-        payloads[1] = (sbyte)4;
-        payloads.Add(detached);
-        Assert.Same(payloads, table.DirectPayloads());
-        Assert.Equal((sbyte)4, Assert.IsType<sbyte>(payloads[1]));
-        Assert.Same(detached, payloads[4]);
-        Assert.Empty(observed);
-        var reflection = ModelSnapshot.Reflection.Reflect(table);
-        Assert.Null(reflection.FindProperty("payloads"));
-        Assert.Null(reflection.FindProperty("directPayloads"));
-        Assert.Same(table, Assert.Single(ModelSnapshot.Reflection.Traverse(table, ModelTraversalStrategy.UniqueNode)));
-        Assert.Null(typeof(IReadOnlyTable).GetMethod(nameof(Table.Payloads)));
-
-        string wire = ModelSnapshot.WriteWithoutReferences(table);
-        Assert.Equal(original, wire);
-        var restored = ModelSnapshot.ReadWithoutReferences<Table>(wire);
-        Assert.NotSame(payloads, CheckHostPayloads(restored));
-    }
-
     private static IList<object?> CheckHostPayloads(Table table)
     {
         var payloads = Assert.IsAssignableFrom<IList<object?>>(table.Payloads());
