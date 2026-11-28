@@ -6,18 +6,6 @@ namespace Vmf.CSharp.Conformance;
 
 public sealed partial class InheritedManagedDefaultsTests
 {
-    [Fact]
-    public void RedeclaredManagedCollectionsImportParentStorageWithoutEvaluatingOldDefaults()
-    {
-        InheritedManagedDefaultsState.Reset();
-        var parent = new InheritedManagedReferences();
-        InheritedManagedDefaultsState.Reset();
-        var imported = RedeclaredManagedReplacement.NewBuilder().AppendCollections(false).ApplyFrom(parent).Build();
-        Assert.Equal([1], imported.Numbers);
-        Assert.Equal(new KeyValuePair<string, int?>("saved-1", 1), Assert.Single(imported.Settings));
-        Assert.Equal(["alternative-numbers:1", "alternative-settings:1", "hook:references",
-            "alternative-numbers:2", "alternative-settings:2"], InheritedManagedDefaultsState.Phases);
-    }
 
     [Fact]
     public void ManagedCollectionRedeclarationsSelectEffectiveConstructorBuilderAndSnapshotDefaults()

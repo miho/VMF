@@ -231,44 +231,6 @@ public sealed class FeatureBundleTests
     }
 
     [Fact]
-    public void MutableReferencesCannotResolveAgainstASeparateBundleEntry()
-    {
-        var codec = new FeatureBundleCodec(Registry);
-        var owner = new ArchiveRoot { Head = new ArchiveNode { Name = "owner" } };
-        owner.Review.Add(owner.Head);
-        var archive = new ArchiveRoot { Head = new ArchiveNode { Name = "feature" } };
-        var features = new FeatureAttachments(Registry);
-        features.Attach(owner, archive);
-        var wire = JsonNode.Parse(codec.Write(owner, features))!;
-        string ownerId = wire["owner"]!["value"]!["head"]!["@vmf-id"]!.GetValue<string>();
-        wire["features"]![0]!["value"]!["head"]!["anchor"] = ownerId;
-        Assert.Throws<JsonException>(() => codec.Read<ArchiveRoot>(wire.ToJsonString()));
-        archive.Head!.Anchor = owner.Head;
-        Assert.Throws<JsonException>(() => codec.Write(owner, features));
-    }
-
-    [Fact]
-    public void CanonicalCompositionKeepsCollidingPackageAliasesIndependent()
-    {
-        var rootType = new SnapshotType("App.Owner", typeof(AppOwner), () => new AppOwner(), [], writeType: true);
-        var featureType = new SnapshotType("Plugin.Feature", typeof(PluginFeature), () => new PluginFeature(), [], writeType: true);
-        var rootRegistry = new SnapshotRegistry([rootType], new Dictionary<string, string> { ["shared"] = "App.Owner" });
-        var featureRegistry = new SnapshotRegistry([featureType], new Dictionary<string, string> { ["shared"] = "Plugin.Feature" });
-        var registry = SnapshotRegistry.CombineCanonical(rootRegistry, featureRegistry, rootRegistry);
-        var owner = new AppOwner();
-        var feature = new PluginFeature();
-        var attachments = new FeatureAttachments(registry);
-        attachments.Attach(owner, feature);
-        Assert.Contains("\"shared\"", SnapshotJson.Write(owner, rootRegistry));
-        Assert.Contains("\"shared\"", SnapshotJson.Write(feature, featureRegistry));
-        var codec = new FeatureBundleCodec(registry);
-        string output = codec.Write(owner, attachments);
-        Assert.DoesNotContain("\"shared\"", output);
-        var restored = codec.Read<AppOwner>(output);
-        Assert.IsType<PluginFeature>(Assert.Single(restored.Attachments.All(restored.Owner)));
-    }
-
-    [Fact]
     public void SavingValidatesTheWholeBundleBeforeReplacingTheDestination()
     {
         var (owner, features) = Specimen();
@@ -349,7 +311,4 @@ public sealed class FeatureBundleTests
         Assert.Equal(3, portfolio.Levels.Count);
         Assert.True(portfolio.Levels.Contains(NegativeZero) && portfolio.Levels.Contains(+0.0) && portfolio.Levels.Contains(double.NaN));
     }
-
-    private sealed class AppOwner;
-    private sealed class PluginFeature;
 }

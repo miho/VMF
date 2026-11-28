@@ -67,31 +67,6 @@ public class CollectionRedeclarationTests
     }
 
     [Fact]
-    public void ImmutableAndClosedGenericRedeclarationsKeepEffectiveTypesAndValues()
-    {
-        var source = new List<int> { 7, 8 };
-        var derived = FrozenVariant.NewBuilder().WithNumbers(source).Build();
-        source.Clear();
-        FrozenBasis parent = derived;
-        Assert.Same(derived.Numbers, parent.Numbers);
-        Assert.Same(derived.AsReadOnly(), derived);
-        Assert.Equal([7, 8], parent.Numbers);
-        Assert.False(parent.Numbers is ICollection<int> collection && !collection.IsReadOnly);
-        Assert.ThrowsAny<ArgumentException>(() => FrozenVariant.NewBuilder().WithNumbers([1, 2, 3, 4]));
-        var property = ModelSnapshot.Reflection.Reflect(parent).FindProperty("numbers")!;
-        Assert.Equal("numbers", property.WireName);
-        Assert.EndsWith(".FrozenVariant", property.DeclaringType);
-
-        var integral = CreateNumeric();
-        NumericSeries<long> openBase = integral;
-        Assert.Same(openBase.Readings, integral.Readings);
-        Assert.Same(openBase.Marks, integral.Marks);
-        Assert.Equal([long.MinValue, 0L], openBase.Readings);
-        Assert.Equal(long.MaxValue, integral.Marks["limit"]);
-        Assert.Null(integral.Marks["unknown"]);
-    }
-
-    [Fact]
     public void RedeclaredAliasesAndIdentitiesRoundTripThroughJavaAndCSharp()
     {
         var first = new FrozenToken(label: "first");

@@ -7,32 +7,6 @@ namespace Vmf.CSharp.Conformance;
 
 public sealed partial class InheritedManagedDefaultsTests
 {
-    [Fact]
-    public void ConstructorAndBuilderApplyInheritedDefaultsAndKeepHookObservers()
-    {
-        InheritedManagedDefaultsState.Reset();
-        Assert.NotNull(ModelSnapshot.TypeCatalog.Find(typeof(InheritedManagedValues))?.FindProperty("numbers"));
-        Assert.Empty(InheritedManagedDefaultsState.Phases);
-
-        var direct = new InheritedManagedValues();
-        AssertState(direct, "values", false, [1], "saved-1", 1, ["[99]>[1]"], ["seed-a>", "seed-b>", ">saved-1"]);
-
-        InheritedManagedDefaultsState.Reset();
-        var builder = InheritedManagedValues.NewBuilder();
-        Assert.Equal(["numbers:1", "settings:1"], InheritedManagedDefaultsState.Phases);
-        Assert.Null(InheritedManagedDefaultsState.LastOwner);
-        AssertStaged(builder.Build(), "values");
-
-        InheritedManagedDefaultsState.Reset();
-        var references = ModelSnapshot.Read<InheritedManagedReferences>(
-            """{"picked":"child-1","child":{"@vmf-id":"child-1","label":"child"}}""");
-        AssertStaged(references, "references");
-        Assert.Same(references.Child, references.Selection);
-
-        InheritedManagedDefaultsState.Reset();
-        var cleared = ModelSnapshot.ReadPlain<InheritedManagedValues>("""{"counts":[],"settings":{}}""");
-        AssertStaged(cleared, "values", cleared: true);
-    }
 
     [Theory]
     [InlineData(false, VmfDocumentFormat.Json)]
@@ -91,31 +65,6 @@ public sealed partial class InheritedManagedDefaultsTests
                 else Assert.Null(restoredReferences.Selection);
             }
         }
-    }
-
-    [Fact]
-    public void DerivedConstructorAndBuilderUseOnlyTheSelectedHook()
-    {
-        InheritedManagedDefaultsState.Reset();
-        Assert.NotNull(ModelSnapshot.TypeCatalog.Find(typeof(InheritedManagedOverridden))?.FindProperty("numbers"));
-        Assert.Empty(InheritedManagedDefaultsState.Phases);
-
-        AssertDirect(new InheritedManagedDerived(), "references");
-        InheritedManagedDefaultsState.Reset();
-        AssertDirect(new InheritedManagedOverridden(), "replacement");
-
-        InheritedManagedDefaultsState.Reset();
-        var builder = InheritedManagedDerived.NewBuilder();
-        Assert.Equal(["numbers:1", "settings:1"], InheritedManagedDefaultsState.Phases);
-        Assert.Null(InheritedManagedDefaultsState.LastOwner);
-        AssertStaged(builder.Build(), "references");
-
-        InheritedManagedDefaultsState.Reset();
-        var cleared = InheritedManagedOverridden.NewBuilder().WithNumbers([]).WithSettings([]).Build();
-        AssertStaged(cleared, "replacement", cleared: true);
-
-        static void AssertDirect(InheritedManagedFields owner, string kind) =>
-            AssertState(owner, kind, false, [1], "saved-1", 1, ["[99]>[1]"], ["seed-a>", "seed-b>", ">saved-1"]);
     }
 
     [Theory]

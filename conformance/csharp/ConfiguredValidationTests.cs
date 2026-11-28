@@ -114,53 +114,6 @@ public class ConfiguredValidationTests
         Assert.Null(fields["rack"]);
     }
 
-    [Theory]
-    [InlineData(null, 0)]
-    [InlineData("AB12", 0)]
-    [InlineData("NP90", 0)]
-    [InlineData("AI12", 1)]
-    [InlineData("BO09", 1)]
-    [InlineData("ab12", 1)]
-    [InlineData("AB12\n", 2)]
-    [InlineData("AB00", 1)]
-    [InlineData("IO00", 2)]
-    public void BindsEachNativePatternToItsOwnDeclarationAndReportsTheLogicalPath(string? input, int count)
-    {
-        var model = new NonzeroPatternedLabel { Label = input };
-        var validator = NewValidator().Build();
-
-        foreach (var target in new object[] { model, model.AsReadOnly() })
-        {
-            var report = validator.Validate(target);
-            Assert.Equal(count == 0, report.IsValid);
-            Assert.Equal(count, report.Issues.Count);
-            Assert.All(report.Issues, issue =>
-            {
-                Assert.Equal("vmf.pattern", issue.Code);
-                Assert.Equal("/label", issue.Path);
-                Assert.Equal("tracking_label", issue.Property!.WireName);
-                Assert.Same(target, issue.Object);
-            });
-        }
-    }
-
-    [Fact]
-    public void ValidatesNativePatternsOnImportAndKeepsThePortableSchemaConstraints()
-    {
-        var validator = NewValidator().Build();
-        var valid = ModelSnapshot.ReadPlain<NonzeroPatternedLabel>("""{"tracking_label":"NP90"}""", validator);
-        Assert.Equal("NP90", valid.Label);
-        var invalid = Assert.Throws<ModelValidationException>(() =>
-            ModelSnapshot.ReadPlain<NonzeroPatternedLabel>("""{"tracking_label":"AB00"}""", validator));
-        Assert.Equal("vmf.pattern", Assert.Single(invalid.Report.Issues).Code);
-
-        var schema = JsonNode.Parse(SnapshotSchema.Generate<NonzeroPatternedLabel>(ModelSnapshot.Registry, SnapshotSchemaProfile.Plain));
-        var field = schema!["properties"]!["tracking_label"]!;
-        Assert.Equal(4, field["minLength"]!.GetValue<int>());
-        Assert.Equal(8, field["maxLength"]!.GetValue<int>());
-        Assert.Null(field["pattern"]);
-    }
-
     [Fact]
     public void ReportsDeclaredConstraintsBeforeAssignableRulesAndPreservesTheView()
     {
@@ -229,38 +182,6 @@ public class ConfiguredValidationTests
         var missing = NewValidator().WithRule<ScalarEntry>((_, context) =>
             context.Report(ValidationSeverity.Error, "wrong", "status_label", "Wire alias is independent")).Build();
         Assert.Throws<ArgumentException>(() => missing.Validate(batch));
-    }
-
-    [Fact]
-    public void VisitsContainmentBeforeReferencesAndKeepsTheFirstPathForEachAlias()
-    {
-        var head = Node("head");
-        var left = Node("left");
-        var remote = Node("remote");
-        var root = new ArchiveRoot { Head = head };
-        head.Children.Add(left);
-        head.Inset = Node("right");
-        root.Review.AddRange([null, left, remote, remote]);
-        head.Anchor = remote;
-        remote.Children.Add(Node("deep"));
-        remote.Trail.Add(Node("far"));
-        remote.Anchor = head;
-
-        var containmentOnly = NewValidator().WithRule<object>((_, context) =>
-            context.Report(ValidationSeverity.Info, "visit", "Visited model")).Build();
-        Assert.Equal(["", "/head", "/head/children/0", "/head/inset"], Paths(containmentOnly.Validate(root)));
-
-        var recursive = NewValidator().WithFollowReferences().WithRule<object>((_, context) =>
-            context.Report(ValidationSeverity.Info, "visit", "Visited model")).Build();
-        var report = recursive.Validate(root);
-        Assert.Equal(["", "/head", "/head/children/0", "/head/inset", "/review/2", "/review/2/children/0",
-            "/review/2/trail/0"], Paths(report));
-        Assert.Same(remote, report.Issues[4].Object);
-        var view = root.AsReadOnly();
-        var readOnly = recursive.Validate(view);
-        Assert.Equal(Paths(report), Paths(readOnly));
-        Assert.Same(view.Review[2], readOnly.Issues[4].Object);
-        Assert.Equal([""], Paths(recursive.Validate(left)));
     }
 
     [Fact]

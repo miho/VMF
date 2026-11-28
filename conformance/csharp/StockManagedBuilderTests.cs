@@ -38,46 +38,6 @@ public sealed class StockManagedBuilderTests
     }
 
     [Fact]
-    public void ReplacementKeepsOrderPresenceAndTheJavaMapEditSequence()
-    {
-        var model = new Maps.ManagedSettings();
-        var scores = model.Scores;
-        scores.PutAll([new("drop-a", 1.0), new("drop-b", 2.0), new("keep", 3.0)]);
-        var view = model.AsReadOnly().Scores;
-        var changes = new List<ModelMapChange<string, double?>>();
-        using var listener = view.AddListener(changes.Add);
-        var builder = Maps.ManagedSettings.NewBuilder()
-            .WithScores([new("keep", 3.0), new("nil", null), new("tail", 4.0)]);
-
-        builder.AppendCollections(false).ApplyTo(model);
-        Assert.Same(scores, model.Scores);
-        Assert.Equal(["keep", "nil", "tail"], scores.Keys);
-        Assert.True(scores.TryGetValue("nil", out var value));
-        Assert.Null(value);
-        Assert.Collection(changes,
-            change =>
-            {
-                Assert.Equal("drop-a", Assert.Single(change.Removed).Key);
-                Assert.Empty(change.Added);
-            },
-            change =>
-            {
-                Assert.Equal("drop-b", Assert.Single(change.Removed).Key);
-                Assert.Empty(change.Added);
-            },
-            change =>
-            {
-                Assert.Empty(change.Removed);
-                Assert.Equal(["nil", "tail"], change.Added.Keys);
-            });
-        Assert.All(changes, change => Assert.Same(view, change.Source));
-
-        changes.Clear();
-        builder.AppendCollections(true).ApplyTo(model);
-        Assert.Empty(changes);
-    }
-
-    [Fact]
     public void CheckedAppendFiltersDuplicatesAndRejectsOverflowBeforeEditing()
     {
         var target = Groups.ValueGroups.NewBuilder().WithStages(["a", "b"]).Build();

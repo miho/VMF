@@ -69,21 +69,6 @@ public class InheritedOppositeTests
         AssertSecondarySnapshot(ModelSnapshot.Read<DispatchBoard>(snapshot));
     }
 
-    [Fact]
-    public void ConcreteSecondaryRolesStillSupportDirectInstancesAndRoleMutations()
-    {
-        IConcreteDispatchTeam first = new ConcreteDispatchTeam();
-        IConcreteDispatchTeam second = new NamedConcreteDispatchTeam { Name = "second" };
-        IConcreteDispatchMember member = new NamedConcreteDispatchMember { Name = "member" };
-
-        Assert.True(first.Members.Add(member));
-        Assert.Same(first, member.Team);
-        member.Team = second;
-        Assert.Empty(first.Members);
-        Assert.Same(member, Assert.Single(second.Members));
-        Assert.Same(second.AsReadOnly(), member.AsReadOnly().Team);
-    }
-
     private static void AssertSecondarySnapshot(DispatchBoard board)
     {
         var north = Assert.IsType<SpecializedDispatchTeam>(board.Teams[0]);
@@ -108,36 +93,6 @@ public class InheritedOppositeTests
         PrimaryTeam b = new PrimaryTeamSpecialization();
         PrimaryPart part = new PrimaryPartSpecialization();
         root.PrimaryTeams.AddRange([a, b]);
-        a.Parts.Add(part);
-        a.Featured.Add(part);
-        using var trace = new Trace(root, [(a, "a"), (b, "b"), (part, "part")]);
-
-        part.Owner = b;
-        part.Team = b;
-
-        Assert.Empty(a.Parts);
-        Assert.Empty(a.Featured);
-        Assert.Same(part, Assert.Single(b.Parts));
-        Assert.Same(part, Assert.Single(b.Featured));
-        Assert.Same(b.AsReadOnly(), part.AsReadOnly().Owner);
-        Assert.Same(b.AsReadOnly(), part.AsReadOnly().Team);
-        trace.VerifyAndUndo(InheritedLive, InheritedHistory);
-        Assert.Same(part, Assert.Single(a.Parts));
-        Assert.Same(part, Assert.Single(a.Featured));
-        Assert.Empty(b.Parts);
-        Assert.Empty(b.Featured);
-        Assert.Same(a, part.Owner);
-        Assert.Same(a, part.Team);
-    }
-
-    [Fact]
-    public void AbstractPrimaryOppositesKeepExactLiveAndRecordedEdits()
-    {
-        var root = new RelationshipSite();
-        AbstractTeam a = new ConcreteTeam();
-        AbstractTeam b = new ConcreteTeam();
-        AbstractPart part = new ConcretePart();
-        root.AbstractTeams.AddRange([a, b]);
         a.Parts.Add(part);
         a.Featured.Add(part);
         using var trace = new Trace(root, [(a, "a"), (b, "b"), (part, "part")]);

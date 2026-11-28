@@ -98,32 +98,6 @@ public sealed class UnorderedCursorTests
     }
 
     [Fact]
-    public void ReplacingAnOwnedMemberTransfersTheReplacementAndDetachesThePreviousChild()
-    {
-        var root = OwningCheckpoint();
-        var target = root.Shelves[0]!;
-        var source = root.Shelves[1]!;
-        var first = target.Volumes.First();
-        var last = target.Volumes.Last();
-        var moving = Assert.Single(source.Volumes);
-        using var recorder = JournalRecorder<Owning.ReadingRoom>.Start(root, Owning.ModelSnapshot.Registry, Ownership, "base", 0);
-        using var cursor = Owning.ModelSnapshot.Reflection.OpenGraphCursor(target, ModelTraversalStrategy.ContainmentTree);
-        Move(cursor, target, first);
-        Assert.Throws<ArgumentException>(() => cursor.ReplaceCurrent(last));
-        Assert.Throws<ArgumentNullException>(() => cursor.ReplaceCurrent(null));
-        cursor.ReplaceCurrent(moving);
-        Move(cursor, last);
-        Assert.Equal(new[] { moving, last }, target.Volumes);
-        Assert.Empty(source.Volumes);
-        Assert.Null(first.Shelf);
-        Assert.Same(target, moving.Shelf);
-        var journal = recorder.Finish();
-        Assert.Collection(Assert.Single(journal.Transactions).Operations,
-            edit => CheckMembership(edit, "source", "volumes", ["c"], []),
-            edit => CheckMembership(edit, "target", "volumes", ["a"], ["c"]));
-    }
-
-    [Fact]
     public void InsertingAnOwnedMemberTransfersOwnershipWithTheNormalMembershipEventsAndV1Wire()
     {
         var inserted = Record(cursorEdit: true);

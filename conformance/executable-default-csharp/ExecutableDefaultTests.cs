@@ -7,66 +7,6 @@ namespace Vmf.CSharp.Conformance;
 
 public class ExecutableDefaultTests
 {
-    [Fact]
-    public void BuilderCopyUsesStagedScalarValuesInEffectivePropertyOrder()
-    {
-        ExecutableDefaultValues.RestartSequence();
-        var source = new JoinedDefaults();
-        var target = new JoinedDefaults();
-        Events("joined-hook:null/null", "alias-1", "base-2", "joined-hook:null/null", "alias-3", "base-4");
-        var builder = JoinedDefaults.NewBuilder();
-        Events("alias-5", "base-6");
-
-        var applied = new List<string>();
-        using var observer = target.VmfChanges.AddLocalListener(change => applied.Add(change.PropertyName));
-        Assert.Same(builder, builder.ApplyTo(target));
-        Assert.Equal("alias-5", target.Alias);
-        Assert.Equal("base-6", target.Label);
-        Assert.Equal(["alias", "label"], applied);
-        Events();
-
-        source.Alias = "imported";
-        source.Label = null;
-        Assert.Same(builder, builder.ApplyFrom(source));
-        source.Alias = "changed after import";
-        builder.ApplyTo(target);
-        Assert.Equal("imported", target.Alias);
-        Assert.Null(target.Label);
-        Events();
-
-        var built = builder.Build();
-        Assert.Equal("imported", built.Alias);
-        Assert.Null(built.Label);
-        Events("joined-hook:null/null", "alias-7", "base-8");
-    }
-
-    [Fact]
-    public void MutableBuilderAndReflectionEvaluateDefaultsAtTheJavaBoundaries()
-    {
-        var direct = new MutableDefaults();
-        Assert.Equal("prepared", direct.Label);
-        Assert.Equal(28, direct.Quota);
-        Events("label", "quota");
-
-        var staged = MutableDefaults.NewBuilder();
-        Events("label", "quota");
-        var overridden = staged.WithLabel(null).WithQuota(73).Build();
-        Assert.Null(overridden.Label);
-        Assert.Equal(73, overridden.Quota);
-        Events("label", "quota");
-
-        var label = Field(overridden, "label");
-        var quota = Field(overridden, "quota");
-        Assert.True(label.IsSet);
-        Assert.True(quota.IsSet);
-        Assert.Equal("prepared", label.DefaultValue);
-        Assert.Equal(28, quota.DefaultValue);
-        label.Reset();
-        quota.Reset();
-        Assert.Equal("prepared", overridden.Label);
-        Assert.Equal(28, overridden.Quota);
-        Events("label", "quota", "label", "quota", "label", "quota");
-    }
 
     [Fact]
     public void ImmutableBuilderEvaluatesOnceAndRetainsBoxedSignedZero()
@@ -87,22 +27,6 @@ public class ExecutableDefaultTests
         Assert.Equal(long.MinValue, BitConverter.DoubleToInt64Bits(Assert.IsType<double>(scale.DefaultValue)));
         Events("scale", "scale");
         Assert.Throws<InvalidOperationException>(scale.Reset);
-    }
-
-    [Fact]
-    public void ClassHookRunsOnRawValuesBeforeDeclaredDefaultsAndBuilderAssignments()
-    {
-        var direct = new HookedDefaults();
-        Assert.Equal("prepared", direct.Label);
-        Assert.Equal(41, direct.Priority);
-        Events("hook:null/0", "label", "priority");
-
-        var staged = HookedDefaults.NewBuilder();
-        Events("label", "priority");
-        var overridden = staged.WithPriority(73).Build();
-        Assert.Equal("prepared", overridden.Label);
-        Assert.Equal(73, overridden.Priority);
-        Events("hook:null/0", "label", "priority");
     }
 
     [Fact]

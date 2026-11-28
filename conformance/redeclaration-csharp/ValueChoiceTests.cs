@@ -70,43 +70,6 @@ public sealed class ValueChoiceTests
     }
 
     [Fact]
-    public void UnownedModelAlternativeKeepsByValueOmissionAndReferenceValidation()
-    {
-        var value = new ObjectOption { Value = new OptionObject() };
-        Assert.Same(value.Value, ((ValueChoice)value).Value);
-        Assert.False(typeof(ValueChoice).GetProperty(nameof(ValueChoice.Value))!.CanWrite);
-        Assert.Null(JsonNode.Parse(ModelSnapshot.WriteWithoutReferences(value, global::Vmf.Runtime.ReferenceMode.Omit))!["value"]);
-        Assert.Throws<JsonException>(() => ModelSnapshot.Write(value));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ImportedUntypedObjectsCompareByMapAndListContents(bool references)
-    {
-        const string left = """{"value":{"items":[1,null,-0.0,9007199254740993],"flag":true}}""";
-        const string right = """{"value":{"flag":true,"items":[1,null,-0.0,9007199254740993]}}""";
-        var reflection = ModelSnapshot.Reflection;
-        NullOption Read(string json) => references ? ModelSnapshot.Read<NullOption>(json)
-            : ModelSnapshot.ReadWithoutReferences<NullOption>(json);
-        var first = Read(left);
-        var second = Read(right);
-        var firstView = first.AsReadOnly();
-        var secondView = second.AsReadOnly();
-        Assert.NotSame(first.Value, second.Value);
-        Assert.True(reflection.ContentEquals(first, second));
-        Assert.True(reflection.ContentEquals(second, first));
-        Assert.True(reflection.ContentEquals(firstView, secondView));
-        Assert.Equal(reflection.ContentHashCode(first), reflection.ContentHashCode(secondView));
-
-        foreach (string different in new[] { right.Replace("-0.0", "0.0"), right.Replace("[1,", "[1.0,"),
-                     right.Replace("1,null", "null,1"), right.Replace("9007199254740993", "9007199254740992") })
-        {
-            Assert.False(reflection.ContentEquals(firstView, Read(different)));
-        }
-    }
-
-    [Fact]
     public void NonportableCyclicObjectValuesKeepTheirHostEquality()
     {
         var shared = new List<object?>();

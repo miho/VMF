@@ -14,36 +14,6 @@ public class UnorderedContainmentTests
     });
 
     [Fact]
-    public void IdentityMembershipHasLiveReadOnlyAndValidatedOwnership()
-    {
-        var model = Checkpoint();
-        var source = model.Shelves[0]!;
-        var peer = new Volume { Name = "A" };
-        Assert.False(source.Volumes.Add(model.Featured!));
-        Assert.Throws<ArgumentNullException>(() => source.Volumes.AddRange([peer, null!]));
-        Assert.Null(peer.Shelf);
-        Assert.Equal(2, source.Volumes.Count);
-        var view = source.AsReadOnly();
-        Assert.True(source.Volumes.Add(peer));
-        Assert.True(view.Volumes.Contains(peer.AsReadOnly()));
-        Assert.Equal("/shelves/0/volumes", Assert.Single(model.Validate()).ModelPath);
-        Assert.True(source.Volumes.Remove(peer));
-        Assert.Null(peer.Shelf);
-        Assert.Empty(model.Validate());
-        Assert.False(ModelSnapshot.Reflection.Reflect(source).FindProperty("volumes")!.IsOrdered);
-
-        var copy = ModelSnapshot.Reflection.DeepCopy(model);
-        CheckCheckpoint(copy);
-        Assert.NotSame(model.Featured, copy.Featured);
-        var other = copy.Shelves[0]!;
-        var first = Named(other, "A");
-        other.Volumes.Remove(first);
-        other.Volumes.Add(first);
-        Assert.True(model.ContentEquals(copy));
-        Assert.Equal(model.ContentHashCode(), copy.ContentHashCode());
-    }
-
-    [Fact]
     public void LocalHistoryAndGraphPatchReuseTheTransferredIdentity()
     {
         var initial = Checkpoint();

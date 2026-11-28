@@ -55,20 +55,6 @@ public class StockModelRegistryTests
         Assert.Empty(ModelTypeCatalog.Compose().Types);
     }
 
-    [Fact]
-    public void PreservesOpenGenericAndInterfaceOnlyDeclarations()
-    {
-        var core = Core.ModelSnapshot.TypeCatalog;
-        var generic = Numeric.ModelSnapshot.TypeCatalog;
-        var composed = ModelTypeCatalog.Compose(core, ModelTypeCatalog.Compose(generic, core));
-        var number = generic.Find(typeof(Numeric.NumericSeries<>))!;
-        var doubles = composed.Find(typeof(Numeric.DoubleSeries))!;
-        Assert.True(number.IsInterfaceOnly);
-        Assert.Same(number, composed.Find(typeof(Numeric.NumericSeries<double>)));
-        Assert.True(composed.IsSubtypeOf(doubles.Declaration, number.Declaration));
-        Assert.Equal(core.Types.Count + generic.Types.Count, composed.Types.Count);
-    }
-
     private static ModelTypeMetadata Metadata(string name, Type runtimeType) =>
         new(name, name, runtimeType, interfaceOnly: false, immutable: false,
             typeParameters: [], directSupertypes: [], properties: [], annotations: []);

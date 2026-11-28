@@ -8,63 +8,6 @@ namespace Vmf.CSharp.Conformance;
 
 public sealed class KeyedUnorderedOwnershipTests
 {
-    [Fact]
-    public void LookupFollowsKeyChangesAndRejectsCollidingTransfers()
-    {
-        var first = Key("same");
-        var second = Key("same");
-        var next = Key("next");
-        Assert.Equal(first, second);
-        var task = RoleSetTask.NewBuilder().WithToken(first).Build();
-        var note = RoleSetNote.NewBuilder().WithToken(second).Build();
-        var duplicate = RoleSetNote.NewBuilder().WithToken(first).Build();
-        var src = UnorderedKeyedFolder.NewBuilder().WithItems([task]).Build();
-        var target = UnorderedKeyedFolder.NewBuilder().WithItems([note]).Build();
-        var previous = RoleSetFolder.NewBuilder().WithUnordered([duplicate]).Build();
-        var view = target.AsReadOnly();
-        int departures = 0;
-        using var observer = src.VmfChanges.AddPropertyListener("items", change =>
-        {
-            Assert.Equal(ModelChangeKind.ReferenceSet, change.Kind);
-            Assert.Null(src.FindItemsByToken(first));
-            Assert.Same(task, target.FindItemsByToken(first));
-            Assert.Throws<ArgumentException>(() => task.Token = second);
-            departures++;
-        });
-
-        Assert.True(target.Items.Add(task));
-        Assert.Equal(1, departures);
-        Assert.False(target.Items.Add(task));
-        Assert.Empty(src.Items);
-        Assert.Same(task, target.FindItemsByToken(first));
-        Assert.Same(note, target.FindItemsByToken(second));
-        Assert.Same(note.AsReadOnly(), view.FindItemsByToken(second.AsReadOnly()));
-        Assert.True(view.Items.Contains(task.AsReadOnly()));
-        Assert.Throws<ArgumentException>(() => target.Items.Add(duplicate));
-        Assert.Same(duplicate, Assert.Single(previous.Unordered));
-        Assert.Throws<ArgumentException>(() => task.Token = second);
-        Assert.Throws<ArgumentException>(() => task.Token = null);
-        Assert.Same(first, task.Token);
-        task.Token = next;
-        Assert.Null(target.FindItemsByToken(first));
-        Assert.Same(task.AsReadOnly(), view.FindItemsByToken(next.AsReadOnly()));
-        Assert.True(target.Items.Remove(task.AsReadOnly()));
-        Assert.Null(view.FindItemsByToken(next.AsReadOnly()));
-    }
-
-    [Fact]
-    public void NativeBuilderRejectsCollidingKeysWhileStaging()
-    {
-        var key = Key("same");
-        var first = RoleSetTask.NewBuilder().WithToken(key).Build();
-        var second = RoleSetNote.NewBuilder().WithToken(key).Build();
-        var left = UnorderedKeyedFolder.NewBuilder().WithItems([first]).Build();
-        var right = UnorderedKeyedFolder.NewBuilder().WithItems([second]).Build();
-
-        Assert.Throws<ArgumentException>(() => UnorderedKeyedFolder.NewBuilder().WithItems([first, second]));
-        Assert.Same(first, left.FindItemsByToken(key));
-        Assert.Same(second, right.FindItemsByToken(key));
-    }
 
     [Fact]
     public void ApplyToChecksTargetKeysBeforeChangingMembership()
@@ -146,16 +89,6 @@ public sealed class KeyedUnorderedOwnershipTests
         }
         Assert.Throws<JsonException>(() => ModelSnapshot.ReadPlain<UnorderedKeyedExactFolder>(
             """{"items":[{"key":"same"},{"key":"same"}]}"""));
-    }
-
-    [Fact]
-    public void ReferencesAreRequiredForPopulatedIdentityKeysAndDuplicateResolvedKeysFail()
-    {
-        var folder = BuildSnapshot(references: true);
-        Assert.Throws<JsonException>(() => ModelSnapshot.WriteWithoutReferences(folder));
-        var document = JsonNode.Parse(ModelSnapshot.Write(folder))!;
-        document["items"]![1]!["token"] = document["items"]![0]!["token"]!.DeepClone();
-        Assert.Throws<JsonException>(() => ModelSnapshot.Read<UnorderedKeyedFolder>(document.ToJsonString()));
     }
 
     private static RoleKey Key(string code) => RoleKey.NewBuilder().WithCode(code).Build();

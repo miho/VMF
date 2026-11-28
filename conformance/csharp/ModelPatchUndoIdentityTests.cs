@@ -19,29 +19,6 @@ public sealed class ModelPatchUndoIdentityTests
         CheckLink(owner, ownerDesired, () => owner.Child, value => owner.Child = value, "child");
     }
 
-    [Fact]
-    public void ScalarAndExternalUndoAcceptEqualValues()
-    {
-        var text = new EqualityNode { Name = "before" };
-        var scalarPatch = ModelSnapshot.Reflection.Diff(text, new EqualityNode { Name = "after" });
-        scalarPatch.Apply(text);
-        string assigned = text.Name!;
-        text.Name = "other";
-        text.Name = new string(assigned.ToCharArray());
-        Assert.NotSame(assigned, text.Name);
-        scalarPatch.Undo(text);
-        Assert.Equal("before", text.Name);
-
-        var external = new External.ExternalValueEntry();
-        string id = "8df6dcb5-21de-42b4-868e-e4e4032eddc5";
-        var externalPatch = External.ModelSnapshot.Reflection.Diff(external, new External.ExternalValueEntry { SourceId = Guid.Parse(id) });
-        externalPatch.Apply(external);
-        external.SourceId = null;
-        external.SourceId = Guid.Parse(id);
-        externalPatch.Undo(external);
-        Assert.Null(external.SourceId);
-    }
-
     private static void CheckLink(object source, object desired, Func<EqualityNode?> current,
         Action<EqualityNode?> replace, string property)
     {

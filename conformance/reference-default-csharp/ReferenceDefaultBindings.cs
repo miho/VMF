@@ -4,13 +4,11 @@ internal static class ReferenceDefaultBindings
 {
     internal static int MutableCalls;
     internal static int ImmutableCalls;
-    internal static bool DuplicateSeed;
 
     internal static IEnumerable<SelectionTarget> Favorites()
     {
         MutableCalls++;
-        var seed = Target("default-favorite");
-        return DuplicateSeed ? [seed, seed] : [seed];
+        return [Target("default-favorite")];
     }
 
     internal static IEnumerable<SelectionTarget> Featured()

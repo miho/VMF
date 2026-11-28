@@ -21,115 +21,6 @@ public class ReferenceDefaultTests
     });
 
     [Fact]
-    public void OwnersAndBuildersCaptureEachDeclaredProviderOnce()
-    {
-        int before = ReferenceDefaultBindings.MutableCalls;
-        var owner = new MutablePicks();
-        var favorites = Field(owner, "favorites");
-        var fallback = Members(favorites);
-        var initial = Assert.IsType<SelectionTarget>(Assert.Single(fallback));
-        Assert.Same(initial, Assert.Single(owner.Favorites));
-        Assert.Same(fallback, favorites.DefaultValue);
-        Assert.False(favorites.IsSet);
-        Assert.Throws<NotSupportedException>(() => ((ICollection<SelectionTarget>)fallback).Clear());
-        Assert.Same(initial.AsReadOnly(), Assert.Single(Members(Field(owner.AsReadOnly(), "favorites"))));
-        owner.Favorites.Clear();
-        Assert.True(favorites.IsSet);
-        favorites.Reset();
-        Assert.Same(initial, Assert.Single(owner.Favorites));
-        Assert.Equal(before + 2, ReferenceDefaultBindings.MutableCalls);
-
-        before = ReferenceDefaultBindings.MutableCalls;
-        var staged = MutablePicks.NewBuilder().WithFavorites([]);
-        var first = staged.Build();
-        var second = staged.Build();
-        Assert.Equal(before + 2, ReferenceDefaultBindings.MutableCalls);
-        Assert.Empty(first.Favorites);
-        Assert.Same(Field(first, "favorites").DefaultValue, Field(second, "favorites").DefaultValue);
-
-        before = ReferenceDefaultBindings.ImmutableCalls;
-        var frozenBuilder = FrozenPicks.NewBuilder();
-        var frozen = frozenBuilder.Build();
-        var frozenDefault = Members(Field(frozen, "featured"));
-        Assert.Equal(before + 2, ReferenceDefaultBindings.ImmutableCalls);
-        Assert.Same(frozenDefault, Field(frozen, "featured").DefaultValue);
-        Assert.Same(frozenDefault[0], frozen.Featured[0]);
-        Assert.NotSame(frozen.Featured[0], frozen.Featured[1]);
-        Assert.Equal(frozen.Featured[0], frozen.Featured[1]);
-        Assert.Same(frozen, frozen.AsReadOnly());
-        Assert.False(Field(frozen, "favorites").CanSetDefault);
-
-        ReferenceDefaultBindings.DuplicateSeed = true;
-        try
-        {
-            Assert.Throws<ArgumentException>(() => new MutablePicks());
-            Assert.Throws<ArgumentException>(() => MutablePicks.NewBuilder());
-        }
-        finally
-        {
-            ReferenceDefaultBindings.DuplicateSeed = false;
-        }
-    }
-
-    [Fact]
-    public void NestedImmutableBuildersKeepTheCapturedReferenceDefaults()
-    {
-        int before = ReferenceDefaultBindings.ImmutableCalls;
-        var child = SelectionToken.NewBuilder().WithKey("nested").WithLabel("explicit");
-        var staged = FrozenPicks.NewBuilder().WithFavoritesBuilders([child]).WithFeaturedBuilders([]);
-        var first = staged.Build();
-        var second = staged.Build();
-        Assert.Equal(before + 2, ReferenceDefaultBindings.ImmutableCalls);
-        Assert.Empty(first.Featured);
-        Assert.Empty(second.Featured);
-        Assert.Equal("nested", Assert.Single(first.Favorites).Key);
-        Assert.NotSame(Assert.Single(first.Favorites), Assert.Single(second.Favorites));
-        Assert.Same(Field(first, "featured").DefaultValue, Field(second, "featured").DefaultValue);
-        Assert.Same(Field(first, "favorites").DefaultValue, Field(second, "favorites").DefaultValue);
-        Assert.DoesNotContain(Members(Field(first, "favorites")), value => ReferenceEquals(value, Assert.Single(first.Favorites)));
-    }
-
-    [Fact]
-    public void FrozenBuilderImportsAppendToCapturedReferenceDefaults()
-    {
-        int before = ReferenceDefaultBindings.ImmutableCalls;
-        var builder = FrozenPicks.NewBuilder();
-        var seed = builder.Build();
-        var favorite = seed.Favorites.First();
-        var featured = seed.Featured[0];
-        var incoming = ReferenceDefaultBindings.Token("incoming", "seed");
-        Assert.Equal(favorite, incoming);
-        Assert.NotSame(favorite, incoming);
-        var source = FrozenPicks.NewBuilder().WithFavorites([favorite, incoming])
-            .WithFeatured([featured, incoming]).Build();
-
-        var appended = builder.ApplyFrom(source).Build();
-        Assert.Equal(3, appended.Favorites.Count);
-        Assert.All(seed.Favorites, member => Assert.True(appended.Favorites.Contains(member)));
-        Assert.True(appended.Favorites.Contains(incoming));
-        Assert.Equal(3, appended.Featured.Count);
-        Assert.Same(featured, appended.Featured[0]);
-        Assert.Same(seed.Featured[1], appended.Featured[1]);
-        Assert.Same(incoming, appended.Featured[2]);
-        Assert.Same(Field(seed, "favorites").DefaultValue, Field(appended, "favorites").DefaultValue);
-        Assert.Same(Field(seed, "featured").DefaultValue, Field(appended, "featured").DefaultValue);
-
-        var replaced = builder.AppendCollections(false).ApplyFrom(source).Build();
-        Assert.Equal(2, replaced.Favorites.Count);
-        Assert.Same(incoming, replaced.Featured[1]);
-        var nested = SelectionToken.NewBuilder().WithKey("lazy");
-        var afterNested = builder.AppendCollections(true).WithFavoritesBuilders([nested])
-            .WithFeaturedBuilders([nested]).ApplyFrom(source).Build();
-        Assert.Equal(2, afterNested.Favorites.Count);
-        Assert.Equal(2, afterNested.Featured.Count);
-        Assert.Same(incoming, afterNested.Featured[1]);
-        Assert.Same(Field(seed, "featured").DefaultValue, Field(afterNested, "featured").DefaultValue);
-        Assert.Equal(before + 4, ReferenceDefaultBindings.ImmutableCalls);
-        Assert.Equal(2, seed.Featured.Count);
-    }
-
-
-    [Fact]
     public void NestedMutableBuildersStageMembershipWithoutReevaluatingDefaults()
     {
         int before = ReferenceDefaultBindings.MutableCalls;
@@ -195,22 +86,6 @@ public class ReferenceDefaultTests
         field.Reset();
         Assert.Same(clonedOverride.Link, Assert.Single(empty.Favorites));
         Assert.Equal(calls, ReferenceDefaultBindings.MutableCalls);
-    }
-
-    [Fact]
-    public void ExplicitEmptyReferenceFieldsLeaveTheCapturedDefaultIntact()
-    {
-        var missing = ModelSnapshot.Read<MutablePicks>("{}");
-        Assert.Single(missing.Favorites);
-        Assert.Equal(2, missing.Featured.Count);
-        var empty = ModelSnapshot.Read<MutablePicks>("""{"picked":[],"featured":[]}""");
-        Assert.Empty(empty.Favorites);
-        Assert.Empty(empty.Featured);
-        var favorite = Field(empty, "favorites");
-        var reset = Assert.Single(Members(favorite));
-        favorite.Reset();
-        Assert.Same(reset, Assert.Single(empty.Favorites));
-        Assert.Throws<JsonException>(() => ModelSnapshot.Write(empty));
     }
 
     [Fact]

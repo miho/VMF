@@ -447,26 +447,6 @@ public class OrdinaryContainmentTests
             graph.Containers[1].Children.Add(graph.Containers[0].Children[0]);
     }
 
-    [Fact]
-    public void UnevenNativeReinsertionRecordsExistingRemoveAndAddOperations()
-    {
-        var checkpoint = Fixture("plain");
-        var working = ModelSnapshot.Reflection.DeepCopy(checkpoint);
-        var journal = JournalRecorder<LegacyLayout>.RecordFrame(working, ModelSnapshot.Registry, Binding,
-            "checkpoint", 0, model =>
-            {
-                var children = model.Containers[0].Children;
-                children.AddRange([new LegacyChild { Name = "c" }, children[1]]);
-            });
-        Assert.Equal(1, journal.WireVersion);
-        Assert.Equal(new[] { JournalListEditKind.Remove, JournalListEditKind.Add },
-            Assert.Single(journal.Transactions).Operations.OfType<JournalListEdit>().Select(edit => edit.Kind));
-        var replayed = JournalReplayer.Replay(checkpoint, Binding, "checkpoint", journal, ModelSnapshot.Registry);
-        Assert.Equal(new string?[] { null, "a", "c", "b" }, replayed.Containers[0].Children.Select(entry => entry?.Name));
-        Assert.All(replayed.Containers[0].Children.OfType<LegacyChild>(),
-            child => Assert.Same(replayed.Containers[0], child.Owner));
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

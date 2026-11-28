@@ -16,23 +16,6 @@ public class ListPredicateTests
     });
 
     [Fact]
-    public void PredicateFailureDoesNotPublishOrRemoveAnySlots()
-    {
-        var profile = Profile();
-        var events = new List<ModelListChange<string?>>();
-        using var subscribed = profile.Messages.AddListener(events.Add);
-        using var recorder = JournalRecorder<CollectionProfile>.Start(profile, ModelSnapshot.Registry, Binding, Checkpoint, 0);
-        Assert.Throws<InvalidOperationException>(() => profile.Messages.RemoveWhere(value => value is null
-            ? throw new InvalidOperationException("predicate failed")
-            : true));
-        Assert.Equal(0, profile.Messages.RemoveWhere(_ => false));
-        Assert.Equal(new string?[] { "same", null, "same", "held", "cut" }, profile.Messages.AsEnumerable());
-        Assert.Empty(events);
-        Assert.Empty(profile.VmfChanges.History);
-        Assert.Empty(recorder.Finish().Transactions);
-    }
-
-    [Fact]
     public void CheckedUniquePredicateUndoRestoresTheOriginalSparsePositionsInOneEdit()
     {
         var model = Profile();

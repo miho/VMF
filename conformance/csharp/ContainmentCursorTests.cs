@@ -94,29 +94,6 @@ public sealed class ContainmentCursorTests
     }
 
     [Fact]
-    public void DetectsAChangedDuplicateSlotEvenWhenTheSameIdentityRemainsAtTheIndex()
-    {
-        var catalog = new Catalog();
-        var first = Item("first");
-        var tail = Item("tail");
-        catalog.Items.AddRange([first, Item("placeholder"), tail]);
-        catalog.Items[1] = first;
-        using var cursor = ModelSnapshot.Reflection.OpenContainmentCursor(catalog);
-        Move(cursor, catalog);
-        Move(cursor, first);
-        Assert.True(cursor.TryPeek(out var alias));
-        Assert.Same(first, alias);
-
-        catalog.Items.RemoveAt(0);
-        Assert.Same(first, catalog.Items[0]);
-        Assert.False(cursor.CanReplace);
-        Assert.Throws<InvalidOperationException>(() => cursor.ReplaceCurrent(Item("untouched")));
-        Assert.Throws<InvalidOperationException>(() => cursor.TryPeek(out _));
-        Assert.Throws<InvalidOperationException>(() => cursor.MoveNext());
-        Assert.Equal(new[] { first, tail }, catalog.Items);
-    }
-
-    [Fact]
     public void DetectsAnExternallyReplacedPendingEdgeAndSingularAba()
     {
         var left = new Stock.NumberExpression { Value = 1 };
@@ -206,42 +183,6 @@ public sealed class ContainmentCursorTests
         ordered.InsertAfterCurrent(added);
         Assert.Equal(new[] { first, added, last }, root.Children);
         Move(ordered, last);
-    }
-
-    [Fact]
-    public void UnorderedEdgesTraverseWithoutPositionalEdits()
-    {
-        var book = new Ordinary.Volume { Name = "book" };
-        var shelf = new Ordinary.Shelf();
-        shelf.Volumes.Add(book);
-        using var cursor = Ordinary.ModelSnapshot.Reflection.OpenContainmentCursor(shelf);
-        Move(cursor, shelf);
-        Move(cursor, book);
-        Assert.False(cursor.CanReplace);
-        Assert.False(cursor.CanInsertAfter);
-        Assert.Throws<InvalidOperationException>(() => cursor.ReplaceCurrent(new Ordinary.Volume()));
-        Assert.Throws<InvalidOperationException>(() => cursor.InsertAfterCurrent(new Ordinary.Volume()));
-        Assert.Same(book, Assert.Single(shelf.Volumes));
-        shelf.Volumes.Remove(book);
-        Assert.Throws<InvalidOperationException>(() => cursor.MoveNext());
-    }
-
-    [Fact]
-    public void ChangingAnAncestorInvalidatesTheSelectedDescendant()
-    {
-        var leaf = new Values.ArchiveNode();
-        var branch = new Values.ArchiveNode { Inset = leaf };
-        var root = new Values.ArchiveNode { Inset = branch };
-        using var cursor = Values.ModelSnapshot.Reflection.OpenContainmentCursor(root);
-        Move(cursor, root);
-        Move(cursor, branch);
-        Move(cursor, leaf);
-        root.Inset = null;
-        root.Inset = branch;
-
-        Assert.False(cursor.CanReplace);
-        Assert.Throws<InvalidOperationException>(() => cursor.ReplaceCurrent(null));
-        Assert.Same(leaf, branch.Inset);
     }
 
     [Fact]

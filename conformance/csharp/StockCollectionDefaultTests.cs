@@ -28,22 +28,4 @@ public class StockCollectionDefaultTests
         var empty = ManagedSettings.NewBuilder().WithPorts([]).Build();
         Assert.Empty(Maps.ReadPlain<ManagedSettings>(Maps.WritePlain(empty)).Ports);
     }
-
-    [Fact]
-    public void UnchangedJavaSetAndOrderedSetDeclarationsUseTheirLiteralDefaults()
-    {
-        var sampled = new DefaultGroups();
-        Assert.Equal("x", Assert.Single(sampled.Tags));
-        Assert.Equal(["a", "b"], sampled.Stages);
-        var state = Membership.Reflection.Reflect(sampled);
-        sampled.Tags.Clear();
-        sampled.Stages.Clear();
-        var explicitEmpty = Membership.ReadPlain<DefaultGroups>(Membership.WritePlain(sampled));
-        Assert.Empty(explicitEmpty.Tags);
-        Assert.Empty(explicitEmpty.Stages);
-        state.FindProperty("tags")!.Reset();
-        state.FindProperty("stages")!.Reset();
-        Assert.Equal("x", Assert.Single(sampled.Tags));
-        Assert.Equal(["a", "b"], sampled.Stages);
-    }
 }

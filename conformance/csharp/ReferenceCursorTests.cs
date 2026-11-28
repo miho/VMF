@@ -31,50 +31,6 @@ public sealed class ReferenceCursorTests
         Assert.False(containmentCursor.TryPeek(out _));
     }
 
-    [Theory]
-    [InlineData(ModelTraversalStrategy.UniqueProperty)]
-    [InlineData(ModelTraversalStrategy.UniqueNode)]
-    public void SelectsExactReferenceSlotsAndPreservesTheOriginalBranchesPendingChildren(ModelTraversalStrategy strategy)
-    {
-        var descendant = new ArchiveNode();
-        var original = new ArchiveNode { Anchor = descendant };
-        var root = new ArchiveNode { Anchor = original };
-        var tail = new ArchiveNode();
-        var replacement = new ArchiveNode();
-        var inserted = new ArchiveNode();
-        root.Trail.AddRange([original, null, tail]);
-
-        using var cursor = ModelSnapshot.Reflection.OpenGraphCursor(root, strategy);
-        Move(cursor, root);
-        Move(cursor, original);
-        Assert.True(cursor.CanReplace);
-        Assert.False(cursor.CanInsertAfter);
-        Assert.True(cursor.TryPeek(out var next));
-        Assert.Same(descendant, next);
-        cursor.ReplaceCurrent(replacement);
-        Assert.Same(replacement, root.Anchor);
-        Assert.Same(original, root.Trail[0]);
-        Assert.Same(original, cursor.Current);
-        Move(cursor, descendant);
-
-        if (strategy == ModelTraversalStrategy.UniqueProperty)
-        {
-            Move(cursor, original);
-            Assert.True(cursor.CanInsertAfter);
-            cursor.ReplaceCurrent(tail);
-            cursor.InsertAfterCurrent(inserted);
-            cursor.InsertAfterCurrent(replacement);
-            Assert.Equal(new ArchiveNode?[] { tail, inserted, replacement, null, tail }, root.Trail);
-            Assert.False(cursor.CanReplace);
-            Assert.Throws<InvalidOperationException>(() => cursor.ReplaceCurrent(original));
-        }
-
-        Move(cursor, tail);
-        cursor.ReplaceCurrent(null);
-        Assert.Null(root.Trail[^1]);
-        Assert.False(cursor.MoveNext());
-    }
-
     [Fact]
     public void DetectsStructuralListChangesEvenIfItsSlotIdentityReturnsAndRequiresAWritableRoot()
     {

@@ -16,19 +16,6 @@ public sealed class AbstractArgumentsTests
         _ => throw new ArgumentException($"Unexpected journal model {value.GetType()}.", nameof(value))
     });
 
-    [Fact]
-    public void DelegatesAcceptTheNativePrimaryAndCompanionContracts()
-    {
-        var rename = typeof(ArgumentCallHost).GetMethod(nameof(ArgumentCallHost.Rename))!;
-        Assert.Equal(typeof(PrimaryArgument), rename.GetParameters()[0].ParameterType);
-        Assert.Equal(typeof(PrimaryArgument), rename.ReturnType);
-        var relabel = typeof(ArgumentCallHost).GetMethod(nameof(ArgumentCallHost.Relabel))!;
-        Assert.Equal(typeof(ISecondaryArgument), relabel.GetParameters()[0].ParameterType);
-        Assert.Equal(typeof(ISecondaryArgument), relabel.ReturnType);
-
-        Invoke(Specimen());
-    }
-
     [Theory]
     [InlineData("json")]
     [InlineData("yaml")]

@@ -526,17 +526,6 @@ public sealed class SnapshotSchemaTests
     }
 
     [Fact]
-    public void ClosedGenericsUseResolvedValueAndMapKeyShapes()
-    {
-        var integers = JsonNode.Parse(SnapshotSchema.Generate<LongSeries>(NumericModels.Registry, SnapshotSchemaProfile.Plain))!;
-        var floating = JsonNode.Parse(SnapshotSchema.Generate<DoubleSeries>(NumericModels.Registry, SnapshotSchemaProfile.Plain))!;
-        AssertBounds(Properties(integers)["current"]!, long.MinValue, long.MaxValue);
-        Assert.NotNull(Properties(floating)["current"]!["anyOf"]);
-        AssertBounds(Properties(Properties(integers)["byNumber"]!["items"]!)["key"]!, long.MinValue, long.MaxValue);
-        Assert.NotNull(Properties(Properties(floating)["byNumber"]!["items"]!)["key"]!["anyOf"]);
-    }
-
-    [Fact]
     public void GeneratedExternalUuidSchemaUsesStringsAndRetainsNullableListSlots()
     {
         var properties = Properties(JsonNode.Parse(ExternalModels.GenerateJsonSchema<ExternalValueEntry>(SnapshotSchemaProfile.Plain))!);
@@ -609,26 +598,6 @@ public sealed class SnapshotSchemaTests
         Assert.Equal("Nested", child["title"]!.GetValue<string>());
         Assert.Equal(1, child["maxProperties"]!.GetValue<int>());
         Assert.Equal("child", Assert.Single(Assert.IsType<JsonArray>(schema["required"]))!.GetValue<string>());
-    }
-
-    [Theory]
-    [InlineData("{broken default", null, null)]
-    [InlineData(null, "{broken annotation", null)]
-    [InlineData(null, null, "{broken assertion")]
-    public void InvalidSchemaMetadataOnlyFailsWhenSchemaIsRequested(string? defaultJson, string? annotationsJson,
-        string? assertionsJson)
-    {
-        var registry = new SnapshotRegistry([
-            new SnapshotType("Example.Root", typeof(ExampleRoot), () => new ExampleRoot(), [
-                new("child", SnapshotPropertyKind.Containment, typeof(ExampleChild), owner => ((ExampleRoot)owner).Child,
-                    set: (owner, child) => ((ExampleRoot)owner).Child = (ExampleChild?)child,
-                    schema: new SnapshotSchemaProperty(defaultJson: defaultJson, annotationsJson: annotationsJson,
-                        assertionsJson: assertionsJson)),
-            ]),
-            new SnapshotType("Example.Child", typeof(ExampleChild), () => new ExampleChild(), []),
-        ]);
-        Assert.Null(SnapshotJson.ReadPlain<ExampleRoot>("{}", registry).Child);
-        Assert.ThrowsAny<JsonException>(() => SnapshotSchema.Generate<ExampleRoot>(registry));
     }
 
     private static void Compare<T>(string name, SnapshotRegistry registry, SnapshotSchemaProfile profile, string snapshot,

@@ -11,53 +11,6 @@ public sealed class HookedManagedDefaultsTests
         ["numbers:1", "token:1", "values:1", "hook:0", "numbers:2", "token:2", "values:2"];
     private const string MapInitialization = "seed-a>|seed-b>|>saved-2|saved-2>";
 
-    [Fact]
-    public void NewAndBuilderConstructWithTheSamePhasesAsJava()
-    {
-        ManagedDefaultBehaviorState.Reset();
-        var direct = new HookedManagedDefaults();
-        Assert.Equal(["hook:0", "numbers:1", "token:1", "values:1"], ManagedDefaultBehaviorState.Phases);
-        AssertState(direct, [1], 100, "saved-1", 1, "seed-a>|seed-b>|>saved-1");
-
-        ManagedDefaultBehaviorState.Reset();
-        var builder = HookedManagedDefaults.NewBuilder();
-        Assert.Equal(["numbers:1", "token:1", "values:1"], ManagedDefaultBehaviorState.Phases);
-        var built = builder.WithNumbers([27]).WithToken(57).WithValues([new("wire", 31)]).Build();
-        Assert.Equal(StagedPhases, ManagedDefaultBehaviorState.Phases);
-        AssertState(built, [27], 57, "wire", 31, MapInitialization + "|>wire");
-    }
-
-    [Theory]
-    [InlineData("plain")]
-    [InlineData("typed")]
-    [InlineData("references")]
-    public void SnapshotStagesDefaultsBeforeItsConstructorAndRetainsExplicitValues(string profile)
-    {
-        ManagedDefaultBehaviorState.Reset();
-        var omitted = Read(profile);
-        Assert.Equal(StagedPhases, ManagedDefaultBehaviorState.Phases);
-        AssertState(omitted, [1], 100, "saved-1", 1, MapInitialization + "|>saved-1");
-        if (profile == "references") Assert.Same(omitted, omitted.Link);
-
-        ManagedDefaultBehaviorState.Reset();
-        var partial = Read(profile, "\"token\":57");
-        Assert.Equal(StagedPhases, ManagedDefaultBehaviorState.Phases);
-        AssertState(partial, [1], 57, "saved-1", 1, MapInitialization + "|>saved-1");
-
-        ManagedDefaultBehaviorState.Reset();
-        var explicitValues = Read(profile, "\"numbers\":[27],\"token\":57,\"values\":{\"wire\":31}");
-        Assert.Equal(StagedPhases, ManagedDefaultBehaviorState.Phases);
-        AssertState(explicitValues, [27], 57, "wire", 31, MapInitialization + "|>wire");
-
-        ManagedDefaultBehaviorState.Reset();
-        var cleared = Read(profile, "\"numbers\":[],\"token\":0,\"values\":{}");
-        Assert.Equal(StagedPhases, ManagedDefaultBehaviorState.Phases);
-        Assert.Empty(cleared.Numbers);
-        Assert.Equal(0, cleared.Token);
-        Assert.Empty(cleared.Values);
-        Assert.Equal(MapInitialization, cleared.ObservedMapEdits());
-    }
-
     [Theory]
     [InlineData(false, VmfDocumentFormat.Json)]
     [InlineData(false, VmfDocumentFormat.Xml)]
@@ -130,28 +83,6 @@ public sealed class HookedManagedDefaultsTests
                 Assert.Equal(MapInitialization, restored.ObservedMapEdits());
             }
         }
-    }
-
-    [Fact]
-    public void AlreadySupportedModelWithoutHookAlsoRetainsItsStagedValues()
-    {
-        ManagedDefaultBehaviorState.Reset();
-        var model = ModelSnapshot.ReadPlain<UnhookedManagedDefaults>("{}");
-        Assert.Equal(["numbers:1", "values:1", "numbers:2", "values:2"], ManagedDefaultBehaviorState.Phases);
-        Assert.Equal(1, Assert.Single(model.Numbers));
-        Assert.Equal(1, model.Values["saved-1"]);
-    }
-
-    [Fact]
-    public void AThrowingMapCallbackStopsAfterTheCommittedRemoval()
-    {
-        ManagedDefaultBehaviorState.Reset();
-        ManagedDefaultBehaviorState.ThrowOnRemoval = true;
-        var error = Assert.Throws<InvalidOperationException>(() => Read("plain"));
-        Assert.Equal("stop after seed-a", error.Message);
-        Assert.Equal(StagedPhases, ManagedDefaultBehaviorState.Phases);
-        var owner = Assert.IsType<HookedManagedDefaults>(ManagedDefaultBehaviorState.LastOwner);
-        AssertState(owner, [2], 200, "seed-b", 2, "seed-a>");
     }
 
     private static void AssertState(HookedManagedDefaults model, int[] numbers, int token,

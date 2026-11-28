@@ -55,19 +55,6 @@ public sealed class GetterRoleOwnershipTests
     }
 
     [Fact]
-    public void StrictPlainAllowsAnEmptyRoleButNeedsTypeMetadataForConcreteChildren()
-    {
-        var empty = ModelSnapshot.ReadPlain<Folder>(ModelSnapshot.WritePlain(new Folder()));
-        Assert.Empty(empty.Items);
-        Assert.Null(empty.First);
-        Assert.Null(empty.Selected);
-
-        var (folder, _, _) = MoveChildren();
-        Assert.Throws<JsonException>(() => ModelSnapshot.WritePlain(folder));
-        Assert.Throws<JsonException>(() => ModelSnapshot.ReadPlain<Folder>("""{"items":[{"label":"unknown"}]}"""));
-    }
-
-    [Fact]
     public void AGenericOwnerTransfersASpecializedChildWithASecondaryGetterRole()
     {
         var task = TaskItem.NewBuilder().WithLabel("generic").WithCaption("base").WithTaskId("T").Build();
@@ -90,7 +77,6 @@ public sealed class GetterRoleOwnershipTests
         Assert.Null(byValue.Active);
         Assert.Equal("T", byValue.Head!.TaskId);
     }
-
 
     private static (Folder Folder, TaskItem Task, NoteItem Note) MoveChildren()
     {

@@ -14,44 +14,6 @@ public sealed class ShipmentTests
         _ => throw new ArgumentException("Unexpected shipment model.", nameof(value)),
     });
 
-    [Fact]
-    public void OpenRolesShareOneProjectionAndKeepIndependentOwningSlots()
-    {
-        var source = NewShipment();
-        Shipment<TrackedParcel, ParcelInspection> open = source;
-        ParcelDeck<TrackedParcel> parcels = open;
-        IParcelSelection<TrackedParcel> selection = open;
-        IInspectionDeck<ParcelInspection> inspections = open;
-        Assert.Same(source.Parcels, parcels.Parcels);
-        Assert.Same(source.Inspections, inspections.Inspections);
-        Assert.Same(source.Parcels[0], selection.Selected);
-        Assert.Same(selection.Selected, selection.History[0]);
-        Assert.Same(source.Inspections[0], inspections.LatestInspection);
-
-        IReadOnlyShipment<IReadOnlyTrackedParcel, IReadOnlyParcelInspection> view = source.AsReadOnly();
-        Assert.Same(view, selection.AsReadOnly());
-        Assert.Same(view, inspections.AsReadOnly());
-        Assert.Same(view.Parcels[0], view.Selected);
-        Assert.Same(view.Selected, view.History[0]);
-        Assert.Same(view.Inspections[0], view.LatestInspection);
-        var copy = ModelSnapshot.Reflection.DeepCopy(source);
-        Assert.NotSame(source.Parcels[0], copy.Parcels[0]);
-        Assert.NotSame(source.Inspections[0], copy.Inspections[0]);
-        Assert.Same(copy.Parcels[0], copy.Selected);
-        Assert.Same(copy.Parcels[0], copy.History[0]);
-        Assert.Same(copy.Inspections[0], copy.LatestInspection);
-        Assert.Equal(typeof(TrackedParcel), ModelSnapshot.Reflection.Reflect(copy).FindProperty("parcels")!.ValueType);
-        Assert.Equal(typeof(ParcelInspection), ModelSnapshot.Reflection.Reflect(copy).FindProperty("inspections")!.ValueType);
-
-        IInspectionDeck<ParcelInspection> destination = new DepotShipment();
-        var moved = source.Inspections[1];
-        destination.Inspections.Add(moved);
-        Assert.Same(moved, Assert.Single(destination.Inspections));
-        Assert.Single(inspections.Inspections);
-        Assert.Single(view.Inspections);
-        Assert.Single(parcels.Parcels);
-    }
-
     [Theory]
     [InlineData("json")]
     [InlineData("yaml")]

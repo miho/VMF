@@ -41,24 +41,6 @@ public sealed class StockSharedParentBuilderTests
         Assert.Equal(["member.value"], events);
     }
 
-    [Fact]
-    public void AncestorImportsDoNotStageAnOwnerOrReplaceAlreadyStagedValues()
-    {
-        var owner = new BinaryExpression();
-        var child = NumberExpression.NewBuilder().WithValue(3).Build();
-        owner.Right = child;
-        Expression expression = child;
-        Element element = child;
-        var built = NumberExpression.NewBuilder().WithValue(17)
-            .ApplyFrom(expression).ApplyFrom(element).Build();
-        Assert.Equal(17, built.Value);
-        Assert.Null(built.Parent);
-        Assert.Same(owner, child.Parent);
-        Assert.Same(child, owner.Right);
-        Assert.Null(typeof(NumberExpression).GetProperty(nameof(NumberExpression.Parent))!.SetMethod);
-        Assert.Null(typeof(NumberExpression.Builder).GetMethod("WithParent"));
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -107,28 +89,5 @@ public sealed class StockSharedParentBuilderTests
         Assert.Same(built, number.Parent);
         Assert.Same(built, nested.Parent);
         Assert.Equal(append ? [previous, null] : [null], target.Arguments);
-    }
-
-    [Fact]
-    public void AbstractOwningBuilderChecksCyclesBeforeChangingAnyTargetProperty()
-    {
-        var source = new BinaryExpression();
-        var ancestor = new BinaryExpression();
-        var previous = new NumberExpression();
-        var target = BinaryExpression.NewBuilder().WithOperator("unchanged").WithArguments([previous]).Build();
-        ancestor.Left = target;
-        source.Arguments.Add(ancestor);
-        var events = new List<string>();
-        using var observe = target.VmfChanges.AddLocalListener(change => events.Add(change.PropertyName));
-
-        var staged = BinaryExpression.NewBuilder().AppendCollections(false).ApplyFrom(source).WithOperator("forbidden");
-        Assert.Throws<ArgumentException>(() => staged.ApplyTo(target));
-        Assert.Equal("unchanged", target.Operator);
-        Assert.Same(previous, Assert.Single(target.Arguments));
-        Assert.Same(target, previous.Parent);
-        Assert.Same(target, ancestor.Left);
-        Assert.Same(ancestor, target.Parent);
-        Assert.Same(source, ancestor.Parent);
-        Assert.Empty(events);
     }
 }

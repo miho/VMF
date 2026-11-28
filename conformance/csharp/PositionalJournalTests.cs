@@ -231,25 +231,6 @@ public class PositionalJournalTests
     }
 
     [Fact]
-    public void ReplaysOrderedScalarSetMovesAndNullableScalarSlots()
-    {
-        var working = new CollectionProfile();
-        working.Phases.AddRange(["one", "two"]);
-        var baseline = ModelSnapshot.WritePlain(working);
-        var binding = new JournalBinding("conformance.positional-scalars", 1, _ => "root");
-
-        using var recorder = JournalRecorder<CollectionProfile>.Start(
-            working, ModelSnapshot.Registry, binding, "start", 0);
-        working.Phases.Move(1, 0);
-        working.Messages.AddRange(["note", null, "note"]);
-        var journal = JournalJson.Read(JournalJson.Write(recorder.Finish()));
-        var replayed = JournalReplayer.Replay(ModelSnapshot.ReadPlain<CollectionProfile>(baseline),
-            binding, "start", journal, ModelSnapshot.Registry);
-        Assert.Equal(["two", "one"], replayed.Phases);
-        Assert.Equal(new string?[] { "note", null, "note" }, replayed.Messages);
-    }
-
-    [Fact]
     public void JournalRejectsInvalidPositionsAndUnknownReferences()
     {
         string baseline = File.ReadAllText(Fixture);

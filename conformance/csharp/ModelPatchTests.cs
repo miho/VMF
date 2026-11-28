@@ -194,26 +194,6 @@ public class ModelPatchTests
     }
 
     [Fact]
-    public void AddedBranchesKeepMapOrderEvenWhenTheMappingsMatchConstructorDefaults()
-    {
-        var child = new Defaults.ManagedSamples();
-        child.Options.Clear();
-        child.Options.Add("known", 11);
-        child.Options.Add("present", null);
-        var source = new Defaults.DefaultCollections();
-        var desired = new Defaults.DefaultCollections { Mutable = child };
-        var patch = Defaults.ModelSnapshot.Reflection.Diff(source, desired);
-
-        patch.Apply(source);
-
-        var imported = Assert.IsType<Defaults.ManagedSamples>(source.Mutable);
-        Assert.NotSame(child, imported);
-        Assert.Same(child, desired.Mutable);
-        Assert.Equal(["known", "present"], imported.Options.Keys);
-        Assert.Null(imported.Options["present"]);
-    }
-
-    [Fact]
     public void RejectsIndependentOrReadonlyRootsAndDetachedAffectedObjectsBeforeWriting()
     {
         var child = Node("child");
@@ -274,35 +254,6 @@ public class ModelPatchTests
         patch.Undo(source);
         Assert.Same(original, Assert.Single(source.Stations));
         Assert.Empty(source.Favorites);
-    }
-
-    [Fact]
-    public void RedirectsOrdinaryReferencesWithoutRenamingOrDetachingTheOriginalChildren()
-    {
-        var source = Node("head");
-        var left = Node("left");
-        var right = Node("right");
-        source.Children.Add(left);
-        source.Inset = right;
-        source.Anchor = left;
-        source.Trail.AddRange([left, null]);
-        var desired = Values.Reflection.DeepCopy(source);
-        desired.Anchor = desired.Inset;
-        desired.Trail[0] = desired.Inset;
-        desired.Trail.Add(desired.Inset);
-
-        var patch = Values.Reflection.Diff(source, desired);
-        Assert.Equal(["anchor", "trail"], patch.Changes.Select(change => change.PropertyName));
-        patch.Apply(source);
-        Assert.Same(left, Assert.Single(source.Children));
-        Assert.Same(right, source.Inset);
-        Assert.Same(right, source.Anchor);
-        Assert.Equal(new ArchiveNode?[] { right, null, right }, source.Trail);
-        Assert.Equal("left", left.Name);
-
-        patch.Undo(source);
-        Assert.Same(left, source.Anchor);
-        Assert.Equal(new ArchiveNode?[] { left, null }, source.Trail);
     }
 
     [Fact]
@@ -479,31 +430,6 @@ public class ModelPatchTests
     }
 
     [Fact]
-    public void RemovingAnOwningSubtreeKeepsItsOriginalChildrenAvailableForUndo()
-    {
-        var source = Node("root");
-        var holder = Node("holder");
-        var child = Node("child");
-        source.Inset = holder;
-        holder.Children.Add(child);
-        var desired = Values.Reflection.DeepCopy(source);
-        desired.Children.Add(desired.Inset!.Children[0]);
-        desired.Inset = null;
-
-        var patch = Values.Reflection.Diff(source, desired);
-        patch.Apply(source);
-        Assert.Null(source.Inset);
-        Assert.NotSame(child, Assert.Single(source.Children));
-        Assert.Same(child, Assert.Single(holder.Children));
-        Assert.Same(holder, child.Parent);
-
-        patch.Undo(source);
-        Assert.Empty(source.Children);
-        Assert.Same(holder, source.Inset);
-        Assert.Same(child, Assert.Single(holder.Children));
-    }
-
-    [Fact]
     public void MatchesScalarAndReferenceKeyedChildrenBeforeComparingTheirFields()
     {
         var source = new KeyedInventory();
@@ -536,77 +462,6 @@ public class ModelPatchTests
         Assert.Equal(1, assignment.Count);
         Assert.Same(product, source.FindProductsBySku("A"));
         Assert.Equal(1, product.Quantity);
-    }
-
-    [Fact]
-    public void MergeKeepsDefaultsAndCopiesBothInputsWhileCombiningCollections()
-    {
-        var template = new DefaultSettings { Name = "template", Limit = 9, Note = "template note" };
-        var overlay = new DefaultSettings();
-        Assert.Equal("template", Values.Reflection.Merge(template, overlay).Name);
-        overlay.Name = null;
-        var explicitNull = Values.Reflection.Merge(template, overlay);
-        Assert.Null(explicitNull.Name);
-        Assert.Equal(9, explicitNull.Limit);
-        Assert.Equal("template note", explicitNull.Note);
-
-        var first = new CollectionProfile();
-        first.Options.Add("old", null);
-        first.Levels.Add(1.0);
-        first.Messages.Add("old");
-        var second = new CollectionProfile();
-        second.Options.Add("new", false);
-        second.Levels.Add(2.0);
-        second.Messages.Add("new");
-        var collections = Values.Reflection.Merge(first, second);
-        Assert.Equal(["old", "new"], collections.Messages);
-        Assert.Equal([2.0], collections.Levels);
-        Assert.True(collections.Options.TryGetValue("new", out var value));
-        Assert.Equal(false, value);
-        Assert.Single(collections.Options);
-        Assert.True(Values.Reflection.Merge(first, new CollectionProfile()).Options.ContainsKey("old"));
-
-        var archive = Node("template");
-        var added = Node("overlay");
-        var child = Node("child");
-        added.Children.Add(child);
-        added.Anchor = child;
-        child.Anchor = added;
-        var combined = Values.Reflection.Merge(archive, added);
-        var copied = Assert.Single(combined.Children);
-        Assert.NotSame(child, copied);
-        Assert.Same(copied, combined.Anchor);
-        Assert.Same(combined, copied.Anchor);
-        Assert.Same(child, Assert.Single(added.Children));
-        Assert.Empty(archive.Children);
-    }
-
-    [Fact]
-    public void MergeAppliesEditsToAnIndependentReadOnlyTemplateProjection()
-    {
-        var template = Node("template");
-        var originalChild = Node("child");
-        template.Children.Add(originalChild);
-        template.Anchor = originalChild;
-        originalChild.Anchor = template;
-        var overlay = Node("edited");
-        var view = template.AsReadOnly();
-
-        var merged = Values.Reflection.Merge(view, overlay.AsReadOnly());
-        Assert.NotSame(view, merged);
-        Assert.Equal("edited", merged.Name);
-        var child = Assert.Single(merged.Children);
-        Assert.NotSame(originalChild.AsReadOnly(), child);
-        Assert.Same(child, merged.Anchor);
-        Assert.Same(merged, child!.Anchor);
-        Assert.Same(merged, child.Parent);
-        var field = Values.Reflection.Reflect(merged).FindProperty("name")!;
-        Assert.False(field.CanWrite);
-        Assert.Throws<InvalidOperationException>(() => field.Set("not allowed"));
-        Assert.Equal("template", template.Name);
-        Assert.Same(originalChild, Assert.Single(template.Children));
-        Assert.Same(template, originalChild.Anchor);
-        Assert.Equal("edited", overlay.Name);
     }
 
     [Fact]

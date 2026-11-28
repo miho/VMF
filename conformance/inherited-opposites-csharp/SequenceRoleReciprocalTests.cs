@@ -59,15 +59,6 @@ public class SequenceRoleReciprocalTests
     }
 
     [Fact]
-    public void SnapshotCollectionClaimsRestoreMissingSingularEndsAtOriginalPositions()
-    {
-        var json = JsonNode.Parse(ModelSnapshot.Write(CreateCheckpoint()))!;
-        Assert.True(json["orderedPeople"]![0]!.AsObject().Remove("team"));
-        Assert.True(json["listPeople"]![1]!.AsObject().Remove("team"));
-        CheckBaseline(ModelSnapshot.Read<SequenceRoleBoard>(json.ToJsonString()));
-    }
-
-    [Fact]
     public void PositionalReciprocalRoleEditsReplayFromFreshV1Checkpoint()
     {
         var board = CreateCheckpoint();

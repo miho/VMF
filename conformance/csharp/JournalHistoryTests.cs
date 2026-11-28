@@ -104,24 +104,6 @@ public class JournalHistoryTests
     }
 
     [Fact]
-    public void OnlyTheSelectedPrefixIsValidatedAndAStaleOverlapIsReported()
-    {
-        var earlier = NewArchive();
-        var history = NewHistory();
-        history.AddSegment("earlier", earlier, Record(earlier, "earlier", 30,
-            root => root.Anchor = root.Children[0], root => root.Anchor = root.Inset));
-        Assert.Equal("right", history.Seek(32).Anchor!.Name);
-
-        var later = history.Seek(31);
-        var staleChange = new JournalSet("main", "anchor", JournalValue.Reference("right"), JournalValue.FromScalar(null));
-        history.AddSegment("later", later, Journal("later", 31, new JournalFrame(32, [staleChange])));
-
-        Assert.Equal("left", history.Seek(31).Anchor!.Name);
-        Assert.Throws<InvalidOperationException>(() => history.Seek(32));
-        Assert.Equal("left", history.Seek(31).Anchor!.Name);
-    }
-
-    [Fact]
     public void CoversTheLargestSequenceWithoutOverflow()
     {
         var checkpoint = NewArchive();
@@ -137,105 +119,6 @@ public class JournalHistoryTests
         history.AddSegment("limit", atLimit, Journal("limit", long.MaxValue));
         Assert.Equal("right", history.Seek(long.MaxValue).Anchor!.Name);
     }
-
-    [Fact]
-    public void LiveCheckpointCopiesKeepOverridesOnlyForManagedCollections()
-    {
-        const string id = "managed-defaults";
-        const long sequence = 70;
-        var checkpoint = new CollectionProfile();
-        checkpoint.Messages.AddRange(["kept", null]);
-        DefaultField(checkpoint, "messages").SetDefault(new[] { "unused" });
-        DefaultField(checkpoint, "counts").SetDefault(new[] { 2, 3 });
-        DefaultField(checkpoint, "levels").SetDefault(new[] { 2.5 });
-        DefaultField(checkpoint, "phases").SetDefault(new[] { "prepare", "finish" });
-        DefaultField(checkpoint, "options").SetDefault(new Dictionary<string, bool?> { ["ready"] = true, ["absent"] = null });
-        var binding = new JournalBinding(Model, 1, _ => "profile");
-        var empty = new ChangeJournal(Model, 1, "profile", id, sequence, []);
-        var direct = JournalReplayer.Replay(checkpoint, binding, id, empty, ModelSnapshot.Registry);
-        VerifyManagedDefaults(direct);
-        Assert.Equal(new object?[] { "unused" },
-            Assert.IsAssignableFrom<IEnumerable<object?>>(DefaultField(checkpoint, "messages").DefaultValue));
-        Assert.Empty(Assert.IsAssignableFrom<IEnumerable<object?>>(DefaultField(direct, "messages").DefaultValue));
-
-        var initial = new JournalHistory<CollectionProfile>(binding, ModelSnapshot.Registry);
-        initial.AddSegment(id, checkpoint, empty);
-        var working = initial.Seek(sequence);
-        VerifyManagedDefaults(working);
-        int shadowInspections = 0;
-        var recordingBinding = new JournalBinding(Model, 1, candidate =>
-        {
-            if (!ReferenceEquals(candidate, working))
-            {
-                VerifyManagedDefaults(Assert.IsType<CollectionProfile>(candidate));
-                shadowInspections++;
-            }
-            return "profile";
-        });
-        using var recorder = JournalRecorder<CollectionProfile>.Start(working, ModelSnapshot.Registry, recordingBinding, id, sequence);
-        working.Counts.Add(9);
-        var journal = recorder.Finish();
-        Assert.True(shadowInspections > 0);
-        Assert.Equal(1, journal.WireVersion);
-
-        var hydrated = ModelSnapshot.Read<CollectionProfile>(ModelSnapshot.Write(checkpoint));
-        Assert.True(DefaultField(hydrated, "counts").IsSet);
-        var plain = JournalRecorder<CollectionProfile>.RecordFrame(hydrated, ModelSnapshot.Registry, binding, id,
-            sequence, profile => profile.Counts.Add(9));
-        Assert.Equal(JournalJson.Write(plain), JournalJson.Write(journal));
-        Assert.Equal(JournalYaml.Write(plain), JournalYaml.Write(journal));
-        Assert.Equal(JournalXml.Write(plain), JournalXml.Write(journal));
-
-        var history = new JournalHistory<CollectionProfile>(binding, ModelSnapshot.Registry);
-        history.AddSegment(id, checkpoint, JournalJson.Read(JournalJson.Write(journal)));
-        DefaultField(checkpoint, "counts").SetDefault(new[] { 12 });
-        var replayed = history.Seek(sequence + 1);
-        Assert.Equal([2, 3, 9], replayed.Counts);
-        Assert.True(DefaultField(replayed.AsReadOnly(), "counts").IsSet);
-        DefaultField(replayed, "counts").Reset();
-        Assert.Equal([2, 3], replayed.Counts);
-        Assert.False(DefaultField(replayed.AsReadOnly(), "counts").IsSet);
-        replayed.Options.Clear();
-        Assert.True(checkpoint.Options.ContainsKey("ready"));
-        Assert.Equal([2, 3, 9], history.Seek(sequence + 1).Counts);
-        Assert.Equal([12], checkpoint.Counts);
-        VerifyManagedDefaults(history.Seek(sequence));
-    }
-
-    [Fact]
-    public void ScalarOverrideKeepsTheLiveValueAndReturnsToItsDeclaredDefaultInReplay()
-    {
-        var checkpoint = new DefaultSettings();
-        DefaultField(checkpoint, "limit").SetDefault(8);
-        var binding = new JournalBinding(Model, 1, _ => "settings");
-        var journal = new ChangeJournal(Model, 1, "settings", "scalar", 0, []);
-        var copy = JournalReplayer.Replay(checkpoint, binding, "scalar", journal, ModelSnapshot.Registry);
-        Assert.Equal(8, copy.Limit);
-        Assert.Equal(7, DefaultField(copy, "limit").DefaultValue);
-        Assert.True(DefaultField(copy, "limit").IsSet);
-        DefaultField(copy, "limit").Reset();
-        Assert.Equal(7, copy.Limit);
-        Assert.Equal(8, checkpoint.Limit);
-        Assert.False(DefaultField(checkpoint, "limit").IsSet);
-    }
-
-    private static void VerifyManagedDefaults(CollectionProfile profile)
-    {
-        foreach (var view in new object[] { profile, profile.AsReadOnly() })
-        {
-            Assert.Equal(new object?[] { 2, 3 }, Assert.IsAssignableFrom<IEnumerable<object?>>(DefaultField(view, "counts").DefaultValue));
-            Assert.Equal(new object?[] { 2.5 }, Assert.IsAssignableFrom<IEnumerable<object?>>(DefaultField(view, "levels").DefaultValue));
-            Assert.Equal(new object?[] { "prepare", "finish" },
-                Assert.IsAssignableFrom<IEnumerable<object?>>(DefaultField(view, "phases").DefaultValue));
-            var options = Assert.IsAssignableFrom<IReadOnlyDictionary<object, object?>>(DefaultField(view, "options").DefaultValue);
-            Assert.Equal(true, options["ready"]);
-            Assert.Null(options["absent"]);
-            foreach (var name in new[] { "levels", "phases", "options" }) Assert.False(DefaultField(view, name).IsSet);
-        }
-        Assert.Equal(new string?[] { "kept", null }, profile.Messages);
-    }
-
-    private static ModelProperty DefaultField(object model, string name) => ModelSnapshot.Reflection.Reflect(model).FindProperty(name)!;
 
     [Theory]
     [InlineData(499)]

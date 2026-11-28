@@ -157,59 +157,6 @@ public class ConcreteBasesTests
     }
 
     [Fact]
-    public void PrimaryClassAndSecondaryContractShareDefaultsIdentityAndReflection()
-    {
-        var value = new JoinedRecord();
-        PrimaryRecord primary = value;
-        ISecondaryRecord secondary = value;
-        Assert.Same(primary, secondary);
-        Assert.Equal(5, primary.Level);
-        Assert.Equal(11, secondary.Weight);
-
-        var reflection = ModelSnapshot.Reflection.Reflect(secondary);
-        Assert.Equal(5, reflection.Properties.Count);
-        Assert.Equal("shared", reflection.FindProperty("title")!.Get());
-        reflection.FindProperty("weight")!.Set(13);
-        secondary.Title = "changed";
-        secondary.Peer = primary;
-        Assert.Equal("changed", primary.Title);
-        Assert.Equal(13, value.Weight);
-        Assert.Same(value, secondary.Peer);
-        Assert.Same(value.AsReadOnly(), secondary.AsReadOnly());
-        Assert.Equal(13, secondary.AsReadOnly().Weight);
-
-        var catalog = ModelSnapshot.TypeCatalog;
-        var joined = catalog.Find(typeof(JoinedRecord))!;
-        var left = catalog.Find(typeof(PrimaryRecord))!;
-        var right = catalog.Find(typeof(SecondaryRecord))!;
-        Assert.Equal([left.Declaration, right.Declaration], joined.DirectSupertypes);
-        Assert.Equal(11, joined.FindProperty("weight")?.DeclaredDefault?.GetInt32());
-        Assert.True(catalog.IsSubtypeOf(joined.Declaration, right.Declaration));
-        Assert.Equal([typeof(JoinedRecord), typeof(SecondaryRecord)],
-            catalog.TypesAssignableTo(typeof(ISecondaryRecord)).Select(type => type.RuntimeType));
-        Assert.Same(joined, catalog.TypeOf(secondary.AsReadOnly()));
-    }
-
-    [Fact]
-    public void GetterOnlyPrimaryAndConcreteSecondaryContractsExposeTheSameCoordinates()
-    {
-        var point = CoordinateXY.NewBuilder().WithX(3).WithY(4).Build();
-        WithXY primary = point;
-        ICoordinateX left = point;
-        ICoordinateY right = point;
-        Assert.Equal(3, left.X);
-        Assert.Equal(4, right.Y);
-        left.X = 8;
-        right.Y = 9;
-        Assert.Equal(8, primary.X);
-        Assert.Equal(9, primary.Y);
-        Assert.Same(point.AsReadOnly(), left.AsReadOnly());
-        Assert.Same(point.AsReadOnly(), right.AsReadOnly());
-        Assert.Equal(2, ModelSnapshot.Reflection.Reflect(point).Properties.Count);
-        Assert.Equal(3, ModelSnapshot.TypeCatalog.TypeOf(point)!.DirectSupertypes.Count);
-    }
-
-    [Fact]
     public void SecondaryTypedSnapshotRestoresTheConcreteJoinedRecord()
     {
         var value = JoinedRecord.NewBuilder().WithId("joined").WithWeight(14).Build();

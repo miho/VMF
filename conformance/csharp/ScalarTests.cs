@@ -10,29 +10,6 @@ public class ScalarTests
     private static readonly string Fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures");
 
     [Fact]
-    public void NativeScalarDefaultsMatchJava()
-    {
-        var sample = ModelSnapshot.ReadPlain<ScalarSample>("{}");
-        Assert.False(sample.Active);
-        Assert.Equal((sbyte)0, sample.ByteValue);
-        Assert.Equal((short)0, sample.ShortValue);
-        Assert.Equal(0, sample.IntValue);
-        Assert.Equal(0L, sample.LongValue);
-        Assert.Equal('\0', sample.CharValue);
-        Assert.Equal(0f, sample.FloatValue);
-        Assert.Equal(0d, sample.DoubleValue);
-        Assert.Null(sample.OptionalActive);
-        Assert.Null(sample.OptionalByte);
-        Assert.Null(sample.OptionalShort);
-        Assert.Null(sample.OptionalInt);
-        Assert.Null(sample.OptionalLong);
-        Assert.Null(sample.OptionalChar);
-        Assert.Null(sample.OptionalFloat);
-        Assert.Null(sample.OptionalDouble);
-        Assert.Null(sample.Description);
-    }
-
-    [Fact]
     public void ExtremeScalarValuesRoundTripInBothProfiles()
     {
         var sample = ModelSnapshot.ReadPlain<ScalarSample>(

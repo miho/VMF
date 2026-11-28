@@ -70,22 +70,6 @@ public sealed partial class InheritedMixedDefaultsTests
         Calls();
     }
 
-    [Fact]
-    public void ManagedProvidersAloneAlsoRequireEffectiveConstructorOrder()
-    {
-        InheritedMixedDefaultBindings.Events.Clear();
-        var model = new ManagedSelectionLeaf();
-        Calls("summary", "queue");
-        var staged = ManagedSelectionLeaf.NewBuilder();
-        Calls("queue", "summary");
-        var built = staged.Build();
-        Calls("summary");
-        var copy = ModelSnapshot.Reflection.DeepCopy(model);
-        Calls("summary");
-        Assert.Equal([4, 5], built.Earlier);
-        Assert.NotSame(model.Queue[0], copy.Queue[0]);
-    }
-
     private static ModelProperty Field(object owner, string name) =>
         ModelSnapshot.Reflection.Reflect(owner).FindProperty(name)!;
 

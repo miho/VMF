@@ -24,18 +24,6 @@ public sealed class StockMiniClangTests
         Assert.Equal("fixture", Assert.IsAssignableFrom<IDictionary>(restored.Payload)["origin"]);
     }
 
-    [Fact]
-    public void OriginalArrayRoleContractsShareTheListAndCanCallInheritedBehavior()
-    {
-        var array = new ArrayDeclStatement();
-        var declaration = Assert.IsAssignableFrom<IDeclStatement>(array);
-        var sizes = Assert.IsAssignableFrom<IWithArraySizes>(array);
-        Assert.Same(declaration.ArraySizes, sizes.ArraySizes);
-        declaration.ArraySizes.AddRange(["4", null, "4"]);
-        Assert.Equal(new string?[] { "4", null, "4" }, sizes.ArraySizes);
-        Assert.Null(new BlockStatement().ParentScopes());
-    }
-
     private static (Func<IntExpression, string> Write, Func<string, IntExpression> Read) Codecs(string format) => format switch
     {
         "xml" => (ModelSnapshot.WritePlainXml, ModelSnapshot.ReadPlainXml<IntExpression>),

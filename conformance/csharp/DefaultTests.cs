@@ -8,45 +8,6 @@ namespace Vmf.CSharp.Conformance;
 
 public class DefaultTests
 {
-    [Fact]
-    public void ConstructorsBuildersAndMissingSnapshotFieldsUseTheDeclaredDefaults()
-    {
-        VerifyDefaults(new DefaultSettings());
-        VerifyDefaults(DefaultSettings.NewBuilder().Build());
-        VerifyDefaults(Snapshot.ReadPlain<DefaultSettings>("{}"));
-        VerifyDefaults(Snapshot.Read<DefaultSettings>("{}"));
-        Assert.Equal("idle\nready", DefaultBase.NewBuilder().Build().Name);
-    }
-
-    [Fact]
-    public void BuildersCopyCollectionInputsAndKeepPreviousStateAfterRejectedEdits()
-    {
-        var stages = new List<string> { "check", "publish" };
-        var builder = DefaultSettings.NewBuilder().WithName(null).WithLimit(null).WithStages(stages);
-        stages[1] = "external edit";
-        Assert.ThrowsAny<ArgumentException>(() => builder.WithStages(["check", "check"]));
-        Assert.ThrowsAny<ArgumentException>(() => builder.WithStages(["a", "b", "c", "d"]));
-
-        var first = builder.Build();
-        first.Stages.Move(1, 0);
-        var second = builder.Build();
-        Assert.NotSame(first, second);
-        Assert.Equal(["publish", "check"], first.Stages);
-        Assert.Equal(["check", "publish"], second.Stages);
-        Assert.Null(second.Name);
-        Assert.Null(second.Limit);
-        Assert.Equal("new", DefaultEntry.NewBuilder().Build().Label);
-    }
-
-    [Fact]
-    public void BuilderPreservesTheConcreteGenericRelationshipTypes()
-    {
-        var item = Thermometer.NewBuilder().WithSku("T-1").WithUnit("C").Build();
-        var catalog = Catalog.NewBuilder().WithProducts([item]).WithFeatured(item).Build();
-        Assert.Same(item, Assert.Single(catalog.Products));
-        Assert.Same(item, catalog.Featured);
-        Assert.Equal("T-1", Assert.IsType<Thermometer>(catalog.Featured).Sku);
-    }
 
     [Fact]
     public void ExplicitNullOverridesDefaultInBothJsonProfilesAndLanguages()

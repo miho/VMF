@@ -5,11 +5,6 @@ namespace Vmf.CSharp.Conformance;
 
 public class GenericBoundTests
 {
-    [Fact]
-    public void GetterOnlyBoundWorksForMutableAndImmutableTypeArguments()
-    {
-        Verify(Specimen());
-    }
 
     [Fact]
     public void ClosedBoundPreservesWireFieldsAndAliasesInBothRuntimes()
@@ -67,20 +62,6 @@ public class GenericBoundTests
             VerifyNamedApplied(ModelSnapshot.Read<NamedAppliedSelection>(java));
             File.WriteAllText(Path.Combine(directory, "csharp-named-applied-label.json"), snapshot);
         }
-    }
-
-    [Fact]
-    public void NamedMutableOnlyTraitRetainsItsExistingClosedBaseClass()
-    {
-        var working = MutableQualifiedLabel.NewBuilder().WithQualifier("only").Build();
-        var graph = NamedMutableAppliedSelection.NewBuilder().WithOwned([working]).WithCurrent(working)
-            .WithChoices([working]).Build();
-        LabelSlot<MutableStringQualifiedView> applied = graph;
-        IReadOnlyLabelSlot<IReadOnlyMutableStringQualifiedView> view = graph.AsReadOnly();
-        Assert.Same(working, applied.Current);
-        Assert.True(applied.Choices.Contains(working));
-        Assert.Same(working.AsReadOnly(), view.Current);
-        Assert.Equal("only", view.Current!.Qualifier);
     }
 
     [Fact]

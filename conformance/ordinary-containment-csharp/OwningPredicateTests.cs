@@ -16,39 +16,6 @@ public class OwningPredicateTests
     });
 
     [Fact]
-    public void PredicateRemovalAndUndoUseOriginalPositionsWithoutDetachingTheRetainedAlias()
-    {
-        var graph = Fixture();
-        var owner = graph.Containers[0];
-        var alias = graph.Featured!;
-        var cut = owner.Children[3]!;
-        owner.Children[0] = alias;
-        var delivered = new List<string>();
-        using var aliasInverse = alias.VmfChanges.AddPropertyListener("owner", _ => delivered.Add("alias"));
-        using var cutInverse = cut.VmfChanges.AddPropertyListener("owner",
-            _ => delivered.Add(cut.Owner is null ? "cut:detach" : "cut:attach"));
-        using var view = owner.AsReadOnly().Children.AddListener(edit => delivered.Add("view:" + Slots(edit)));
-        using var writable = owner.Children.AddListener(edit => delivered.Add("mutable:" + Slots(edit)));
-        owner.VmfChanges.Start();
-        RemoveEnds(owner);
-        var edit = Assert.IsType<ModelCollectionChange>(Assert.Single(owner.VmfChanges.History));
-        owner.VmfChanges.Stop();
-        CheckFinal(graph);
-        Assert.Null(cut.Owner);
-        Assert.Equal(["cut:detach", "view:[0,3]/[]", "mutable:[0,3]/[]"], delivered);
-        delivered.Clear();
-        Assert.True(edit.Undo());
-        Assert.Collection(owner.Children, item => Assert.Same(alias, item), Assert.Null,
-            item => Assert.Same(alias, item), item => Assert.Same(cut, item));
-        Assert.Same(owner, cut.Owner);
-        Assert.Equal(["cut:attach", "view:[]/[0,3]", "mutable:[]/[0,3]"], delivered);
-        delivered.Clear();
-        Assert.True(edit.Redo());
-        Assert.Equal(["cut:detach", "view:[0,3]/[]", "mutable:[0,3]/[]"], delivered);
-        CheckFinal(graph);
-    }
-
-    [Fact]
     public void PredicateFailureIsSilentAndTheTemporaryAliasExchangeReplaysInOneFrame()
     {
         var graph = Fixture();

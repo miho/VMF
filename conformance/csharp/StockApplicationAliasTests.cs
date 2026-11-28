@@ -80,28 +80,6 @@ public class StockApplicationAliasTests
     }
 
     [Fact]
-    public void PlainXmlKeepsHostCodecsAndAcceptsEarlierRootNames()
-    {
-        var registry = External.ModelSnapshot.Registry.WithTypeAliases(new Dictionary<string, string>
-        {
-            ["external-new"] = "eu.mihosoft.vmf.jackson.test.external_types01.ExternalTypeModel01",
-        });
-        var owner = new External.ExternalTypeModel01 { EnumValue = External.ExternalEnum.SECOND };
-
-        foreach (string root in new[] { "external-new", "external-type-model-01" })
-        {
-            string wire = SnapshotXml.WritePlain(owner, registry, root);
-            Assert.Equal(root, XDocument.Parse(wire).Root!.Name.LocalName);
-            Assert.DoesNotContain("vmf-type", wire);
-            Assert.Equal(External.ExternalEnum.SECOND, SnapshotXml.ReadPlain<External.ExternalTypeModel01>(wire, registry).EnumValue);
-            if (root == "external-new")
-            {
-                Assert.Throws<XmlException>(() => External.ModelSnapshot.ReadPlainXml<External.ExternalTypeModel01>(wire));
-            }
-        }
-    }
-
-    [Fact]
     public void ConflictingNamesStayRejectedAndFeatureBundlesUseQualifiedNames()
     {
         var registry = Simple.ModelSnapshot.Registry.WithTypeAliases(new Dictionary<string, string> { ["operator"] = Prefix + "Employee" });

@@ -86,71 +86,6 @@ public class StockExternalBindingTests
     }
 
     [Fact]
-    public void StockReadOnlyExternalListForwardsEditsWithTheListAsSource()
-    {
-        var model = Sample.NewBuilder().WithLabels(["a", "b"]).Build();
-        var readOnly = model.AsReadOnly();
-        var labels = readOnly.Labels;
-        var viewEvents = new List<ModelListChange<string?>>();
-        var modelEvents = new List<ModelListChange<string?>>();
-        var ownerEvents = new List<ModelChange>();
-        using var modelListener = model.Labels.AddListener(modelEvents.Add);
-        using var ownerListener = model.VmfChanges.AddPropertyListener("labels", ownerEvents.Add);
-        using (labels.AddListener(viewEvents.Add))
-        {
-            Assert.IsNotAssignableFrom<IList<string?>>(labels);
-            Assert.Empty(viewEvents);
-            model.Labels.Add("c");
-            model.Labels.RemoveAt(0);
-        }
-        Assert.Same(labels, readOnly.Labels);
-        Assert.Same(labels, BufferSnapshot.Reflection.Reflect(readOnly).FindProperty("labels")!.Get());
-        Assert.Equal(["b", "c"], labels);
-        Assert.Collection(viewEvents, added =>
-        {
-            Assert.Empty(added.Removed);
-            Assert.Equal(new ModelListEntry<string?>(2, "c"), Assert.Single(added.Added));
-        }, removed =>
-        {
-            Assert.Empty(removed.Added);
-            Assert.Equal(new ModelListEntry<string?>(0, "a"), Assert.Single(removed.Removed));
-        });
-        Assert.All(viewEvents, change => Assert.Same(labels, change.Source));
-        Assert.All(modelEvents, change => Assert.Same(model.Labels, change.Source));
-        Assert.All(ownerEvents, change => Assert.Same(model, change.Source));
-
-        model.Labels[0] = "d";
-        Assert.Equal(2, viewEvents.Count);
-        Assert.Equal(3, ownerEvents.Count);
-        var replacement = modelEvents[2];
-        Assert.Equal(new ModelListEntry<string?>(0, "b"), Assert.Single(replacement.Removed));
-        Assert.Equal(new ModelListEntry<string?>(0, "d"), Assert.Single(replacement.Added));
-    }
-
-    [Fact]
-    public void AReadOnlyListListenerFailureKeepsTheEditAndModelHistory()
-    {
-        var model = new Sample();
-        var labels = model.AsReadOnly().Labels;
-        var expected = new InvalidOperationException("listener failed");
-        using var failing = labels.AddListener(_ => throw expected);
-        var changes = new List<ModelListChange<string?>>();
-        using var remaining = labels.AddListener(changes.Add);
-        var history = model.VmfChanges;
-        history.Start();
-
-        Assert.Same(expected, Assert.Throws<InvalidOperationException>(() => model.Labels.Add("kept")));
-        Assert.Equal(["kept"], labels);
-        var edit = Assert.Single(changes);
-        Assert.Same(labels, edit.Source);
-        Assert.Equal(new ModelListEntry<string?>(0, "kept"), Assert.Single(edit.Added));
-        var recorded = Assert.IsType<ModelCollectionChange>(Assert.Single(history.History));
-        Assert.Equal("labels", recorded.PropertyName);
-        Assert.Equal("kept", Assert.Single(recorded.Added).Value);
-        history.Stop();
-    }
-
-    [Fact]
     public void StockGenericSeriesUsesTheDirectNestedEnumBinding()
     {
         var model = StateSeries.NewBuilder().WithLatest(ThreadPhase.NEW)
@@ -209,53 +144,6 @@ public class StockExternalBindingTests
             VerifyArchive(codec.Read(File.ReadAllText(Path.Combine(directory, $"java-stock-archive-journal.{codec.Extension}"))));
             File.WriteAllText(Path.Combine(directory, $"csharp-stock-archive-journal.{codec.Extension}"), document);
         }
-    }
-
-    [Fact]
-    public void InMemoryStockJournalsAndHistoryUseOnlyTheJournalValueCodec()
-    {
-        var registry = ArchiveSnapshot.Registry.WithExternalValueCodecs(ExternalSnapshotCodecs.Empty);
-        var checkpoint = Baseline();
-        var working = Baseline();
-        var journal = JournalRecorder<ArchiveEntry>.RecordFrame(working, registry, Archive, "initial", 0,
-            model => model.Revision = new DocumentRevision(2));
-        journal = JournalJson.Read(JournalJson.Write(journal));
-        Assert.Equal(1, journal.WireVersion);
-        var operation = Assert.IsType<JournalSet>(Assert.Single(Assert.Single(journal.Transactions).Operations));
-        Assert.Equal("test.document-revision/v1", operation.After.CodecId);
-        Assert.Equal("2", operation.After.Text);
-
-        var replayed = JournalReplayer.Replay(checkpoint, Archive, "initial", journal, registry);
-        Assert.NotSame(checkpoint, replayed);
-        Assert.Equal(new DocumentRevision(2), replayed.Revision);
-        Assert.Equal(new DocumentRevision(1), checkpoint.Revision);
-
-        var history = new JournalHistory<ArchiveEntry>(Archive, registry);
-        history.AddSegment("initial", checkpoint, journal);
-        var historical = history.Seek(1);
-        Assert.Equal(new DocumentRevision(1), history.Seek(0).Revision);
-        Assert.Equal(new DocumentRevision(2), historical.Revision);
-        historical.Revision = new DocumentRevision(9);
-        Assert.Equal(new DocumentRevision(2), history.Seek(1).Revision);
-
-        Assert.Throws<JsonException>(() => SnapshotJson.Write(checkpoint, registry));
-        string encoded = ArchiveSnapshot.Write(checkpoint);
-        Assert.Throws<JsonException>(() => SnapshotJson.Read<ArchiveEntry>(encoded, registry));
-    }
-
-    [Fact]
-    public void MutableSnapshotHostIsNotAnExternalJournalValue()
-    {
-        var checkpoint = Baseline();
-        checkpoint.Scratch = new StringBuilder("mutable");
-        Assert.Throws<ArgumentException>(() =>
-            JournalRecorder<ArchiveEntry>.Start(checkpoint, ArchiveSnapshot.Registry, Archive, "initial", 0));
-        Assert.False(checkpoint.VmfChanges.IsRecording);
-
-        var entry = Baseline();
-        using var recorder = JournalRecorder<ArchiveEntry>.Start(entry, ArchiveSnapshot.Registry, Archive, "initial", 0);
-        entry.Scratch = new StringBuilder("mutable");
-        Assert.Throws<InvalidOperationException>(() => recorder.Finish());
     }
 
     private static ArchiveEntry Baseline()

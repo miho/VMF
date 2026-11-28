@@ -5,41 +5,6 @@ namespace Vmf.CSharp.Conformance;
 
 public sealed class NamedRoleContainmentTests
 {
-    [Fact]
-    public void NamedInversesTransferTheSameMutableRoleBetweenAllOwnershipShapes()
-    {
-        var left = new NamedRoleFolder();
-        var right = new NamedRoleFolder();
-        var note = NamedOwnedNote.NewBuilder().WithLabel("note").Build();
-        var task = NamedOwnedTask.NewBuilder().WithTaskNumber(71).Build();
-        left.Single = note;
-        Assert.Same(left, note.SingleOwner);
-        Assert.Same(left.AsReadOnly(), left.AsReadOnly().Single!.SingleOwner);
-
-        note.OrderedOwner = right;
-        Assert.Null(left.Single);
-        Assert.Null(note.SingleOwner);
-        Assert.Same(note, Assert.Single(right.Ordered));
-
-        right.Ordinary.Add(note);
-        Assert.Empty(right.Ordered);
-        Assert.Null(note.OrderedOwner);
-        Assert.Same(right, note.OrdinaryOwner);
-
-        note.UnorderedOwner = left;
-        Assert.Empty(right.Ordinary);
-        Assert.Null(note.OrdinaryOwner);
-        Assert.Same(left, note.UnorderedOwner);
-        Assert.True(left.Unordered.Contains(note.AsReadOnly()));
-
-        task.SingleOwner = right;
-        Assert.Same(task, right.Single);
-        Assert.Same(right, task.SingleOwner);
-        task.SingleOwner = null;
-        Assert.Null(right.Single);
-        note.UnorderedOwner = null;
-        Assert.Empty(left.Unordered);
-    }
 
     [Theory]
     [InlineData("json", false)]

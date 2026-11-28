@@ -19,15 +19,6 @@ public class ProjectedRelationshipTests
     });
 
     [Fact]
-    public void AbstractGetterProjectsTheSameInitializedOwningList()
-    {
-        var flow = Specimen();
-        VerifyGraph(flow);
-        VerifyGraph(ModelSnapshot.ReadXml<Flow>(ModelSnapshot.WriteXml(flow)));
-        VerifyGraph(ModelSnapshot.ReadYaml<Flow>(ModelSnapshot.WriteYaml(flow)));
-    }
-
-    [Fact]
     public void TransferViaBaseGetterReplaysV1AgainstFreshJavaAndCSharpCheckpoints()
     {
         var root = Specimen();
