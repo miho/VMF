@@ -15,7 +15,7 @@ sourceFiles...)` does the same. Each model namespace becomes one `Model.g.cs`: `
 becomes the namespace `Eu.Mihosoft.Vmf.Portable.Tree` in `Eu/Mihosoft/Vmf/Portable/Tree/Model.g.cs`. Each
 namespace has a static `ModelSnapshot` class for documents, reflection and copies.
 
-Generated code targets .NET 8 and depends on the `Vmf.Runtime` library (`csharp-runtime/`).
+Generated code targets .NET 10 and depends on the `Vmf.Runtime` library (`csharp-runtime/`).
 `./gradlew :vmf:packCSharpRuntime` packs it as `core/build/target-runtimes/Vmf.Runtime.<version>.nupkg`; it is
 not published to nuget.org yet.
 

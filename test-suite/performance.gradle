@@ -163,7 +163,7 @@ def buildPerformanceCSharp = tasks.register('buildPerformanceCSharp', Exec) {
 }
 // Four processors and workstation garbage collection, as the Java lane limits its JVMs.
 performanceLane('CSharp', 'csharp',
-        ['dotnet', new File(csharpLane, 'bin/Release/net8.0/VmfPerformance.dll').absolutePath],
+        ['dotnet', new File(csharpLane, 'bin/Release/net10.0/VmfPerformance.dll').absolutePath],
         [DOTNET_PROCESSOR_COUNT: '4', DOTNET_gcServer: '0'], buildPerformanceCSharp)
 
 def typescriptLane = file("${performanceDir}/typescript")

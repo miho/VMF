@@ -4,7 +4,7 @@ The example generates all three targets from [Workshop and Station](src/main/vmf
 [Catalog](src/main/vmf/eu/mihosoft/vmf/example/workshops/vmfmodel/Catalog.java),
 and [ExternalInventory](src/main/vmf/eu/mihosoft/vmf/example/workshops/vmfmodel/ExternalInventory.java).
 Use the repository Gradle wrapper with the VMF Java toolchains, a .NET SDK
-that can build and run .NET 8, and Node.js 20 or newer with npm. The TypeScript
+that can build and run .NET 10, and Node.js 20 or newer with npm. The TypeScript
 check installs the compiler from its lockfile. The TypeScript runtime has no
 runtime package dependencies.
 
@@ -84,7 +84,7 @@ The generator CLI accepts the target, output directory, and Java source paths.
 
 The TypeScript files import the [local runtime package](../../typescript-runtime)
 as `@vmf/runtime`. The [example package](typescript/package.json) shows how to
-link it. Compile the C# output into a .NET 8 project that references
+link it. Compile the C# output into a .NET 10 project that references
 [csharp-runtime/Vmf.Runtime.csproj](../../csharp-runtime/Vmf.Runtime.csproj).
 
 Generated Java and C# files are under `build/generated` in this example.

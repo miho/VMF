@@ -303,7 +303,7 @@ public sealed partial class ModelProperty
     public bool IsContainer => property.Field.InverseType is not null;
     public bool IsContainment => property.Snapshot?.IsContainment == true;
     public bool IsReference => property.Snapshot?.IsReference == true;
-    public bool IsCollection => property.Snapshot is { } field && (field.IsCollection || field.IsMap);
+    public bool IsCollection => property.Snapshot is { } snapshot && (snapshot.IsCollection || snapshot.IsMap);
     public bool IsOrdered => property.Field.Ordered;
     public bool IsUnique => property.Field.Unique;
     public int LowerBound => property.Field.LowerBound;

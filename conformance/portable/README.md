@@ -21,7 +21,7 @@ conformance/portable/
 
 ```
 ./gradlew :vmf:runPortableJava          # Java
-./gradlew :vmf:runPortableCSharp        # C# (.NET 8)
+./gradlew :vmf:runPortableCSharp        # C# (.NET 10)
 ./gradlew :vmf:runPortableTypeScript    # TypeScript (Node.js 22 or newer)
 ./gradlew :vmf:verifyPortableContract   # all three
 ./gradlew :vmf:runPortableJava -PportableFilter=containment/   # only matching scenario ids

@@ -30,7 +30,7 @@ The tasks above measure the Java runtime. The C# and the TypeScript runtime have
 | Reports in `build/reports/performance` | `<mode>.json` | `csharp/<mode>.json` | `typescript/<mode>.json` |
 | Cases in `test-suite/src/performance` | `java/perf/ModelScenarios.java` | `csharp/ModelScenarios.cs` | `typescript/model-scenarios.ts` |
 
-`performanceBaselineAllTargets`, `performanceTestAllTargets` and `performanceReportAllTargets` run the three lanes one after the other. The C# lane needs the .NET 8 SDK, the TypeScript lane Node.js with npm. The C# worker runs with workstation garbage collection and four processors, as the Java lane limits its JVMs; the TypeScript worker runs with Node's defaults. A baseline records the version of the language runtime and is rejected on another one.
+`performanceBaselineAllTargets`, `performanceTestAllTargets` and `performanceReportAllTargets` run the three lanes one after the other. The C# lane needs the .NET 10 SDK, the TypeScript lane Node.js with npm. The C# worker runs with workstation garbage collection and four processors, as the Java lane limits its JVMs; the TypeScript worker runs with Node's defaults. A baseline records the version of the language runtime and is rejected on another one.
 
 A case has the same name, graph and operation count in every lane that has it, so the lanes can be read side by side. The lanes differ where the languages do:
 
