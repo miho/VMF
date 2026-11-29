@@ -3,9 +3,12 @@ package eu.mihosoft.vmf.jackson;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.*;
+import com.fasterxml.jackson.databind.introspect.AnnotatedClass;
+import com.fasterxml.jackson.databind.introspect.NopAnnotationIntrospector;
 import com.fasterxml.jackson.databind.jsontype.TypeSerializer;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.NumericNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ser.BeanSerializerModifier;
 import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 import com.fasterxml.jackson.databind.deser.BeanDeserializerModifier;
@@ -90,11 +93,12 @@ public class VMFJacksonModule extends SimpleModule {
                 @Override
                 public void serialize(ChangeJournal value, JsonGenerator gen, SerializerProvider provider)
                         throws IOException {
+                    ObjectNode tree = VMFJournalCodec.toTree(value);
                     if (isInstanceOf(gen, "com.fasterxml.jackson.dataformat.xml.ser.ToXmlGenerator")) {
-                        throw JsonMappingException.from(gen,
-                                "Use VMFJournalCodec.write(journal, VMFDocumentFormat.XML) for XML journal encoding.");
+                        VMFJournalXmlJackson.write(tree, gen);
+                        return;
                     }
-                    provider.defaultSerializeValue(VMFJournalCodec.toTree(value), gen);
+                    provider.defaultSerializeValue(tree, gen);
                 }
             };
 
@@ -104,12 +108,17 @@ public class VMFJacksonModule extends SimpleModule {
                 public ChangeJournal deserialize(JsonParser parser, DeserializationContext context)
                         throws IOException {
                     String format = parser.getCodec() == null ? "" : parser.getCodec().getFactory().getFormatName();
+                    JsonNode tree;
                     if ("XML".equals(format)) {
-                        throw JsonMappingException.from(parser,
-                                "Use VMFJournalCodec.read(xml, VMFDocumentFormat.XML) for XML journal decoding.");
+                        try {
+                            tree = VMFJournalXmlJackson.read(parser);
+                        } catch (IOException ex) {
+                            throw JsonMappingException.from(parser, ex.getMessage(), ex);
+                        }
+                    } else {
+                        if (parser.currentToken() == null) parser.nextToken();
+                        tree = GenericBuilderDeserializer.STRICT_MODEL_TREE.deserialize(parser, context);
                     }
-                    if (parser.currentToken() == null) parser.nextToken();
-                    JsonNode tree = GenericBuilderDeserializer.STRICT_MODEL_TREE.deserialize(parser, context);
                     try {
                         return VMFJournalCodec.fromTree(tree);
                     } catch (IOException ex) {
@@ -304,6 +313,20 @@ public class VMFJacksonModule extends SimpleModule {
                 } catch (NoSuchMethodException e) {
                     return false;
                 }
+            }
+        });
+    }
+
+    @Override
+    public void setupModule(SetupContext context) {
+        super.setupModule(context);
+        context.insertAnnotationIntrospector(new NopAnnotationIntrospector() {
+            @Override
+            public PropertyName findRootName(AnnotatedClass ac) {
+                if (ChangeJournal.class.equals(ac.getRawType())) {
+                    return PropertyName.construct(ChangeJournal.FORMAT);
+                }
+                return null;
             }
         });
     }

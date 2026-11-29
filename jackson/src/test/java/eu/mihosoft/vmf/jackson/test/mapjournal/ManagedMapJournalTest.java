@@ -26,7 +26,9 @@ package eu.mihosoft.vmf.jackson.test.mapjournal;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import eu.mihosoft.vmf.jackson.VMFDocumentFormat;
+import eu.mihosoft.vmf.jackson.VMFJacksonModule;
 import eu.mihosoft.vmf.jackson.VMFJournalCodec;
 import eu.mihosoft.vmf.runtime.core.VObject;
 import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal;
@@ -104,6 +106,13 @@ class ManagedMapJournalTest {
             assertFalse(checkpoint.getCounts().containsKey(textKey));
             assertNull(checkpoint.getCounts().get(""));
         }
+        XmlMapper xmlMapper = new XmlMapper();
+        xmlMapper.registerModule(VMFJacksonModule.newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL));
+        String xmlViaMapper = xmlMapper.writeValueAsString(journal);
+        var fromMapperXml = xmlMapper.readValue(xmlViaMapper, ChangeJournal.class);
+        assertEquals(VMFJournalCodec.write(journal), VMFJournalCodec.write(fromMapperXml));
+        assertEquals(VMFJournalCodec.write(journal),
+                VMFJournalCodec.write(VMFJournalCodec.read(xmlViaMapper, VMFDocumentFormat.XML)));
     }
 
     @Test
@@ -124,6 +133,12 @@ class ManagedMapJournalTest {
             assertEquals(Map.of("initial", 1), replayed.getChildren().get(0).getCounts());
             assertTrue(checkpoint.getChildren().isEmpty());
         }
+        XmlMapper xmlMapper = new XmlMapper();
+        xmlMapper.registerModule(VMFJacksonModule.newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL));
+        String xmlViaMapper = xmlMapper.writeValueAsString(journal);
+        var decodedXml = xmlMapper.readValue(xmlViaMapper, ChangeJournal.class);
+        var replayedXml = JournalReplayer.replay(checkpoint, BINDING, "base", decodedXml);
+        assertEquals(Map.of("initial", 1), replayedXml.getChildren().get(0).getCounts());
     }
 
     @Test

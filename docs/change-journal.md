@@ -7,7 +7,7 @@ version. Readers reject other envelope versions, including `2` through `6`
 from earlier previews. Once the format is stable, each supported version
 will keep its own reader and writer so newer releases can read old journals.
 
-`JournalRecorder` captures native VMF changes as immutable records. `VMFJournalCodec` writes and reads those records in JSON, YAML, and XML (and `VMFJacksonModule` also serializes/deserializes `ChangeJournal` directly in JSON and YAML). `JournalReplayer` resolves IDs in a copy of a checkpoint and returns the replayed root.
+`JournalRecorder` captures native VMF changes as immutable records. `VMFJournalCodec` writes and reads those records in JSON, YAML, and XML (and `VMFJacksonModule` also serializes/deserializes `ChangeJournal` directly via `ObjectMapper`, `YAMLMapper`, and `XmlMapper`). `JournalReplayer` resolves IDs in a copy of a checkpoint and returns the replayed root.
 
 ### Zero-boilerplate binding with `@Id`
 
@@ -96,7 +96,7 @@ property name, even when the element types differ. The receiving list
 validates its own bounds and null rules, reports its own displaced values,
 and updates its own inverse links.
 
-`VMFJacksonModule` rejects serialization and deserialization of live `Change` objects, but supports `ChangeJournal` directly in JSON and YAML (delegating to the canonical `VMFJournalCodec` envelope). Use `VMFJournalCodec.write()` and `VMFJournalCodec.read()` for explicit JSON, YAML, or XML handling. The envelope preserves ordered transaction sequences and stores stable IDs for affected objects and reference payloads.
+`VMFJacksonModule` rejects serialization and deserialization of live `Change` objects, but supports `ChangeJournal` directly in JSON, YAML, and XML (`ObjectMapper`, `YAMLMapper`, and `XmlMapper`), producing and reading the same canonical version 1 envelope as `VMFJournalCodec`. Use `VMFJournalCodec.write()` and `VMFJournalCodec.read()` when you want standalone encoding/decoding without configuring a mapper (including hardened DOM parsing for untrusted XML). The envelope preserves ordered transaction sequences and stores stable IDs for affected objects and reference payloads.
 
 The deprecated `ModelDiff.apply(source, diff)` accepts changes bound to the original source. Pass that same source as the first argument. Use a change journal for recorded edits that need to replay from an independent checkpoint.
 

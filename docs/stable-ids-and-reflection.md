@@ -102,7 +102,7 @@ ChangeJournal journal = JournalRecorder.recordFrame(working, binding, checkpoint
     model.setPrimaryVessel(v2);
 });
 
-// Direct JSON/YAML serialization through VMFJacksonModule (or VMFJournalCodec for JSON/YAML/XML):
+// Direct JSON/YAML/XML serialization through VMFJacksonModule (or VMFJournalCodec):
 ObjectMapper mapper = new ObjectMapper().registerModule(
         VMFJacksonModule.newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL)
                 .withModelWireTypeAliases(Plant.class)

@@ -57,18 +57,18 @@ import java.util.regex.Pattern;
 /** Projects the journal envelope onto XML before the common wire validation runs. */
 final class VMFJournalXml {
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
-    private static final Map<String, String> ARRAY_ENTRIES = Map.ofEntries(
+    static final Map<String, String> ARRAY_ENTRIES = Map.ofEntries(
             Map.entry("transactions", "transaction"), Map.entry("operations", "operation"), Map.entry("indices", "index"),
             Map.entry("before", "value"), Map.entry("after", "value"), Map.entry("created", "creation"),
             Map.entry("values", "value"), Map.entry("beforeEntries", "entry"), Map.entry("afterEntries", "entry"),
             Map.entry("entries", "entry"), Map.entry("mapProperties", "mapProperty"),
             Map.entry("typedMapProperties", "mapProperty"), Map.entry("setProperties", "setProperty"));
-    private static final Set<String> OBJECTS = Set.of("model", "base", "transaction", "operation", "creation", "value",
+    static final Set<String> OBJECTS = Set.of("model", "base", "transaction", "operation", "creation", "value",
             "entry", "mapProperty", "typedKey", "setProperty");
-    private static final Set<String> TEXT = Set.of("id", "root", "checkpoint", "kind", "target", "property",
+    static final Set<String> TEXT = Set.of("id", "root", "checkpoint", "kind", "target", "property",
             "type", "name", "codec", "text", "key");
-    private static final Set<String> NUMBERS = Set.of("version", "sequence", "index");
-    private static final Pattern INTEGER = Pattern.compile("-?(0|[1-9][0-9]{0,18})");
+    static final Set<String> NUMBERS = Set.of("version", "sequence", "index");
+    static final Pattern INTEGER = Pattern.compile("-?(0|[1-9][0-9]{0,18})");
 
     private VMFJournalXml() {
     }
@@ -238,12 +238,30 @@ final class VMFJournalXml {
         if (attributes != 1 || !"base64".equals(element.getAttribute("encoding"))) {
             throw invalid(element, "unexpected attributes or null text");
         }
+        return decodeBase64(text, element.getTagName());
+    }
+
+    static JsonNode decodeBase64(String text, String elementName) throws IOException {
         try {
             var utf8 = ByteBuffer.wrap(Base64.getDecoder().decode(text));
             return NODES.textNode(StandardCharsets.UTF_8.newDecoder().decode(utf8).toString());
         } catch (IllegalArgumentException | CharacterCodingException exception) {
-            throw invalid(element, "expected UTF-8 base64 text");
+            throw invalid(elementName, "expected UTF-8 base64 text");
         }
+    }
+
+    static JsonNode parseInteger(String text, String elementName) throws IOException {
+        String trimmed = text.trim();
+        if (!INTEGER.matcher(trimmed).matches()) throw invalid(elementName, "expected a decimal integer");
+        try {
+            return NODES.numberNode(Long.parseLong(trimmed));
+        } catch (NumberFormatException exception) {
+            throw invalid(elementName, "expected a 64-bit integer");
+        }
+    }
+
+    static IOException invalid(String elementName, String message) {
+        return new IOException("Invalid journal XML at <" + elementName + ">: " + message);
     }
 
     private static List<Element> childElements(Element element) throws IOException {

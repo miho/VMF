@@ -202,16 +202,112 @@ class StableIdAndJournalBindingTest {
         assertEquals("Updated", replayedFromModuleYaml.getName());
         assertSame(replayedFromModuleYaml.getVessels().get(1), replayedFromModuleYaml.getPrimaryVessel());
 
-        // XML on ObjectMapper gives a clear message directing callers to VMFJournalCodec
+        // Direct ChangeJournal serialization & deserialization via VMFJacksonModule in XML (canonical <vmf-journal>)
         XmlMapper xml = xmlMapper();
-        JsonMappingException xmlError = assertThrows(JsonMappingException.class, () -> xml.writeValueAsString(journal));
-        assertTrue(xmlError.getMessage().contains("VMFJournalCodec"), xmlError.getMessage());
+        String moduleXml = xml.writeValueAsString(journal);
+        assertTrue(moduleXml.startsWith("<vmf-journal>") && moduleXml.endsWith("</vmf-journal>"), moduleXml);
+        assertTrue(moduleXml.contains("<transactions><transaction>"), moduleXml);
 
-        // VMFJournalCodec XML still works seamlessly with JournalBinding.forModel
+        // Cross-interchange between XmlMapper and VMFJournalCodec XML
+        ChangeJournal decodedByCodec = VMFJournalCodec.read(moduleXml, VMFDocumentFormat.XML);
+        Plant replayedCodecFromModuleXml = JournalReplayer.replay(checkpoint, binding, "cp-0", decodedByCodec);
+        assertSame(replayedCodecFromModuleXml.getVessels().get(1), replayedCodecFromModuleXml.getPrimaryVessel());
+        assertEquals(SENSOR_2, replayedCodecFromModuleXml.getWatchedSensors().get(0).getUid());
+
         String codecXml = VMFJournalCodec.write(journal, VMFDocumentFormat.XML);
-        Plant replayedFromXml = JournalReplayer.replay(
-                checkpoint, binding, "cp-0", VMFJournalCodec.read(codecXml, VMFDocumentFormat.XML));
-        assertSame(replayedFromXml.getVessels().get(1), replayedFromXml.getPrimaryVessel());
+        ChangeJournal decodedByXmlMapper = xml.readValue(codecXml, ChangeJournal.class);
+        assertEquals(VMFJournalCodec.write(journal), VMFJournalCodec.write(decodedByXmlMapper));
+        Plant replayedModuleFromCodecXml = JournalReplayer.replay(checkpoint, binding, "cp-0", decodedByXmlMapper);
+        assertSame(replayedModuleFromCodecXml.getVessels().get(1), replayedModuleFromCodecXml.getPrimaryVessel());
+
+        ChangeJournal roundTrippedModuleXml = xml.readValue(moduleXml, ChangeJournal.class);
+        assertEquals(VMFJournalCodec.write(journal), VMFJournalCodec.write(roundTrippedModuleXml));
+    }
+
+    public static final class JournalEnvelope {
+        public String label;
+        public ChangeJournal journal;
+    }
+
+    @Test
+    void xmlMapperChangeJournalHandlesSpecialTextPrettyPrintingStrictDuplicatesNestedAndRejections() throws Exception {
+        Plant checkpoint = Plant.newBuilder()
+                .withId("plant-xml")
+                .withName("Initial")
+                .withVessels(Vessel.newBuilder().withId("v-1").withLabel("A").withVolume(1.0).build())
+                .build();
+        ModelJournalBinding binding = JournalBinding.forModel("plant.xml", 1, Plant.class);
+
+        Plant working = checkpoint.vmf().content().deepCopy();
+        ChangeJournal journal;
+        try (JournalRecorder recorder = JournalRecorder.start(working, binding, "cp-xml", 10L)) {
+            working.setName(null);
+            recorder.publishFrame();
+            working.setName("");
+            recorder.publishFrame();
+            working.setName("   ");
+            recorder.publishFrame();
+            working.setName("\t\n");
+            recorder.publishFrame();
+            working.setName("line1\r\nline2\u0007Grüße🔧");
+            recorder.publishFrame();
+            journal = recorder.finish();
+        }
+
+        XmlMapper prettyStrictXml = xmlMapper();
+        prettyStrictXml.enable(com.fasterxml.jackson.databind.SerializationFeature.INDENT_OUTPUT);
+        prettyStrictXml.enable(com.fasterxml.jackson.core.JsonGenerator.Feature.STRICT_DUPLICATE_DETECTION);
+
+        String written = prettyStrictXml.writeValueAsString(journal);
+        assertTrue(written.contains("null=\"true\""), written);
+        assertTrue(written.contains("encoding=\"base64\""), written);
+
+        // Codec reads XmlMapper output identically
+        ChangeJournal fromCodec = VMFJournalCodec.read(written, VMFDocumentFormat.XML);
+        assertEquals(VMFJournalCodec.write(journal), VMFJournalCodec.write(fromCodec));
+
+        // XmlMapper reads both its own pretty output and canonical VMFJournalCodec XML
+        ChangeJournal fromPretty = prettyStrictXml.readValue(written, ChangeJournal.class);
+        assertEquals(VMFJournalCodec.write(journal), VMFJournalCodec.write(fromPretty));
+        ChangeJournal fromCanonical = prettyStrictXml.readValue(
+                VMFJournalCodec.write(journal, VMFDocumentFormat.XML), ChangeJournal.class);
+        assertEquals(VMFJournalCodec.write(journal), VMFJournalCodec.write(fromCanonical));
+
+        Plant replayed = JournalReplayer.replay(checkpoint, binding, "cp-xml", fromPretty);
+        assertEquals("line1\r\nline2\u0007Grüße🔧", replayed.getName());
+
+        // Empty journal (transactions empty)
+        ChangeJournal empty = JournalRecorder.recordFrame(
+                checkpoint.vmf().content().deepCopy(), binding, "cp-empty", 0L, model -> {});
+        String emptyXml = prettyStrictXml.writeValueAsString(empty);
+        assertEquals(VMFJournalCodec.write(empty),
+                VMFJournalCodec.write(prettyStrictXml.readValue(emptyXml, ChangeJournal.class)));
+        assertEquals(VMFJournalCodec.write(empty),
+                VMFJournalCodec.write(VMFJournalCodec.read(emptyXml, VMFDocumentFormat.XML)));
+
+        // Nested ChangeJournal inside a regular XML wrapper POJO
+        JournalEnvelope envelope = new JournalEnvelope();
+        envelope.label = "batch-1";
+        envelope.journal = journal;
+        String wrappedXml = prettyStrictXml.writeValueAsString(envelope);
+        JournalEnvelope restoredEnvelope = prettyStrictXml.readValue(wrappedXml, JournalEnvelope.class);
+        assertEquals("batch-1", restoredEnvelope.label);
+        assertEquals(VMFJournalCodec.write(journal), VMFJournalCodec.write(restoredEnvelope.journal));
+
+        // Strict rejections on invalid XML
+        XmlMapper xml = xmlMapper();
+        assertThrows(JsonMappingException.class, () -> xml.readValue(
+                written.replace("<vmf-journal>", "<wrong-root>").replace("</vmf-journal>", "</wrong-root>"),
+                ChangeJournal.class));
+        assertThrows(JsonMappingException.class, () -> xml.readValue(
+                written.replace("<transaction>", "<wrongItem>").replace("</transaction>", "</wrongItem>"),
+                ChangeJournal.class));
+        assertThrows(JsonMappingException.class, () -> xml.readValue(
+                written.replace("<version>1</version>", "<version>1</version><version>1</version>"),
+                ChangeJournal.class));
+        assertThrows(JsonMappingException.class, () -> xml.readValue(
+                written.replace("<version>1</version>", "<version bad=\"1\">1</version>"),
+                ChangeJournal.class));
     }
 
     @Test

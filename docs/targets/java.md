@@ -113,7 +113,7 @@ Mutable types declaring `@Id` (`String` or `UUID`) use their declared `@Id` valu
 and omit synthetic `@vmf-id` (`J7`); types without `@Id` fall back to synthetic `@vmf-id`. Without
 `withReferences(true)` the documents are plain (`J5`): references to mutable objects are rejected, or left out with
 `withReferences(VMFJacksonModule.ReferenceMode.OMIT)`. References to immutable values are written by value in every
-mode. `VMFJacksonModule` also serializes and deserializes `ChangeJournal` directly in JSON and YAML, and
+mode. `VMFJacksonModule` also serializes and deserializes `ChangeJournal` directly in JSON, YAML, and XML, and
 `JournalBinding.forModel(modelId, version, Root.class)` builds a zero-boilerplate binding from `@Id` metadata.
 
 ## Validation (L)
