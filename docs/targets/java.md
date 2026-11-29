@@ -5,7 +5,7 @@ restate what VMF's Java code does. This page says how each rule appears in the g
 (T1, C2, ...) refer to the contract.
 
 Claimed modules: core, views, events, history, reflection, equality-modes, json, validation, collections,
-externals, behavior.
+externals, behavior, traversal.
 
 ## Generating
 
@@ -142,3 +142,18 @@ VMF creates one instance per object and delegation class when the object first n
 it applies the declared defaults (B3). `x.vmf().behavior().set(behavior)` replaces the behavior of one object;
 the replacement implements the generated `<Type>.Behavior` (B4). A builder sets every property after the hook
 ran, so what the hook set does not survive `newBuilder()...build()` (the contract leaves this unspecified).
+
+## Traversal (G)
+
+| Rule | Java |
+|---|---|
+| traverse (G1, G2) | `x.vmf().content().stream(strategy)` or `iterator(strategy)` with `VIterator.IterationStrategy.CONTAINMENT_TREE`, `UNIQUE_NODE` (default), or `UNIQUE_PROPERTY`; works on read-only views too |
+| enter/exit visitor (G3) | `VIterator.of(x, traversalListener, strategy)` drained via `hasNext()`/`next()` |
+| writable cursor (G4–G6) | `VIterator` from `x.vmf().content().iterator(strategy)`: `set(replacement)`, `add(inserted)`, `isAddSupported()`; rejects edits on read-only views, immutable objects, root, cycles, and stale edges (`ConcurrentModificationException`) |
+
+## Target-specific features (outside the portable contract)
+
+Java is the generator host (Gradle & Maven plugins, IntelliJ integration, `vmfedit`) and additionally offers
+XML/YAML snapshots via `vmf-jackson`, Draft-07 JSON Schema generation, feature bundles, V1 preview change journals
+with diff/merge/patches, `ModelValidator` application rules & reference following, shallow copy, list `sort`/`removeIf`,
+JavaBeans `PropertyChangeListener`, raw VCollections list listeners, and native transactions.

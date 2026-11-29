@@ -24,7 +24,7 @@ public static class PortableRunner
     private static readonly HashSet<string> Capabilities = new(StringComparer.Ordinal)
     {
         "core", "views", "events", "history", "reflection", "equality-modes", "json", "validation", "collections",
-        "externals", "behavior",
+        "externals", "behavior", "traversal",
     };
 
     /// <summary>Modules that do not apply to the language, with the reason.</summary>
@@ -274,6 +274,7 @@ internal sealed class Execution(string model)
         "nativeNotEqual", "same", "notSame", "copy", "readOnly", "instanceOf", "notInstanceOf", "listen", "unlisten",
         "events", "record", "recorded", "undoAll", "redoAll", "properties", "annotations", "write", "read", "calls",
         "document", "validate", "put", "putAll", "removeKey", "find", "call", "replaceBehavior",
+        "traverse", "visit", "openCursor", "cursorNext", "cursorReplace", "cursorInsert", "cursorRejectReadOnly",
     ];
 
     private static readonly Dictionary<string, ModelReflectionRegistry> Registries = new(StringComparer.Ordinal);
@@ -285,6 +286,7 @@ internal sealed class Execution(string model)
     private readonly Dictionary<string, IDisposable> subscriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<ModelChange>> undone = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> documents = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ModelGraphCursor> cursors = new(StringComparer.Ordinal);
     private int step;
 
     private string Namespace => PortableRunner.BaseNamespace + char.ToUpperInvariant(model[0]) + model[1..];
@@ -586,8 +588,153 @@ internal sealed class Execution(string model)
             case "replaceBehavior":
                 ReplaceBehavior(Json.Text(node["replaceBehavior"]), Json.Text(node["with"]));
                 break;
+            case "traverse":
+                CheckTraverse(node);
+                break;
+            case "visit":
+                CheckVisit(node);
+                break;
+            case "openCursor":
+            {
+                object root = Resolve(Json.Text(node["openCursor"]))
+                    ?? throw new ArgumentNullException("root");
+                ModelTraversalStrategy strategy = TraversalStrategy(node["strategy"] is null ? "uniqueNode" : Json.Text(node["strategy"]));
+                var registry = Registry(root);
+                cursors[Json.Text(node["as"])] = strategy == ModelTraversalStrategy.ContainmentTree
+                    ? registry.OpenContainmentCursor(root)
+                    : registry.OpenGraphCursor(root, strategy);
+                break;
+            }
+            case "cursorNext":
+                CursorNext(node);
+                break;
+            case "cursorReplace":
+            {
+                var cursor = Cursor(Json.Text(node["cursorReplace"]));
+                object? replacement = node["obj"] is null ? null : Resolve(Json.Text(node["obj"]));
+                cursor.ReplaceCurrent(replacement);
+                break;
+            }
+            case "cursorInsert":
+            {
+                var cursor = Cursor(Json.Text(node["cursorInsert"]));
+                object? inserted = node["obj"] is null ? null : Resolve(Json.Text(node["obj"]));
+                cursor.InsertAfterCurrent(inserted);
+                break;
+            }
+            case "cursorRejectReadOnly":
+            {
+                object root = Resolve(Json.Text(node["cursorRejectReadOnly"]))
+                    ?? throw new ArgumentNullException("root");
+                ModelTraversalStrategy strategy = TraversalStrategy(node["strategy"] is null ? "containmentTree" : Json.Text(node["strategy"]));
+                var registry = Registry(root);
+                using var cursor = strategy == ModelTraversalStrategy.ContainmentTree
+                    ? registry.OpenContainmentCursor(root)
+                    : registry.OpenGraphCursor(root, strategy);
+                int advance = node["advance"] is null ? 1 : Json.Int(node["advance"]);
+                for (int i = 0; i < advance; i++)
+                {
+                    if (!cursor.MoveNext())
+                    {
+                        throw new ScenarioFailure("cursor ended before step " + (i + 1));
+                    }
+                }
+                object? replacement = node["obj"] is null ? null : Resolve(Json.Text(node["obj"]));
+                cursor.ReplaceCurrent(replacement);
+                break;
+            }
             default:
                 throw new ScenarioFailure("unsupported operation " + operation);
+        }
+    }
+
+    private static ModelTraversalStrategy TraversalStrategy(string name) => name switch
+    {
+        "containmentTree" => ModelTraversalStrategy.ContainmentTree,
+        "uniqueNode" => ModelTraversalStrategy.UniqueNode,
+        "uniqueProperty" => ModelTraversalStrategy.UniqueProperty,
+        _ => throw new ScenarioFailure("unknown traversal strategy '" + name + "'"),
+    };
+
+    private ModelGraphCursor Cursor(string name) =>
+        cursors.TryGetValue(name, out var cursor) ? cursor : throw new ScenarioFailure("unknown cursor '" + name + "'");
+
+    private void CheckTraverse(JsonObject node)
+    {
+        object root = Resolve(Json.Text(node["traverse"])) ?? throw new ScenarioFailure("cannot traverse null");
+        var strategy = TraversalStrategy(node["strategy"] is null ? "uniqueNode" : Json.Text(node["strategy"]));
+        bool requireReadOnly = Json.Bool(node["readOnly"]);
+        var actual = Registry(root).Traverse(root, strategy).ToList();
+        var expected = node["objs"]!.AsArray().Select(item => Resolve(Json.Text(item))).ToList();
+        if (actual.Count != expected.Count)
+        {
+            throw new ScenarioFailure("expected " + expected.Count + " traversed objects, found " + actual.Count);
+        }
+        for (int i = 0; i < expected.Count; i++)
+        {
+            object found = actual[i];
+            if (requireReadOnly && !Reflect(found).IsReadOnly)
+            {
+                throw new ScenarioFailure("traversed object at index " + i + " is not read-only");
+            }
+            if (!ReferenceEquals(found, expected[i]))
+            {
+                throw new ScenarioFailure("traversed object mismatch at index " + i);
+            }
+        }
+    }
+
+    private void CheckVisit(JsonObject node)
+    {
+        object root = Resolve(Json.Text(node["visit"])) ?? throw new ScenarioFailure("cannot visit null");
+        var strategy = TraversalStrategy(node["strategy"] is null ? "uniqueNode" : Json.Text(node["strategy"]));
+        var actual = new List<(string Kind, object Node)>();
+        Registry(root).Visit(root, item => actual.Add(("enter", item)), item => actual.Add(("exit", item)), strategy);
+        var expected = node["trace"]!.AsArray();
+        if (actual.Count != expected.Count)
+        {
+            throw new ScenarioFailure("expected " + expected.Count + " visit callbacks, found " + actual.Count);
+        }
+        for (int i = 0; i < expected.Count; i++)
+        {
+            string entry = Json.Text(expected[i]);
+            int colon = entry.IndexOf(':');
+            string kind = entry[..colon];
+            object? wanted = Resolve(entry[(colon + 1)..]);
+            if (actual[i].Kind != kind || !ReferenceEquals(actual[i].Node, wanted))
+            {
+                throw new ScenarioFailure("visit trace mismatch at " + i + ": expected " + entry + ", got " + actual[i].Kind);
+            }
+        }
+    }
+
+    private void CursorNext(JsonObject node)
+    {
+        var cursor = Cursor(Json.Text(node["cursorNext"]));
+        if (Json.Bool(node["done"]))
+        {
+            if (cursor.MoveNext())
+            {
+                throw new ScenarioFailure("expected cursor to be exhausted, but it had another element");
+            }
+            return;
+        }
+        if (!cursor.MoveNext())
+        {
+            throw new ScenarioFailure("expected cursor to yield an element, but it was exhausted");
+        }
+        object? expected = Resolve(Json.Text(node["obj"]));
+        if (!ReferenceEquals(cursor.Current, expected))
+        {
+            throw new ScenarioFailure("cursor yielded unexpected object");
+        }
+        if (node.ContainsKey("canInsertAfter"))
+        {
+            bool expectedInsert = Json.Bool(node["canInsertAfter"]);
+            if (cursor.CanInsertAfter != expectedInsert)
+            {
+                throw new ScenarioFailure("expected canInsertAfter=" + expectedInsert + ", got " + cursor.CanInsertAfter);
+            }
         }
     }
 

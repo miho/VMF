@@ -135,6 +135,42 @@
         {"copy": "b", "as": "copy"},
         {"check": "copy.origin", "value": "first"}
       ]
+    },
+    {
+      "id": "copied-and-read-objects-have-independent-default-behaviors",
+      "requires": ["behavior", "json"],
+      "rules": ["B2", "Q3", "J4"],
+      "steps": [
+        {"new": "a", "type": "Counter"},
+        {"call": "a.add", "args": [1], "result": 6},
+        {"call": "a.calls", "result": 1},
+        {"copy": "a", "as": "copy"},
+        {"call": "copy.calls", "result": 0},
+        {"call": "copy.add", "args": [2], "result": 7},
+        {"call": "copy.calls", "result": 1},
+        {"call": "a.calls", "result": 1},
+        {"write": "a", "as": "d", "plain": true},
+        {"read": "d", "type": "Counter", "as": "loaded", "plain": true},
+        {"call": "loaded.calls", "result": 0},
+        {"call": "a.calls", "result": 1}
+      ]
+    },
+    {
+      "id": "inherited-behavior-methods-follow-live-state-and-multiple-supertypes",
+      "requires": ["behavior"],
+      "rules": ["B5", "B1"],
+      "steps": [
+        {"new": "s", "type": "Square", "with": {"name": "alpha", "side": 3}},
+        {"new": "t", "type": "Tile", "with": {"name": "beta", "side": 4}},
+        {"call": "s.describe", "result": "shape alpha"},
+        {"call": "t.describe", "result": "tile beta"},
+        {"set": "s.name", "value": "gamma"},
+        {"set": "t.name", "value": "delta"},
+        {"call": "s.describe", "result": "shape gamma"},
+        {"call": "t.describe", "result": "tile delta"},
+        {"new": "o", "type": "OwnHooked"},
+        {"call": "o.firstRole", "result": "first role"}
+      ]
     }
   ]
 }

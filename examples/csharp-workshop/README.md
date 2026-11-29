@@ -101,72 +101,17 @@ Java Jackson.
 
 ## Supported C# and TypeScript declarations
 
-Both targets support mutable models, single inheritance, named model-bounded
-generic specializations, string, boolean, 32- and 64-bit integer, and double
-properties, scalar lists, single-valued and ordered list containment including
-recursive types and container properties declared on base types, single-valued
-and ordered list references with or without an opposite, unbounded unordered
-identity reference sets, literal scalar defaults, content equality, and deep
-copies. Both reject containment cycles. Multiplicity validation runs over
-containment. The [portable contract](../../conformance/portable/CONTRACT.md)
-scenarios check this shared behavior on Java, C#, and TypeScript.
+Both C# and TypeScript implement all applicable modules of the
+[portable VMF contract](../../conformance/portable/CONTRACT.md) (`core`, `views`, `events`, `history`, `reflection`,
+`equality-modes`/`identity-equality`, `json`, `validation`, `collections`, `externals`, `behavior`, and `traversal`).
+The Workshop example focuses on the shared mutable model subset and three-way JSON interchange; `:vmf:verifyPortableContract`
+verifies all 85 shared rules across Java, C#, and TypeScript, and `:vmf:verifyTypeScriptStockModels` generates and
+type-checks all 72 stock model packages.
 
-TypeScript represents `long` as `bigint`. Every model object offers
-`vmfChanges` for local and recursive listeners and for recording edits that
-can be undone and redone. A TypeScript class extends one model supertype and
-implements further interface-only ones; `instanceof` works for all of them.
-`asReadOnly()` returns a live read-only view typed by a generated
-`ReadOnly<Type>` interface. `@Immutable` types are classes created with all
-their values (`new Type({ ... })`) and frozen; snapshots write them by value.
-`vmfType` lists a type's properties and annotations. TypeScript has no
-equality modes: JavaScript compares objects by identity, and content equality
-is the `contentEquals` method.
+For the exact API mapping and target-specific capabilities of each language (including C#'s XML/YAML snapshots,
+Draft-07 JSON Schema, builders, feature bundles, `INotifyPropertyChanged`, and V1 preview change journals), see:
 
-The C# backend also generates live read-only projections of these mutable
-models and standalone immutable types with scalar properties and single
-immutable references. It preserves shared immutable values in snapshots.
-C# supports all Java primitive and boxed scalar types and validates
-multiplicity, range, Unicode length, and portable pattern constraints. It exposes
-the VMF issue code and JSON Pointer path as ModelCode and ModelPath.
-Floating-point range boundaries use the JVM running the generator. The shared
-fixtures use Java 11 for generation and validation. C# also supports recursive
-ordered identity containment, singular containment, exact reciprocal endpoints
-with inherited concrete types, and ordered reference sets and sequences.
-Sequences preserve repeated identities and null slots in reference-aware JSON.
-Mutable C# models also support scalar sequences, ordered and unordered scalar
-sets, and concrete scalar maps. JSON uses objects for string-keyed maps and
-typed key-value arrays for other scalar keys. Managed collections preserve
-VMF equality and distinguish an absent entry from a present null.
-Keyed containment generates typed lookups on mutable models and their live
-read-only views. The tests cover scalar keys and forward model-reference keys.
-
-Mutable models provide `NewBuilder()` and typed `With...` methods.
-Portable scalar literal defaults apply to new instances and omitted JSON fields.
-An explicit null overrides a nullable default and survives a snapshot round trip.
-
-Use `VmfChanges` on a mutable C# model for local, recursive, and filtered
-observation. The change stream includes scalar and direct reference
-assignments, containment edits and reparenting, scalar collection edits, and edits to non-owning reference
-collections. Recording exposes live read-only history and transaction lists.
-Individual edits and groups support undo and redo. If the model state changes
-between recorded edits, an undo can apply some entries before encountering
-a stale value.
-
-The VMF journal feature preview uses envelope version 1 in JSON, YAML, and
-XML. V1 covers scalar and reference assignments, positional collection edits,
-managed maps, scalar and reference sets, and introductions of new mutable
-objects and immutable values. Use a reference-aware checkpoint when replay
-needs shared model identities.
-`JournalRecorder<T>` captures changes from a working model and checks each
-published frame on a private copy. `Finish()` publishes pending edits.
-Disposing a recorder keeps applied edits and omits the pending frame.
-`JournalReplayer` checks the checkpoint identity and the expected old values
-before returning a fresh model.
-See the [journal behavior and format](../../docs/change-journal.md).
-
-The backends report unsupported declarations before writing output. The C#
-backend also supports compatible model composition, configured validation
-rules, and delegates with CLR bindings. The TypeScript Workshop covers the
-shared mutable subset and its plain and reference-aware JSON exchange. The
-[C# conformance suite](../../conformance/README.md) lists the additional
-declarations, formats, and operations that have executable coverage.
+- [Java language mapping](../../docs/targets/java.md)
+- [C# language mapping](../../docs/targets/csharp.md)
+- [TypeScript language mapping](../../docs/targets/typescript.md)
+- [C# conformance areas and feature decisions](../../conformance/TEST-AREAS.md)

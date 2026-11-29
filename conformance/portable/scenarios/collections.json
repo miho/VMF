@@ -24,7 +24,7 @@
     {
       "id": "set-equality-ignores-order",
       "from": "MultiplicityTest.setsPublishMembershipAndIgnoreOrder",
-      "rules": ["K1", "K6"],
+      "rules": ["K1", "K7"],
       "requires": ["collections"],
       "steps": [
         {"new": "c1", "type": "Catalog", "with": {"tags": ["a", "b"]}},
@@ -59,7 +59,7 @@
     {
       "id": "map-put-replaces-in-place",
       "from": "ManagedSettingsTest.replacementAndClonePreserveIterationOrderAcrossDefaultKeys",
-      "rules": ["K3"],
+      "rules": ["K4"],
       "requires": ["collections"],
       "steps": [
         {"new": "c", "type": "Catalog"},
@@ -82,7 +82,7 @@
     },
     {
       "id": "map-with-integer-keys",
-      "rules": ["K3"],
+      "rules": ["K4"],
       "requires": ["collections"],
       "steps": [
         {"new": "c", "type": "Catalog"},
@@ -96,7 +96,7 @@
     {
       "id": "bounded-collections-reject-overflow",
       "from": "MultiplicityTest.orderedSetAdditionsFilterDuplicatesBeforeCheckingCapacity",
-      "rules": ["K4"],
+      "rules": ["K5"],
       "requires": ["collections"],
       "steps": [
         {"new": "c", "type": "Catalog"},
@@ -126,7 +126,7 @@
     },
     {
       "id": "bounded-lists-reject-null",
-      "rules": ["K4"],
+      "rules": ["K5"],
       "requires": ["collections"],
       "steps": [
         {"new": "c", "type": "Catalog"},
@@ -138,7 +138,7 @@
     {
       "id": "ordinary-lists-and-model-collections-are-not-bounded",
       "from": "CollectionContractTest.boundsDescribeTheFinishedContainmentTree",
-      "rules": ["K4"],
+      "rules": ["K5"],
       "requires": ["collections"],
       "steps": [
         {"new": "c", "type": "Catalog"},
@@ -154,7 +154,7 @@
     {
       "id": "keyed-lookup",
       "from": "KeyedPropertyTest.attachedEntriesHaveUniqueEditableKeysAcrossMutableAndReadOnlyViews",
-      "rules": ["K5"],
+      "rules": ["K6"],
       "requires": ["collections"],
       "steps": [
         {"new": "a", "type": "Item", "with": {"sku": "a"}},
@@ -169,7 +169,7 @@
     {
       "id": "keyed-entries-need-unique-keys",
       "from": "KeyedPropertyTest.attachedEntriesHaveUniqueEditableKeysAcrossMutableAndReadOnlyViews",
-      "rules": ["K5"],
+      "rules": ["K6"],
       "requires": ["collections"],
       "steps": [
         {"new": "c", "type": "Catalog"},
@@ -194,7 +194,7 @@
     {
       "id": "keyed-key-edits-are-checked",
       "from": "KeyedPropertyTest.attachedEntriesHaveUniqueEditableKeysAcrossMutableAndReadOnlyViews",
-      "rules": ["K5"],
+      "rules": ["K6"],
       "requires": ["collections"],
       "steps": [
         {"new": "a", "type": "Item", "with": {"sku": "a"}},
@@ -215,7 +215,7 @@
     {
       "id": "keyed-move-checks-the-destination",
       "from": "KeyedPropertyTest.clonedAndMovedEntriesResolveWithinTheirCurrentOwner",
-      "rules": ["K5", "C2"],
+      "rules": ["K6", "C2"],
       "requires": ["collections"],
       "steps": [
         {"new": "a", "type": "Item", "with": {"sku": "x"}},
@@ -237,7 +237,7 @@
     {
       "id": "keyed-by-model-reference-uses-identity",
       "from": "KeyedPropertyTest.referenceKeysUseIdentityAndValuesRetainTheirOwnRelationships",
-      "rules": ["K5"],
+      "rules": ["K6"],
       "requires": ["collections"],
       "steps": [
         {"new": "i1", "type": "Item", "with": {"sku": "same"}},
@@ -258,7 +258,7 @@
     {
       "id": "copies-and-equality-of-sets-and-maps",
       "from": "ManagedSettingsTest.buildersAndCopiesOwnIndependentMaps",
-      "rules": ["K6", "Q1", "Q3"],
+      "rules": ["K7", "Q1", "Q3"],
       "requires": ["collections"],
       "steps": [
         {"new": "a", "type": "Item", "with": {"sku": "a"}},
@@ -289,7 +289,7 @@
     {
       "id": "read-only-views-of-collections",
       "from": "ManagedSettingsTest.entryWritesUseTheObservedViewAndInvalidBatchesHaveNoEffect",
-      "rules": ["K7", "V1", "V2"],
+      "rules": ["K8", "V1", "V2"],
       "requires": ["collections", "views"],
       "steps": [
         {"new": "a", "type": "Item", "with": {"sku": "a"}},
@@ -314,7 +314,7 @@
     {
       "id": "immutable-values-hold-sets-and-maps",
       "from": "ManagedSettingsTest.buildersAndCopiesOwnIndependentMaps",
-      "rules": ["K7", "V3"],
+      "rules": ["K8", "V3"],
       "requires": ["collections", "views"],
       "steps": [
         {"new": "s", "type": "Settings", "with": {"flags": ["a", "b", "a"], "steps": ["x", "y"],
@@ -337,7 +337,7 @@
     {
       "id": "set-and-map-events",
       "from": "CollectionContractTest.nativeSetChangesHaveMembershipSemanticsAndReadOnlySources",
-      "rules": ["K8", "E1"],
+      "rules": ["K9", "E1"],
       "requires": ["collections", "events"],
       "steps": [
         {"new": "c", "type": "Catalog"},
@@ -372,7 +372,7 @@
     {
       "id": "set-and-map-undo-redo",
       "from": "CollectionContractTest.undoOfARemovalRespectsMembersAddedSinceTheChange",
-      "rules": ["K9", "H1", "H2", "H3"],
+      "rules": ["K10", "H1", "H2", "H3"],
       "requires": ["collections", "history"],
       "steps": [
         {"new": "c", "type": "Catalog", "with": {"tags": ["t"]}},
@@ -395,7 +395,7 @@
     },
     {
       "id": "documents-of-sets-and-maps",
-      "rules": ["K10", "J1"],
+      "rules": ["K11", "J1"],
       "requires": ["collections", "json"],
       "steps": [
         {"new": "c", "type": "Catalog", "with": {"tags": ["a"], "codes": [7], "stages": ["s1", "s2"],
@@ -421,7 +421,7 @@
     },
     {
       "id": "read-sets-and-maps-from-another-writer",
-      "rules": ["K10", "J4"],
+      "rules": ["K11", "J4"],
       "requires": ["collections", "json"],
       "steps": [
         {"read": {"json": {"ports": {"b": 2, "a": 1, "10": 3}, "tags": ["x", "y"],
@@ -434,7 +434,7 @@
     },
     {
       "id": "readers-reject-repeated-keys-and-members",
-      "rules": ["K10", "K5"],
+      "rules": ["K11", "K6"],
       "requires": ["collections", "json"],
       "steps": [
         {"read": {"json": {"labels": [{"key": 1, "value": "a"}, {"key": 1, "value": "b"}]}}, "type": "Catalog",
@@ -447,7 +447,7 @@
     },
     {
       "id": "keyed-documents-with-reference-keys",
-      "rules": ["K10", "K5", "J2"],
+      "rules": ["K11", "K6", "J2"],
       "requires": ["collections", "json"],
       "steps": [
         {"new": "i", "type": "Item", "with": {"sku": "a"}},
@@ -468,7 +468,7 @@
     {
       "id": "reference-sets-hold-each-object-once",
       "from": "ReferenceEndsTest.boundedPositionalReferencesKeepTheirListAndSetSemantics",
-      "rules": ["K2", "R4"],
+      "rules": ["K3", "K2", "R4"],
       "requires": ["collections"],
       "steps": [
         {"new": "p", "type": "Picks"},
@@ -492,7 +492,7 @@
     {
       "id": "reference-set-with-opposite",
       "from": "ReferenceEndsTest",
-      "rules": ["K2", "R1", "R3"],
+      "rules": ["K3", "R1", "R3"],
       "requires": ["collections"],
       "steps": [
         {"new": "t", "type": "Team"},
@@ -609,6 +609,43 @@
         {"new": "h", "type": "FrozenPresets", "with": {"tags": ["x"]}},
         {"check": "h.tags", "values": ["x"]},
         {"notEqual": ["f", "g"]}
+      ]
+    },
+    {
+      "id": "bulk-set-and-map-clear-and-put-all-events",
+      "rules": ["K9", "E6"],
+      "requires": ["collections", "events"],
+      "steps": [
+        {"new": "c", "type": "Catalog"},
+        {"listen": "c", "as": "L", "scope": "local"},
+        {"add": "c.tags", "values": ["a", "b"]},
+        {"events": "L", "are": [{"on": "c", "prop": "tags", "kind": "add", "values": ["a", "b"]}]},
+        {"clear": "c.tags"},
+        {"events": "L", "are": [{"on": "c", "prop": "tags", "kind": "remove", "values": ["a", "b"]}]},
+        {"putAll": "c.ports", "entries": [["http", 80], ["ssh", 22]]},
+        {"events": "L", "are": [{"on": "c", "prop": "ports", "kind": "add", "keys": ["http", "ssh"], "values": [80, 22]}]},
+        {"clear": "c.ports"},
+        {"events": "L", "are": [{"on": "c", "prop": "ports", "kind": "remove", "keys": ["http", "ssh"], "values": [80, 22]}]}
+      ]
+    },
+    {
+      "id": "undo-and-redo-of-set-and-map-clear",
+      "rules": ["K10", "H2", "H3"],
+      "requires": ["collections", "history"],
+      "steps": [
+        {"new": "c", "type": "Catalog", "with": {"tags": ["x", "y"]}},
+        {"putAll": "c.ports", "entries": [["a", 1], ["b", null]]},
+        {"record": "c"},
+        {"clear": "c.tags"},
+        {"clear": "c.ports"},
+        {"check": "c.tags", "size": 0},
+        {"check": "c.ports", "size": 0},
+        {"undoAll": "c"},
+        {"check": "c.tags", "values": ["x", "y"], "unordered": true},
+        {"check": "c.ports", "entries": [["a", 1], ["b", null]], "unordered": true},
+        {"redoAll": "c"},
+        {"check": "c.tags", "size": 0},
+        {"check": "c.ports", "size": 0}
       ]
     }
   ]

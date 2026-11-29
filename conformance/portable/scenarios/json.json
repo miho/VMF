@@ -235,6 +235,37 @@
         {"read": {"json": {"visible": true, "answer": 42}}, "type": "WithDefaultValues", "as": "defaulted"},
         {"check": "defaulted.name", "value": "my name"}
       ]
+    },
+    {
+      "id": "subtype-wire-alias-and-qualified-name-round-trip",
+      "requires": ["json"],
+      "rules": ["J3", "J4"],
+      "steps": [
+        {"new": "t", "type": "Tool", "with": {"name": "saw", "size": 5}},
+        {"new": "p", "type": "Part", "with": {"name": "bolt", "code": "B2"}},
+        {"new": "s", "type": "Section", "with": {"name": "bench", "items": [{"obj": "t"}, {"obj": "p"}]}},
+        {"write": "s", "as": "d"},
+        {"document": "d", "is": {"name": "bench", "items": [
+          {"@vmf-type": "tool", "name": "saw", "size": 5},
+          {"@vmf-type": "eu.mihosoft.vmf.portable.documents.Part", "name": "bolt", "code": "B2"}
+        ]}},
+        {"read": "d", "type": "Section", "as": "copy"},
+        {"instanceOf": "copy.items[0]", "type": "Tool"},
+        {"instanceOf": "copy.items[1]", "type": "Part"},
+        {"equal": ["s", "copy"]}
+      ]
+    },
+    {
+      "id": "rejects-external-reference-inside-reference-list",
+      "requires": ["json"],
+      "rules": ["J6"],
+      "steps": [
+        {"new": "inside", "type": "Item", "with": {"name": "in"}},
+        {"new": "outside", "type": "Item", "with": {"name": "out"}},
+        {"new": "s", "type": "Section", "with": {"name": "s", "items": [{"obj": "inside"}]}},
+        {"new": "c", "type": "Catalog", "with": {"sections": [{"obj": "s"}], "highlights": [{"obj": "inside"}, {"obj": "outside"}]}},
+        {"write": "c", "as": "d", "fails": true}
+      ]
     }
   ]
 }

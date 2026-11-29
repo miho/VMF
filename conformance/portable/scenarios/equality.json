@@ -350,7 +350,7 @@
       "model": "equalitymodes",
       "from": "EqualsTest.testEqualsInstance, testEqualInstanceEq",
       "requires": ["equality-modes"],
-      "rules": ["N1"],
+      "rules": ["N1", "N2"],
       "steps": [
         {"new": "t1", "type": "Target", "with": {"name": "ref name 1"}},
         {"new": "t2", "type": "Target", "with": {"name": "ref name 2"}},
@@ -384,6 +384,21 @@
       ]
     },
     {
+      "id": "identity-equality-for-copies-under-content-modes",
+      "model": "equalitymodes",
+      "requires": ["identity-equality"],
+      "rules": ["N1", "N3", "Q1", "Q3"],
+      "steps": [
+        {"new": "child", "type": "DefaultEqChild", "with": {"name": "x"}},
+        {"new": "orig", "type": "DefaultEq", "with": {"name": "root", "children": [{"obj": "child"}]}},
+        {"copy": "orig", "as": "copied"},
+        {"nativeNotEqual": ["orig", "copied"]},
+        {"nativeNotEqual": ["child", "copied.children[0]"]},
+        {"equal": ["orig", "copied"]},
+        {"equal": ["child", "copied.children[0]"]}
+      ]
+    },
+    {
       "id": "default-equality-mode-is-identity",
       "model": "equality",
       "requires": ["equality-modes"],
@@ -401,7 +416,7 @@
       "model": "equalitymodes",
       "from": "EqualsTest.testEqualsAll",
       "requires": ["equality-modes"],
-      "rules": ["N1"],
+      "rules": ["N1", "N2"],
       "steps": [
         {"new": "m1", "type": "AllEq", "with": {"name": "my name1", "value": 3}},
         {"new": "m2", "type": "AllEq", "with": {"name": "my name1", "value": 3}},
@@ -416,7 +431,7 @@
       "model": "equalitymodes",
       "from": "EqualsTest (model-wide @VMFModel(equality = CONTAINMENT_AND_EXTERNAL))",
       "requires": ["equality-modes"],
-      "rules": ["N1"],
+      "rules": ["N1", "N2"],
       "steps": [
         {"new": "t1", "type": "Target", "with": {"name": "t1"}},
         {"new": "t2", "type": "Target", "with": {"name": "t2"}},
@@ -427,6 +442,18 @@
         {"nativeEqual": ["d1", "d2"]},
         {"set": "x2.name", "value": "y"},
         {"nativeNotEqual": ["d1", "d2"]}
+      ]
+    },
+    {
+      "id": "subtype-and-supertype-with-same-shared-values-are-not-equal",
+      "model": "documents",
+      "rules": ["Q2"],
+      "steps": [
+        {"new": "item", "type": "Item", "with": {"name": "x"}},
+        {"new": "part", "type": "Part", "with": {"name": "x"}},
+        {"new": "tool", "type": "Tool", "with": {"name": "x"}},
+        {"notEqual": ["item", "part", "tool"]},
+        {"notEqual": ["part", "tool"]}
       ]
     }
   ]

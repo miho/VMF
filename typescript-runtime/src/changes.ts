@@ -45,11 +45,20 @@ interface Registration {
     readonly recursive: boolean;
 }
 
+interface WatchCounts {
+    listeners: number;
+    recording: number;
+    registered: boolean;
+    collected: boolean;
+}
+
 /** @internal The listeners and the recording of one model object. Every {@link ModelChanges} of the object uses them. */
 export interface Watch {
     listeners: readonly Registration[];
     recorder: ModelChanges | undefined;
     handle: ModelChanges | undefined;
+    /** @internal Tracks this object's share of `listening`/`recording` so GC can release it without unsubscribing. */
+    readonly counts: WatchCounts;
 }
 
 /** @internal What the change machinery keeps on, and reads from, the containment link of a model object. */
@@ -67,6 +76,33 @@ let recording = 0;
 let linkOf: (model: object) => WatchedLink | undefined = () => undefined;
 /** Listeners and recordings of objects that have no containment link. Generated model objects have one. */
 const unlinked = new WeakMap<object, Watch>();
+/** Releases an observed or recording object's share of the global counters if it is collected without unsubscribing. */
+const watchFinalizer = typeof FinalizationRegistry === "function"
+    ? new FinalizationRegistry<WatchCounts>(counts => {
+        if (!counts.collected) {
+            counts.collected = true;
+            counts.registered = false;
+            listening -= counts.listeners;
+            recording -= counts.recording;
+            counts.listeners = 0;
+            counts.recording = 0;
+        }
+    })
+    : undefined;
+
+function trackWatch(model: object, counts: WatchCounts): void {
+    if (watchFinalizer !== undefined && !counts.registered && !counts.collected) {
+        counts.registered = true;
+        watchFinalizer.register(model, counts, counts);
+    }
+}
+
+function untrackWatchIfIdle(counts: WatchCounts): void {
+    if (watchFinalizer !== undefined && counts.registered && counts.listeners === 0 && counts.recording === 0) {
+        counts.registered = false;
+        watchFinalizer.unregister(counts);
+    }
+}
 
 /** @internal Lets the containment code tell the change machinery where a model object keeps its containment link. */
 export function __vmfUseContainers(lookup: (model: object) => WatchedLink | undefined): void {
@@ -196,31 +232,46 @@ export class ModelChanges {
     addListener(listener: ModelChangeListener, scope: ListenerScope = "recursive"): () => void {
         const registration: Registration = { listener, recursive: scope === "recursive" };
         const watch = this.#watch;
+        const counts = watch.counts;
         // A new array for every change: a notification in progress keeps calling the listeners it started with.
         watch.listeners = [...watch.listeners, registration];
         listening++;
+        counts.listeners++;
+        trackWatch(this.model, counts);
         let removed = false;
         return () => {
             if (removed) {
                 return;
             }
             removed = true;
-            listening--;
+            if (!counts.collected) {
+                listening--;
+                counts.listeners--;
+                untrackWatchIfIdle(counts);
+            }
             watch.listeners = watch.listeners.filter(candidate => candidate !== registration);
         };
     }
 
     /** Starts recording the edits of this object and of everything it contains. */
     start(): void {
+        const counts = this.#watch.counts;
         if (this.#watch.recorder === undefined) {
             recording++;
+            counts.recording++;
+            trackWatch(this.model, counts);
         }
         this.#watch.recorder = this;
     }
 
     stop(): void {
+        const counts = this.#watch.counts;
         if (this.#watch.recorder !== undefined) {
-            recording--;
+            if (!counts.collected) {
+                recording--;
+                counts.recording--;
+                untrackWatchIfIdle(counts);
+            }
             this.#watch.recorder = undefined;
         }
     }
@@ -261,7 +312,12 @@ function watchOf(model: object): Watch {
     const link = linkOf(model);
     let watch = watchAt(model, link);
     if (watch === undefined) {
-        watch = { listeners: [], recorder: undefined, handle: undefined };
+        watch = {
+            listeners: [],
+            recorder: undefined,
+            handle: undefined,
+            counts: { listeners: 0, recording: 0, registered: false, collected: false },
+        };
         if (link === undefined) {
             unlinked.set(model, watch);
         } else {

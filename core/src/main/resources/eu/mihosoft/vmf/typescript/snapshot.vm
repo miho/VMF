@@ -43,4 +43,21 @@ export class ModelSnapshot {
     static readPlain<T extends object>(json: string, rootType: vmf.ModelConstructor<T>): T {
         return vmf.SnapshotJson.readPlain(json, rootType, this.registry);
     }
+
+    static traverse(root: object, strategy: vmf.ModelTraversalStrategy = "uniqueNode"): IterableIterator<object> {
+        return vmf.traverse(root, this.registry, strategy);
+    }
+
+    static visit(root: object, onEnter: (node: object) => void, onExit: (node: object) => void,
+                 strategy: vmf.ModelTraversalStrategy = "uniqueNode"): void {
+        vmf.visit(root, this.registry, onEnter, onExit, strategy);
+    }
+
+    static openContainmentCursor(root: object): vmf.ModelGraphCursor {
+        return vmf.openContainmentCursor(root, this.registry);
+    }
+
+    static openGraphCursor(root: object, strategy: vmf.ModelTraversalStrategy = "uniqueNode"): vmf.ModelGraphCursor {
+        return vmf.openGraphCursor(root, this.registry, strategy);
+    }
 }

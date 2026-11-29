@@ -1,23 +1,23 @@
 # Areas of the C# conformance tests
 
-The C# conformance suite has 997 test cases in 205 classes. They were written while
+The C# conformance suite has 998 test cases in 205 classes. They were written while
 comparing the C# target with Java feature by feature, so they test C#'s implementation, not a contract.
-This list assigns every class to one area and says whether the [portable contract](portable/CONTRACT.md)
-covers the area, so that each area can be decided:
+This list assigns every class to one area, says whether the [portable contract](portable/CONTRACT.md)
+covers the area, and records the architectural decision for every area:
 
-- **Contract module.** The behavior becomes rules and scenarios of the portable contract. Every target,
-  TypeScript and any later one, has to implement it and pass the scenarios. The C# tests of the area can then
-  shrink to what the contract does not say.
+- **Contract module.** The behavior is specified by rules and scenarios of the portable contract. Every target
+  (Java, C#, TypeScript, and any later one) implements it and passes the shared scenarios. The C# tests of the area
+  remain C# regression tests where they cover C#-specific details beyond the contract.
 - **C#-only.** The feature stays in the C# runtime, which matches Java there, and its C# tests remain its only
   check. Other targets do not have to offer it. Nothing changes in the code: the decision records that the
-  feature is outside the contract. Java has these features too; "C#-only" means that of the other targets,
-  only C# has them.
+  feature is outside the contract. Java has these features too (except C# platform integration such as
+  `INotifyPropertyChanged`); "C#-only" means that of the non-Java targets, only C# is required to offer them.
 - **Dropped.** The feature is removed from the C# runtime together with its tests. Java keeps it.
 
-The contract states cross-language rules for 16 of the 24 areas, in 226 scenarios that run on every target; the
-column "Contract" names the rules and says where they cover an area only in part. The C# tests of those areas
-remain regression tests of the C# implementation. The other areas are Java features without a written
-cross-language rule; for them, Java's behavior was the specification.
+The contract states cross-language rules for 17 of the 24 areas (85 rules across 13 modules, with at least two
+independent scenarios per rule — 253 scenarios in total, running on Java, C#, and TypeScript); the column "Contract"
+names the rules and says where they cover an area only in part. Core modeling features are separated from
+serialization: JSON is the universal interchange format (`json` module), while XML and YAML stay optional/target-specific.
 
 Counts come from the last test run (one row per test case, including each case of a theory).
 
@@ -80,30 +80,30 @@ superfluous, and what remains open is the decision about the area.
 
 | Area | Cases | Own lines | Contract | What the tests check | Recommendation | Decision |
 |---|---:|---:|---|---|---|---|
-| Containment, opposites, references | 147 | 142 | core C, R | moves, ownership, cycles, opposite updates, equal-but-distinct objects, aliasing in bulk edits | Keep as C# regression tests; the contract states the cross-language rules. Review the tests that pin internal details (sparse slots, alias resolvers, held views). | |
-| Scalars and scalar lists | 22 | 11 | core T | defaults, extreme values, constraints, capacity checks, set membership | Keep as C# regression tests. | |
-| Events | 70 | 22 | E | property, list, set and reference-list events, local and recursive listeners | Keep as C# regression tests. | |
-| Listener order and reentrancy | 43 | 8 | E7, E8, E9, H4; the rest deliberately unspecified | the order in which listeners of several objects and scopes are called, edits made inside listeners, subscriptions changed during delivery | The tests follow E7 to E9 and H4; traces that mix model, view and raw listeners are compared per kind. The cases about subscriptions changed during delivery, exceptions and recordings started inside listeners pin behavior the contract leaves open: keep them only as long as C# promises that behavior. | Rules E7 to E9 and H4 decided (2026-11-27); Java and C# changed to them. |
-| History | 4 | 0 | H | undo and redo of opposite updates | Keep as C# regression tests. | |
-| Views and immutables | 30 | 45 | V | read-only projections, live read-only lists, immutable values and their bases, getter-only traits | Keep as C# regression tests. | |
-| Equality and copies | 13 | 27 | Q, N | content equality, equality modes, deep copies; shallow copies (not in the contract) | Keep. Shallow copy: C#-only, or a contract rule if every target should offer it. | |
-| Reflection | 8 | 20 | F | property order and annotations; type catalog and default metadata (not in the contract) | Keep. | |
-| JSON documents | 31 | 14 | J | reference-aware and plain documents, references by value, real-model round trips | Keep. | |
-| XML and YAML | 66 | 32 | none | XML and YAML snapshots, nil collections, XML attributes | C#-only, unless XML or YAML documents must pass between languages (then a module, and TypeScript needs it too). JSON is the exchange format today. | |
-| Journals, patches, diff, merge, versions | 117 | 239 | none | the V1 change journal and its file format, positional and creation journals, checkpoints, model patches, merges, shared diffs, model versions | Largest area. If change journals are meant to pass between languages, make them a module with a format specification and a few dozen scenarios once the journal design is final (it is a preview); otherwise C#-only. | |
-| Validation and schema | 47 | 192 | L for the declared constraints; JSON schema none | configured validation, constraints, multiplicities, JSON schema generation | The declared constraints are contract module L: keep a few C# cases for the C# API. Application rules and JSON schema generation stay C#-only (most of the own lines are schema generation). | |
-| Keyed containment, maps, sets | 50 | 12 | K | keyed collections, maps, identity keys, sets of scalars and their events | Contract module K (29 scenarios on all three targets). Trim to the cases that test the C# collection classes beyond the rules. | |
-| Behavior delegation and roles | 27 | 0 | B | @DelegateTo bindings, behavior hierarchies, role variants, applied calls | Contract module B. The tests add no runtime line; their models add generator lines (role resolution). Keep the models in a generate-and-compile check and one test per kind of binding; drop the 13 one-test role variants. | |
-| Defaults beyond literals | 79 | 81 | K12 (collection defaults), X2 (enum defaults); the rest none | executable, dynamic, managed, hooked and reference defaults and their precedence | Collection and enum defaults are in the contract. Executable and hooked defaults run host code: C#-only. Trim the variants. | |
-| Builders and apply | 32 | 33 | none (API shape is unspecified) | builders, applyFrom/applyTo, appended collections | C#-only. | |
-| Cursors and traversal | 21 | 213 | none | containment and reference cursors, traversal | C#-only, or drop the feature if no C# user needs it: these tests are the only cover of 213 runtime lines. | |
-| External types, enums, codecs | 48 | 48 | X | bindings of custom Java value types, enums, snapshot codecs, untyped objects | Contract module X. Keep the cases about C# codecs and bindings. | |
-| Generics, redeclaration, covariance | 79 | 68 | T7, T8 for redeclared properties and scalar type parameters; the rest none | generic model types and bounds, redeclared and covariant properties, untyped lists, concrete bases | The contract covers what all targets generate. The other cases test the C# generator: keep one per generated shape. | |
-| Real-model ports | 34 | 30 | partly | models from existing VMF users (DevCom, MiniClang, VFlow, ...) end to end | Keep as acceptance tests. | |
-| Feature bundles | 12 | 246 | none | plugin composition and feature persistence | C#-only. | |
-| List operations beyond the contract | 10 | 46 | none | sorting and predicate removal on lists, their undo | C#-only, or contract rules if every target should offer sort and removeIf. | |
-| Summaries and toString | 4 | 47 | deliberately unspecified | Java-compatible summary and toString formats | Drop, or keep a minimal smoke test: formats are not part of any contract. | |
-| C# platform integration | 3 | 26 | none | INotifyPropertyChanged | C#-only. | |
+| Containment, opposites, references | 147 | 142 | core C, R | moves, ownership, cycles, opposite updates, equal-but-distinct objects, aliasing in bulk edits | Keep as C# regression tests; the contract states the cross-language rules. Review the tests that pin internal details (sparse slots, alias resolvers, held views). | Contract module (`core`: C, R); C# tests kept as C# regression suite (2026-11-29). |
+| Scalars and scalar lists | 22 | 11 | core T | defaults, extreme values, constraints, capacity checks, set membership | Keep as C# regression tests. | Contract module (`core`: T); C# tests kept as C# regression suite (2026-11-29). |
+| Events | 70 | 22 | E | property, list, set and reference-list events, local and recursive listeners | Keep as C# regression tests. | Contract module (`events`: E); raw/direct property & collection listeners stay C#-only (2026-11-29). |
+| Listener order and reentrancy | 43 | 8 | E7, E8, E9, H4; the rest deliberately unspecified | the order in which listeners of several objects and scopes are called, edits made inside listeners, subscriptions changed during delivery | The tests follow E7 to E9 and H4; traces that mix model, view and raw listeners are compared per kind. The cases about subscriptions changed during delivery, exceptions and recordings started inside listeners pin behavior the contract leaves open: keep them only as long as C# promises that behavior. | Rules E7 to E9 and H4 decided (2026-11-27); Java and C# changed to them. Unspecified cases stay C#-only (2026-11-29). |
+| History | 4 | 0 | H | undo and redo of opposite updates | Keep as C# regression tests. | Contract module (`history`: H); C# tests kept as C# regression suite (2026-11-29). |
+| Views and immutables | 30 | 45 | V | read-only projections, live read-only lists, immutable values and their bases, getter-only traits | Keep as C# regression tests. | Contract module (`views`: V); C# tests kept as C# regression suite (2026-11-29). |
+| Equality and copies | 13 | 27 | Q, N | content equality, equality modes, deep copies; shallow copies (not in the contract) | Keep. Shallow copy: C#-only, or a contract rule if every target should offer it. | Contract modules (`core`: Q; `equality-modes`/`identity-equality`: N). Shallow copy: C#-only for now (candidate for future contract extension) (2026-11-29). |
+| Reflection | 8 | 20 | F | property order and annotations; type catalog and default metadata (not in the contract) | Keep. | Contract module (`reflection`: F1, F2); type catalog, reflection writes and default metadata stay C#-only (2026-11-29). |
+| JSON documents | 31 | 14 | J | reference-aware and plain documents, references by value, real-model round trips | Keep. | Contract module (`json`: J); JSON is the universal cross-language serialization format (2026-11-29). |
+| XML and YAML | 66 | 32 | none | XML and YAML snapshots, nil collections, XML attributes | C#-only, unless XML or YAML documents must pass between languages (then a module, and TypeScript needs it too). JSON is the exchange format today. | C#-only (optional serialization formats; JSON is the universal exchange format) (2026-11-29). |
+| Journals, patches, diff, merge, versions | 117 | 239 | none | the V1 change journal and its file format, positional and creation journals, checkpoints, model patches, merges, shared diffs, model versions | Largest area. If change journals are meant to pass between languages, make them a module with a format specification and a few dozen scenarios once the journal design is final (it is a preview); otherwise C#-only. | C#-only for now; defer contract module decision until journal V1 leaves feature preview (2026-11-29). |
+| Validation and schema | 47 | 192 | L for the declared constraints; JSON schema none | configured validation, constraints, multiplicities, JSON schema generation | The declared constraints are contract module L: keep a few C# cases for the C# API. Application rules and JSON schema generation stay C#-only (most of the own lines are schema generation). | Contract module (`validation`: L) for declared constraints; custom `ModelValidator` rules and Draft-07 JSON Schema generation stay C#-only (2026-11-29). |
+| Keyed containment, maps, sets | 50 | 12 | K | keyed collections, maps, identity keys, sets of scalars and their events | Contract module K (29 scenarios on all three targets). Trim to the cases that test the C# collection classes beyond the rules. | Contract module (`collections`: K); C# tests kept as C# regression suite (2026-11-29). |
+| Behavior delegation and roles | 27 | 0 | B | @DelegateTo bindings, behavior hierarchies, role variants, applied calls | Contract module B. The tests add no runtime line; their models add generator lines (role resolution). Keep the models in a generate-and-compile check and one test per kind of binding; drop the 13 one-test role variants. | Contract module (`behavior`: B); C# tests kept as C# regression suite (2026-11-29). |
+| Defaults beyond literals | 79 | 81 | K12 (collection defaults), X2 (enum defaults); the rest none | executable, dynamic, managed, hooked and reference defaults and their precedence | Collection and enum defaults are in the contract. Executable and hooked defaults run host code: C#-only. Trim the variants. | Contract rules (`K12`, `X2`) for literal collection & enum defaults; host-code/executable/hooked defaults stay target-specific (2026-11-29). |
+| Builders and apply | 32 | 33 | none (API shape is unspecified) | builders, applyFrom/applyTo, appended collections | C#-only. | C#-only (creation API shape is language-idiomatic per T3) (2026-11-29). |
+| Cursors and traversal | 21 | 213 | G (traversal module) | containment and reference cursors, traversal | C#-only, or drop the feature if no C# user needs it: these tests are the only cover of 213 runtime lines. | Contract module (`traversal`: G1–G6); Java (`VIterator`), C# (`ModelGraphCursor`), and TypeScript (`ModelGraphCursor`) all pass the shared scenarios (2026-11-29). |
+| External types, enums, codecs | 48 | 48 | X | bindings of custom Java value types, enums, snapshot codecs, untyped objects | Contract module X. Keep the cases about C# codecs and bindings. | Contract module (`externals`: X); C# codec/binding tests kept as C# regression suite (2026-11-29). |
+| Generics, redeclaration, covariance | 79 | 68 | T7, T8 for redeclared properties and scalar type parameters; the rest none | generic model types and bounds, redeclared and covariant properties, untyped lists, concrete bases | The contract covers what all targets generate. The other cases test the C# generator: keep one per generated shape. | Contract rules (`T7`, `T8`) for portable generics/redeclaration; C#-specific generator shapes kept as C# regression suite (2026-11-29). |
+| Real-model ports | 34 | 30 | partly | models from existing VMF users (DevCom, MiniClang, VFlow, ...) end to end | Keep as acceptance tests. | Keep as acceptance tests (TypeScript also compiles the 72 stock models via `:vmf:verifyTypeScriptStockModels`) (2026-11-29). |
+| Feature bundles | 12 | 246 | none | plugin composition and feature persistence | C#-only. | C#-only (optional plugin serialization feature) (2026-11-29). |
+| List operations beyond the contract | 10 | 46 | none | sorting and predicate removal on lists, their undo | C#-only, or contract rules if every target should offer sort and removeIf. | C#-only for now (`sort` and `removeIf`/`RemoveWhere` are candidates for future contract extension) (2026-11-29). |
+| Summaries and toString | 4 | 47 | deliberately unspecified | Java-compatible summary and toString formats | Drop, or keep a minimal smoke test: formats are not part of any contract. | C#-only (diagnostic `ToString`/`FormatSummary`; exact format remains unspecified by contract) (2026-11-29). |
+| C# platform integration | 4 | 26 | none | INotifyPropertyChanged | C#-only. | C#-only (idiomatic .NET platform notifier; verified across scalars, containment, opposites, and read-only views) (2026-11-29). |
 
 ## Classes per area
 
@@ -153,4 +153,4 @@ superfluous, and what remains open is the decision about the area.
 
 **Summaries and toString** (4): ModelSummaryTests (3), MutableToStringTests (1)
 
-**C# platform integration** (3): NativePropertyChangedTests (3)
+**C# platform integration** (4): NativePropertyChangedTests (4)

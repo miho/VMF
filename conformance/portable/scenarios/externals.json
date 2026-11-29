@@ -222,6 +222,20 @@
         {"copy": "a", "as": "copy"},
         {"equal": ["a", "copy"]}
       ]
+    },
+    {
+      "id": "external-value-list-equality-uses-host-equality",
+      "requires": ["externals"],
+      "rules": ["X6", "Q1"],
+      "steps": [
+        {"new": "a", "type": "Sensor", "with": {"ranges": [{"meters": 1.0}, {"meters": 2.5}]}},
+        {"new": "b", "type": "Sensor", "with": {"ranges": [{"meters": 1.0}, {"meters": 2.5}]}},
+        {"new": "c", "type": "Sensor", "with": {"ranges": [{"meters": 2.5}, {"meters": 1.0}]}},
+        {"equal": ["a", "b"]},
+        {"notEqual": ["a", "c"]},
+        {"set": "b.ranges[1]", "value": {"meters": 3.0}},
+        {"notEqual": ["a", "b"]}
+      ]
     }
   ]
 }

@@ -8,6 +8,8 @@ export type { ScalarListOptions } from "./collections.js";
 export { changesOf, edit, ModelChanges, ModelEdit } from "./changes.js";
 export type { ChangeKind, ListenerScope, ModelChange, ModelChangeListener } from "./changes.js";
 export { contentEquals, contentHashCode, deepCopy } from "./content.js";
+export { ModelGraphCursor, openContainmentCursor, openGraphCursor, traverse, visit } from "./traversal.js";
+export type { ModelTraversalStrategy } from "./traversal.js";
 export {
     checkBoundPattern, checkFloatRange, checkLength, checkMultiplicity, checkPattern, checkRange, validateTree,
 } from "./validation.js";

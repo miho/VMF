@@ -12,6 +12,10 @@ import eu.mihosoft.vmf.runtime.core.OrderedRefSet;
 import eu.mihosoft.vmf.runtime.core.Property;
 import eu.mihosoft.vmf.runtime.core.RefSet;
 import eu.mihosoft.vmf.jackson.VMFJacksonModule;
+import eu.mihosoft.vmf.runtime.core.Immutable;
+import eu.mihosoft.vmf.runtime.core.ReadOnly;
+import eu.mihosoft.vmf.runtime.core.TraversalListener;
+import eu.mihosoft.vmf.runtime.core.VIterator;
 import eu.mihosoft.vmf.runtime.core.VObject;
 import eu.mihosoft.vmf.runtime.core.ValidationReport;
 import vjavax.observer.Subscription;
@@ -52,7 +56,7 @@ public final class PortableRunner {
     static final String BASE_PACKAGE = "eu.mihosoft.vmf.portable.";
     static final Set<String> CAPABILITIES = Set.of(
             "core", "views", "events", "history", "reflection", "equality-modes", "json", "validation",
-            "collections", "externals", "behavior");
+            "collections", "externals", "behavior", "traversal");
     /** Converts host values (enums, UUIDs, untyped values, external types) as documents do. */
     static final ObjectMapper JSON = new ObjectMapper();
     /** Modules that do not apply to the language, with the reason. */
@@ -288,7 +292,9 @@ public final class PortableRunner {
                 "let", "equal", "notEqual", "nativeEqual", "nativeNotEqual", "same", "notSame", "copy", "readOnly",
                 "instanceOf", "notInstanceOf", "listen", "unlisten", "events", "record", "recorded", "undoAll",
                 "redoAll", "properties", "annotations", "write", "read", "document", "calls", "validate", "put",
-                "putAll", "removeKey", "find", "call", "replaceBehavior");
+                "putAll", "removeKey", "find", "call", "replaceBehavior",
+                "traverse", "visit", "openCursor", "cursorNext", "cursorReplace", "cursorInsert",
+                "cursorRejectReadOnly");
 
         final String model;
         final Map<String, Object> labels = new LinkedHashMap<>();
@@ -298,6 +304,7 @@ public final class PortableRunner {
         final Map<String, Subscription> subscriptions = new HashMap<>();
         final Map<String, List<Change>> undone = new HashMap<>();
         final Map<String, String> documents = new HashMap<>();
+        final Map<String, VIterator> cursors = new HashMap<>();
         int step;
 
         Execution(String model) {
@@ -532,8 +539,156 @@ public final class PortableRunner {
                 case "replaceBehavior":
                     replaceBehavior(node.get("replaceBehavior").asText(), node.get("with").asText());
                     break;
+                case "traverse":
+                    checkTraverse(node);
+                    break;
+                case "visit":
+                    checkVisit(node);
+                    break;
+                case "openCursor":
+                    cursors.put(node.get("as").asText(),
+                            vobject(resolve(node.get("openCursor").asText())).vmf().content()
+                                    .iterator(traversalStrategy(node.path("strategy").asText("uniqueNode"))));
+                    break;
+                case "cursorNext":
+                    cursorNext(node);
+                    break;
+                case "cursorReplace": {
+                    VIterator cursor = cursor(node.get("cursorReplace").asText());
+                    Object replacement = node.get("obj").isNull() ? null : resolve(node.get("obj").asText());
+                    cursor.set((VObject) replacement);
+                    break;
+                }
+                case "cursorInsert": {
+                    VIterator cursor = cursor(node.get("cursorInsert").asText());
+                    Object inserted = node.get("obj").isNull() ? null : resolve(node.get("obj").asText());
+                    cursor.add((VObject) inserted);
+                    break;
+                }
+                case "cursorRejectReadOnly": {
+                    VObject root = vobject(resolve(node.get("cursorRejectReadOnly").asText()));
+                    VIterator it = root.vmf().content()
+                            .iterator(traversalStrategy(node.path("strategy").asText("containmentTree")));
+                    int advance = node.path("advance").asInt(1);
+                    for (int i = 0; i < advance; i++) {
+                        if (!it.hasNext()) {
+                            throw new ScenarioFailure("cursor ended before step " + (i + 1));
+                        }
+                        it.next();
+                    }
+                    Object replacement = node.get("obj").isNull() ? null : resolve(node.get("obj").asText());
+                    it.set((VObject) replacement);
+                    break;
+                }
                 default:
                     throw new ScenarioFailure("unsupported operation " + operation);
+            }
+        }
+
+        // ---------------------------------------------------------------------------------------- traversal
+
+        static VIterator.IterationStrategy traversalStrategy(String name) {
+            switch (name) {
+                case "containmentTree":
+                    return VIterator.IterationStrategy.CONTAINMENT_TREE;
+                case "uniqueNode":
+                    return VIterator.IterationStrategy.UNIQUE_NODE;
+                case "uniqueProperty":
+                    return VIterator.IterationStrategy.UNIQUE_PROPERTY;
+                default:
+                    throw new ScenarioFailure("unknown traversal strategy '" + name + "'");
+            }
+        }
+
+        VIterator cursor(String name) {
+            VIterator it = cursors.get(name);
+            if (it == null) {
+                throw new ScenarioFailure("unknown cursor '" + name + "'");
+            }
+            return it;
+        }
+
+        void checkTraverse(JsonNode node) throws Exception {
+            VObject root = vobject(resolve(node.get("traverse").asText()));
+            VIterator.IterationStrategy strategy = traversalStrategy(node.path("strategy").asText("uniqueNode"));
+            boolean requireReadOnly = node.path("readOnly").asBoolean(false);
+            List<VObject> actual = root.vmf().content().stream(strategy).collect(Collectors.toList());
+            List<Object> expected = new ArrayList<>();
+            for (JsonNode item : node.get("objs")) {
+                expected.add(resolve(item.asText()));
+            }
+            if (actual.size() != expected.size()) {
+                throw new ScenarioFailure("expected " + expected.size() + " traversed objects, found " + actual.size());
+            }
+            for (int i = 0; i < expected.size(); i++) {
+                VObject found = actual.get(i);
+                if (requireReadOnly && !(found instanceof ReadOnly) && !(found instanceof Immutable)) {
+                    throw new ScenarioFailure("traversed object at index " + i + " is not read-only");
+                }
+                if (found != expected.get(i)) {
+                    throw new ScenarioFailure("traversed object mismatch at index " + i);
+                }
+            }
+        }
+
+        void checkVisit(JsonNode node) throws Exception {
+            VObject root = vobject(resolve(node.get("visit").asText()));
+            VIterator.IterationStrategy strategy = traversalStrategy(node.path("strategy").asText("uniqueNode"));
+            List<String> actualKinds = new ArrayList<>();
+            List<VObject> actualObjs = new ArrayList<>();
+            VIterator it = VIterator.of(root, new TraversalListener() {
+                @Override
+                public void onEnter(VObject object) {
+                    actualKinds.add("enter");
+                    actualObjs.add(object);
+                }
+
+                @Override
+                public void onExit(VObject object) {
+                    actualKinds.add("exit");
+                    actualObjs.add(object);
+                }
+            }, strategy);
+            while (it.hasNext()) {
+                it.next();
+            }
+            JsonNode expected = node.get("trace");
+            if (actualKinds.size() != expected.size()) {
+                throw new ScenarioFailure("expected " + expected.size() + " visit callbacks, found " + actualKinds.size());
+            }
+            for (int i = 0; i < expected.size(); i++) {
+                String entry = expected.get(i).asText();
+                int colon = entry.indexOf(':');
+                String kind = entry.substring(0, colon);
+                Object wanted = resolve(entry.substring(colon + 1));
+                if (!actualKinds.get(i).equals(kind) || actualObjs.get(i) != wanted) {
+                    throw new ScenarioFailure("visit trace mismatch at " + i + ": expected " + entry + ", got "
+                            + actualKinds.get(i));
+                }
+            }
+        }
+
+        void cursorNext(JsonNode node) throws Exception {
+            VIterator it = cursor(node.get("cursorNext").asText());
+            if (node.path("done").asBoolean(false)) {
+                if (it.hasNext()) {
+                    throw new ScenarioFailure("expected cursor to be exhausted, but it had another element");
+                }
+                return;
+            }
+            if (!it.hasNext()) {
+                throw new ScenarioFailure("expected cursor to yield an element, but it was exhausted");
+            }
+            VObject actual = it.next();
+            Object expected = resolve(node.get("obj").asText());
+            if (actual != expected) {
+                throw new ScenarioFailure("cursor yielded unexpected object");
+            }
+            if (node.has("canInsertAfter")) {
+                boolean expectedInsert = node.get("canInsertAfter").asBoolean();
+                if (it.isAddSupported() != expectedInsert) {
+                    throw new ScenarioFailure("expected canInsertAfter=" + expectedInsert + ", got " + it.isAddSupported());
+                }
             }
         }
 

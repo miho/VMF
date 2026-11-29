@@ -170,12 +170,12 @@ repeated what other tests detect was removed.
   between lists and singular slots for objects already in the checkpoint.
 - Containment observation cases check notification order during reparenting
   and replacement, nested write guards, listener errors, and undo in Java and C#.
-  Both runtimes deliver live scope groups in their registration order on the
-  edited object. Reparenting can detach and reattach recursive groups and change
-  that order. Native scalar history can record a nested edit first when an
-  earlier live group writes before the recording group runs. Portable journals
-  replay both edits in mutation order. Native recording lifecycle cases cover
-  scalar, direct reference, and singular ownership delivery. A portable
+  Both runtimes follow the portable contract (`E7`–`E9`, `H4`) for modeled
+  listeners and native history (changed object before ancestors nearest first,
+  and nested listener edits recorded after their triggering edit). Raw/direct
+  callbacks run in source registration order around modeled relays. Portable
+  journals replay both edits in mutation order. Native recording lifecycle cases
+  cover scalar, direct reference, and singular ownership delivery. A portable
   recorder opened from a
   scalar, direct reference, or singular ownership observer starts from the
   committed state in its checkpoint.

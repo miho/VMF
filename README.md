@@ -42,17 +42,22 @@ A VMF model consists of annotated Java interfaces. We could call this "wannabe" 
 
 <img src="resources/img/vmf-01.svg">
 
-## C# and TypeScript code generation
+## Multi-target support: portable vs. language-specific features
 
-The [Workshop example](examples/csharp-workshop/README.md) generates Java, C#,
-and TypeScript from the same annotated model interfaces. It verifies model
-behavior and exchanges both reference-aware VMF snapshots and plain external
-JSON across the three targets. The [C# conformance suite](conformance/README.md)
-also verifies native read-only projections, immutable snapshot identity,
-and cross-runtime scalar and validation behavior. The
-[portable contract](conformance/portable/CONTRACT.md) states the behavior every
-target shares; `./gradlew :vmf:verifyPortableContract` runs its scenarios on
-Java, C#, and TypeScript.
+VMF models are declared once as annotated Java interfaces and can generate native code for **Java**, **C# (.NET 10)**, and **TypeScript (ES2022)**. VMF separates **core modeling behavior** from **serialization** and **platform-specific integrations**:
+
+| Category | Multilingual (Portable Contract: Java, C#, TypeScript) | Java + C# (Target-specific extras) | Single-language / Platform-specific |
+|---|---|---|---|
+| **Core modeling** | Types, multiple inheritance, `@InterfaceOnly`, redeclaration, generics, scalars & defaults, containment & cycles, opposite references, content equality & deep copy, read-only views & `@Immutable`, sets/ordered sets/maps/keyed containment, `@DelegateTo` behaviors & hooks, external types/enums/UUID/untyped `Object`, reflection order & annotations, declared validation (`@Multiplicity`, `@Range`, `@Length`, `@Pattern`), depth-first graph traversal & writable cursors (`traversal`) | Builders (`applyFrom`/`applyTo`), static type catalog & reflection writes, `ModelValidator` application rules & reference-following, shallow copy*, list `sort` / `removeIf`* | **Java:** generator host (Gradle/Maven plugins, IntelliJ integration, `vmfedit`), VCollections interop.<br>**C#:** `IEquatable<T>`, object initializers, partial binding methods.<br>**TypeScript:** `vmf.edit(...)` rollback blocks, `installModelBindings(...)`, `bigint` for 64-bit `long`, identity-only `===` (`N3`) with `contentEquals()`. |
+| **Events & history** | Local & recursive listeners, registration order (`E7`), nearest-ancestor delivery (`E8`), immediate reentrant listener edits (`E9`), recording & undo/redo with causal recording order (`H4`) | Direct property & raw collection listeners, native transactions | **Java:** JavaBeans `PropertyChangeListener`.<br>**C#:** `INotifyPropertyChanged` (WPF/MAUI/Avalonia binding) on mutable models & read-only views. |
+| **Serialization & interchange** | **JSON** (`json` module): reference-aware snapshots (`@vmf-id`, `@vmf-type`) and plain external JSON (`ReferenceMode`: `IDS` / `REJECT` / `OMIT`) | XML & YAML snapshots (via Jackson in Java), Draft-07 JSON Schema generation, feature bundles (plugin persistence), V1 preview change journals / diff / merge / patches** | **Java:** arbitrary Jackson-serializable untyped `Object` payloads. |
+
+\* Shallow copy and list `sort`/`removeIf` are kept Java+C# for now and recorded as candidates for future contract extension.  
+\*\* Portable change journals remain a feature preview (envelope v1) and will be evaluated for a portable contract module once the format leaves preview.
+
+- **Contract & scenarios:** The [portable contract](conformance/portable/CONTRACT.md) defines all 85 shared rules across 13 modules; `./gradlew :vmf:verifyPortableContract` executes the shared JSON scenarios on Java, C#, and TypeScript.
+- **Language mappings:** [Java](docs/targets/java.md), [C#](docs/targets/csharp.md), and [TypeScript](docs/targets/typescript.md).
+- **Workshop & C# conformance:** The [Workshop example](examples/csharp-workshop/README.md) exchanges reference-aware and plain JSON across all three targets; [conformance/TEST-AREAS.md](conformance/TEST-AREAS.md) records the classification of every C# conformance area.
 
 ## Using VMF
 

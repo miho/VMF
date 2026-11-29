@@ -5,7 +5,7 @@ One set of scenario files, one small runner per target language. The rules are i
 
 ```
 conformance/portable/
-  CONTRACT.md                 the rules (T, C, R, Q core; V, E, H, F, N, J, L, K, X, B optional modules)
+  CONTRACT.md                 the rules (T, C, R, Q core; V, E, H, F, N, J, L, K, X, B, G optional modules)
   models/                     model declarations, one small package per topic (eu.mihosoft.vmf.portable.<model>);
                               Java host code (enums, value types, delegation classes) next to the vmfmodel package
   scenarios/*.json            the scenarios, each citing the rules it checks and, where one exists, the Java test it came from
@@ -101,6 +101,13 @@ host value's codec.
 | `{"validate": path, "issues": [{"code": c, "path": p}]}` | validate an object and compare its issues, code and JSON pointer, in reported order (L) |
 | `{"call": path, "args": [v], "result": v}` | call a delegated method (B); optional `"resultObj": label`; the last arguments fill a variable-argument parameter |
 | `{"replaceBehavior": path, "with": name}` | replace an object's behavior with the host's behavior of that name (B4) |
+| `{"traverse": path, "strategy": s, "objs": [labels], "readOnly": true?}` | traverse `path` under `"containmentTree"`, `"uniqueNode"`, or `"uniqueProperty"` and check exact object order (G1, G2) |
+| `{"visit": path, "strategy": s, "trace": ["enter:l", "exit:l", ...]}` | run paired enter/exit depth-first callbacks and check exact trace (G2, G3) |
+| `{"openCursor": path, "as": C, "strategy": s}` | open a writable cursor under strategy `s` (G4–G6) |
+| `{"cursorNext": C, "obj": l, "canInsertAfter": bool?}` / `"done": true` | advance cursor `C`, checking yielded object or exhaustion and optional insertion support (G4, G5) |
+| `{"cursorReplace": C, "obj": l}` | replace the cursor's current slot (`null` clears singular slots) (G4, G6) |
+| `{"cursorInsert": C, "obj": l}` | insert after the cursor's current ordered-list element (G5, G6) |
+| `{"cursorRejectReadOnly": path, "strategy": s, "advance": n, "obj": l, "fails": true}` | verify cursor mutation of a read-only view or immutable root is rejected on open or edit (G6) |
 
 Any edit step may carry `"fails": true`: the edit must be rejected, and the runner checks that every object
 reachable from a label is unchanged afterwards.
@@ -164,9 +171,11 @@ installed codecs, and takes replacement behaviors from its `replacements`.
 
 | Target | Models generated | Scenarios passed | Known failures |
 |---|---|---|---|
-| Java | 23 of 23 | 225 of 225 (the identity-equality scenario does not apply) | none |
-| C# | 23 of 23 | 225 of 225 (the identity-equality scenario does not apply) | none |
-| TypeScript | 23 of 23 | 222 of 222 (identity-equality; the 4 equality-mode scenarios do not apply) | none |
+| Java | 23 of 23 | 251 of 251 (the 2 identity-equality scenarios do not apply) | none |
+| C# | 23 of 23 | 251 of 251 (the 2 identity-equality scenarios do not apply) | none |
+| TypeScript | 23 of 23 | 249 of 249 (identity-equality; the 4 equality-mode scenarios do not apply) | none |
+
+Every one of the 85 rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all applicable targets.
 
 The first runs found three bugs that are fixed now: clearing a many-to-one reference notified the owner twice
 (Java and C#), and content equality of `@Immutable` types was identity (Java). The JSON module led to one

@@ -76,4 +76,35 @@ public sealed class NativePropertyChangedTests
         model.Children[0]!.Name = "recursive only";
         Assert.Empty(trace);
     }
+
+    [Fact]
+    public void ContainmentOppositesAndNoOpEditsRaiseClrPropertyChangedNames()
+    {
+        var firstOwner = new ArchiveNode { Name = "first" };
+        var secondOwner = new ArchiveNode { Name = "second" };
+        var child = new ArchiveNode { Name = "child" };
+        var ownerEvents = new List<string?>();
+        var childEvents = new List<string?>();
+        var readOnlyChildEvents = new List<string?>();
+        ((INotifyPropertyChanged)firstOwner).PropertyChanged += (_, args) => ownerEvents.Add(args.PropertyName);
+        ((INotifyPropertyChanged)child).PropertyChanged += (_, args) => childEvents.Add(args.PropertyName);
+        ((INotifyPropertyChanged)child.AsReadOnly()).PropertyChanged += (_, args) => readOnlyChildEvents.Add(args.PropertyName);
+
+        firstOwner.Name = "first";
+        Assert.Empty(ownerEvents);
+
+        firstOwner.Inset = child;
+        secondOwner.Inset = child;
+        Assert.Equal([nameof(ArchiveNode.Inset), nameof(ArchiveNode.Inset)], ownerEvents);
+        Assert.Equal([nameof(ArchiveNode.InsetOf), nameof(ArchiveNode.InsetOf), nameof(ArchiveNode.InsetOf)], childEvents);
+        Assert.Equal(childEvents, readOnlyChildEvents);
+
+        var left = new Partner { Name = "left" };
+        var right = new Partner { Name = "right" };
+        var rightEvents = new List<string?>();
+        ((INotifyPropertyChanged)right).PropertyChanged += (_, args) => rightEvents.Add(args.PropertyName);
+        left.PartnerReference = right;
+        left.PartnerReference = null;
+        Assert.Equal([nameof(Partner.PartnerReference), nameof(Partner.PartnerReference)], rightEvents);
+    }
 }

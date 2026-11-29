@@ -8,7 +8,7 @@ import * as vmf from "@mihosoft/vmf-runtime";
 
 const TARGET = "typescript";
 const CAPABILITIES = new Set(["core", "views", "events", "history", "reflection", "identity-equality", "json",
-    "validation", "collections", "externals", "behavior"]);
+    "validation", "collections", "externals", "behavior", "traversal"]);
 /** Modules that do not apply to the language, with the reason. */
 const NOT_APPLICABLE = new Map([
     ["equality-modes", "JavaScript compares objects by identity only (===, Map, Set); TypeScript follows N3"],
@@ -16,7 +16,8 @@ const NOT_APPLICABLE = new Map([
 const OPERATIONS = ["new", "set", "add", "insert", "remove", "clear", "check", "let", "equal", "notEqual",
     "nativeEqual", "nativeNotEqual", "same", "notSame", "copy", "readOnly", "instanceOf", "notInstanceOf",
     "listen", "unlisten", "events", "record", "recorded", "undoAll", "redoAll", "properties", "annotations", "write",
-    "read", "document", "calls", "validate", "put", "putAll", "removeKey", "find", "call", "replaceBehavior"];
+    "read", "document", "calls", "validate", "put", "putAll", "removeKey", "find", "call", "replaceBehavior",
+    "traverse", "visit", "openCursor", "cursorNext", "cursorReplace", "cursorInsert", "cursorRejectReadOnly"];
 const generated = join(dirname(fileURLToPath(import.meta.url)), "build", "js", "build", "generated", "eu", "mihosoft",
     "vmf", "portable");
 /** Host code of a model (hosts/<model>.ts): the bindings to install and named replacement behaviors. */
@@ -468,6 +469,7 @@ class Execution {
     subscriptions = new Map();
     undone = new Map();
     documents = new Map();
+    cursors = new Map();
     step = 0;
 
     constructor(module, host = {}) {
@@ -714,8 +716,125 @@ class Execution {
                 this.content(this.resolve(node.replaceBehavior)).replaceBehavior(create());
                 break;
             }
+            case "traverse":
+                this.checkTraverse(node);
+                break;
+            case "visit":
+                this.checkVisit(node);
+                break;
+            case "openCursor": {
+                const root = this.resolve(node.openCursor);
+                const strategy = node.strategy ?? "uniqueNode";
+                const snapshot = this.module.ModelSnapshot;
+                this.cursors.set(node.as, strategy === "containmentTree"
+                    ? snapshot.openContainmentCursor(root)
+                    : snapshot.openGraphCursor(root, strategy));
+                break;
+            }
+            case "cursorNext":
+                this.cursorNext(node);
+                break;
+            case "cursorReplace": {
+                const cursor = this.cursor(node.cursorReplace);
+                const replacement = node.obj === null ? null : this.resolve(node.obj);
+                cursor.replaceCurrent(replacement);
+                break;
+            }
+            case "cursorInsert": {
+                const cursor = this.cursor(node.cursorInsert);
+                const inserted = node.obj === null ? null : this.resolve(node.obj);
+                cursor.insertAfterCurrent(inserted);
+                break;
+            }
+            case "cursorRejectReadOnly": {
+                const root = this.resolve(node.cursorRejectReadOnly);
+                const strategy = node.strategy ?? "containmentTree";
+                const snapshot = this.module.ModelSnapshot;
+                const cursor = strategy === "containmentTree"
+                    ? snapshot.openContainmentCursor(root)
+                    : snapshot.openGraphCursor(root, strategy);
+                const advance = node.advance ?? 1;
+                for (let index = 0; index < advance; index++) {
+                    if (!cursor.moveNext()) {
+                        throw new ScenarioFailure(`cursor ended before step ${index + 1}`);
+                    }
+                }
+                const replacement = node.obj === null ? null : this.resolve(node.obj);
+                cursor.replaceCurrent(replacement);
+                break;
+            }
             default:
                 throw new ScenarioFailure(`unsupported operation ${operation}`);
+        }
+    }
+
+    cursor(name) {
+        const cursor = this.cursors.get(name);
+        if (cursor === undefined) {
+            throw new ScenarioFailure(`unknown cursor '${name}'`);
+        }
+        return cursor;
+    }
+
+    checkTraverse(node) {
+        const root = this.resolve(node.traverse);
+        const strategy = node.strategy ?? "uniqueNode";
+        const requireReadOnly = node.readOnly === true;
+        const actual = [...this.module.ModelSnapshot.traverse(root, strategy)];
+        const expected = node.objs.map(label => this.resolve(label));
+        if (actual.length !== expected.length) {
+            throw new ScenarioFailure(`expected ${expected.length} traversed objects, found ${actual.length}`);
+        }
+        for (let index = 0; index < expected.length; index++) {
+            const found = actual[index];
+            if (requireReadOnly && !vmf.isReadOnlyView(found) && !vmf.modelTypeOf(found).immutable) {
+                throw new ScenarioFailure(`traversed object at index ${index} is not read-only`);
+            }
+            if (found !== expected[index]) {
+                throw new ScenarioFailure(`traversed object mismatch at index ${index}`);
+            }
+        }
+    }
+
+    checkVisit(node) {
+        const root = this.resolve(node.visit);
+        const strategy = node.strategy ?? "uniqueNode";
+        const actual = [];
+        this.module.ModelSnapshot.visit(root, item => actual.push(["enter", item]),
+            item => actual.push(["exit", item]), strategy);
+        if (actual.length !== node.trace.length) {
+            throw new ScenarioFailure(`expected ${node.trace.length} visit callbacks, found ${actual.length}`);
+        }
+        for (let index = 0; index < node.trace.length; index++) {
+            const entry = node.trace[index];
+            const colon = entry.indexOf(":");
+            const kind = entry.substring(0, colon);
+            const wanted = this.resolve(entry.substring(colon + 1));
+            if (actual[index][0] !== kind || actual[index][1] !== wanted) {
+                throw new ScenarioFailure(`visit trace mismatch at ${index}: expected ${entry}, got ${actual[index][0]}`);
+            }
+        }
+    }
+
+    cursorNext(node) {
+        const cursor = this.cursor(node.cursorNext);
+        if (node.done === true) {
+            if (cursor.moveNext()) {
+                throw new ScenarioFailure("expected cursor to be exhausted, but it had another element");
+            }
+            return;
+        }
+        if (!cursor.moveNext()) {
+            throw new ScenarioFailure("expected cursor to yield an element, but it was exhausted");
+        }
+        const expected = this.resolve(node.obj);
+        if (cursor.current !== expected) {
+            throw new ScenarioFailure("cursor yielded unexpected object");
+        }
+        if (has(node, "canInsertAfter")) {
+            if (cursor.canInsertAfter !== node.canInsertAfter) {
+                throw new ScenarioFailure(`expected canInsertAfter=${node.canInsertAfter}, got ${cursor.canInsertAfter}`);
+            }
         }
     }
 

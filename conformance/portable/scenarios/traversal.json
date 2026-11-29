@@ -1,0 +1,321 @@
+{
+  "model": "tree",
+  "scenarios": [
+    {
+      "id": "traversal-strategies-containment-unique-node-and-unique-property",
+      "model": "documents",
+      "requires": ["traversal"],
+      "rules": ["G1"],
+      "steps": [
+        {"new": "t", "type": "Tool", "with": {"name": "hammer", "size": 2}},
+        {"new": "p", "type": "Part", "with": {"name": "nail", "code": "N1"}},
+        {"new": "s1", "type": "Section", "with": {"name": "s1", "items": [{"obj": "t"}, {"obj": "p"}]}},
+        {"new": "m", "type": "Section", "with": {"name": "main"}},
+        {"new": "c", "type": "Catalog", "with": {
+          "main": {"obj": "m"},
+          "sections": [{"obj": "s1"}],
+          "favorite": {"obj": "p"},
+          "highlights": [{"obj": "t"}, {"obj": "p"}, {"obj": "t"}]
+        }},
+        {"traverse": "c", "strategy": "containmentTree", "objs": ["c", "m", "s1", "t", "p"]},
+        {"traverse": "c", "strategy": "uniqueNode", "objs": ["c", "p", "t", "m", "s1"]},
+        {"traverse": "c", "strategy": "uniqueProperty", "objs": ["c", "p", "t", "p", "t", "m", "s1", "t", "p"]}
+      ]
+    },
+    {
+      "id": "traversal-terminates-on-cycles-and-ignores-container-edges",
+      "model": "references",
+      "requires": ["traversal"],
+      "rules": ["G1"],
+      "steps": [
+        {"new": "a", "type": "EntityOneA", "with": {"name": "a"}},
+        {"new": "b", "type": "EntityTwoA", "with": {"name": "b"}},
+        {"set": "a.ref", "obj": "b"},
+        {"traverse": "a", "strategy": "containmentTree", "objs": ["a"]},
+        {"traverse": "a", "strategy": "uniqueNode", "objs": ["a", "b"]},
+        {"traverse": "a", "strategy": "uniqueProperty", "objs": ["a", "b", "a"]}
+      ]
+    },
+    {
+      "id": "traversal-ignores-container-property-on-subtrees",
+      "model": "tree",
+      "requires": ["traversal"],
+      "rules": ["G1"],
+      "steps": [
+        {"new": "root", "type": "Node", "with": {"name": "root"}},
+        {"new": "mid", "type": "Node", "with": {"name": "mid"}},
+        {"new": "leaf", "type": "Node", "with": {"name": "leaf"}},
+        {"add": "root.children", "obj": "mid"},
+        {"add": "mid.children", "obj": "leaf"},
+        {"traverse": "mid", "strategy": "containmentTree", "objs": ["mid", "leaf"]},
+        {"traverse": "mid", "strategy": "uniqueNode", "objs": ["mid", "leaf"]},
+        {"traverse": "mid", "strategy": "uniqueProperty", "objs": ["mid", "leaf"]}
+      ]
+    },
+    {
+      "id": "read-only-view-traversal-yields-read-only-views",
+      "model": "tree",
+      "requires": ["traversal", "views"],
+      "rules": ["G2", "G1", "V1"],
+      "steps": [
+        {"new": "root", "type": "Node", "with": {"name": "root"}},
+        {"new": "child", "type": "Node", "with": {"name": "child"}},
+        {"new": "leaf", "type": "Node", "with": {"name": "leaf"}},
+        {"add": "root.children", "obj": "child"},
+        {"add": "child.children", "obj": "leaf"},
+        {"readOnly": "root", "as": "roRoot"},
+        {"readOnly": "child", "as": "roChild"},
+        {"readOnly": "leaf", "as": "roLeaf"},
+        {"traverse": "roRoot", "strategy": "containmentTree", "readOnly": true, "objs": ["roRoot", "roChild", "roLeaf"]},
+        {"traverse": "roRoot", "strategy": "uniqueNode", "readOnly": true, "objs": ["roRoot", "roChild", "roLeaf"]},
+        {"traverse": "roRoot", "strategy": "uniqueProperty", "readOnly": true, "objs": ["roRoot", "roChild", "roLeaf"]}
+      ]
+    },
+    {
+      "id": "read-only-view-visit-receives-read-only-views-and-immutables",
+      "model": "immutable",
+      "requires": ["traversal", "views"],
+      "rules": ["G2", "G3", "V1", "V3"],
+      "steps": [
+        {"new": "imm", "type": "ImmutableType", "with": {"name": "red"}},
+        {"new": "pal", "type": "Palette", "with": {"title": "warm", "primary": {"obj": "imm"}}},
+        {"readOnly": "pal", "as": "roPal"},
+        {"traverse": "roPal", "strategy": "uniqueNode", "readOnly": true, "objs": ["roPal", "imm"]},
+        {"visit": "roPal", "strategy": "uniqueNode", "trace": ["enter:roPal", "enter:imm", "exit:imm", "exit:roPal"]}
+      ]
+    },
+    {
+      "id": "visit-callbacks-are-paired-depth-first",
+      "model": "tree",
+      "requires": ["traversal"],
+      "rules": ["G3"],
+      "steps": [
+        {"new": "root", "type": "Node", "with": {"name": "root"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "a1", "type": "Node", "with": {"name": "a1"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"add": "root.children", "objs": ["a", "b"]},
+        {"add": "a.children", "obj": "a1"},
+        {"visit": "root", "strategy": "containmentTree", "trace": [
+          "enter:root", "enter:a", "enter:a1", "exit:a1", "exit:a", "enter:b", "exit:b", "exit:root"
+        ]}
+      ]
+    },
+    {
+      "id": "visit-expands-each-cyclic-mutable-object-once",
+      "model": "references",
+      "requires": ["traversal"],
+      "rules": ["G3", "G1"],
+      "steps": [
+        {"new": "a", "type": "EntityOneA", "with": {"name": "a"}},
+        {"new": "b", "type": "EntityTwoA", "with": {"name": "b"}},
+        {"set": "a.ref", "obj": "b"},
+        {"visit": "a", "strategy": "uniqueProperty", "trace": ["enter:a", "enter:b", "exit:b", "exit:a"]},
+        {"visit": "a", "strategy": "uniqueNode", "trace": ["enter:a", "enter:b", "exit:b", "exit:a"]}
+      ]
+    },
+    {
+      "id": "containment-cursor-replaces-list-entry-and-prunes-detached-subtree",
+      "model": "tree",
+      "requires": ["traversal"],
+      "rules": ["G4", "C1", "C3"],
+      "steps": [
+        {"new": "root", "type": "Node", "with": {"name": "root"}},
+        {"new": "oldBranch", "type": "Node", "with": {"name": "old"}},
+        {"new": "oldLeaf", "type": "Node", "with": {"name": "oldLeaf"}},
+        {"new": "newBranch", "type": "Node", "with": {"name": "new"}},
+        {"new": "newLeaf", "type": "Node", "with": {"name": "newLeaf"}},
+        {"new": "tail", "type": "Node", "with": {"name": "tail"}},
+        {"add": "oldBranch.children", "obj": "oldLeaf"},
+        {"add": "newBranch.children", "obj": "newLeaf"},
+        {"add": "root.children", "objs": ["oldBranch", "tail"]},
+        {"openCursor": "root", "as": "cur", "strategy": "containmentTree"},
+        {"cursorNext": "cur", "obj": "root", "canInsertAfter": false},
+        {"cursorNext": "cur", "obj": "oldBranch", "canInsertAfter": true},
+        {"cursorReplace": "cur", "obj": "newBranch"},
+        {"check": "root.children", "objs": ["newBranch", "tail"]},
+        {"check": "oldBranch.parent", "obj": null},
+        {"check": "newBranch.parent", "obj": "root"},
+        {"cursorNext": "cur", "obj": "tail", "canInsertAfter": true},
+        {"cursorNext": "cur", "done": true}
+      ]
+    },
+    {
+      "id": "containment-cursor-replaces-and-clears-singular-slot",
+      "model": "tree",
+      "requires": ["traversal"],
+      "rules": ["G4", "C1", "C3"],
+      "steps": [
+        {"new": "root", "type": "Box", "with": {"name": "root"}},
+        {"new": "mid", "type": "Box", "with": {"name": "mid"}},
+        {"new": "leaf", "type": "Box", "with": {"name": "leaf"}},
+        {"new": "rep", "type": "Box", "with": {"name": "rep"}},
+        {"new": "repLeaf", "type": "Box", "with": {"name": "repLeaf"}},
+        {"set": "root.inner", "obj": "mid"},
+        {"set": "mid.inner", "obj": "leaf"},
+        {"set": "rep.inner", "obj": "repLeaf"},
+        {"openCursor": "root", "as": "cur", "strategy": "containmentTree"},
+        {"cursorNext": "cur", "obj": "root", "canInsertAfter": false},
+        {"cursorNext": "cur", "obj": "mid", "canInsertAfter": false},
+        {"cursorReplace": "cur", "obj": "rep"},
+        {"check": "root.inner", "obj": "rep"},
+        {"check": "mid.outer", "obj": null},
+        {"check": "rep.outer", "obj": "root"},
+        {"cursorNext": "cur", "done": true},
+        {"openCursor": "root", "as": "cur2", "strategy": "containmentTree"},
+        {"cursorNext": "cur2", "obj": "root"},
+        {"cursorNext": "cur2", "obj": "rep"},
+        {"cursorReplace": "cur2", "obj": null},
+        {"check": "root.inner", "obj": null},
+        {"check": "rep.outer", "obj": null},
+        {"cursorNext": "cur2", "done": true}
+      ]
+    },
+    {
+      "id": "graph-cursor-replaces-references-and-keeps-original-descendants",
+      "model": "tree",
+      "requires": ["traversal"],
+      "rules": ["G4"],
+      "steps": [
+        {"new": "root", "type": "Node", "with": {"name": "root"}},
+        {"new": "oldBranch", "type": "Node", "with": {"name": "old"}},
+        {"new": "oldLeaf", "type": "Node", "with": {"name": "oldLeaf"}},
+        {"new": "newBranch", "type": "Node", "with": {"name": "new"}},
+        {"new": "newLeaf", "type": "Node", "with": {"name": "newLeaf"}},
+        {"new": "tail", "type": "Node", "with": {"name": "tail"}},
+        {"add": "oldBranch.children", "obj": "oldLeaf"},
+        {"add": "newBranch.children", "obj": "newLeaf"},
+        {"add": "root.children", "objs": ["oldBranch", "tail"]},
+        {"openCursor": "root", "as": "cur", "strategy": "uniqueNode"},
+        {"cursorNext": "cur", "obj": "root"},
+        {"cursorNext": "cur", "obj": "oldBranch"},
+        {"cursorReplace": "cur", "obj": "newBranch"},
+        {"check": "root.children", "objs": ["newBranch", "tail"]},
+        {"cursorNext": "cur", "obj": "oldLeaf"},
+        {"cursorNext": "cur", "obj": "tail"},
+        {"cursorNext": "cur", "done": true}
+      ]
+    },
+    {
+      "id": "graph-cursor-replaces-singular-opposite-reference",
+      "model": "references",
+      "requires": ["traversal"],
+      "rules": ["G4", "R2"],
+      "steps": [
+        {"new": "a", "type": "EntityOneA", "with": {"name": "a"}},
+        {"new": "b1", "type": "EntityTwoA", "with": {"name": "b1"}},
+        {"new": "b2", "type": "EntityTwoA", "with": {"name": "b2"}},
+        {"set": "a.ref", "obj": "b1"},
+        {"openCursor": "a", "as": "cur", "strategy": "uniqueNode"},
+        {"cursorNext": "cur", "obj": "a", "canInsertAfter": false},
+        {"cursorNext": "cur", "obj": "b1", "canInsertAfter": false},
+        {"cursorReplace": "cur", "obj": "b2"},
+        {"check": "a.ref", "obj": "b2"},
+        {"check": "b1.ref", "obj": null},
+        {"check": "b2.ref", "obj": "a"},
+        {"cursorNext": "cur", "done": true}
+      ]
+    },
+    {
+      "id": "cursor-inserts-after-current-in-containment-list",
+      "model": "tree",
+      "requires": ["traversal"],
+      "rules": ["G5", "C1", "C2"],
+      "steps": [
+        {"new": "root", "type": "Node", "with": {"name": "root"}},
+        {"new": "other", "type": "Node", "with": {"name": "other"}},
+        {"new": "first", "type": "Node", "with": {"name": "first"}},
+        {"new": "last", "type": "Node", "with": {"name": "last"}},
+        {"new": "moved", "type": "Node", "with": {"name": "moved"}},
+        {"add": "root.children", "objs": ["first", "last"]},
+        {"add": "other.children", "obj": "moved"},
+        {"openCursor": "root", "as": "cur", "strategy": "containmentTree"},
+        {"cursorNext": "cur", "obj": "root", "canInsertAfter": false},
+        {"cursorInsert": "cur", "obj": "moved", "fails": true},
+        {"cursorNext": "cur", "obj": "first", "canInsertAfter": true},
+        {"cursorInsert": "cur", "obj": "last", "fails": true},
+        {"cursorInsert": "cur", "obj": "moved"},
+        {"check": "root.children", "objs": ["first", "moved", "last"]},
+        {"check": "other.children", "size": 0},
+        {"check": "moved.parent", "obj": "root"},
+        {"cursorNext": "cur", "obj": "last", "canInsertAfter": true},
+        {"cursorNext": "cur", "done": true}
+      ]
+    },
+    {
+      "id": "cursor-inserts-and-replaces-in-ordered-reference-set",
+      "model": "collections",
+      "requires": ["traversal", "collections"],
+      "rules": ["G5", "G4", "K2"],
+      "steps": [
+        {"new": "i1", "type": "Item", "with": {"sku": "1"}},
+        {"new": "i2", "type": "Item", "with": {"sku": "2"}},
+        {"new": "i3", "type": "Item", "with": {"sku": "3"}},
+        {"new": "i4", "type": "Item", "with": {"sku": "4"}},
+        {"new": "picks", "type": "Picks"},
+        {"add": "picks.choices", "objs": ["i1", "i2"]},
+        {"openCursor": "picks", "as": "cur", "strategy": "uniqueNode"},
+        {"cursorNext": "cur", "obj": "picks", "canInsertAfter": false},
+        {"cursorNext": "cur", "obj": "i1", "canInsertAfter": true},
+        {"cursorReplace": "cur", "obj": "i2", "fails": true},
+        {"cursorInsert": "cur", "obj": "i2", "fails": true},
+        {"cursorReplace": "cur", "obj": "i3"},
+        {"cursorInsert": "cur", "obj": "i4"},
+        {"check": "picks.choices", "objs": ["i3", "i4", "i2"]},
+        {"cursorNext": "cur", "obj": "i2", "canInsertAfter": true},
+        {"cursorNext": "cur", "done": true}
+      ]
+    },
+    {
+      "id": "cursor-rejects-singular-insert-root-edits-cycles-and-read-only",
+      "model": "tree",
+      "requires": ["traversal", "views"],
+      "rules": ["G6", "G5", "G4", "C5", "V2"],
+      "steps": [
+        {"new": "root", "type": "Box", "with": {"name": "root"}},
+        {"new": "mid", "type": "Box", "with": {"name": "mid"}},
+        {"new": "extra", "type": "Box", "with": {"name": "extra"}},
+        {"set": "root.inner", "obj": "mid"},
+        {"readOnly": "root", "as": "ro"},
+        {"cursorRejectReadOnly": "ro", "strategy": "containmentTree", "advance": 2, "obj": "extra", "fails": true},
+        {"openCursor": "root", "as": "cur", "strategy": "containmentTree"},
+        {"cursorNext": "cur", "obj": "root", "canInsertAfter": false},
+        {"cursorReplace": "cur", "obj": "extra", "fails": true},
+        {"cursorNext": "cur", "obj": "mid", "canInsertAfter": false},
+        {"cursorInsert": "cur", "obj": "extra", "fails": true},
+        {"cursorReplace": "cur", "obj": "root", "fails": true},
+        {"check": "root.inner", "obj": "mid"}
+      ]
+    },
+    {
+      "id": "cursor-rejects-edits-after-external-modification",
+      "model": "tree",
+      "requires": ["traversal"],
+      "rules": ["G6"],
+      "steps": [
+        {"new": "bRoot", "type": "Box", "with": {"name": "root"}},
+        {"new": "bMid", "type": "Box", "with": {"name": "mid"}},
+        {"set": "bRoot.inner", "obj": "bMid"},
+        {"openCursor": "bRoot", "as": "boxCur", "strategy": "containmentTree"},
+        {"cursorNext": "boxCur", "obj": "bRoot"},
+        {"cursorNext": "boxCur", "obj": "bMid"},
+        {"set": "bRoot.inner", "obj": null},
+        {"set": "bRoot.inner", "obj": "bMid"},
+        {"cursorReplace": "boxCur", "obj": null, "fails": true},
+        {"check": "bRoot.inner", "obj": "bMid"},
+        {"new": "root", "type": "Node", "with": {"name": "root"}},
+        {"new": "c1", "type": "Node", "with": {"name": "c1"}},
+        {"new": "c2", "type": "Node", "with": {"name": "c2"}},
+        {"add": "root.children", "obj": "c1"},
+        {"openCursor": "root", "as": "listCur", "strategy": "containmentTree"},
+        {"cursorNext": "listCur", "obj": "root"},
+        {"cursorNext": "listCur", "obj": "c1"},
+        {"remove": "root.children", "obj": "c1"},
+        {"add": "root.children", "obj": "c1"},
+        {"cursorReplace": "listCur", "obj": "c2", "fails": true},
+        {"cursorInsert": "listCur", "obj": "c2", "fails": true},
+        {"check": "root.children", "objs": ["c1"]}
+      ]
+    }
+  ]
+}

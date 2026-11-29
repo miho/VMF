@@ -4,7 +4,7 @@ How the rules of the [portable contract](../../conformance/portable/CONTRACT.md)
 TypeScript API. Rule ids (T1, C2, ...) refer to the contract.
 
 Claimed modules: core, views, events, history, reflection, identity-equality, json, validation, collections,
-externals, behavior. JavaScript has no equality that a class can define, so TypeScript follows N3 instead of
+externals, behavior, traversal. JavaScript has no equality that a class can define, so TypeScript follows N3 instead of
 N2 (see [Equality](#equality-and-copies-q-n)).
 
 ## Generating
@@ -256,19 +256,34 @@ from a document. `@Length` counts code points, not `string.length`. A portable `
 without flags in which `$` matches only at the very end, and `test` finds a match anywhere in the value (L5). A
 Java-only pattern (`@Pattern(value = "...", portable = false)`) needs one
 `@Annotation(key = "vmf:pattern:typescript", value = "...")` with an ECMAScript regular expression, which is
-searched with the `u` flag; the generator rejects the model without it. Unlike Java and C#, TypeScript accepts an
-element beyond the upper bound of a scalar list; validation reports it (L2). Validation keeps its own stack, so deep
-containment chains do not exhaust the call stack.
+searched with the `u` flag; the generator rejects the model without it. Bounded scalar lists reject edits beyond
+their `@Multiplicity(upper = n)` bound with `RangeError`, matching Java and C# (K5); lower bounds and model-collection
+bounds are reported by `validate()` (L2). Validation keeps its own stack, so deep containment chains do not exhaust
+the call stack.
 
-## Not supported
+## Traversal (G)
+
+| Rule | TypeScript |
+|---|---|
+| traverse (G1, G2) | `ModelSnapshot.traverse(x, strategy)` with `"containmentTree"`, `"uniqueNode"` (default), or `"uniqueProperty"`; returns an `IterableIterator<object>` and yields read-only views when traversing a read-only view |
+| enter/exit visitor (G3) | `ModelSnapshot.visit(x, onEnter, onExit, strategy)` (default `"uniqueNode"`) |
+| writable cursor (G4–G6) | `ModelSnapshot.openContainmentCursor(x)` / `ModelSnapshot.openGraphCursor(x, strategy)` (default `"uniqueNode"`): `moveNext()`, `current`, `peek()`, `canReplace`, `replaceCurrent(replacement)`, `canInsertAfter`, `insertAfterCurrent(inserted)`, `close()`; rejects read-only/immutable roots at open time and invalid/stale edits at edit time |
+
+## Target-specific features and limitations
+
+TypeScript implements all 12 applicable modules of the [portable contract](../../conformance/portable/CONTRACT.md)
+(including JSON snapshots and traversal/cursors) plus TypeScript-idiomatic helpers (`vmf.edit(origin, body)` atomic
+rollback, `installModelBindings(...)`, `vmfType`, and `FinalizationRegistry`-backed cleanup of listener/recording
+counters when observed models are garbage-collected).
 
 The TypeScript generator rejects models that use generic immutable types, collection defaults that are
 redeclared or declared by interface-only or generic types, delegated methods of generic types, overloads
 with the same number of parameters, delegated `Object` methods other than `toString()` (`equals`, `hashCode`)
 and immutable types that implement a getter-only trait whose supertypes are not getter-only traits. External
 types and default expressions need their TypeScript binding (`vmf:typescript:external-type`,
-`vmf:typescript:bind-default`); a model that has only the C# one is rejected. XML, YAML and journals are not
-available. None of these are part of the contract.
+`vmf:typescript:bind-default`); a model that has only the C# one is rejected. Optional target-specific features
+outside the contract — XML, YAML, Draft-07 JSON Schema, feature bundles, builders, shallow copy, list `sort`/`removeIf`,
+and V1 preview change journals — are not included in the TypeScript runtime.
 
 `:vmf:verifyTypeScriptStockModels` generates every model package of the test-suite and of vmf-jackson and
 type-checks the output.

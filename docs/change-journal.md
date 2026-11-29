@@ -94,29 +94,26 @@ The deprecated `ModelDiff.apply(source, diff)` accepts changes bound to the orig
 
 ### Runtime behavior contract
 
-A target can expose its own observer API. The observer trace, native history,
-and journal replay must each satisfy their own ordering rules. A child
-observer can make a nested scalar edit before the ancestor observer sees
-the initiating edit. In the shared fixture, both ancestor histories record
-the nested edit first. A native transaction in this order cannot undo both
-edits to the same property because the last recorded edit no longer matches
-the current value. Edits to separate properties can still be undone. Both
-runtimes deliver the same live callback trace and replay the initiating edit
-before the nested edit in a portable frame.
+**Scope:** Portable change journals are currently a **Java + C# feature preview** (outside the
+[portable contract](../conformance/portable/CONTRACT.md) until envelope V1 leaves preview).
 
-The first registered relay reached by a scalar notification uses the native
-recording state at its turn. If an earlier callback starts recording and
-the new relay joins after dispatch begins, it sees subsequent edits. An
-already registered relay can also see the pending edit. A portable recorder
-opened in that callback takes its checkpoint after the scalar edit was applied
-and records only later scalar commits. Both live notifications still reach the
-existing relay in their usual order.
+For modeled VMF change listeners (`vmf().changes()` / `VmfChanges` / `vmfChanges`), all targets follow the portable
+contract rules **`E7`–`E9` and `H4`**: listeners on one object run in registration order (`E7`), changes reach the
+changed object before ancestors nearest first (`E8`), edits made inside a listener take effect and deliver immediately
+(`E9`), and **native history records a listener's edit after the edit that triggered it (`H4`)**, so undoing recorded
+changes in reverse order restores the starting state even when a listener edits the same property (avoiding the
+reentrant-edit recording inversion seen in EMF's `ChangeRecorder`). Portable journal frames likewise replay the
+initiating edit before any nested listener edit.
 
-Native history for scalar lists, maps, and unordered scalar sets follows the
-recording relay. When an earlier observer edits another field, that edit
-appears first in native history and the transaction can undo both changes.
-[Collection callback order](observing-models.md#collection-callback-order)
-defines when the recorder reaches each kind of collection relay.
+Raw/direct platform callbacks — JavaBeans `PropertyChangeListener`, C# `AddDirectPropertyListener`, and raw collection
+listeners (`VList.addChangeListener` / C# collection `AddListener`) — are outside the modeled listener contract. They
+run in source registration order around modeled relays, and an edit made from an earlier raw/direct callback before a
+modeled recorder relay runs can appear ahead of the initiating edit in native history (Java+C# conformance pins this
+target-specific detail; see [Collection callback order](observing-models.md#collection-callback-order)).
+
+For a modeled or direct callback that opens a recorder during delivery: an already registered recorder relay sees
+subsequent edits; a portable recorder opened inside a callback takes its checkpoint from the committed state visible in
+that callback and records only later commits.
 
 For a reciprocal list edit, a recorder opened inside a source or inverse
 callback starts from the graph visible in that callback. When both ends

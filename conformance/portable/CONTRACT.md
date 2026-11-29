@@ -1,30 +1,45 @@
-# Portable VMF contract (draft 1)
+# Portable VMF contract
 
 A VMF model is declared once, as Java interfaces. This contract says what every generated target language
 (Java, C#, TypeScript, ...) must do with such a model so that the model can be recreated in that language
 and behaves the same way where it matters.
 
 The contract is about **what the model looks like after an edit**, not about how or when an implementation
-gets there. Naming, API shape, exception types, listener timing and other language habits stay with each
-language. Every rule has an id; the scenarios in [`scenarios/`](scenarios) cite the ids they check, and
-every target, Java included, runs the same scenarios ([README](README.md)).
+gets there. Naming, API shape, exception types, and platform hooks stay with each language. Every rule has an id;
+the scenarios in [`scenarios/`](scenarios) cite the ids they check, and every target, Java included, runs the same
+scenarios ([README](README.md)).
+
+## Core modeling vs. serialization
+
+VMF separates **core modeling behavior** from **serialization and interchange** (similar to EMF's separation of
+`EObject`/Ecore semantics from `Resource` persistence):
+
+- **Core and behavioral modules (`core`, `views`, `events`, `history`, `reflection`, `equality-modes`/`identity-equality`,
+  `validation`, `collections`, `externals`, `behavior`, `traversal`)** specify in-memory graph semantics that do not
+  depend on any wire format.
+- **Serialization (`json`)** specifies JSON as the universal cross-language interchange format that every target
+  supports (reference-aware snapshots with `@vmf-id`/`@vmf-type`, plus plain external JSON).
+- **Optional serialization and platform features** — XML and YAML snapshots, Draft-07 JSON Schema generation, feature
+  bundles, V1 preview change journals, builders, and native UI/platform notifiers (`INotifyPropertyChanged`, JavaBeans
+  `PropertyChangeListener`) — stay target-specific unless promoted to a contract module.
 
 ## Modules
 
-| Module | Rules | Required |
-|---|---|---|
-| core | T (types and values), C (containment), R (references), Q (equality and copies) | yes |
-| views | V (read-only views, immutable types) | optional |
-| events | E (change listeners) | optional |
-| history | H (recording, undo, redo) | optional |
-| reflection | F (property order, annotations) | optional |
-| equality-modes | N1, N2 (the language's own equality follows `@VMFEquals` and `@VMFModel(equality = ...)`) | optional |
-| identity-equality | N1, N3 (the language compares objects by identity only) | optional |
-| json | J (snapshot documents that every target writes and reads alike) | optional |
-| validation | L (declared multiplicities and value constraints) | optional |
-| collections | K (sets, ordered sets, bounded lists, maps, keyed containment, their literal defaults) | optional |
-| externals | X (enum types, UUIDs, untyped `Object` values, host value types with codecs) | optional |
-| behavior | B (delegated methods and construction hooks, `@DelegateTo`) | optional |
+| Module | Category | Rules | Required |
+|---|---|---|---|
+| core | modeling | T (types and values), C (containment), R (references), Q (equality and copies) | yes |
+| views | modeling | V (read-only views, immutable types) | optional |
+| events | modeling | E (change listeners, hierarchy delivery, reentrant edits) | optional |
+| history | modeling | H (recording, undo, redo, causal recording order) | optional |
+| reflection | modeling | F (property order, annotations) | optional |
+| equality-modes | modeling | N1, N2 (the language's own equality follows `@VMFEquals` and `@VMFModel(equality = ...)`) | optional |
+| identity-equality | modeling | N1, N3 (the language compares objects by identity only) | optional |
+| validation | modeling | L (declared multiplicities and value constraints) | optional |
+| collections | modeling | K (sets, ordered sets, bounded lists, maps, keyed containment, their literal defaults) | optional |
+| externals | modeling | X (enum types, UUIDs, untyped `Object` values, host value types with codecs) | optional |
+| behavior | modeling | B (delegated methods and construction hooks, `@DelegateTo`) | optional |
+| traversal | modeling | G (depth-first graph traversal, enter/exit visitors, writable cursors) | optional |
+| json | serialization | J (reference-aware and plain JSON snapshot documents shared by every target) | optional |
 
 A target claims the modules it implements. Scenarios of modules it does not claim are skipped and reported
 as skipped, not as passed.
@@ -154,6 +169,13 @@ back to the container (its opposite).
 - **H3** Redoing them in recorded order restores the state after them.
 - **H4** An edit made by a listener is recorded after the edit whose delivery triggered it. Undoing all recorded
   changes in reverse order therefore restores the state before them also when listeners edited the model.
+
+> **Comparison with EMF:** Like EMF's `eNotify`, VMF delivers notifications synchronously after the state change is
+> visible (`E1`), calls listeners of one object in registration order (`E7`), and executes reentrant listener edits
+> immediately (`E9`). Unlike EMF's `EContentAdapter` and `ChangeRecorder` — where delivery order between local and
+> ancestor observers depends on adapter attachment order and a reentrant edit can be recorded before its triggering
+> change — VMF guarantees nearest-ancestor delivery (`E8`) and causal recording order (`H4`) across every target so
+> undo/redo stays consistent.
 
 ## Reflection (optional)
 
@@ -344,12 +366,51 @@ construction hook `on<Type>Instantiated`.
 - **B5** A subtype that does not bind a delegated method again uses the binding of the type that declares it;
   a subtype that binds the method again uses its own binding.
 
+## Traversal (optional)
+
+Graph traversal walks a model graph depth first (analogous to EMF's `eAllContents()`, extended with reference-aware
+strategies, enter/exit visitors, and writable cursors: Java `VIterator`/`content().stream()`, C#
+`ModelSnapshot.Reflection.Traverse`/`Visit`/`OpenContainmentCursor`/`OpenGraphCursor`, TypeScript
+`ModelSnapshot.traverse`/`visit`/`openContainmentCursor`/`openGraphCursor`).
+
+- **G1** Traversing an object visits the root and reachable model objects depth first, following properties in
+  reflection order (F1) and ordered collections in index order, skipping `null` slots and ignoring container
+  (`@Container`) properties:
+  - `CONTAINMENT_TREE` follows containment properties (`@Contains`) only;
+  - `UNIQUE_NODE` follows containment and reference properties and yields each mutable object identity at most once
+    (cycles terminate);
+  - `UNIQUE_PROPERTY` follows containment and reference properties, yields every reached edge occurrence (including
+    aliases and back-edges), and expands each mutable object's properties at most once (cycles terminate).
+  `@Immutable` values have no mutable identity and are visited at every occurrence under all three strategies.
+- **G2** Traversing a read-only view (V1) follows the same order and strategies as the mutable object and yields
+  read-only views for mutable objects (and immutable values as themselves).
+- **G3** Depth-first visitor callbacks (`onEnter` / `onExit`) are paired in LIFO order: `onEnter` runs when an object
+  is expanded (before its descendants) and `onExit` runs once all its descendants finish. Each mutable identity is
+  entered and exited once; immutable values receive a pair for each occurrence.
+- **G4** A writable cursor can replace the slot that yielded the last returned non-root object (Java `set`, C#
+  `ReplaceCurrent`, TypeScript `replaceCurrent`) on singular containment, ordered containment lists, singular
+  references, ordered reference lists, and ordered reference sets. Replacement obeys the model's containment, opposite,
+  cycle, uniqueness, and type rules (rejected edits leave the model unchanged). On a `CONTAINMENT_TREE` cursor,
+  replacing a non-leaf skips both the detached child's remaining descendants and the replacement's descendants. On a
+  graph cursor (`UNIQUE_NODE` or `UNIQUE_PROPERTY`), replacing an edge keeps the original node's scheduled descendants
+  and skips the replacement's descendants.
+- **G5** When positioned on an ordered list edge (containment list, reference list, or ordered reference set), a
+  writable cursor reports insertion support (Java `isAddSupported`, C# `CanInsertAfter`, TypeScript `canInsertAfter`)
+  and inserts a compatible element immediately after the current element (`add`, `InsertAfterCurrent`,
+  `insertAfterCurrent`). Subsequent cursor steps skip the newly inserted element. Inserting a child already owned by
+  the same containment list is rejected, and inserting at the root or on a singular property is rejected.
+- **G6** A read-only view or `@Immutable` object cannot be modified through a cursor: opening a writable cursor on it
+  or calling an edit operation on it is rejected and leaves the model unchanged. Editing at the root, or editing after
+  an unrelated external modification alters the selected slot (including singular containment replace-and-restore ABA),
+  restructures its list, or changes an active ancestor containment edge, is rejected and leaves the model unchanged.
+
 ## Deliberately unspecified
 
 These differ between languages, or between implementations of one language, and must not be tested
 across targets:
 
-- names and API shape: builders or object initializers, getters or properties, list types
+- names and API shape: builders or object initializers, getters or properties, list types, convenience default
+  traversal strategies when no strategy argument is passed
 - exception types and messages; only "rejected and unchanged" is specified
 - listeners added or removed while a change is delivered, exceptions thrown by listeners, and recordings
   started or stopped inside a listener
@@ -373,16 +434,22 @@ across targets:
 - plain documents for models whose subtypes occur where a property declares their supertype
 - validation messages, severities and what an issue carries besides its code and path; the order of the issues
   of a property whose constraints come from several declarations (a redeclared property)
-- whether an edit beyond the upper bound of a scalar list is rejected (Java and C# reject it)
 - `toString` formats and concrete hash code values; threading
 
 ## Not part of the cross-language contract
 
-Target-specific features may exist but are tested by that target's own tests: builder merge semantics
-(`applyFrom`, `applyTo`, appended collections), executable (bound) defaults, cursors and traversal APIs,
-reflection writes, journals and their file formats, XML and YAML, model diff, validation rules beyond the
-declared constraints (Java's and C#'s `ModelValidator` with application rules or reference following). Each of
-these can become a module of its own with its own rules and scenarios once two targets need it.
+Target-specific features may exist and are tested by each target's own suite:
+
+- **Optional serialization & interchange (Java + C#):** XML and YAML snapshots, Draft-07 JSON Schema generation,
+  feature bundles (plugin composition persistence), and V1 preview change journals / model patches / diff / merge
+  (change journals will be re-evaluated for a contract module once V1 leaves preview).
+- **Target-specific modeling & collection extras (Java + C#):** builder merge semantics (`applyFrom`, `applyTo`,
+  appended collections), reflection writes and static type catalogs, `ModelValidator` application rules and
+  reference-following validation, shallow copy, and list `sort` / `removeIf` (`RemoveWhere`) — shallow copy and list
+  `sort`/`removeIf` are recorded as candidates for future contract extension.
+- **Host-language & platform integrations:** executable/bound defaults (`vmf:csharp:bind-default`,
+  `vmf:typescript:bind-default`), C# `INotifyPropertyChanged`, JavaBeans `PropertyChangeListener` and raw VCollections
+  listeners, Java `vmfedit`/Gradle/Maven/IntelliJ tooling, and TypeScript `vmf.edit(...)` / `installModelBindings(...)`.
 
 The Workshop example additionally exchanges files between Java, C# and TypeScript
 (`:vmf:verifyTypeScriptWorkshop`); the JSON module states and checks the format those files share.

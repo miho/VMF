@@ -4,7 +4,7 @@ How the rules of the [portable contract](../../conformance/portable/CONTRACT.md)
 API. Rule ids (T1, C2, ...) refer to the contract.
 
 Claimed modules: core, views, events, history, reflection, equality-modes, json, validation, collections,
-externals, behavior.
+externals, behavior, traversal.
 
 ## Generating
 
@@ -151,3 +151,20 @@ Each type with delegated methods has a nested `Behavior` interface whose methods
 per binding in hierarchies). `On<Type>Instantiated(caller)` runs in the constructor before the declared defaults
 are applied (B3). `x.ReplaceBehavior(behavior)` replaces the behavior of one object and `BehaviorOverride` shows
 it (B4); copies and objects read from documents start with the default behavior.
+
+## Traversal (G)
+
+| Rule | C# |
+|---|---|
+| traverse (G1, G2) | `ModelSnapshot.Reflection.Traverse(x, strategy)` with `ModelTraversalStrategy.ContainmentTree`, `UniqueNode`, or `UniqueProperty` (default); works on read-only views too |
+| enter/exit visitor (G3) | `ModelSnapshot.Reflection.Visit(x, onEnter, onExit, strategy)` (default `UniqueNode`) |
+| writable cursor (G4–G6) | `ModelSnapshot.Reflection.OpenContainmentCursor(x)` / `OpenGraphCursor(x, strategy)` (default `UniqueNode`): `MoveNext()`, `Current`, `TryPeek(out var next)`, `CanReplace`, `ReplaceCurrent(replacement)`, `CanInsertAfter`, `InsertAfterCurrent(inserted)`; rejects read-only/immutable roots at open time and invalid/stale edits at edit time |
+
+## Target-specific features (outside the portable contract)
+
+In addition to the portable contract, C# provides idiomatic .NET `INotifyPropertyChanged` on mutable models and
+read-only views (reporting CLR property names for scalars, containment, inverse containers, and opposite references),
+object initializers and builders (`NewBuilder`, `ApplyFrom`/`ApplyTo`), XML and YAML snapshots, Draft-07 JSON Schema
+generation, feature bundles, V1 preview change journals with diff/merge/patches, `ModelValidator` custom rules,
+shallow copy, list `Sort`/`RemoveWhere`, `ModelSnapshot.TypeCatalog`, direct property/collection listeners, and
+`FormatSummary`/`ToString`. See [conformance/TEST-AREAS.md](../../conformance/TEST-AREAS.md) for the recorded boundary.

@@ -286,6 +286,69 @@
           {"listener": "C2", "old": null, "new": "a"},
           {"listener": "P", "old": null, "new": "a"}]}
       ]
+    },
+    {
+      "id": "removed-recursive-listener-stops-observing-subtree",
+      "model": "tree",
+      "requires": ["events"],
+      "rules": ["E5", "E4"],
+      "steps": [
+        {"new": "root", "type": "Node", "with": {"name": "root"}},
+        {"new": "child", "type": "Node", "with": {"name": "child"}},
+        {"add": "root.children", "obj": "child"},
+        {"listen": "root", "as": "R1", "scope": "recursive"},
+        {"listen": "root", "as": "R2", "scope": "recursive"},
+        {"set": "child.name", "value": "one"},
+        {"events": "R1", "count": 1},
+        {"events": "R2", "count": 1},
+        {"unlisten": "R1"},
+        {"set": "child.name", "value": "two"},
+        {"set": "root.name", "value": "root2"},
+        {"events": "R1", "count": 0},
+        {"events": "R2", "count": 2}
+      ]
+    },
+    {
+      "id": "bulk-containment-add-and-clear-events",
+      "requires": ["events"],
+      "rules": ["E6", "E3"],
+      "steps": [
+        {"new": "p", "type": "ParentListContainment"},
+        {"new": "c1", "type": "ChildListContainment"},
+        {"new": "c2", "type": "ChildListContainment"},
+        {"listen": "p", "as": "P", "scope": "local"},
+        {"add": "p.children", "objs": ["c1", "c2"]},
+        {"events": "P", "are": [{"on": "p", "prop": "children", "kind": "add", "objs": ["c1", "c2"], "index": [0, 1]}]},
+        {"clear": "p.children"},
+        {"events": "P", "are": [{"on": "p", "prop": "children", "kind": "remove", "objs": ["c1", "c2"]}]}
+      ]
+    },
+    {
+      "id": "listeners-stay-in-registration-order-after-removing-one",
+      "model": "tree",
+      "requires": ["events"],
+      "rules": ["E7", "E5"],
+      "steps": [
+        {"new": "root", "type": "Node", "with": {"name": "root"}},
+        {"new": "child", "type": "Node", "with": {"name": "child"}},
+        {"add": "root.children", "obj": "child"},
+        {"listen": "root", "as": "A", "scope": "recursive", "log": "calls"},
+        {"listen": "root", "as": "B", "scope": "local", "log": "calls"},
+        {"listen": "root", "as": "C", "scope": "recursive", "log": "calls"},
+        {"listen": "root", "as": "D", "scope": "local", "log": "calls"},
+        {"unlisten": "B"},
+        {"set": "root.name", "value": "updated"},
+        {"calls": "calls", "are": [
+          {"listener": "A", "prop": "name", "new": "updated"},
+          {"listener": "C", "prop": "name", "new": "updated"},
+          {"listener": "D", "prop": "name", "new": "updated"}
+        ]},
+        {"set": "child.name", "value": "child2"},
+        {"calls": "calls", "are": [
+          {"listener": "A", "prop": "name", "new": "child2"},
+          {"listener": "C", "prop": "name", "new": "child2"}
+        ]}
+      ]
     }
   ]
 }

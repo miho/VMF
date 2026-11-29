@@ -1,5 +1,5 @@
 import { sameValue } from "./collections.js";
-import { insertAt, inserted, memberAdded, memberRemoved, removeAt, removed, replaced } from "./effects.js";
+import { insertAt, memberAdded, memberRemoved, removeAt } from "./effects.js";
 import {
     __vmfBegin as begin, __vmfEffect as effect, __vmfEnd as end, __vmfRequireEditable as requireEditable,
     __vmfUseContainers, __vmfWatched as watched, __vmfWatching as watching, type Frame, type Watch,
@@ -140,6 +140,8 @@ export class ContainmentList<TParent extends object, TChild extends object> impl
     #indexed = true;
     /** @internal The collection that shows the children: this list, or the unordered containment built on it. */
     __vmfCollection: object = this;
+    /** @internal Incremented on every change so cursors detect external edits. */
+    __vmfVersion = 0;
     /** The owning object; typed as object so that any class implementing the owner's type can share the field. */
     readonly owner: object;
 
@@ -223,6 +225,7 @@ export class ContainmentList<TParent extends object, TChild extends object> impl
         link.__vmfAttachment = this;
         previousLink.__vmfAttachment = undefined;
         this.#items[index] = child;
+        this.__vmfVersion++;
         if (frame !== undefined) {
             exchanged(frame, this, this.#items, index, previous, previousLink, child, link);
             containerChanged(frame, previous, this.opposite, this.owner, null);
@@ -256,6 +259,7 @@ export class ContainmentList<TParent extends object, TChild extends object> impl
         }
         const frame = begin(this.owner, watching());
         const children = this.#items.splice(0);
+        this.__vmfVersion++;
         const links = children.map(child => this.getLink(child));
         for (const link of links) {
             link.__vmfAttachment = undefined;
@@ -264,9 +268,11 @@ export class ContainmentList<TParent extends object, TChild extends object> impl
             effect(frame, { source: this.owner, property: this.property, kind: "remove", values: [...children],
                 indices: this.#positions(children.map((_, index) => index)) }, () => {
                 this.#items.push(...children);
+                this.__vmfVersion++;
                 links.forEach(link => { link.__vmfAttachment = this; });
             }, () => {
                 this.#items.splice(0);
+                this.__vmfVersion++;
                 links.forEach(link => { link.__vmfAttachment = undefined; });
             });
             children.forEach(child => containerChanged(frame, child, this.opposite, this.owner, null));
@@ -283,9 +289,10 @@ export class ContainmentList<TParent extends object, TChild extends object> impl
         const frame = begin(this.owner, watched(this.owner));
         removeAt(this.#items, oldIndex);
         insertAt(this.#items, newIndex, child);
+        this.__vmfVersion++;
         if (frame !== undefined) {
-            removed(frame, this.owner, this.property, this.#items, oldIndex, child);
-            inserted(frame, this.owner, this.property, this.#items, newIndex, child);
+            versionedRemoved(frame, this, this.#items, oldIndex, child);
+            versionedInserted(frame, this, this.#items, newIndex, child);
         }
         end(frame);
     }
@@ -360,6 +367,7 @@ export class ContainmentList<TParent extends object, TChild extends object> impl
         // The link first: if it cannot be written (a frozen object), the list is as it was.
         link.__vmfAttachment = this;
         insertAt(this.#items, index, child);
+        this.__vmfVersion++;
         if (frame !== undefined) {
             attached(frame, this, this.#items, index, child, link, this.#positions([index]));
             containerChanged(frame, child, this.opposite, null, this.owner);
@@ -374,6 +382,7 @@ export class ContainmentList<TParent extends object, TChild extends object> impl
             throw new Error("The child and its containment are inconsistent.");
         }
         removeAt(this.#items, index);
+        this.__vmfVersion++;
         link.__vmfAttachment = undefined;
         if (frame !== undefined) {
             detached(frame, this, this.#items, index, child, link, this.#positions([index]));
@@ -382,41 +391,73 @@ export class ContainmentList<TParent extends object, TChild extends object> impl
     }
 }
 
-function attached<TChild extends object>(frame: Frame, place: Attachment, items: TChild[], index: number, child: TChild,
+interface VersionedAttachment extends Attachment {
+    __vmfVersion: number;
+}
+
+function attached<TChild extends object>(frame: Frame, place: VersionedAttachment, items: TChild[], index: number, child: TChild,
                                          link: ContainmentLink, indices: number[] | undefined): void {
     effect(frame, { source: place.owner, property: place.property, kind: "add", values: [child], indices }, () => {
         removeAt(items, index);
+        place.__vmfVersion++;
         link.__vmfAttachment = undefined;
     }, () => {
         insertAt(items, index, child);
+        place.__vmfVersion++;
         link.__vmfAttachment = place;
     });
 }
 
-function detached<TChild extends object>(frame: Frame, place: Attachment, items: TChild[], index: number, child: TChild,
+function detached<TChild extends object>(frame: Frame, place: VersionedAttachment, items: TChild[], index: number, child: TChild,
                                          link: ContainmentLink, indices: number[] | undefined): void {
     effect(frame, { source: place.owner, property: place.property, kind: "remove", values: [child], indices }, () => {
         insertAt(items, index, child);
+        place.__vmfVersion++;
         link.__vmfAttachment = place;
     }, () => {
         removeAt(items, index);
+        place.__vmfVersion++;
         link.__vmfAttachment = undefined;
     });
 }
 
-function exchanged<TChild extends object>(frame: Frame, place: Attachment, items: TChild[], index: number,
+function exchanged<TChild extends object>(frame: Frame, place: VersionedAttachment, items: TChild[], index: number,
                                           previous: TChild, previousLink: ContainmentLink, child: TChild,
                                           link: ContainmentLink): void {
     effect(frame, { source: place.owner, property: place.property, kind: "replace", values: [child],
         replaced: [previous], indices: [index] }, () => {
         items[index] = previous;
+        place.__vmfVersion++;
         link.__vmfAttachment = undefined;
         previousLink.__vmfAttachment = place;
     }, () => {
         items[index] = child;
+        place.__vmfVersion++;
         previousLink.__vmfAttachment = undefined;
         link.__vmfAttachment = place;
     });
+}
+
+function versionedInserted<T>(frame: Frame, list: { readonly owner: object; readonly property: string; __vmfVersion: number; __vmfStructureVersion?: number },
+                              items: T[], index: number, value: T): void {
+    effect(frame, { source: list.owner, property: list.property, kind: "add", values: [value], indices: [index] },
+        () => { removeAt(items, index); list.__vmfVersion++; if (list.__vmfStructureVersion !== undefined) list.__vmfStructureVersion++; },
+        () => { insertAt(items, index, value); list.__vmfVersion++; if (list.__vmfStructureVersion !== undefined) list.__vmfStructureVersion++; });
+}
+
+function versionedRemoved<T>(frame: Frame, list: { readonly owner: object; readonly property: string; __vmfVersion: number; __vmfStructureVersion?: number },
+                             items: T[], index: number, value: T): void {
+    effect(frame, { source: list.owner, property: list.property, kind: "remove", values: [value], indices: [index] },
+        () => { insertAt(items, index, value); list.__vmfVersion++; if (list.__vmfStructureVersion !== undefined) list.__vmfStructureVersion++; },
+        () => { removeAt(items, index); list.__vmfVersion++; if (list.__vmfStructureVersion !== undefined) list.__vmfStructureVersion++; });
+}
+
+function versionedReplaced<T>(frame: Frame, list: { readonly owner: object; readonly property: string; __vmfVersion: number },
+                              items: T[], index: number, previous: T, value: T): void {
+    effect(frame, { source: list.owner, property: list.property, kind: "replace", values: [value],
+        replaced: [previous], indices: [index] },
+    () => { items[index] = previous; list.__vmfVersion++; },
+    () => { items[index] = value; list.__vmfVersion++; });
 }
 
 /**
@@ -468,11 +509,18 @@ export class ContainmentSet<TParent extends object, TChild extends object> imple
     [Symbol.iterator](): IterableIterator<TChild> {
         return this.#children[Symbol.iterator]();
     }
+
+    /** @internal Incremented on every change so cursors detect external edits. */
+    get __vmfVersion(): number {
+        return this.#children.__vmfVersion;
+    }
 }
 
 /** A single-valued containment property. */
 export class ContainmentSlot<TParent extends object, TChild extends object> {
     #value: TChild | null = null;
+    /** @internal Incremented on every change so cursors detect external edits (including ABA). */
+    __vmfVersion = 0;
     /** The owning object; typed as object so that any class implementing the owner's type can share the field. */
     readonly owner: object;
 
@@ -532,6 +580,7 @@ export class ContainmentSlot<TParent extends object, TChild extends object> {
             previousLink.__vmfAttachment = undefined;
         }
         this.#value = child;
+        this.__vmfVersion++;
         if (frame !== undefined) {
             ContainmentSlot.#assigned(frame, this, previous, previousLink, child, link);
             if (previous !== null) {
@@ -548,6 +597,7 @@ export class ContainmentSlot<TParent extends object, TChild extends object> {
         previousLink: ContainmentLink | undefined, child: TChild | null, link: ContainmentLink | undefined): void {
         const apply = (to: TChild | null, from: ContainmentLink | undefined, toLink: ContainmentLink | undefined): void => {
             slot.#value = to;
+            slot.__vmfVersion++;
             if (from !== undefined) {
                 from.__vmfAttachment = undefined;
             }
@@ -566,6 +616,8 @@ export class ContainmentSlot<TParent extends object, TChild extends object> {
  */
 export class ReferenceSet<T extends object> implements Iterable<T> {
     readonly #items = new Set<T>();
+    /** @internal Incremented on every change so cursors detect external edits. */
+    __vmfVersion = 0;
 
     constructor(readonly owner: object, readonly property: string, private readonly opposite?: string) {
     }
@@ -612,9 +664,11 @@ export class ReferenceSet<T extends object> implements Iterable<T> {
         const frame = begin(this.owner, this.#watched());
         const items = [...this.#items];
         this.#items.clear();
+        this.__vmfVersion++;
         if (frame !== undefined) {
             effect(frame, { source: this.owner, property: this.property, kind: "remove", values: items },
-                () => items.forEach(item => this.#items.add(item)), () => { this.#items.clear(); });
+                () => { items.forEach(item => this.#items.add(item)); this.__vmfVersion++; },
+                () => { this.#items.clear(); this.__vmfVersion++; });
         }
         if (this.opposite !== undefined) {
             for (const item of items) {
@@ -658,6 +712,7 @@ export class ReferenceSet<T extends object> implements Iterable<T> {
 
     #add(item: T, frame: Frame | undefined): void {
         this.#items.add(item);
+        this.__vmfVersion++;
         if (frame !== undefined) {
             memberAdded(frame, this.owner, this.property, this.#items, item);
         }
@@ -665,6 +720,7 @@ export class ReferenceSet<T extends object> implements Iterable<T> {
 
     #delete(item: T, frame: Frame | undefined): void {
         this.#items.delete(item);
+        this.__vmfVersion++;
         if (frame !== undefined) {
             memberRemoved(frame, this.owner, this.property, this.#items, item);
         }
@@ -713,6 +769,20 @@ interface ReferenceMany {
 }
 
 type ReferenceEnd = ReferenceSlot<object> | ReferenceMany;
+
+/** The names of the fields that hold single-valued containment slots, by property name. */
+const containmentSlotFields = new Map<string, string>();
+
+/** @internal The slot of a single-valued containment property, which generated code keeps in a field. */
+export function __vmfContainmentSlotOf(model: object, property: string): ContainmentSlot<object, object> | undefined {
+    let field = containmentSlotFields.get(property);
+    if (field === undefined) {
+        field = "__vmfSlot_" + property;
+        containmentSlotFields.set(property, field);
+    }
+    const candidate = (model as Record<string, unknown>)[field];
+    return candidate instanceof ContainmentSlot ? candidate : undefined;
+}
 
 /** The names of the fields that hold single-valued references, by property name. */
 const slotFields = new Map<string, string>();
@@ -877,6 +947,10 @@ export interface ReferenceListOptions {
 export class ReferenceList<T extends object> implements Iterable<T> {
     readonly #items: T[] = [];
     readonly #unique: boolean;
+    /** @internal Incremented on every change so cursors detect external edits. */
+    __vmfVersion = 0;
+    /** @internal Incremented on structural edits (add/insert/remove/clear), not in-place `set`. */
+    __vmfStructureVersion = 0;
 
     constructor(readonly owner: object, readonly property: string, private readonly opposite?: string,
                 options?: ReferenceListOptions) {
@@ -942,8 +1016,9 @@ export class ReferenceList<T extends object> implements Iterable<T> {
         if (this.opposite === undefined) {
             const frame = begin(this.owner, watched(this.owner));
             this.#items[index] = item;
+            this.__vmfVersion++;
             if (frame !== undefined) {
-                replaced(frame, this.owner, this.property, this.#items, index, previous, item);
+                versionedReplaced(frame, this, this.#items, index, previous, item);
             }
             end(frame);
             return previous;
@@ -951,9 +1026,11 @@ export class ReferenceList<T extends object> implements Iterable<T> {
         const frame = begin(this.owner, watching());
         // Before anything changes: fails for an item that cannot be linked.
         requireLinkable(item, this.opposite, this.owner, this.property);
+        const structure = this.__vmfStructureVersion;
         this.#removeAt(index, frame);
         linkFrom(item, this.opposite, this.owner, this.property, frame);
         this.#insert(index, item, frame);
+        this.__vmfStructureVersion = structure;
         end(frame);
         return previous;
     }
@@ -982,10 +1059,13 @@ export class ReferenceList<T extends object> implements Iterable<T> {
         }
         const frame = begin(this.owner, this.#watched());
         const items = this.#items.splice(0);
+        this.__vmfVersion++;
+        this.__vmfStructureVersion++;
         if (frame !== undefined) {
             effect(frame, { source: this.owner, property: this.property, kind: "remove", values: [...items],
                 indices: items.map((_, index) => index) },
-            () => { this.#items.push(...items); }, () => { this.#items.splice(0); });
+            () => { this.#items.push(...items); this.__vmfVersion++; this.__vmfStructureVersion++; },
+            () => { this.#items.splice(0); this.__vmfVersion++; this.__vmfStructureVersion++; });
         }
         if (this.opposite !== undefined) {
             for (const item of items) {
@@ -1013,8 +1093,10 @@ export class ReferenceList<T extends object> implements Iterable<T> {
         const index = this.#items.indexOf(item as T);
         if (index >= 0) {
             removeAt(this.#items, index);
+            this.__vmfVersion++;
+            this.__vmfStructureVersion++;
             if (frame !== undefined) {
-                removed(frame, this.owner, this.property, this.#items, index, item as T);
+                versionedRemoved(frame, this, this.#items, index, item as T);
             }
         }
     }
@@ -1031,16 +1113,20 @@ export class ReferenceList<T extends object> implements Iterable<T> {
 
     #insert(index: number, item: T, frame: Frame | undefined): void {
         insertAt(this.#items, index, item);
+        this.__vmfVersion++;
+        this.__vmfStructureVersion++;
         if (frame !== undefined) {
-            inserted(frame, this.owner, this.property, this.#items, index, item);
+            versionedInserted(frame, this, this.#items, index, item);
         }
     }
 
     #removeAt(index: number, frame: Frame | undefined): void {
         const item = this.#items[index];
         removeAt(this.#items, index);
+        this.__vmfVersion++;
+        this.__vmfStructureVersion++;
         if (frame !== undefined) {
-            removed(frame, this.owner, this.property, this.#items, index, item);
+            versionedRemoved(frame, this, this.#items, index, item);
         }
         if (this.opposite !== undefined) {
             unlink(item, this.opposite, this.owner, frame);

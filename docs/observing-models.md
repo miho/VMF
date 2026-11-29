@@ -101,13 +101,14 @@ The first unchecked observer failure
 propagates with later failures available through `getSuppressed()`. Applied writes remain
 on the graph. Inspect the result before deciding whether to retry.
 
-Keep observers read-only when the application requires a portable journal with a prescribed
-write order. Put related writes in the editing code. For scalar value setters, native history
-preserves the initiating write before a nested write from a VMF change callback when VMF
-receives the initiating event first. Structural callbacks can still edit a child during
-its detach notification, and an earlier raw JavaBeans listener can run before the recorder
-receives the initiating event. Shadow verification checks the captured sequence and can
-reject it. Publish a verified frame from the writer after the mutators have returned.
+Modeled VMF listeners follow the [portable contract](../conformance/portable/CONTRACT.md) rules `E7`–`E9` and `H4`:
+listeners on one object run in registration order (`E7`), a change reaches the changed object's listeners before its
+ancestors' recursive listeners nearest first (`E8`), a listener's edit takes effect and delivers immediately (`E9`),
+and native recording records a listener's edit **after** the edit that triggered it (`H4`), so reverse-order undo
+restores the prior state. Keep observers read-only when the application requires a portable journal with a prescribed
+write order, and note that raw/direct callbacks (JavaBeans `PropertyChangeListener`, C# `AddDirectPropertyListener`,
+and raw `VList` listeners) are outside `E7`–`E9`/`H4` and run in source registration order around modeled relays.
+Publish a verified journal frame from the writer after the mutators have returned.
 [Portable change journals](change-journal.md)
 
 Regenerate previously generated model sources with the matching VMF generator and
@@ -124,18 +125,21 @@ subscription bound to a property on a model instance.
 
 ## Traversing a model graph
 
-Java's `root.vmf().content().stream()` and `iterator()` use `UNIQUE_NODE`.
-The corresponding C# enumeration is
-`ModelSnapshot.Reflection.Traverse(root, ModelTraversalStrategy.UniqueNode)`.
-`ModelSnapshot.Reflection.OpenGraphCursor(root)` makes the same selection on a
-writable graph and supports edits to the selected edge. Both runtimes
-walk containment and reference edges depth first, skip inverse container
-edges, and visit each mutable identity once. Immutable values still appear
-at each occurrence. Enumeration also supports read-only projections.
+Graph traversal and writable cursors are part of the [portable contract](../conformance/portable/CONTRACT.md#traversal-optional)
+(`traversal` module, rules `G1`–`G6`) across Java, C#, and TypeScript:
 
-C# `ModelSnapshot.Reflection.Traverse(root)` uses its native default,
-`UniqueProperty`. It yields distinct edge occurrences, including aliases and
-back edges, while expanding each mutable identity once. To compare these
-occurrences across runtimes, select `UNIQUE_PROPERTY` in Java and
-`UniqueProperty` in C#. Choose `CONTAINMENT_TREE` or `ContainmentTree` to
-visit only owning edges and retain repeated owning slots.
+- **Java:** `root.vmf().content().stream(strategy)` and `root.vmf().content().iterator(strategy)` (default
+  `UNIQUE_NODE`) return a `Stream<VObject>` or writable `VIterator` (`set`, `add`, `isAddSupported`);
+  `VIterator.of(root, traversalListener, strategy)` supplies paired enter/exit callbacks.
+- **C#:** `ModelSnapshot.Reflection.Traverse(root, strategy)` (default `UniqueProperty`),
+  `Visit(root, onEnter, onExit, strategy)` (default `UniqueNode`), `OpenContainmentCursor(root)`, and
+  `OpenGraphCursor(root, strategy)` (default `UniqueNode`) provide read-only traversal, visitors, and writable cursors.
+- **TypeScript:** `ModelSnapshot.traverse(root, strategy)` (default `"uniqueNode"`),
+  `ModelSnapshot.visit(root, onEnter, onExit, strategy)`, `ModelSnapshot.openContainmentCursor(root)`, and
+  `ModelSnapshot.openGraphCursor(root, strategy)` provide the same traversal strategies, visitors, and writable cursors.
+
+All three targets walk containment and reference edges depth first in VMF property order (`F1`), skip inverse
+`@Container` edges and `null` slots, visit `@Immutable` values at every occurrence, and support read-only views for
+read-only traversal (`G1`–`G3`). Pass the strategy explicitly (`CONTAINMENT_TREE`/`ContainmentTree`/`"containmentTree"`,
+`UNIQUE_NODE`/`UniqueNode`/`"uniqueNode"`, `UNIQUE_PROPERTY`/`UniqueProperty`/`"uniqueProperty"`) whenever comparing
+traversal output across languages.
