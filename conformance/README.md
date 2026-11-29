@@ -1,7 +1,7 @@
 # Native C# conformance
 
 Run the C# suite from the repository root with the Gradle wrapper and a .NET
-SDK that can build and run .NET 8.
+SDK that can build and run .NET 10.
 
 ```shell
 ./gradlew :vmf:verifyCSharpConformance
