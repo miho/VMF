@@ -1,0 +1,177 @@
+name: Publish Target Runtimes
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Which target runtime(s) to publish'
+        required: true
+        default: 'both'
+        type: choice
+        options:
+          - both
+          - nuget
+          - npm
+      dry_run:
+        description: 'Pack and verify without uploading to NuGet or npm'
+        required: true
+        default: true
+        type: boolean
+      prerelease_version:
+        description: 'Optional SemVer prerelease override (e.g. 0.5.0-preview.1) when publishing from a -SNAPSHOT branch'
+        required: false
+        default: ''
+        type: string
+      npm_tag:
+        description: 'Optional npm dist-tag (defaults to "next" for prereleases)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Pack and publish (${{ inputs.target }}, dry_run=${{ inputs.dry_run }})
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            11
+            17
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Configure Java toolchains
+        run: |
+          gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_home"
+          echo 'org.gradle.java.installations.fromEnv=JAVA_HOME_11_X64,JAVA_HOME_17_X64,JAVA_HOME_11_AARCH64,JAVA_HOME_17_AARCH64' >> "$gradle_home/gradle.properties"
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Resolve and validate runtime version
+        id: meta
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          TARGET: ${{ inputs.target }}
+          PRERELEASE: ${{ inputs.prerelease_version }}
+          NPM_TAG: ${{ inputs.npm_tag }}
+        run: |
+          base_version=$(grep -E '^publication.version' config/common.properties | sed -E 's/^[^=]*=\s*//' | tr -d '\r ')
+          if [ -n "$PRERELEASE" ]; then
+            if ! echo "$PRERELEASE" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+$'; then
+              echo "::error::prerelease_version must be a valid SemVer 2.0 prerelease (e.g. 0.5.0-preview.1), got '$PRERELEASE'."
+              exit 1
+            fi
+            case "$PRERELEASE" in
+              *-SNAPSHOT)
+                echo "::error::prerelease_version must not end with -SNAPSHOT (use e.g. 0.5.0-preview.1)."
+                exit 1
+                ;;
+            esac
+            version="$PRERELEASE"
+            gradle_arg="-PvmfRuntimeVersion=$PRERELEASE"
+          else
+            version="$base_version"
+            gradle_arg=""
+          fi
+
+          tag="$NPM_TAG"
+          case "$version" in
+            *-SNAPSHOT)
+              if [ "$DRY_RUN" != "true" ]; then
+                echo "::error::Refusing to publish -SNAPSHOT version '$version' to NuGet/npm. Provide prerelease_version (e.g. 0.5.0-preview.1) or run from a release tag."
+                exit 1
+              fi
+              [ -n "$tag" ] || tag="next"
+              ;;
+            *-*)
+              [ -n "$tag" ] || tag="next"
+              ;;
+          esac
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "gradle_arg=$gradle_arg" >> "$GITHUB_OUTPUT"
+          echo "npm_tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Resolved runtime version: $version (npm_tag=${tag:-latest}, dry_run=$DRY_RUN)"
+
+      - name: Pack C# and TypeScript runtimes
+        env:
+          GRADLE_ARG: ${{ steps.meta.outputs.gradle_arg }}
+        run: ./gradlew --no-daemon --console=plain :vmf:packCSharpRuntime :vmf:packTypeScriptRuntime $GRADLE_ARG
+
+      - name: Inspect packed artifacts
+        run: ls -lh core/build/target-runtimes/
+
+      - name: Upload packed artifacts for inspection
+        if: inputs.dry_run
+        uses: actions/upload-artifact@v4
+        with:
+          name: vmf-target-runtimes-${{ steps.meta.outputs.version }}
+          path: core/build/target-runtimes/*
+          retention-days: 7
+
+      - name: Dry-run npm publish
+        if: inputs.dry_run && (inputs.target == 'npm' || inputs.target == 'both')
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          NPM_TAG: ${{ steps.meta.outputs.npm_tag }}
+        run: |
+          tgz="core/build/target-runtimes/mihosoft-vmf-runtime-${VERSION}.tgz"
+          if [ -n "$NPM_TAG" ]; then
+            npm publish "$tgz" --access public --tag "$NPM_TAG" --dry-run
+          else
+            npm publish "$tgz" --access public --dry-run
+          fi
+
+      - name: NuGet Trusted Publishing login (OIDC)
+        if: (!inputs.dry_run) && (inputs.target == 'nuget' || inputs.target == 'both')
+        uses: NuGet/login@v1
+        id: nuget-login
+        with:
+          # Individual NuGet.org username that created the trusted policy for org `mihosoft`.
+          user: miho
+
+      - name: Push Mihosoft.Vmf.Runtime to NuGet.org
+        if: (!inputs.dry_run) && (inputs.target == 'nuget' || inputs.target == 'both')
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: |
+          nupkg="core/build/target-runtimes/Mihosoft.Vmf.Runtime.${VERSION}.nupkg"
+          snupkg="core/build/target-runtimes/Mihosoft.Vmf.Runtime.${VERSION}.snupkg"
+          dotnet nuget push "$nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          if [ -f "$snupkg" ]; then
+            dotnet nuget push "$snupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          fi
+
+      - name: Publish @mihosoft/vmf-runtime to npm (OIDC Trusted Publishing)
+        if: (!inputs.dry_run) && (inputs.target == 'npm' || inputs.target == 'both')
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          NPM_TAG: ${{ steps.meta.outputs.npm_tag }}
+        run: |
+          tgz="core/build/target-runtimes/mihosoft-vmf-runtime-${VERSION}.tgz"
+          if [ -n "$NPM_TAG" ]; then
+            npm publish "$tgz" --access public --provenance --tag "$NPM_TAG"
+          else
+            npm publish "$tgz" --access public --provenance
+          fi

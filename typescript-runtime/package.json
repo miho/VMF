@@ -8,8 +8,14 @@
     "url": "https://github.com/miho/VMF.git",
     "directory": "typescript-runtime"
   },
+  "homepage": "https://github.com/miho/VMF#readme",
+  "bugs": {
+    "url": "https://github.com/miho/VMF/issues"
+  },
   "keywords": ["vmf", "modeling", "code-generation"],
-  "private": true,
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -17,7 +23,7 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": ["dist", "README.md", "LICENSE"],
   "scripts": {
     "build": "tsc -p tsconfig.json"
   },

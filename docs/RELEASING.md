@@ -1,25 +1,31 @@
 # Releasing VMF
 
-How VMF is published to Maven Central (releases and snapshots) and to the
-Gradle Plugin Portal. GitHub Actions only builds and tests
-(`.github/workflows/gradle.yml`); publishing is done by hand with the scripts
-below.
+How VMF is published to Maven Central (releases and snapshots), the Gradle
+Plugin Portal, npm (`@mihosoft/vmf-runtime`), and NuGet.org
+(`Mihosoft.Vmf.Runtime`). Maven Central and Gradle Plugin Portal publishing is
+done by hand with the scripts below; NuGet and npm runtimes can be published
+either via GitHub Actions Trusted Publishing (`.github/workflows/publish-runtimes.yml`,
+manual `workflow_dispatch`, no long-lived tokens) or locally via
+`scripts/publish-runtimes.sh`.
 
 ## Artifacts and versions
 
-| Artifact (group `eu.mihosoft.vmf`) | Build |
-|---|---|
-| `vmf` (code generator) | root build, project `:vmf` (`core/`) |
-| `vmf-runtime` | root build, project `:vmf-runtime` (`runtime/`) |
-| `vmf-gradle-plugin` + marker `eu.mihosoft.vmf.gradle.plugin` | root build, project `:gradle-plugin` |
-| `vmf-jackson` | separate build in `jackson/` |
-| `vmf-maven-plugin` | separate Maven build in `maven-plugin/` |
+| Artifact | Ecosystem | Build |
+|---|---|---|
+| `eu.mihosoft.vmf:vmf` (code generator) | Maven Central | root build, project `:vmf` (`core/`) |
+| `eu.mihosoft.vmf:vmf-runtime` | Maven Central | root build, project `:vmf-runtime` (`runtime/`) |
+| `eu.mihosoft.vmf:vmf-gradle-plugin` + marker | Maven Central + Gradle Plugin Portal | root build, project `:gradle-plugin` |
+| `eu.mihosoft.vmf:vmf-jackson` | Maven Central | separate build in `jackson/` |
+| `eu.mihosoft.vmf:vmf-maven-plugin` | Maven Central | separate Maven build in `maven-plugin/` |
+| `Mihosoft.Vmf.Runtime` (`.nupkg` + `.snupkg`) | NuGet.org | `:vmf:packCSharpRuntime` (`csharp-runtime/`) |
+| `@mihosoft/vmf-runtime` (`.tgz`) | npm | `:vmf:packTypeScriptRuntime` (`typescript-runtime/`) |
 
 `vmfedit` (`vmf-edit` on Central) has its own publishing and is not covered here.
 
 One version for all of them: `publication.version` in
-`config/common.properties`. Between releases `main` carries the next version
-as `-SNAPSHOT`.
+`config/common.properties`, mirrored in `typescript-runtime/package.json`
+(`packTypeScriptRuntime` fails if they disagree). Between releases `main`
+carries the next version as `-SNAPSHOT`.
 
 The Sonatype namespace is `eu.mihosoft`. It belongs to an organization that
 also publishes other projects, and the Central Portal enforces **monthly
@@ -40,6 +46,8 @@ first); set `VMF_PUBLISH_PROPS` to use another file.
 | `mavenCentralUsername`, `mavenCentralPassword` | Central Portal user token (uploads, staging API, Portal API) |
 | `signing.keyId`, `signing.password`, `signing.secretKeyRingFile` | GPG signatures (required for releases; snapshots are signed too if present) |
 | `gradle.publish.key`, `gradle.publish.secret` | Gradle Plugin Portal |
+| `npm.token` (or env `NPM_TOKEN`) | npm Granular Access Token for `@mihosoft/vmf-runtime` |
+| `nuget.apiKey` (or env `NUGET_API_KEY`) | NuGet.org API key for `Mihosoft.Vmf.Runtime` |
 
 ## Snapshots
 
@@ -128,11 +136,11 @@ VMF pins the released VCollections version in `runtime/build.gradle`. When VMF
 requires a new VCollections fix, release VCollections first and update
 `vcollectionsVersion` before releasing VMF.
 
-1. **Git** (on `main`, after `sh ./build-and-test-all.sh` is green):
-   - set `publication.version=X` in `config/common.properties`,
-     `git commit config/common.properties -m "release X"`
+1. **Git** (on `main`, after `sh ./build-and-test-all.sh` and multi-target verification are green):
+   - set `publication.version=X` in `config/common.properties` and `"version": "X"` in `typescript-runtime/package.json`,
+     `git commit config/common.properties typescript-runtime/package.json -m "release X"`
    - `git tag vX`
-   - set the next `Y-SNAPSHOT`, `git commit config/common.properties -m "development version Y-SNAPSHOT"`
+   - set the next `Y-SNAPSHOT` in both files, `git commit config/common.properties typescript-runtime/package.json -m "development version Y-SNAPSHOT"`
    - `git push origin main && git push origin vX`
 2. **Maven Central**, from the tag (`git checkout vX`):
 
@@ -182,3 +190,64 @@ each file with the VMF release key and upload the Maven-layout bundle to the
 [Central Publisher Portal](https://central.sonatype.org/publish/publish-portal-upload/).
 Verify that a clean Maven repository can resolve and run both plugin goals
 after publication.
+
+## TypeScript runtime (npm: `@mihosoft/vmf-runtime`)
+
+### First-time setup & Trusted Publishing (OIDC)
+- The npm user account `mihosoft` automatically owns the `@mihosoft` scope — no separate npm organization is required.
+- **Bootstrap (first publish only):** npm requires a package to exist before Trusted Publishing can be attached to it. For the very first release (`0.5.0`), publish once locally via `npm login` (or a temporary Granular Access Token stored as `npm.token=...` in `/f/gradle.properties` and `sh scripts/publish-runtimes.sh npm`).
+- **Switch to Trusted Publishing (all subsequent releases):** Once `@mihosoft/vmf-runtime` exists on <https://www.npmjs.com>, open its **Settings → Trusted Publisher → GitHub Actions** and link:
+  - **Organization / Owner:** `miho`
+  - **Repository:** `VMF`
+  - **Workflow filename:** `publish-runtimes.yml`
+  - **Environment:** *(blank)*
+  After that, trigger **Actions → Publish Target Runtimes** on the release tag (`vX`) with `dry_run=false` — npm mints a short-lived OIDC token and attaches a cryptographic `--provenance` badge with no stored secrets.
+
+### Prereleases (the NuGet / npm equivalent of Maven `-SNAPSHOT`)
+NuGet.org and npm versions are immutable — instead of a mutable `-SNAPSHOT`, publish SemVer 2.0 prereleases such as `0.5.0-preview.1`, `0.5.0-preview.2`, etc. (marked **Prerelease** on NuGet and tagged `--tag next` on npm, so default installs are unaffected):
+
+- **Dry-run locally (no upload):**
+  ```sh
+  sh scripts/publish-runtimes.sh dry-run --version 0.5.0-preview.1
+  ```
+- **GitHub Actions (`Publish Target Runtimes`):**
+  Run **workflow_dispatch** on `main` with `prerelease_version=0.5.0-preview.1` and `dry_run=true` first (inspect the uploaded artifacts), then re-run with `dry_run=false`.
+- **Bootstrap first npm prerelease from CLI (once, so the package exists on npm for Trusted Publishing):**
+  ```sh
+  sh scripts/publish-runtimes.sh npm --version 0.5.0-preview.1 --tag next
+  ```
+
+### Local CLI dry-run and publish
+From the release tag (`git checkout vX`):
+
+```sh
+sh scripts/publish-runtimes.sh dry-run        # packs both runtimes and runs npm publish --dry-run
+sh scripts/publish-runtimes.sh npm            # publishes @mihosoft/vmf-runtime@X as public
+# For a SemVer prerelease (e.g. 0.5.0-preview.1):
+sh scripts/publish-runtimes.sh npm --version 0.5.0-preview.1 --tag next
+```
+
+## C# runtime (NuGet.org: `Mihosoft.Vmf.Runtime`)
+
+### First-time registration on NuGet.org
+1. **NuGet.org account & organization:** Sign in at <https://www.nuget.org> as `miho` (Microsoft account with 2FA enabled); packages are owned by the `mihosoft` organization.
+2. **Reserve the ID prefix (`Mihosoft.*`):**
+   - Unlike Maven Central or npm scopes, NuGet package IDs are **first-come, first-served** by default.
+   - To protect `Mihosoft.Vmf.Runtime` (and future `Mihosoft.*` packages) and get the verified-prefix checkmark on NuGet.org, email `account@nuget.org` from your registered account email (`info@michaelhoffer.de`) with NuGet owner display name `mihosoft` (the organization), requested prefix `Mihosoft.*`, and brand/project links (`https://github.com/miho/VMF`, Maven `eu.mihosoft`, npm `@mihosoft`). See <https://learn.microsoft.com/en-us/nuget/nuget-org/id-prefix-reservation>.
+   - Note: you can already publish `Mihosoft.Vmf.Runtime` before prefix approval, or wait for approval first.
+3. **Trusted Publishing (recommended, works even for the first publish):**
+   - On NuGet.org (`miho` → **Trusted Publishing → + Create**):
+     - **Policy Name:** `vmf-github-release`
+     - **Package Owner:** `mihosoft`
+     - **CI/CD Provider:** `GitHub Actions`
+     - **Repository Owner:** `miho`, **Repository:** `VMF`, **Workflow File:** `publish-runtimes.yml`, **Environment:** *(blank)*
+     - **Glob Patterns and Packages:** `Mihosoft.Vmf.*`
+   - Run **Actions → Publish Target Runtimes** in GitHub on the release tag (`vX`) with `target=nuget` (or `both`) and `dry_run=false`. The workflow uses `NuGet/login@v1` with `user: miho` (the NuGet user who created the org policy) to mint a short-lived OIDC key and push `.nupkg` + `.snupkg`.
+4. **Alternative — Local CLI push with an API Key:**
+   - Open **`miho` → API Keys → Create**, set **Package Owner: `mihosoft`**, scope **Push new packages and package versions**, glob `Mihosoft.Vmf.*`, and save `nuget.apiKey=<key>` in `/f/gradle.properties`.
+   - From `git checkout vX`: `sh scripts/publish-runtimes.sh nuget`.
+
+NuGet.org validates and indexes new packages within ~5–15 minutes. Verify at
+<https://www.nuget.org/packages/Mihosoft.Vmf.Runtime> (check the rendered
+README, Apache-2.0 license, `.NET 10.0` target framework, and symbol package
+status).

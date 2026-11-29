@@ -1,19 +1,29 @@
-// Packages of the C# and TypeScript runtimes that generated code depends on. Both carry VMF's version.
-// Publishing them (NuGet, npm) is a release step and not done here.
+// Packages of the C# and TypeScript runtimes that generated code depends on.
+// By default both carry VMF's publication.version; pass -PvmfRuntimeVersion=<semver-prerelease>
+// (e.g. 0.5.0-preview.1) to pack an immutable NuGet/npm prerelease from a -SNAPSHOT branch
+// without mutating tracked files. Publishing is done via scripts/publish-runtimes.sh or
+// .github/workflows/publish-runtimes.yml, never by these tasks.
 
 def runtimePackages = layout.buildDirectory.dir('target-runtimes')
+def explicitRuntimeVersion = providers.gradleProperty('vmfRuntimeVersion').orNull
 
 tasks.register('packCSharpRuntime', Exec) {
     group = 'vmf'
     description = 'Packs the C# runtime (Mihosoft.Vmf.Runtime) as a NuGet package in build/target-runtimes.'
     def output = runtimePackages.get().asFile
-    def runtimeVersion = project.version.toString()
+    def runtimeVersion = explicitRuntimeVersion ?: project.version.toString()
     workingDir rootProject.file('csharp-runtime')
     commandLine 'dotnet', 'pack', 'Mihosoft.Vmf.Runtime.csproj', '--configuration', 'Release', '--nologo',
             '--output', output.absolutePath, "-p:Version=${runtimeVersion}"
     inputs.files fileTree(rootProject.file('csharp-runtime')) { exclude 'bin/**', 'obj/**' }
     inputs.property 'version', runtimeVersion
     outputs.file new File(output, "Mihosoft.Vmf.Runtime.${runtimeVersion}.nupkg")
+    doFirst {
+        if (explicitRuntimeVersion != null && !explicitRuntimeVersion.contains('-')) {
+            throw new GradleException("vmfRuntimeVersion override must be a SemVer prerelease (containing '-'), got '${explicitRuntimeVersion}'")
+        }
+        output.mkdirs()
+    }
 }
 
 def npmCommand = System.getProperty('os.name').startsWith('Windows') ? 'npm.cmd' : 'npm'
@@ -23,17 +33,55 @@ tasks.register('packTypeScriptRuntime', Exec) {
     description = 'Packs the TypeScript runtime (@mihosoft/vmf-runtime) as an npm package in build/target-runtimes.'
     dependsOn 'buildWorkshopTypeScriptRuntime'
     def output = runtimePackages.get().asFile
-    def runtimeVersion = project.version.toString()
-    def manifest = rootProject.file('typescript-runtime/package.json')
-    workingDir rootProject.file('typescript-runtime')
+    def runtimeVersion = explicitRuntimeVersion ?: project.version.toString()
+    def sourceDir = rootProject.file('typescript-runtime')
+    def manifest = new File(sourceDir, 'package.json')
+    def stageDir = layout.buildDirectory.dir('tmp/packTypeScriptRuntime').get().asFile
+    def packDir = explicitRuntimeVersion != null ? stageDir : sourceDir
+    workingDir packDir
     commandLine npmCommand, 'pack', '--pack-destination', output.absolutePath
-    inputs.files manifest, rootProject.file('typescript-runtime/dist')
+    inputs.files manifest, new File(sourceDir, 'dist'),
+            new File(sourceDir, 'README.md'), new File(sourceDir, 'LICENSE')
     inputs.property 'version', runtimeVersion
     outputs.file new File(output, "mihosoft-vmf-runtime-${runtimeVersion}.tgz")
     doFirst {
-        def declared = new groovy.json.JsonSlurper().parse(manifest).version
-        if (declared != runtimeVersion) {
-            throw new GradleException("typescript-runtime/package.json has version ${declared}, VMF is ${runtimeVersion}")
+        if (explicitRuntimeVersion != null) {
+            if (!explicitRuntimeVersion.contains('-')) {
+                throw new GradleException("vmfRuntimeVersion override must be a SemVer prerelease (containing '-'), got '${explicitRuntimeVersion}'")
+            }
+            if (stageDir.exists()) {
+                stageDir.deleteDir()
+            }
+            stageDir.mkdirs()
+            ['README.md', 'LICENSE'].each { name ->
+                java.nio.file.Files.copy(
+                        new File(sourceDir, name).toPath(),
+                        new File(stageDir, name).toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+            def distSrc = new File(sourceDir, 'dist').toPath()
+            def distDst = new File(stageDir, 'dist').toPath()
+            java.nio.file.Files.walk(distSrc).withCloseable { stream ->
+                stream.forEach { src ->
+                    def dst = distDst.resolve(distSrc.relativize(src))
+                    if (java.nio.file.Files.isDirectory(src)) {
+                        java.nio.file.Files.createDirectories(dst)
+                    } else {
+                        java.nio.file.Files.copy(src, dst, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                    }
+                }
+            }
+            def raw = manifest.getText('UTF-8')
+            def updated = raw.replaceFirst(/"version"\s*:\s*"[^"]+"/, "\"version\": \"${explicitRuntimeVersion}\"")
+            if (raw == updated) {
+                throw new GradleException("Could not update version field in staged package.json")
+            }
+            new File(stageDir, 'package.json').setText(updated, 'UTF-8')
+        } else {
+            def declared = new groovy.json.JsonSlurper().parse(manifest).version
+            if (declared != runtimeVersion) {
+                throw new GradleException("typescript-runtime/package.json has version ${declared}, VMF is ${runtimeVersion}")
+            }
         }
         output.mkdirs()
     }
