@@ -1,6 +1,6 @@
 using System.ComponentModel;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>
 /// Names the containment link of a generated mutable model object. The runtime keeps what it knows about the

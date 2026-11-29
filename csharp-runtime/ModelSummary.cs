@@ -2,7 +2,7 @@ using System.Collections;
 using System.Globalization;
 using System.Text;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 public sealed partial class ModelReflectionField
 {

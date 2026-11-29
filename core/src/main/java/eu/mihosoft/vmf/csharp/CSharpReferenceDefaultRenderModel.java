@@ -27,7 +27,7 @@ final class CSharpReferenceDefaultRenderModel {
         String expression = forwarded;
         if (expression.isEmpty()) {
             String seed = binding.isEmpty() ? seed(source, property, value) : binding + "()";
-            expression = "global::Vmf.Runtime.ReferenceCollectionDefaults.Capture(" + seed + ")";
+            expression = "global::Mihosoft.Vmf.Runtime.ReferenceCollectionDefaults.Capture(" + seed + ")";
         }
         return Map.of("name", name, "key", CSharpSnapshotRenderModel.literal(property.getName()),
                 "element", value, "binding", binding, "expression", expression, "accessor", accessor, "cache", cache(name));

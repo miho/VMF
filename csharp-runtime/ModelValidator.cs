@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Globalization;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Runs declared constraints and application rules over a stable model graph.</summary>
 public sealed class ModelValidator

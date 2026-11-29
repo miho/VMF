@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Reads and writes VMF model snapshots as Jackson-compatible YAML documents.</summary>
 public static class SnapshotYaml

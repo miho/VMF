@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Locally registered codecs for immutable external journal values.</summary>
 public sealed class JournalValueCodecs

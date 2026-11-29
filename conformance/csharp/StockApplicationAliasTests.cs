@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using External = Eu.Mihosoft.Vmf.Jackson.Test.External_types01;
 using Simple = Eu.Mihosoft.Vmf.Jackson.Test.Simple;

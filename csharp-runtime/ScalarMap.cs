@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>An insertion-ordered scalar map with non-null keys and nullable values.</summary>
 public sealed class ScalarMap<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>, IJournalMap, IModelMapObservation<TKey, TValue>

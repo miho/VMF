@@ -4,7 +4,7 @@ using System.Xml.Linq;
 using Eu.Mihosoft.Vmf.Conformance.Hosts;
 using Eu.Mihosoft.Vmf.Jackson.Test.External_types02;
 using Eu.Mihosoft.Vmf.Jackson.Test.Mapjournal;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using ExternalSnapshot = Eu.Mihosoft.Vmf.Jackson.Test.External_types02.ModelSnapshot;
 using LabelsSnapshot = Eu.Mihosoft.Vmf.Jackson.Test.Mapjournal.ModelSnapshot;

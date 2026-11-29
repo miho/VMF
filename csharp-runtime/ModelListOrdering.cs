@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Orders a writable VMF list through its native collection.</summary>
 public static class ModelListOrdering

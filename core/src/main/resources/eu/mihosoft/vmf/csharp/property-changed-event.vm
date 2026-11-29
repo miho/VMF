@@ -3,7 +3,7 @@ ${propertyEventIndent}{
 ${propertyEventIndent}    add
 ${propertyEventIndent}    {
 ${propertyEventIndent}        if (value is not null)
-${propertyEventIndent}            global::Vmf.Runtime.ModelPropertyChangedEvents.Add(this, value, VmfChanges.AddDirectPropertyListener, ${propertyNameResolver});
+${propertyEventIndent}            global::Mihosoft.Vmf.Runtime.ModelPropertyChangedEvents.Add(this, value, VmfChanges.AddDirectPropertyListener, ${propertyNameResolver});
 ${propertyEventIndent}    }
-${propertyEventIndent}    remove => global::Vmf.Runtime.ModelPropertyChangedEvents.Remove(this, value);
+${propertyEventIndent}    remove => global::Mihosoft.Vmf.Runtime.ModelPropertyChangedEvents.Remove(this, value);
 ${propertyEventIndent}}

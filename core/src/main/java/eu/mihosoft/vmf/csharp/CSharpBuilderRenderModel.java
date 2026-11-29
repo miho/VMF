@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
 
 /** Prepares typed builder input and stages collections without modifying the model graph. */
 final class CSharpBuilderRenderModel {
-    private static final String RUNTIME = "global::Vmf.Runtime.";
+    private static final String RUNTIME = "global::Mihosoft.Vmf.Runtime.";
     private static final String GENERIC = "global::System.Collections.Generic.";
     private final CSharpRenderModel source;
 

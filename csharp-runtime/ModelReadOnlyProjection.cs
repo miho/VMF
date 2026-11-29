@@ -1,6 +1,6 @@
 using System.ComponentModel;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Returns the canonical read-only view through a generated mutable model's own package.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]

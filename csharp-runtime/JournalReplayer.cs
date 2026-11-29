@@ -1,6 +1,6 @@
 using System.Collections;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Binds stable object IDs, types and property keys to their model implementation.</summary>
 public sealed class JournalBinding

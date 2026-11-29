@@ -2,7 +2,7 @@ using System.Collections;
 using System.Text.Json.Nodes;
 using Opposites = Eu.Mihosoft.Vmf.Conformance.Opposites;
 using Stock = Eu.Mihosoft.Vmftest.Referenceends;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 
 namespace Vmf.CSharp.Conformance;

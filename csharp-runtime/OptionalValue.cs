@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Distinguishes an omitted constructor argument from an explicitly provided value.</summary>
 public readonly struct OptionalValue<T>

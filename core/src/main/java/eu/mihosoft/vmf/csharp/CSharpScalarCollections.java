@@ -30,7 +30,7 @@ import java.util.Map;
 
 /** Target types and construction rules shared by the scalar collection renderers. */
 final class CSharpScalarCollections {
-    private static final String RUNTIME = "global::Vmf.Runtime.";
+    private static final String RUNTIME = "global::Mihosoft.Vmf.Runtime.";
     private static final String GENERIC = "global::System.Collections.Generic.";
 
     private CSharpScalarCollections() {

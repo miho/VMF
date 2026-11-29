@@ -2,7 +2,7 @@ using System.Collections;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>A live, read-only view of recorded edits or published transactions.</summary>
 /// <remarks>Use <see cref="ModelListObservation"/> to observe committed positions.</remarks>

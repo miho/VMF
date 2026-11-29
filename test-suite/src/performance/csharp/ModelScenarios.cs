@@ -1,7 +1,7 @@
 // The model cases of the Java lane (../java/perf/ModelScenarios.java), written against the C# code generated
 // from the same model interface: the same graphs, operation counts and checks of the final state.
 using Eu.Mihosoft.Vmftest.Performance;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 
 namespace Vmf.Performance;
 

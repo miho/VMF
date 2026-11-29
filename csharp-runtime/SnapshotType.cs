@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>The wire representation of a modeled property.</summary>
 public enum SnapshotPropertyKind

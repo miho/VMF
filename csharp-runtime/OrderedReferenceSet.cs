@@ -1,6 +1,6 @@
 using System.Collections;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>An ordered collection of distinct, non-owning model references compared by identity.</summary>
 public sealed partial class OrderedReferenceSet<T> : IReadOnlyOrderedReferenceSet<T>, IJournalSequence,

@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>A tagged value in the portable VMF journal format.</summary>
 public sealed class JournalValue

@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Registers a model's effective reflection field order and view accessors.</summary>
 public sealed partial class ModelReflectionType

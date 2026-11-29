@@ -1,6 +1,6 @@
 using System.Collections;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Applies filters as one positional edit on a writable VMF list.</summary>
 public static class ModelListMembership

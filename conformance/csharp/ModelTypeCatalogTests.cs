@@ -1,4 +1,4 @@
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using Hierarchy = Eu.Mihosoft.Vmf.Conformance.Hierarchy;
 using Numeric = Eu.Mihosoft.Vmf.Conformance.Numeric;

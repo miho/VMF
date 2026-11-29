@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Xml;
 using Eu.Mihosoft.Vmf.Conformance.Redeclarations;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 
 namespace Vmf.CSharp.Conformance;

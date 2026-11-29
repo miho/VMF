@@ -5,7 +5,7 @@ using Eu.Mihosoft.Vmf.Conformance.Externalbinding.Host;
 using Eu.Mihosoft.Vmftest.Genericseries;
 using Eu.Mihosoft.Vmftest.Journalvalues;
 using Eu.Mihosoft.Vmftest.Readonlyexternallist;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using ArchiveSnapshot = Eu.Mihosoft.Vmftest.Journalvalues.ModelSnapshot;
 using BufferSnapshot = Eu.Mihosoft.Vmftest.Readonlyexternallist.ModelSnapshot;

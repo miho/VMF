@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 internal static class JournalScalar
 {

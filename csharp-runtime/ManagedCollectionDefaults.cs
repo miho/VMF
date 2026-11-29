@@ -1,7 +1,7 @@
 using System.Collections;
 using System.ComponentModel;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Copies host-bound defaults into generated managed collection storage.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]

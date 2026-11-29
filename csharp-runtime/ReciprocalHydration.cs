@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Runtime.InteropServices;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Reconstructs reciprocal memberships before restoring ordered positions and null slots.</summary>
 internal static class ReciprocalHydration

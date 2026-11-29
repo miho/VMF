@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Generates a Draft-07 JSON Schema for a registered native VMF snapshot type.</summary>
 /// <remarks>Reference resolution, keyed uniqueness, and other cross-object invariants remain runtime checks.</remarks>

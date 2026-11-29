@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Reads and writes the canonical JSON representation of portable VMF journals.</summary>
 public static class JournalJson

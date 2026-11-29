@@ -3,7 +3,16 @@
 The C# conformance suite has 997 test cases in 205 classes. They were written while
 comparing the C# target with Java feature by feature, so they test C#'s implementation, not a contract.
 This list assigns every class to one area and says whether the [portable contract](portable/CONTRACT.md)
-covers the area, so that each area can be decided: contract module, C#-only, or dropped.
+covers the area, so that each area can be decided:
+
+- **Contract module.** The behavior becomes rules and scenarios of the portable contract. Every target,
+  TypeScript and any later one, has to implement it and pass the scenarios. The C# tests of the area can then
+  shrink to what the contract does not say.
+- **C#-only.** The feature stays in the C# runtime, which matches Java there, and its C# tests remain its only
+  check. Other targets do not have to offer it. Nothing changes in the code: the decision records that the
+  feature is outside the contract. Java has these features too; "C#-only" means that of the other targets,
+  only C# has them.
+- **Dropped.** The feature is removed from the C# runtime together with its tests. Java keeps it.
 
 The contract states cross-language rules for 16 of the 24 areas, in 226 scenarios that run on every target; the
 column "Contract" names the rules and says where they cover an area only in part. The C# tests of those areas
@@ -48,7 +57,7 @@ every run early and makes its results useless.
 
 ## What the suite covers
 
-Measured on 2026-11-28 with `dotnet-coverage` (line coverage of `Vmf.Runtime`; each test method was also run
+Measured on 2026-11-28 with `dotnet-coverage` (line coverage of `Mihosoft.Vmf.Runtime`; each test method was also run
 alone), Stryker.NET (see above) and JaCoCo (generator lines reached while generating each model set):
 
 - **Runtime lines.** The suite covers 95.0% of the runtime's 9,415 coverable lines, the portable scenarios
@@ -87,7 +96,7 @@ superfluous, and what remains open is the decision about the area.
 | Behavior delegation and roles | 27 | 0 | B | @DelegateTo bindings, behavior hierarchies, role variants, applied calls | Contract module B. The tests add no runtime line; their models add generator lines (role resolution). Keep the models in a generate-and-compile check and one test per kind of binding; drop the 13 one-test role variants. | |
 | Defaults beyond literals | 79 | 81 | K12 (collection defaults), X2 (enum defaults); the rest none | executable, dynamic, managed, hooked and reference defaults and their precedence | Collection and enum defaults are in the contract. Executable and hooked defaults run host code: C#-only. Trim the variants. | |
 | Builders and apply | 32 | 33 | none (API shape is unspecified) | builders, applyFrom/applyTo, appended collections | C#-only. | |
-| Cursors and traversal | 21 | 213 | none | containment and reference cursors, traversal | C#-only, or drop the feature if no C# user needs it: these tests are the only cover of 321 lines. | |
+| Cursors and traversal | 21 | 213 | none | containment and reference cursors, traversal | C#-only, or drop the feature if no C# user needs it: these tests are the only cover of 213 runtime lines. | |
 | External types, enums, codecs | 48 | 48 | X | bindings of custom Java value types, enums, snapshot codecs, untyped objects | Contract module X. Keep the cases about C# codecs and bindings. | |
 | Generics, redeclaration, covariance | 79 | 68 | T7, T8 for redeclared properties and scalar type parameters; the rest none | generic model types and bounds, redeclared and covariant properties, untyped lists, concrete bases | The contract covers what all targets generate. The other cases test the C# generator: keep one per generated shape. | |
 | Real-model ports | 34 | 30 | partly | models from existing VMF users (DevCom, MiniClang, VFlow, ...) end to end | Keep as acceptance tests. | |

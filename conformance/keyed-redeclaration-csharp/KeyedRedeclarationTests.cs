@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Eu.Mihosoft.Vmf.Conformance.Keyedredeclaration;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 
 namespace Vmf.CSharp.Conformance;

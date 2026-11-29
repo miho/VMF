@@ -1,7 +1,7 @@
 // The model cases of the Java lane (../java/perf/ModelScenarios.java), written against the TypeScript code
 // generated from the same model interface: the same graphs, operation counts and checks of the final state.
 // The TypeScript target has no sort and no transactions, and no reflective setter.
-import type { ModelChange } from "@vmf/runtime";
+import type { ModelChange } from "@mihosoft/vmf-runtime";
 import { TreeNode } from "./build/generated/eu/mihosoft/vmftest/performance/model.g.js";
 
 const SCALARS = 64;

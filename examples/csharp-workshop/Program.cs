@@ -1,5 +1,5 @@
 using Eu.Mihosoft.Vmf.Example.Workshops;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 
 if (args.Length == 3 && args[0].StartsWith("snapshot-", StringComparison.Ordinal))
 {

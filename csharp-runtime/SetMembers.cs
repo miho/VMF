@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 internal interface ISetMembers<T> : IReadOnlyCollection<T>
 {

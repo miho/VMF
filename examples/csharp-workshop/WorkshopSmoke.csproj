@@ -7,7 +7,7 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);build/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../csharp-runtime/Vmf.Runtime.csproj" />
+    <ProjectReference Include="../../csharp-runtime/Mihosoft.Vmf.Runtime.csproj" />
     <Compile Include="build/generated/csharp/**/*.cs" />
   </ItemGroup>
 </Project>

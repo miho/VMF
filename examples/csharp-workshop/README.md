@@ -83,9 +83,9 @@ The generator CLI accepts the target, output directory, and Java source paths.
 ```
 
 The TypeScript files import the [local runtime package](../../typescript-runtime)
-as `@vmf/runtime`. The [example package](typescript/package.json) shows how to
+as `@mihosoft/vmf-runtime`. The [example package](typescript/package.json) shows how to
 link it. Compile the C# output into a .NET 10 project that references
-[csharp-runtime/Vmf.Runtime.csproj](../../csharp-runtime/Vmf.Runtime.csproj).
+[csharp-runtime/Mihosoft.Vmf.Runtime.csproj](../../csharp-runtime/Mihosoft.Vmf.Runtime.csproj).
 
 Generated Java and C# files are under `build/generated` in this example.
 Generated TypeScript is under `typescript/build/generated`. The exchanged

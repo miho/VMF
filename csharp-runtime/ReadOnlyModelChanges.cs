@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>A registered model view with validation and non-editable change observation.</summary>
 public interface IReadOnlyModelView : IModelValidationView

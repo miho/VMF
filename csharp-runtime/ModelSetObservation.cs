@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>A committed membership edit on a scalar set or its read-only view.</summary>
 public sealed class ModelSetChange<T>

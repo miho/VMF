@@ -1,6 +1,6 @@
 using System.Collections;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 internal sealed class JournalEditCapture(SnapshotRegistry registry, Func<object, bool> containsInstance,
     Func<ModelChange, IReadOnlyList<JournalOperation>> encodeOperations)

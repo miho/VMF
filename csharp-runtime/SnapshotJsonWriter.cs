@@ -3,7 +3,7 @@ using System.Collections;
 using System.Text;
 using System.Text.Json;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 public static partial class SnapshotJson
 {

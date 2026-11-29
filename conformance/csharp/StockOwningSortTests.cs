@@ -1,5 +1,5 @@
 using Eu.Mihosoft.Vmftest.Setteridentity;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using JournalDocument = Eu.Mihosoft.Vmf.Jackson.Test.Journal.Document;
 using JournalDocumentSnapshot = Eu.Mihosoft.Vmf.Jackson.Test.Journal.ModelSnapshot;

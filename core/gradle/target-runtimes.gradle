@@ -5,22 +5,22 @@ def runtimePackages = layout.buildDirectory.dir('target-runtimes')
 
 tasks.register('packCSharpRuntime', Exec) {
     group = 'vmf'
-    description = 'Packs the C# runtime (Vmf.Runtime) as a NuGet package in build/target-runtimes.'
+    description = 'Packs the C# runtime (Mihosoft.Vmf.Runtime) as a NuGet package in build/target-runtimes.'
     def output = runtimePackages.get().asFile
     def runtimeVersion = project.version.toString()
     workingDir rootProject.file('csharp-runtime')
-    commandLine 'dotnet', 'pack', 'Vmf.Runtime.csproj', '--configuration', 'Release', '--nologo',
+    commandLine 'dotnet', 'pack', 'Mihosoft.Vmf.Runtime.csproj', '--configuration', 'Release', '--nologo',
             '--output', output.absolutePath, "-p:Version=${runtimeVersion}"
     inputs.files fileTree(rootProject.file('csharp-runtime')) { exclude 'bin/**', 'obj/**' }
     inputs.property 'version', runtimeVersion
-    outputs.file new File(output, "Vmf.Runtime.${runtimeVersion}.nupkg")
+    outputs.file new File(output, "Mihosoft.Vmf.Runtime.${runtimeVersion}.nupkg")
 }
 
 def npmCommand = System.getProperty('os.name').startsWith('Windows') ? 'npm.cmd' : 'npm'
 
 tasks.register('packTypeScriptRuntime', Exec) {
     group = 'vmf'
-    description = 'Packs the TypeScript runtime (@vmf/runtime) as an npm package in build/target-runtimes.'
+    description = 'Packs the TypeScript runtime (@mihosoft/vmf-runtime) as an npm package in build/target-runtimes.'
     dependsOn 'buildWorkshopTypeScriptRuntime'
     def output = runtimePackages.get().asFile
     def runtimeVersion = project.version.toString()
@@ -29,7 +29,7 @@ tasks.register('packTypeScriptRuntime', Exec) {
     commandLine npmCommand, 'pack', '--pack-destination', output.absolutePath
     inputs.files manifest, rootProject.file('typescript-runtime/dist')
     inputs.property 'version', runtimeVersion
-    outputs.file new File(output, "vmf-runtime-${runtimeVersion}.tgz")
+    outputs.file new File(output, "mihosoft-vmf-runtime-${runtimeVersion}.tgz")
     doFirst {
         def declared = new groovy.json.JsonSlurper().parse(manifest).version
         if (declared != runtimeVersion) {

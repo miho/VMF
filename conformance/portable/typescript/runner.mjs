@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import * as vmf from "@vmf/runtime";
+import * as vmf from "@mihosoft/vmf-runtime";
 
 const TARGET = "typescript";
 const CAPABILITIES = new Set(["core", "views", "events", "history", "reflection", "identity-equality", "json",

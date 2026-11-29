@@ -1,7 +1,7 @@
 using Eu.Mihosoft.Vmf.Conformance.Opposites;
 using Eu.Mihosoft.Vmf.Conformance.Values;
 using Eu.Mihosoft.Vmf.Example.Workshops;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using Opposites = Eu.Mihosoft.Vmf.Conformance.Opposites.ModelSnapshot;
 using Values = Eu.Mihosoft.Vmf.Conformance.Values.ModelSnapshot;

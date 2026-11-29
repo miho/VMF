@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Identifies the kind of edit carried by a model change.</summary>
 public enum ModelChangeKind

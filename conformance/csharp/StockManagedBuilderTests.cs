@@ -2,7 +2,7 @@ using Eu.Mihosoft.Vmf.Conformance.Generickeys;
 using Groups = Eu.Mihosoft.Vmftest.Multiplicity;
 using Maps = Eu.Mihosoft.Vmftest.Managedmap;
 using Eu.Mihosoft.Vmf.Conformance.Values;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 
 namespace Vmf.CSharp.Conformance;

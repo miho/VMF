@@ -2,7 +2,7 @@ using System.Collections;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>A read-only scalar list with VMF value equality for lookup.</summary>
 public interface IReadOnlyScalarList<T> : IReadOnlyList<T>

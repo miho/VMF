@@ -44,7 +44,7 @@ import java.util.stream.Stream;
 
 /** Lowers secondary Java model supertypes to native C# interfaces over the same storage. */
 final class CSharpHierarchyRenderModel {
-    private static final String RUNTIME = "global::Vmf.Runtime.";
+    private static final String RUNTIME = "global::Mihosoft.Vmf.Runtime.";
     private final CSharpRenderModel source;
     private final Set<String> companions = new HashSet<>();
     private final Map<Type, Set<String>> covariantStorage = new HashMap<>();

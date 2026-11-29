@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>A diagnostic on the supplied model object or one of its logical properties.</summary>
 public sealed record ValidationDiagnostic

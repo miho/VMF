@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Xml;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 
 namespace Eu.Mihosoft.Vmf.Jackson.Test.External_types01
 {

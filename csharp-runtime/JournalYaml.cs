@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Reads and writes portable VMF journals in the Jackson YAML representation.</summary>
 public static class JournalYaml

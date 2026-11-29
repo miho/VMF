@@ -1,7 +1,7 @@
 using Eu.Mihosoft.Vmf.Conformance.Opposites;
 using Eu.Mihosoft.Vmf.Conformance.Ordinarycontainment;
 using Eu.Mihosoft.Vmf.Conformance.Values;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 
 namespace Vmf.CSharp.Conformance;

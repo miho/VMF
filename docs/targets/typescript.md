@@ -16,8 +16,8 @@ The Gradle plugin generates TypeScript with `vmf { targets = ['typescript'] }` (
 becomes one `model.g.ts` (`eu/mihosoft/vmf/portable/tree/model.g.ts`) that exports a `ModelSnapshot` class for
 documents.
 
-Generated code is an ES2022 module that imports the runtime as `@vmf/runtime` (`typescript-runtime/`).
-`./gradlew :vmf:packTypeScriptRuntime` packs it as `core/build/target-runtimes/vmf-runtime-<version>.tgz`, which
+Generated code is an ES2022 module that imports the runtime as `@mihosoft/vmf-runtime` (`typescript-runtime/`).
+`./gradlew :vmf:packTypeScriptRuntime` packs it as `core/build/target-runtimes/mihosoft-vmf-runtime-<version>.tgz`, which
 `npm install` accepts; it is not published to the npm registry yet.
 
 Generated code and runtime belong to one VMF version. The generated classes call functions of the runtime that

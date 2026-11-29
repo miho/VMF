@@ -10,7 +10,7 @@
     "noImplicitOverride": true,
     "noEmit": true,
     "paths": {
-      "@vmf/runtime": [
+      "@mihosoft/vmf-runtime": [
         "../../typescript-runtime/src/index.ts"
       ],
       "@vmftest/hosts": [

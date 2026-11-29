@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>A committed edit reported by a scalar map or its read-only view.</summary>
 public sealed class ModelMapChange<TKey, TValue>

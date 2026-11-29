@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Xml;
 using System.Xml.Linq;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 
 namespace Eu.Mihosoft.Vmftest.Complex.Devcom.Host
 {

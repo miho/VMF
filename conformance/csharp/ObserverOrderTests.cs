@@ -1,5 +1,5 @@
 using Eu.Mihosoft.Vmf.Conformance.Values;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using SummarySnapshot = Eu.Mihosoft.Vmf.Conformance.Modelsummaries.ModelSnapshot;
 using SummaryValues = Eu.Mihosoft.Vmf.Conformance.Modelsummaries.SummaryValues;

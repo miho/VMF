@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Reads and writes VMF graph snapshots and schema-known plain JSON for registered models.</summary>
 public static partial class SnapshotJson

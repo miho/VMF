@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>An allowlist of concrete model types, factories, and optional wire aliases.</summary>
 public sealed partial class SnapshotRegistry

@@ -35,7 +35,7 @@ final class CSharpAnnotationRenderModel {
                         + CSharpSnapshotRenderModel.literal(annotation.getKey()) + ", "
                         + CSharpSnapshotRenderModel.literal(annotation.getValue()) + ")")
                 .collect(Collectors.joining(", "));
-        return " { Annotations = new global::Vmf.Runtime.ModelAnnotation[] { " + entries + " }"
+        return " { Annotations = new global::Mihosoft.Vmf.Runtime.ModelAnnotation[] { " + entries + " }"
                 + (additionalMember.isEmpty() ? "" : ", " + additionalMember) + " }";
     }
 }

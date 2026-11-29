@@ -1,5 +1,5 @@
 using Eu.Mihosoft.Vmftest.Complex.Account;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 
 namespace Vmf.CSharp.Conformance;

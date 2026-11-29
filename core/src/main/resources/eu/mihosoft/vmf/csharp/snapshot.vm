@@ -7,21 +7,21 @@ public static class ModelSnapshot
 #parse("eu/mihosoft/vmf/csharp/type-catalog.vm")
 
 #if($externalValueCodecs)
-    private static partial global::Vmf.Runtime.ExternalSnapshotCodecs CreateExternalValueCodecs();
+    private static partial global::Mihosoft.Vmf.Runtime.ExternalSnapshotCodecs CreateExternalValueCodecs();
 
-    public static global::Vmf.Runtime.SnapshotRegistry Registry { get; } = new global::Vmf.Runtime.SnapshotRegistry(
+    public static global::Mihosoft.Vmf.Runtime.SnapshotRegistry Registry { get; } = new global::Mihosoft.Vmf.Runtime.SnapshotRegistry(
 #else
-    public static global::Vmf.Runtime.SnapshotRegistry Registry { get; } = new(
+    public static global::Mihosoft.Vmf.Runtime.SnapshotRegistry Registry { get; } = new(
 #end
-        new global::Vmf.Runtime.SnapshotType[]
+        new global::Mihosoft.Vmf.Runtime.SnapshotType[]
         {
 #foreach($type in $registrations)
             new(
                 ${type.wireName}, typeof(${type.name}), ${type.factory},
-                new global::Vmf.Runtime.SnapshotProperty[]
+                new global::Mihosoft.Vmf.Runtime.SnapshotProperty[]
                 {
 #foreach($property in $type.properties)
-                    new(${property.wireName}, ${property.modelName}, global::Vmf.Runtime.SnapshotPropertyKind.${property.kind},
+                    new(${property.wireName}, ${property.modelName}, global::Mihosoft.Vmf.Runtime.SnapshotPropertyKind.${property.kind},
                         typeof(${property.runtimeType}), ${property.getter}${property.mutator}${property.explicitNull}${property.schema}${property.reciprocal}${property.external})${property.stagedDefault},
 #end
                 },
@@ -42,12 +42,12 @@ public static class ModelSnapshot
     private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<object, object>
         ReadOnlyModels = new();
 
-    public static global::Vmf.Runtime.ModelReflectionRegistry Reflection { get; } = new(
+    public static global::Mihosoft.Vmf.Runtime.ModelReflectionRegistry Reflection { get; } = new(
         Registry,
-        new global::Vmf.Runtime.ModelReflectionType[]
+        new global::Mihosoft.Vmf.Runtime.ModelReflectionType[]
         {
 #foreach($type in $reflection)
-            new(typeof(${type.name}), new global::Vmf.Runtime.ModelReflectionField[]
+            new(typeof(${type.name}), new global::Mihosoft.Vmf.Runtime.ModelReflectionField[]
             {
 #foreach($field in $type.fields)
                 $field,
@@ -79,130 +79,130 @@ public static class ModelSnapshot
         model is null ? null : (T)Reflection.ProjectReadOnly(model);
 
     public static string GenerateJsonSchema<T>(
-        global::Vmf.Runtime.SnapshotSchemaProfile profile = global::Vmf.Runtime.SnapshotSchemaProfile.TypedValues,
+        global::Mihosoft.Vmf.Runtime.SnapshotSchemaProfile profile = global::Mihosoft.Vmf.Runtime.SnapshotSchemaProfile.TypedValues,
         global::System.Collections.Generic.IReadOnlyDictionary<global::System.Type,
             global::System.Collections.Generic.IReadOnlyList<global::System.Text.Json.JsonElement>>? typeConstraints = null)
         where T : class =>
-        global::Vmf.Runtime.SnapshotSchema.Generate<T>(Registry, profile, typeConstraints);
+        global::Mihosoft.Vmf.Runtime.SnapshotSchema.Generate<T>(Registry, profile, typeConstraints);
 
     public static string WriteAs<T>(T root) where T : class =>
-        global::Vmf.Runtime.SnapshotJson.Write(UnwrapReadOnly(root) ?? root, typeof(T), Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotJson.Write(UnwrapReadOnly(root) ?? root, typeof(T), Registry);
 
     public static string Write(object root) =>
-        global::Vmf.Runtime.SnapshotJson.Write(
+        global::Mihosoft.Vmf.Runtime.SnapshotJson.Write(
             ReadOnlyModels.TryGetValue(root, out var model) ? model : root, Registry);
 
     public static T Read<T>(string json) where T : class =>
-        global::Vmf.Runtime.SnapshotJson.Read<T>(json, Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotJson.Read<T>(json, Registry);
 
     public static string WriteWithoutReferencesAs<T>(T root) where T : class =>
-        global::Vmf.Runtime.SnapshotJson.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, typeof(T), Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotJson.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, typeof(T), Registry);
 
     public static string WriteWithoutReferences(object root) =>
-        global::Vmf.Runtime.SnapshotJson.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotJson.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, Registry);
 
     /// <summary>Writes typed values without graph IDs, rejecting or omitting references to mutable models.</summary>
-    public static string WriteWithoutReferences(object root, global::Vmf.Runtime.ReferenceMode references) =>
-        global::Vmf.Runtime.SnapshotJson.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, Registry, references);
+    public static string WriteWithoutReferences(object root, global::Mihosoft.Vmf.Runtime.ReferenceMode references) =>
+        global::Mihosoft.Vmf.Runtime.SnapshotJson.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, Registry, references);
 
     public static T ReadWithoutReferences<T>(string json) where T : class =>
-        global::Vmf.Runtime.SnapshotJson.ReadWithoutReferences<T>(json, Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotJson.ReadWithoutReferences<T>(json, Registry);
 
     public static string WritePlain<T>(T root) where T : class =>
         ReadOnlyModels.TryGetValue(root, out var model)
-            ? global::Vmf.Runtime.SnapshotJson.WritePlain(model, model.GetType(), Registry)
-            : global::Vmf.Runtime.SnapshotJson.WritePlain(root, Registry);
+            ? global::Mihosoft.Vmf.Runtime.SnapshotJson.WritePlain(model, model.GetType(), Registry)
+            : global::Mihosoft.Vmf.Runtime.SnapshotJson.WritePlain(root, Registry);
 
     /// <summary>Writes plain JSON, rejecting or omitting references to mutable models.</summary>
-    public static string WritePlain<T>(T root, global::Vmf.Runtime.ReferenceMode references) where T : class =>
+    public static string WritePlain<T>(T root, global::Mihosoft.Vmf.Runtime.ReferenceMode references) where T : class =>
         ReadOnlyModels.TryGetValue(root, out var model)
-            ? global::Vmf.Runtime.SnapshotJson.WritePlain(model, model.GetType(), Registry, references)
-            : global::Vmf.Runtime.SnapshotJson.WritePlain(root, Registry, references);
+            ? global::Mihosoft.Vmf.Runtime.SnapshotJson.WritePlain(model, model.GetType(), Registry, references)
+            : global::Mihosoft.Vmf.Runtime.SnapshotJson.WritePlain(root, Registry, references);
 
     public static T ReadPlain<T>(string json) where T : class =>
-        global::Vmf.Runtime.SnapshotJson.ReadPlain<T>(json, Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotJson.ReadPlain<T>(json, Registry);
 
     public static string WriteXmlAs<T>(T root) where T : class =>
-        global::Vmf.Runtime.SnapshotXml.Write(UnwrapReadOnly(root) ?? root, typeof(T), Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotXml.Write(UnwrapReadOnly(root) ?? root, typeof(T), Registry);
 
     public static string WriteXml(object root) =>
-        global::Vmf.Runtime.SnapshotXml.Write(UnwrapReadOnly(root) ?? root, Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotXml.Write(UnwrapReadOnly(root) ?? root, Registry);
 
     public static string WriteXml(object root, string rootAlias) =>
-        global::Vmf.Runtime.SnapshotXml.Write(UnwrapReadOnly(root) ?? root, Registry, rootAlias);
+        global::Mihosoft.Vmf.Runtime.SnapshotXml.Write(UnwrapReadOnly(root) ?? root, Registry, rootAlias);
 
     public static T ReadXml<T>(string xml) where T : class =>
-        global::Vmf.Runtime.SnapshotXml.Read<T>(xml, Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotXml.Read<T>(xml, Registry);
 
     public static string WriteXmlWithoutReferencesAs<T>(T root) where T : class =>
-        global::Vmf.Runtime.SnapshotXml.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, typeof(T), Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotXml.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, typeof(T), Registry);
 
     public static string WriteXmlWithoutReferences(object root) =>
-        global::Vmf.Runtime.SnapshotXml.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotXml.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, Registry);
 
-    public static string WriteXmlWithoutReferences(object root, global::Vmf.Runtime.ReferenceMode references) =>
-        global::Vmf.Runtime.SnapshotXml.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, Registry, references);
+    public static string WriteXmlWithoutReferences(object root, global::Mihosoft.Vmf.Runtime.ReferenceMode references) =>
+        global::Mihosoft.Vmf.Runtime.SnapshotXml.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, Registry, references);
 
     public static string WriteXmlWithoutReferences(object root, string rootAlias) =>
-        global::Vmf.Runtime.SnapshotXml.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, Registry, rootAlias);
+        global::Mihosoft.Vmf.Runtime.SnapshotXml.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, Registry, rootAlias);
 
     public static T ReadXmlWithoutReferences<T>(string xml) where T : class =>
-        global::Vmf.Runtime.SnapshotXml.ReadWithoutReferences<T>(xml, Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotXml.ReadWithoutReferences<T>(xml, Registry);
 
     public static string WritePlainXml<T>(T root) where T : class =>
         ReadOnlyModels.TryGetValue(root, out var model)
-            ? global::Vmf.Runtime.SnapshotXml.WritePlain(model, model.GetType(), Registry)
-            : global::Vmf.Runtime.SnapshotXml.WritePlain(root, Registry);
+            ? global::Mihosoft.Vmf.Runtime.SnapshotXml.WritePlain(model, model.GetType(), Registry)
+            : global::Mihosoft.Vmf.Runtime.SnapshotXml.WritePlain(root, Registry);
 
-    public static string WritePlainXml<T>(T root, global::Vmf.Runtime.ReferenceMode references) where T : class =>
+    public static string WritePlainXml<T>(T root, global::Mihosoft.Vmf.Runtime.ReferenceMode references) where T : class =>
         ReadOnlyModels.TryGetValue(root, out var model)
-            ? global::Vmf.Runtime.SnapshotXml.WritePlain(model, model.GetType(), Registry, references)
-            : global::Vmf.Runtime.SnapshotXml.WritePlain(root, Registry, references);
+            ? global::Mihosoft.Vmf.Runtime.SnapshotXml.WritePlain(model, model.GetType(), Registry, references)
+            : global::Mihosoft.Vmf.Runtime.SnapshotXml.WritePlain(root, Registry, references);
 
     public static string WritePlainXml<T>(T root, string rootAlias) where T : class =>
         ReadOnlyModels.TryGetValue(root, out var model)
-            ? global::Vmf.Runtime.SnapshotXml.WritePlain(model, model.GetType(), Registry, rootAlias)
-            : global::Vmf.Runtime.SnapshotXml.WritePlain(root, Registry, rootAlias);
+            ? global::Mihosoft.Vmf.Runtime.SnapshotXml.WritePlain(model, model.GetType(), Registry, rootAlias)
+            : global::Mihosoft.Vmf.Runtime.SnapshotXml.WritePlain(root, Registry, rootAlias);
 
     public static T ReadPlainXml<T>(string xml) where T : class =>
-        global::Vmf.Runtime.SnapshotXml.ReadPlain<T>(xml, Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotXml.ReadPlain<T>(xml, Registry);
 
     public static string WriteYamlAs<T>(T root) where T : class =>
-        global::Vmf.Runtime.SnapshotYaml.Write(UnwrapReadOnly(root) ?? root, typeof(T), Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotYaml.Write(UnwrapReadOnly(root) ?? root, typeof(T), Registry);
 
     public static string WriteYaml(object root) =>
-        global::Vmf.Runtime.SnapshotYaml.Write(UnwrapReadOnly(root) ?? root, Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotYaml.Write(UnwrapReadOnly(root) ?? root, Registry);
 
     public static T ReadYaml<T>(string yaml) where T : class =>
-        global::Vmf.Runtime.SnapshotYaml.Read<T>(yaml, Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotYaml.Read<T>(yaml, Registry);
 
     public static string WriteYamlWithoutReferencesAs<T>(T root) where T : class =>
-        global::Vmf.Runtime.SnapshotYaml.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, typeof(T), Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotYaml.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, typeof(T), Registry);
 
     public static string WriteYamlWithoutReferences(object root) =>
-        global::Vmf.Runtime.SnapshotYaml.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotYaml.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, Registry);
 
-    public static string WriteYamlWithoutReferences(object root, global::Vmf.Runtime.ReferenceMode references) =>
-        global::Vmf.Runtime.SnapshotYaml.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, Registry, references);
+    public static string WriteYamlWithoutReferences(object root, global::Mihosoft.Vmf.Runtime.ReferenceMode references) =>
+        global::Mihosoft.Vmf.Runtime.SnapshotYaml.WriteWithoutReferences(UnwrapReadOnly(root) ?? root, Registry, references);
 
     public static T ReadYamlWithoutReferences<T>(string yaml) where T : class =>
-        global::Vmf.Runtime.SnapshotYaml.ReadWithoutReferences<T>(yaml, Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotYaml.ReadWithoutReferences<T>(yaml, Registry);
 
     public static string WritePlainYaml<T>(T root) where T : class =>
         ReadOnlyModels.TryGetValue(root, out var model)
-            ? global::Vmf.Runtime.SnapshotYaml.WritePlain(model, model.GetType(), Registry)
-            : global::Vmf.Runtime.SnapshotYaml.WritePlain(root, Registry);
+            ? global::Mihosoft.Vmf.Runtime.SnapshotYaml.WritePlain(model, model.GetType(), Registry)
+            : global::Mihosoft.Vmf.Runtime.SnapshotYaml.WritePlain(root, Registry);
 
-    public static string WritePlainYaml<T>(T root, global::Vmf.Runtime.ReferenceMode references) where T : class =>
+    public static string WritePlainYaml<T>(T root, global::Mihosoft.Vmf.Runtime.ReferenceMode references) where T : class =>
         ReadOnlyModels.TryGetValue(root, out var model)
-            ? global::Vmf.Runtime.SnapshotYaml.WritePlain(model, model.GetType(), Registry, references)
-            : global::Vmf.Runtime.SnapshotYaml.WritePlain(root, Registry, references);
+            ? global::Mihosoft.Vmf.Runtime.SnapshotYaml.WritePlain(model, model.GetType(), Registry, references)
+            : global::Mihosoft.Vmf.Runtime.SnapshotYaml.WritePlain(root, Registry, references);
 
     public static T ReadPlainYaml<T>(string yaml) where T : class =>
-        global::Vmf.Runtime.SnapshotYaml.ReadPlain<T>(yaml, Registry);
+        global::Mihosoft.Vmf.Runtime.SnapshotYaml.ReadPlain<T>(yaml, Registry);
 
 #foreach($reader in ["Read", "ReadWithoutReferences", "ReadPlain", "ReadXml", "ReadXmlWithoutReferences", "ReadPlainXml", "ReadYaml", "ReadYamlWithoutReferences", "ReadPlainYaml"])
-    public static T ${reader}<T>(string document, global::Vmf.Runtime.ModelValidator validator) where T : class
+    public static T ${reader}<T>(string document, global::Mihosoft.Vmf.Runtime.ModelValidator validator) where T : class
     {
         global::System.ArgumentNullException.ThrowIfNull(validator);
         return validator.RequireValid(${reader}<T>(document));

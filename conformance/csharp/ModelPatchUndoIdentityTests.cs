@@ -1,5 +1,5 @@
 using Eu.Mihosoft.Vmf.Conformance.Equality;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using External = Eu.Mihosoft.Vmf.Conformance.External;
 

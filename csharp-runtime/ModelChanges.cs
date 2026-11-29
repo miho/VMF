@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Defines what a live model listener observes.</summary>
 public enum ModelChangeScope

@@ -13,7 +13,7 @@
 #end
 #end
 #foreach($default in $type.referenceDefaults)
-        global::Vmf.Runtime.ReferenceCollectionDefaults.Store(this, ${default.key}, ${default.cache});
+        global::Mihosoft.Vmf.Runtime.ReferenceCollectionDefaults.Store(this, ${default.key}, ${default.cache});
 #end
     }
 
@@ -33,7 +33,7 @@
     public ${type.immutableBuilder.modifier}${type.name} AsReadOnly() => this;
 
 #if(!$type.hasBase)
-    public global::Vmf.Runtime.ReadOnlyModelChanges VmfChanges =>
+    public global::Mihosoft.Vmf.Runtime.ReadOnlyModelChanges VmfChanges =>
         ModelSnapshot.Reflection.ChangesForReadOnlyView(this);
 
 #if(!$type.objectToStringDelegated)
@@ -79,7 +79,7 @@
 #end
     public ${type.immutableBuilder.modifier}static Builder NewBuilder() => new();
 
-    public ${type.immutableBuilder.modifier}sealed class Builder : global::Vmf.Runtime.IModelBuilder<${type.name}>
+    public ${type.immutableBuilder.modifier}sealed class Builder : global::Mihosoft.Vmf.Runtime.IModelBuilder<${type.name}>
     {
 #if($type.immutableBuilder.hasCollections)
         private bool __vmfAppendCollections = true;

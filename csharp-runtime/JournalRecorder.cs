@@ -1,6 +1,6 @@
 using System.Collections;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Records portable changes and verifies each published frame on a private copy of the checkpoint.</summary>
 public sealed class JournalRecorder<T> : IDisposable where T : class

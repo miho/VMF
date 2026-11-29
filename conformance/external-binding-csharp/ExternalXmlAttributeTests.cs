@@ -3,7 +3,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Eu.Mihosoft.Vmf.Conformance.Externalbinding;
 using Eu.Mihosoft.Vmf.Conformance.Externalbinding.Host;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 
 namespace Vmf.CSharp.Conformance;
