@@ -87,13 +87,18 @@ final class CSharpSnapshotRenderModel {
         String runtimeType = nullableScalar && valueTypeCanBeNullable ? valueType + "?" : valueType;
         String evaluate = "static () => " + source.typeName(type) + "."
                 + CSharpExecutableDefaultRenderModel.accessor(name) + "()";
-        String stagedDefault = staged && (CSharpCapabilities.hasManagedCollectionDefault(property)
-                || CSharpCapabilities.bindsExecutableDefault(property))
-                ? " { StageBuilderDefault = " + evaluate + " }" : "";
-        if (type.isImmutable() && value.isPortableScalar() && !value.isPrimitive()
-                && CSharpCapabilities.bindsExecutableDefault(property)) {
-            stagedDefault = " { DeclaredDefaultForNullWrite = " + evaluate + " }";
+        var initializers = new java.util.ArrayList<String>();
+        if (property.isIdProperty()) {
+            initializers.add("IsIdProperty = true");
         }
+        if (staged && (CSharpCapabilities.hasManagedCollectionDefault(property)
+                || CSharpCapabilities.bindsExecutableDefault(property))) {
+            initializers.add("StageBuilderDefault = " + evaluate);
+        } else if (type.isImmutable() && value.isPortableScalar() && !value.isPrimitive()
+                && CSharpCapabilities.bindsExecutableDefault(property)) {
+            initializers.add("DeclaredDefaultForNullWrite = " + evaluate);
+        }
+        String stagedDefault = initializers.isEmpty() ? "" : " { " + String.join(", ", initializers) + " }";
         return Map.ofEntries(
                 Map.entry("wireName", literal(property.getWireName())),
                 Map.entry("modelName", literal(property.getName())),

@@ -15,7 +15,9 @@ public static partial class SnapshotJson
         private readonly HashSet<object> active = new(ReferenceEqualityComparer.Instance);
         private readonly List<MutableReference> references = new();
         private readonly HashSet<object> targets = new(ReferenceEqualityComparer.Instance);
-        private readonly Dictionary<object, int> ids = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<object, string> ids = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<object, int> orderIndex = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<object> syntheticIdFields = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<object> writtenIds = new(ReferenceEqualityComparer.Instance);
 
         internal string Write(object root, Type expectedType)
@@ -32,11 +34,52 @@ public static partial class SnapshotJson
 
             if (profile == Profile.References)
             {
+                var usedIds = new HashSet<string>(StringComparer.Ordinal);
+                int position = 0;
                 foreach (var node in mutableOrder.Concat(immutableOrder))
                 {
-                    if (targets.Contains(node.Instance))
+                    orderIndex.Add(node.Instance, position++);
+                }
+
+                // Pass 1: validate and collect declared @Id values on mutable objects (Option B).
+                foreach (var node in mutableOrder)
+                {
+                    if (node.Type.IdProperty is not { } idProperty) continue;
+                    object? raw = idProperty.Get(node.Instance);
+                    if (raw is null)
                     {
-                        ids.Add(node.Instance, ids.Count + 1);
+                        if (targets.Contains(node.Instance))
+                        {
+                            throw Invalid(node.Path,
+                                $"Cannot write reference to '{node.Type.WireName}': its @Id property '{idProperty.ModelName}' is null");
+                        }
+                        continue;
+                    }
+                    string idText = FormatDeclaredId(raw);
+                    if (idText.Length == 0)
+                    {
+                        throw Invalid(ChildPath(node.Path, idProperty.WireName), "An @Id property cannot be empty");
+                    }
+                    if (!usedIds.Add(idText))
+                    {
+                        throw Invalid(node.Path, $"Duplicate @Id '{idText}' in snapshot");
+                    }
+                    ids.Add(node.Instance, idText);
+                }
+
+                // Pass 2: assign synthetic @vmf-id counters for referenced objects without @Id (skipping collisions).
+                int nextId = 1;
+                foreach (var node in mutableOrder.Concat(immutableOrder))
+                {
+                    if (targets.Contains(node.Instance) && !ids.ContainsKey(node.Instance))
+                    {
+                        string synthetic;
+                        do
+                        {
+                            synthetic = FormatId(nextId++);
+                        } while (!usedIds.Add(synthetic));
+                        ids.Add(node.Instance, synthetic);
+                        syntheticIdFields.Add(node.Instance);
                     }
                 }
             }
@@ -309,14 +352,15 @@ public static partial class SnapshotJson
 
         private void WriteDefinition(Utf8JsonWriter writer, Definition node, Type expectedType)
         {
-            bool hasId = ids.TryGetValue(node.Instance, out int id);
+            bool hasId = ids.TryGetValue(node.Instance, out string? id);
+            bool emitSyntheticId = hasId && syntheticIdFields.Contains(node.Instance);
             if (hasId && !writtenIds.Add(node.Instance))
             {
                 if (!node.Type.IsImmutable)
                 {
                     throw Invalid(node.Path, "A repeated containment definition cannot also carry a VMF reference ID");
                 }
-                writer.WriteStringValue(FormatId(id));
+                writer.WriteStringValue(id!);
                 return;
             }
 
@@ -325,9 +369,9 @@ public static partial class SnapshotJson
             {
                 writer.WriteString(TypeField, registry.OutputName(node.Type));
             }
-            if (hasId)
+            if (emitSyntheticId)
             {
-                writer.WriteString(IdField, FormatId(id));
+                writer.WriteString(IdField, id!);
             }
 
             foreach (var field in node.Fields)
@@ -397,7 +441,7 @@ public static partial class SnapshotJson
                     WriteDefinition(writer, node, expectedType);
                     break;
                 case MutableReference reference:
-                    writer.WriteStringValue(FormatId(ids[reference.Target]));
+                    writer.WriteStringValue(ids[reference.Target]);
                     break;
                 case EmbeddedValue embedded:
                     embedded.Content.WriteTo(writer);
@@ -410,8 +454,8 @@ public static partial class SnapshotJson
 
         private int ReferencePosition(object? member) => member switch
         {
-            Definition node => ids[node.Instance],
-            MutableReference reference => ids[reference.Target],
+            Definition node => orderIndex[node.Instance],
+            MutableReference reference => orderIndex[reference.Target],
             _ => throw new InvalidOperationException("Expected an identified reference set member."),
         };
 

@@ -183,6 +183,11 @@ public final class ResolvedModel {
             return annotations;
         }
 
+        /** The stable {@code @Id} property of this type, if declared or inherited. */
+        public Optional<Property> getIdProperty() {
+            return effectiveProperties.stream().filter(Property::isIdProperty).findFirst();
+        }
+
         public Optional<ConstructionHook> getConstructionHook() {
             return Optional.ofNullable(callables.hook);
         }
@@ -368,6 +373,7 @@ public final class ResolvedModel {
         private final ValueType keyType;
         private final EntryKey entryKey;
         private final boolean usedAsEntryKey;
+        private final boolean idProperty;
         private final Kind kind;
         private final boolean collection;
         private final boolean allowsNullElements;
@@ -389,7 +395,7 @@ public final class ResolvedModel {
         private final List<MetadataAnnotation> annotations;
 
         Property(String name, String wireName, String declaringType, ValueType valueType, ValueType keyType,
-                 EntryKey entryKey, boolean usedAsEntryKey, Kind kind, boolean collection,
+                 EntryKey entryKey, boolean usedAsEntryKey, boolean idProperty, Kind kind, boolean collection,
                  boolean allowsNullElements, int lowerBound, int upperBound,
                  boolean ordered, boolean unique,
                  String oppositeName, boolean getterOnly, boolean ignoredForEquals, boolean ignoredForToString,
@@ -403,6 +409,7 @@ public final class ResolvedModel {
             this.keyType = keyType;
             this.entryKey = entryKey;
             this.usedAsEntryKey = usedAsEntryKey;
+            this.idProperty = idProperty;
             this.kind = kind;
             this.collection = collection;
             this.allowsNullElements = allowsNullElements;
@@ -454,6 +461,11 @@ public final class ResolvedModel {
         /** True when this property declaration supplies the key for a containment relationship. */
         public boolean isUsedAsEntryKey() {
             return usedAsEntryKey;
+        }
+
+        /** True when this property is marked with {@code @Id} as the stable identifier of the object. */
+        public boolean isIdProperty() {
+            return idProperty;
         }
 
         public Kind getKind() {

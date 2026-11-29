@@ -147,10 +147,20 @@ public class Model {
         // PASS 7
         for (ModelType t : types.values()) {
 
+            Prop idProperty = null;
             for (Prop property : t.getImplementation().getProperties()) {
                 property.validateEntryKey(t);
                 property.validateReferenceSetOverride(t);
                 property.validateGenericRelationship(t);
+                property.validateIdProperty(t);
+                if (property.isIdProperty()) {
+                    if (idProperty != null) {
+                        throw new IllegalArgumentException("Model type '" + t.getFullTypeName()
+                                + "' declares multiple @Id properties: '" + idProperty.getName()
+                                + "' and '" + property.getName() + "'.");
+                    }
+                    idProperty = property;
+                }
             }
 
             if(t.isHashCodeMethodDelegated()!=t.isEqualsMethodDelegated()) {

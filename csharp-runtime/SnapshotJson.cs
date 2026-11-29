@@ -216,6 +216,13 @@ public static partial class SnapshotJson
 
     private static string FormatId(int id) => id.ToString(CultureInfo.InvariantCulture);
 
+    internal static string FormatDeclaredId(object value) => value switch
+    {
+        Guid guid => guid.ToString("D"),
+        string text => text,
+        _ => value.ToString() ?? string.Empty,
+    };
+
     private static string ChildPath(string path, string field) =>
         path + "/" + field.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
 

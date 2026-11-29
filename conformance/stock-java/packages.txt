@@ -19,6 +19,7 @@ jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/references02/vmfmodel
 jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/renameprops01/vmfmodel
 jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/scalarmaps/vmfmodel
 jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/simple/vmfmodel
+jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/stableid/vmfmodel
 jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/story_graph_01/vmfmodel
 jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/type_formats01/vmfmodel
 jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/validation/schema/vmfmodel

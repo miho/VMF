@@ -25,12 +25,34 @@ package eu.mihosoft.vmf.runtime.core.journal;
 
 import eu.mihosoft.vmf.runtime.core.Builder;
 import eu.mihosoft.vmf.runtime.core.Immutable;
+import eu.mihosoft.vmf.runtime.core.ModelRegistry;
 import eu.mihosoft.vmf.runtime.core.VObject;
 
 import java.util.function.Function;
 
 /** Binds a journal's stable identifiers to one version of a VMF model. */
 public interface JournalBinding {
+    /**
+     * Creates an automatic {@link JournalBinding} for a generated VMF model whose types declare
+     * {@code @Id} properties, discovering all concrete model types from {@code anchorType}.
+     *
+     * <p>Wire type names default to each type's {@code vmf:wire:type} annotation (or its qualified
+     * name) and can be refined with {@link ModelJournalBinding#withTypeAlias(String, Class)},
+     * {@link ModelJournalBinding#withSimpleTypeNames()}, or
+     * {@link ModelJournalBinding#withValueCodecs(JournalValueCodecs)}.</p>
+     */
+    static ModelJournalBinding forModel(String modelId, int modelVersion, Class<? extends VObject> anchorType) {
+        return ModelJournalBinding.forModel(modelId, modelVersion, anchorType);
+    }
+
+    /**
+     * Creates an automatic {@link JournalBinding} for the concrete model types in {@code registry}
+     * using their declared {@code @Id} properties.
+     */
+    static ModelJournalBinding forModel(String modelId, int modelVersion, ModelRegistry registry) {
+        return ModelJournalBinding.forModel(modelId, modelVersion, registry);
+    }
+
     String modelId();
 
     int modelVersion();

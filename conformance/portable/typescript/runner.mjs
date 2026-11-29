@@ -15,7 +15,7 @@ const NOT_APPLICABLE = new Map([
 ]);
 const OPERATIONS = ["new", "set", "add", "insert", "remove", "clear", "check", "let", "equal", "notEqual",
     "nativeEqual", "nativeNotEqual", "same", "notSame", "copy", "readOnly", "instanceOf", "notInstanceOf",
-    "listen", "unlisten", "events", "record", "recorded", "undoAll", "redoAll", "properties", "annotations", "write",
+    "listen", "unlisten", "events", "record", "recorded", "undoAll", "redoAll", "properties", "annotations", "vmfAnnotation", "write",
     "read", "document", "calls", "validate", "put", "putAll", "removeKey", "find", "call", "replaceBehavior",
     "traverse", "visit", "openCursor", "cursorNext", "cursorReplace", "cursorInsert", "cursorRejectReadOnly"];
 const generated = join(dirname(fileURLToPath(import.meta.url)), "build", "js", "build", "generated", "eu", "mihosoft",
@@ -625,6 +625,9 @@ class Execution {
             }
             case "annotations":
                 this.checkAnnotations(node.annotations, node.are);
+                break;
+            case "vmfAnnotation":
+                this.checkVmfAnnotation(node.vmfAnnotation, node.key, node);
                 break;
             case "instanceOf":
             case "notInstanceOf": {
@@ -1391,6 +1394,32 @@ class Execution {
         const wanted = expected.map(([key, value]) => `${key}=${value}`);
         if (actual.length !== wanted.length || actual.some((entry, index) => entry !== wanted[index])) {
             throw new ScenarioFailure(`${path}: expected annotations ${JSON.stringify(wanted)}, found ${JSON.stringify(actual)}`);
+        }
+    }
+
+    checkVmfAnnotation(path, key, step) {
+        let annotations;
+        if (path.includes(".")) {
+            const dot = path.lastIndexOf(".");
+            const name = path.substring(dot + 1);
+            const property = this.reflect(path.substring(0, dot)).property(name);
+            if (property === undefined) {
+                throw new ScenarioFailure(`${path}: no such property`);
+            }
+            annotations = property.annotations;
+        } else {
+            annotations = this.reflect(path).annotations;
+        }
+        const values = annotations.filter(annotation => annotation.key === key).map(annotation => annotation.value);
+        if (step.absent === true) {
+            if (values.length > 0) {
+                throw new ScenarioFailure(`${path}: expected no annotation '${key}', found ${JSON.stringify(values)}`);
+            }
+            return;
+        }
+        const expected = step.value;
+        if (!values.includes(expected)) {
+            throw new ScenarioFailure(`${path}: expected annotation '${key}'='${expected}', found ${JSON.stringify(values)}`);
         }
     }
 

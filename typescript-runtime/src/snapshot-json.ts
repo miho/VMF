@@ -119,13 +119,54 @@ function write(root: object, rootType: ModelConstructor<object>, registry: Snaps
         targets.add(use.target);
     }
 
-    const ids = new Map<object, number>();
-    for (const node of contained) {
-        if (targets.has(node)) {
-            ids.set(node, ids.size + 1);
+    const ids = new Map<object, string>();
+    const syntheticIds = new Set<object>();
+    const orderIndex = new Map<object, number>();
+    if (references) {
+        const usedIds = new Set<string>();
+        let position = 0;
+        // Pass 1: collect and validate declared @Id values on mutable objects (Option B).
+        for (const node of contained) {
+            orderIndex.set(node, position++);
+            const type = registry.typeForClass(nativeType(node, "$"), "$");
+            if (type.idProperty === undefined) {
+                continue;
+            }
+            const raw = type.idProperty.get(node);
+            if (raw === null || raw === undefined) {
+                if (targets.has(node)) {
+                    throw invalid("$",
+                        `Cannot write reference to '${type.wireName}': its @Id property '${type.idProperty.name ?? type.idProperty.wireName}' is null`);
+                }
+                continue;
+            }
+            const idText = String(raw);
+            if (idText.length === 0) {
+                throw invalid("$",
+                    `Empty @Id value on '${type.wireName}.${type.idProperty.name ?? type.idProperty.wireName}'`);
+            }
+            if (usedIds.has(idText)) {
+                throw invalid("$", `Duplicate @Id '${idText}' in snapshot`);
+            }
+            usedIds.add(idText);
+            ids.set(node, idText);
+        }
+
+        // Pass 2: assign synthetic @vmf-id counters for referenced objects without @Id (skipping collisions).
+        let nextId = 1;
+        for (const node of contained) {
+            if (targets.has(node) && !ids.has(node)) {
+                let synthetic = String(nextId++);
+                while (usedIds.has(synthetic)) {
+                    synthetic = String(nextId++);
+                }
+                usedIds.add(synthetic);
+                ids.set(node, synthetic);
+                syntheticIds.add(node);
+            }
         }
     }
-    return stringify(encode(definition, registry, references, ids));
+    return stringify(encode(definition, registry, references, ids, syntheticIds, orderIndex));
 }
 
 function capture(instance: object, expectedType: ModelConstructor<object>, path: string, registry: SnapshotRegistry,
@@ -286,14 +327,14 @@ function readMembers(value: unknown, type: ModelConstructor<object>, path: strin
     return result;
 }
 
-function encode(node: Definition, registry: SnapshotRegistry, references: boolean, ids: Map<object, number>): Encoded {
+function encode(node: Definition, registry: SnapshotRegistry, references: boolean,
+                ids: Map<object, string>, syntheticIds: Set<object>, orderIndex: Map<object, number>): Encoded {
     const result: Record<string, Encoded> = Object.create(null);
     if (references && (node.type.writeType === true || node.expectedType !== node.type.runtimeType)) {
         result[typeField] = registry.outputName(node.type);
     }
-    const id = ids.get(node.instance);
-    if (id !== undefined) {
-        result[idField] = String(id);
+    if (syntheticIds.has(node.instance)) {
+        result[idField] = ids.get(node.instance)!;
     }
     for (const { name, kind, value } of node.fields) {
         switch (kind) {
@@ -301,23 +342,25 @@ function encode(node: Definition, registry: SnapshotRegistry, references: boolea
                 result[name] = value;
                 break;
             case "containment":
-                result[name] = encode(value, registry, references, ids);
+                result[name] = encode(value, registry, references, ids, syntheticIds, orderIndex);
                 break;
             case "containmentList":
-                result[name] = value.map(child => encode(child, registry, references, ids));
+                result[name] = value.map(child => encode(child, registry, references, ids, syntheticIds, orderIndex));
                 break;
             case "reference":
-                result[name] = String(ids.get(value)!);
+                result[name] = ids.get(value)!;
                 break;
             case "value":
-                result[name] = encode(value, registry, references, ids);
+                result[name] = encode(value, registry, references, ids, syntheticIds, orderIndex);
                 break;
             case "referenceSet":
-                // Members by ascending id; a set of immutable values keeps its iteration order.
+                // Members in containment pre-order; a set of immutable values keeps its iteration order.
                 result[name] = value.some(member => member instanceof ImmutableValue)
                     ? value.map(member => member instanceof ImmutableValue
-                        ? encode(member.definition, registry, references, ids) : String(ids.get(member)!))
-                    : value.map(member => ids.get(member)!).sort((left, right) => left - right).map(String);
+                        ? encode(member.definition, registry, references, ids, syntheticIds, orderIndex)
+                        : ids.get(member)!)
+                    : [...value].sort((left, right) => orderIndex.get(left)! - orderIndex.get(right)!)
+                        .map(member => ids.get(member)!);
                 break;
             case "scalarList":
                 result[name] = value as Encoded[];
@@ -329,7 +372,8 @@ function encode(node: Definition, registry: SnapshotRegistry, references: boolea
                 break;
             case "referenceList":
                 result[name] = value.map(member => member instanceof ImmutableValue
-                    ? encode(member.definition, registry, references, ids) : String(ids.get(member)!));
+                    ? encode(member.definition, registry, references, ids, syntheticIds, orderIndex)
+                    : ids.get(member)!);
                 break;
         }
     }
@@ -381,13 +425,7 @@ function decode(node: JsonValue, expectedType: ModelConstructor<object>, path: s
         throw invalid(path, `Factory for '${type.wireName}' did not create the registered concrete type`);
     }
     const idFieldValue = node.get(idField);
-    if (idFieldValue !== undefined) {
-        const id = readId(idFieldValue, childPath(path, idField));
-        if (ids.has(id)) {
-            throw invalid(path, `Duplicate ${idField} '${id}'`);
-        }
-        ids.set(id, result);
-    }
+    const explicitId = idFieldValue !== undefined ? readId(idFieldValue, childPath(path, idField)) : undefined;
 
     for (const property of type.properties) {
         const value = node.get(property.wireName);
@@ -479,6 +517,34 @@ function decode(node: JsonValue, expectedType: ModelConstructor<object>, path: s
                 });
                 break;
             }
+        }
+    }
+    if (references) {
+        if (type.idProperty !== undefined) {
+            const raw = type.idProperty.get(result);
+            if (raw !== null && raw !== undefined) {
+                const declaredId = String(raw);
+                if (declaredId.length === 0) {
+                    throw invalid(childPath(path, type.idProperty.wireName), "An @Id property cannot be empty");
+                }
+                if (explicitId !== undefined && explicitId !== declaredId) {
+                    throw invalid(path, `Conflicting ${idField} '${explicitId}' and @Id '${declaredId}'`);
+                }
+                if (ids.has(declaredId)) {
+                    throw invalid(path, `Duplicate @Id '${declaredId}'`);
+                }
+                ids.set(declaredId, result);
+            } else if (explicitId !== undefined) {
+                if (ids.has(explicitId)) {
+                    throw invalid(path, `Duplicate ${idField} '${explicitId}'`);
+                }
+                ids.set(explicitId, result);
+            }
+        } else if (explicitId !== undefined) {
+            if (ids.has(explicitId)) {
+                throw invalid(path, `Duplicate ${idField} '${explicitId}'`);
+            }
+            ids.set(explicitId, result);
         }
     }
     return result;

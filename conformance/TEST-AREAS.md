@@ -1,6 +1,6 @@
 # Areas of the C# conformance tests
 
-The C# conformance suite has 998 test cases in 205 classes. They were written while
+The C# conformance suite has 1,002 test cases in 206 classes. They were written while
 comparing the C# target with Java feature by feature, so they test C#'s implementation, not a contract.
 This list assigns every class to one area, says whether the [portable contract](portable/CONTRACT.md)
 covers the area, and records the architectural decision for every area:
@@ -14,8 +14,8 @@ covers the area, and records the architectural decision for every area:
   `INotifyPropertyChanged`); "C#-only" means that of the non-Java targets, only C# is required to offer them.
 - **Dropped.** The feature is removed from the C# runtime together with its tests. Java keeps it.
 
-The contract states cross-language rules for 17 of the 24 areas (85 rules across 13 modules, with at least two
-independent scenarios per rule — 253 scenarios in total, running on Java, C#, and TypeScript); the column "Contract"
+The contract states cross-language rules for 17 of the 24 areas (87 rules across 13 modules, with at least two
+independent scenarios per rule — 259 scenarios in total, running on Java, C#, and TypeScript); the column "Contract"
 names the rules and says where they cover an area only in part. Core modeling features are separated from
 serialization: JSON is the universal interchange format (`json` module), while XML and YAML stay optional/target-specific.
 
@@ -87,8 +87,8 @@ superfluous, and what remains open is the decision about the area.
 | History | 4 | 0 | H | undo and redo of opposite updates | Keep as C# regression tests. | Contract module (`history`: H); C# tests kept as C# regression suite (2026-11-29). |
 | Views and immutables | 30 | 45 | V | read-only projections, live read-only lists, immutable values and their bases, getter-only traits | Keep as C# regression tests. | Contract module (`views`: V); C# tests kept as C# regression suite (2026-11-29). |
 | Equality and copies | 13 | 27 | Q, N | content equality, equality modes, deep copies; shallow copies (not in the contract) | Keep. Shallow copy: C#-only, or a contract rule if every target should offer it. | Contract modules (`core`: Q; `equality-modes`/`identity-equality`: N). Shallow copy: C#-only for now (candidate for future contract extension) (2026-11-29). |
-| Reflection | 8 | 20 | F | property order and annotations; type catalog and default metadata (not in the contract) | Keep. | Contract module (`reflection`: F1, F2); type catalog, reflection writes and default metadata stay C#-only (2026-11-29). |
-| JSON documents | 31 | 14 | J | reference-aware and plain documents, references by value, real-model round trips | Keep. | Contract module (`json`: J); JSON is the universal cross-language serialization format (2026-11-29). |
+| Reflection | 8 | 20 | F | property order and annotations; type catalog and default metadata (not in the contract) | Keep. | Contract module (`reflection`: F1–F3, including unified reserved `vmf:*` metadata); type catalog, reflection writes and default metadata stay C#-only (2026-11-29). |
+| JSON documents | 35 | 14 | J | reference-aware and plain documents, stable `@Id` references (`J7`), references by value, real-model round trips | Keep. | Contract module (`json`: J1–J7); JSON is the universal cross-language serialization format (2026-11-29). |
 | XML and YAML | 66 | 32 | none | XML and YAML snapshots, nil collections, XML attributes | C#-only, unless XML or YAML documents must pass between languages (then a module, and TypeScript needs it too). JSON is the exchange format today. | C#-only (optional serialization formats; JSON is the universal exchange format) (2026-11-29). |
 | Journals, patches, diff, merge, versions | 117 | 239 | none | the V1 change journal and its file format, positional and creation journals, checkpoints, model patches, merges, shared diffs, model versions | Largest area. If change journals are meant to pass between languages, make them a module with a format specification and a few dozen scenarios once the journal design is final (it is a preview); otherwise C#-only. | C#-only for now; defer contract module decision until journal V1 leaves feature preview (2026-11-29). |
 | Validation and schema | 47 | 192 | L for the declared constraints; JSON schema none | configured validation, constraints, multiplicities, JSON schema generation | The declared constraints are contract module L: keep a few C# cases for the C# API. Application rules and JSON schema generation stay C#-only (most of the own lines are schema generation). | Contract module (`validation`: L) for declared constraints; custom `ModelValidator` rules and Draft-07 JSON Schema generation stay C#-only (2026-11-29). |
@@ -99,7 +99,7 @@ superfluous, and what remains open is the decision about the area.
 | Cursors and traversal | 21 | 213 | G (traversal module) | containment and reference cursors, traversal | C#-only, or drop the feature if no C# user needs it: these tests are the only cover of 213 runtime lines. | Contract module (`traversal`: G1–G6); Java (`VIterator`), C# (`ModelGraphCursor`), and TypeScript (`ModelGraphCursor`) all pass the shared scenarios (2026-11-29). |
 | External types, enums, codecs | 48 | 48 | X | bindings of custom Java value types, enums, snapshot codecs, untyped objects | Contract module X. Keep the cases about C# codecs and bindings. | Contract module (`externals`: X); C# codec/binding tests kept as C# regression suite (2026-11-29). |
 | Generics, redeclaration, covariance | 79 | 68 | T7, T8 for redeclared properties and scalar type parameters; the rest none | generic model types and bounds, redeclared and covariant properties, untyped lists, concrete bases | The contract covers what all targets generate. The other cases test the C# generator: keep one per generated shape. | Contract rules (`T7`, `T8`) for portable generics/redeclaration; C#-specific generator shapes kept as C# regression suite (2026-11-29). |
-| Real-model ports | 34 | 30 | partly | models from existing VMF users (DevCom, MiniClang, VFlow, ...) end to end | Keep as acceptance tests. | Keep as acceptance tests (TypeScript also compiles the 72 stock models via `:vmf:verifyTypeScriptStockModels`) (2026-11-29). |
+| Real-model ports | 34 | 30 | partly | models from existing VMF users (DevCom, MiniClang, VFlow, ...) end to end | Keep as acceptance tests. | Keep as acceptance tests (TypeScript also compiles the 73 stock models via `:vmf:verifyTypeScriptStockModels`) (2026-11-29). |
 | Feature bundles | 12 | 246 | none | plugin composition and feature persistence | C#-only. | C#-only (optional plugin serialization feature) (2026-11-29). |
 | List operations beyond the contract | 10 | 46 | none | sorting and predicate removal on lists, their undo | C#-only, or contract rules if every target should offer sort and removeIf. | C#-only for now (`sort` and `removeIf`/`RemoveWhere` are candidates for future contract extension) (2026-11-29). |
 | Summaries and toString | 4 | 47 | deliberately unspecified | Java-compatible summary and toString formats | Drop, or keep a minimal smoke test: formats are not part of any contract. | C#-only (diagnostic `ToString`/`FormatSummary`; exact format remains unspecified by contract) (2026-11-29). |
@@ -123,7 +123,7 @@ superfluous, and what remains open is the decision about the area.
 
 **Reflection** (8): ReflectionTests (4), ReflectionAnnotationTests (1), StockPropertyOrderTests (1), ModelTypeCatalogTests (1), ReflectionBindingTests (1)
 
-**JSON documents** (31): TypedValueReferencesTests (9), WorkshopGraphTests (15), StockJsonTests (3), StockCollectionPersistenceTests (4)
+**JSON documents** (35): TypedValueReferencesTests (9), WorkshopGraphTests (15), StockJsonTests (3), StockCollectionPersistenceTests (4), StableIdAndAutoJournalBindingTests (4)
 
 **XML and YAML** (66): XmlSnapshotTests (27), YamlTests (18), DeepXmlSnapshotTests (4), DeepYamlSnapshotTests (4), XmlNilCollectionsTests (10), ExternalXmlAttributeTests (3)
 

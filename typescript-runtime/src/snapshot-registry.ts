@@ -36,6 +36,8 @@ interface SnapshotScalar extends SnapshotMember, ScalarValues {
     readonly nullable?: boolean;
     /** Writes `null` instead of leaving the field out, so that readers do not restore a non-null declared default. */
     readonly writeNull?: boolean;
+    /** True when this property is marked with `@Id` as the stable identifier of the object. */
+    readonly idProperty?: boolean;
     readonly set: (owner: object, value: unknown) => void;
 }
 
@@ -98,6 +100,8 @@ export interface SnapshotType {
     readonly immutable?: boolean;
     /** Creates an immutable object from property values by model property name. */
     readonly createWith?: (values: Readonly<Record<string, unknown>>) => object;
+    /** The stable `@Id` property of this type, if declared or inherited. */
+    readonly idProperty?: SnapshotScalar;
 }
 
 /** An allowlist of concrete model types and optional aliases independent of native class names. */
@@ -114,16 +118,29 @@ export class SnapshotRegistry {
                 throw new TypeError(`Invalid or duplicate registered VMF type '${source.wireName}'.`);
             }
             const names = new Set<string>();
+            let idProperty: SnapshotScalar | undefined;
+            const properties = Object.freeze(source.properties.map(property => {
+                const name = property.wireName;
+                if (name.trim() === "" || name === typeField || name === idField || names.has(name)) {
+                    throw new TypeError(`Invalid or duplicate VMF field '${source.wireName}.${name}'.`);
+                }
+                names.add(name);
+                const frozen = Object.freeze({ ...property });
+                if (frozen.kind === "scalar" && frozen.idProperty === true) {
+                    if (idProperty !== undefined) {
+                        throw new TypeError(`VMF type '${source.wireName}' declares multiple @Id properties.`);
+                    }
+                    if (frozen.scalarType !== "string" && frozen.scalarType !== "uuid") {
+                        throw new TypeError(`VMF @Id property '${source.wireName}.${name}' must be a string or uuid scalar.`);
+                    }
+                    idProperty = frozen;
+                }
+                return frozen;
+            }));
             const type = Object.freeze({
                 ...source,
-                properties: Object.freeze(source.properties.map(property => {
-                    const name = property.wireName;
-                    if (name.trim() === "" || name === typeField || name === idField || names.has(name)) {
-                        throw new TypeError(`Invalid or duplicate VMF field '${source.wireName}.${name}'.`);
-                    }
-                    names.add(name);
-                    return Object.freeze({ ...property });
-                })),
+                properties,
+                idProperty,
             });
             this.#typesByName.set(type.wireName, type);
             this.#typesByClass.set(type.runtimeType, type);

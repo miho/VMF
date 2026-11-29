@@ -19,6 +19,7 @@ import eu.mihosoft.vmf.runtime.core.Property;
 import eu.mihosoft.vmf.runtime.core.Reflect;
 import eu.mihosoft.vmf.runtime.core.internal.ReflectImpl;
 import eu.mihosoft.vmf.runtime.core.VObject;
+import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal;
 
 import javax.xml.namespace.QName;
 import java.io.IOException;
@@ -83,6 +84,39 @@ public class VMFJacksonModule extends SimpleModule {
             throw JsonMappingException.from(parser, LIVE_CHANGE_MESSAGE);
         }
     };
+
+    private static final JsonSerializer<ChangeJournal> CHANGE_JOURNAL_SERIALIZER =
+            new StdSerializer<ChangeJournal>(ChangeJournal.class) {
+                @Override
+                public void serialize(ChangeJournal value, JsonGenerator gen, SerializerProvider provider)
+                        throws IOException {
+                    if (isInstanceOf(gen, "com.fasterxml.jackson.dataformat.xml.ser.ToXmlGenerator")) {
+                        throw JsonMappingException.from(gen,
+                                "Use VMFJournalCodec.write(journal, VMFDocumentFormat.XML) for XML journal encoding.");
+                    }
+                    provider.defaultSerializeValue(VMFJournalCodec.toTree(value), gen);
+                }
+            };
+
+    private static final JsonDeserializer<ChangeJournal> CHANGE_JOURNAL_DESERIALIZER =
+            new StdDeserializer<ChangeJournal>(ChangeJournal.class) {
+                @Override
+                public ChangeJournal deserialize(JsonParser parser, DeserializationContext context)
+                        throws IOException {
+                    String format = parser.getCodec() == null ? "" : parser.getCodec().getFactory().getFormatName();
+                    if ("XML".equals(format)) {
+                        throw JsonMappingException.from(parser,
+                                "Use VMFJournalCodec.read(xml, VMFDocumentFormat.XML) for XML journal decoding.");
+                    }
+                    if (parser.currentToken() == null) parser.nextToken();
+                    JsonNode tree = GenericBuilderDeserializer.STRICT_MODEL_TREE.deserialize(parser, context);
+                    try {
+                        return VMFJournalCodec.fromTree(tree);
+                    } catch (IOException ex) {
+                        throw JsonMappingException.from(parser, ex.getMessage(), ex);
+                    }
+                }
+            };
 
     public enum RUNTIME_TYPE {
         RELEASE, EXPERIMENTAL
@@ -248,6 +282,8 @@ public class VMFJacksonModule extends SimpleModule {
      * Constructor. Creates a new instance of VMFJacksonModule.
      */
     private VMFJacksonModule() {
+        addSerializer(ChangeJournal.class, CHANGE_JOURNAL_SERIALIZER);
+        addDeserializer(ChangeJournal.class, CHANGE_JOURNAL_DESERIALIZER);
         setDeserializerModifier(new GenericBuilderDeserializerModifier(this));
         setSerializerModifier(new BeanSerializerModifier() {
             @Override
@@ -803,10 +839,7 @@ public class VMFJacksonModule extends SimpleModule {
 
             if (session != null) {
                 keyedContents.forEach((name, entries) -> session.addKeyedContents((VObject) result, name, entries));
-                String id = VMFReferences.idOf(node, isXml, p);
-                if (id != null) {
-                    session.register(id, result, p);
-                }
+                session.registerObject(node, isXml, result, p);
                 for (Map.Entry<VMFReferences.ReferenceProperty, List<Object>> r : references.entrySet()) {
                     session.addReference((VObject) result, r.getKey(), r.getValue());
                 }
@@ -1255,8 +1288,8 @@ public class VMFJacksonModule extends SimpleModule {
                 gen.writeString(typeName);
             }
 
-            // Write the id if the object is referenced (references enabled)
-            String id = session == null ? null : session.idOf(obj);
+            // Write the synthetic @vmf-id only when referenced and the type has no @Id property (Option B)
+            String id = session == null ? null : session.syntheticIdFieldOf(obj);
             if (id != null) {
                 gen.writeFieldName(isInstanceOf(gen, "com.fasterxml.jackson.dataformat.xml.ser.ToXmlGenerator")
                         ? VMFReferences.ID_FIELD_XML : VMFReferences.ID_FIELD);

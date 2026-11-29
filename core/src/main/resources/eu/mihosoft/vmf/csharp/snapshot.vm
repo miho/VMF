@@ -85,6 +85,11 @@ public static class ModelSnapshot
         where T : class =>
         global::Mihosoft.Vmf.Runtime.SnapshotSchema.Generate<T>(Registry, profile, typeConstraints);
 
+    public static global::Mihosoft.Vmf.Runtime.JournalBinding CreateJournalBinding(
+        string modelId, int modelVersion = 1,
+        global::Mihosoft.Vmf.Runtime.JournalValueCodecs? valueCodecs = null) =>
+        global::Mihosoft.Vmf.Runtime.JournalBinding.ForModel(modelId, modelVersion, Registry, valueCodecs);
+
     public static string WriteAs<T>(T root) where T : class =>
         global::Mihosoft.Vmf.Runtime.SnapshotJson.Write(UnwrapReadOnly(root) ?? root, typeof(T), Registry);
 

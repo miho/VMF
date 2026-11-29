@@ -66,6 +66,8 @@ public class Prop {
 
     // property customOrderIndex (specified if custom order should be used)
     private Integer customOrderIndex;
+    // original declared @PropertyOrder index before inheritance offsets are applied
+    private Integer declaredOrderIndex;
 
     // containment info (container or contained property)
     private ContainmentInfo containmentInfo;
@@ -107,8 +109,10 @@ public class Prop {
     private String nestedBinaryName;
     private int lowerBound;
     private int upperBound;
+    private boolean explicitMultiplicity;
     private boolean ordered;
     private boolean unique;
+    private boolean idProperty;
     private boolean referenceSet;
     private Contains uniqueContainment;
     private Refers uniqueReference;
@@ -167,6 +171,7 @@ public class Prop {
         this.simpleTypeName = other.simpleTypeName;
         this.parent = other.parent;
         this.customOrderIndex = other.customOrderIndex;
+        this.declaredOrderIndex = other.declaredOrderIndex;
         this.containmentInfo = other.containmentInfo;
         this.referenceInfo = other.referenceInfo;
         this.syncInfo = other.syncInfo;
@@ -185,8 +190,10 @@ public class Prop {
         this.mapKeyTypeName = other.mapKeyTypeName;
         this.lowerBound = other.lowerBound;
         this.upperBound = other.upperBound;
+        this.explicitMultiplicity = other.explicitMultiplicity;
         this.ordered = other.ordered;
         this.unique = other.unique;
+        this.idProperty = other.idProperty;
         this.referenceSet = other.referenceSet;
         this.uniqueContainment = other.uniqueContainment;
         this.uniqueReference = other.uniqueReference;
@@ -205,6 +212,7 @@ public class Prop {
     Prop inheritedBy(ModelType owner) {
         Prop copy = new Prop(this);
         copy.initKeyContract(owner);
+        copy.initIdProperty(owner);
         copy.initGenericRelationship(owner);
         copy.valueClass = copy.resolveValueClass(owner);
         copy.initMultiplicity(getterMethod, owner);
@@ -315,6 +323,7 @@ public class Prop {
             m = candidate;
             origin = declaration;
         }
+        explicitMultiplicity = m != null;
         lowerBound = m == null ? (raw.isPrimitive() || required ? 1 : 0) : m.lower();
         upperBound = m == null ? (set || list || map ? -1 : 1) : m.upper();
         Multiplicity.Kind kind = m == null ? Multiplicity.Kind.INFERRED : m.kind();
@@ -477,6 +486,7 @@ public class Prop {
         PropertyOrder propOrder = getterMethod.getAnnotation(PropertyOrder.class);
         if (propOrder != null) {
             customOrderIndex = propOrder.index();
+            declaredOrderIndex = propOrder.index();
         }
 
         genericParameter = propertyParameter(getterMethod);
@@ -568,7 +578,11 @@ public class Prop {
         if (annotations.stream().anyMatch(a -> a.getKey().equals("vmf:collection:key"))) {
             throw GenericModelTypes.unsupportedProperty(getterMethod, "use @Keyed to declare the entry key");
         }
+        if (annotations.stream().anyMatch(a -> a.getKey().equals(VmfReflectionAnnotations.PROPERTY_ID))) {
+            throw GenericModelTypes.unsupportedProperty(getterMethod, "use @Id to declare the stable identifier property");
+        }
         initKeyContract(parent);
+        initIdProperty(parent);
 
         // we require alphabetic order (by key)
         Collections.sort(annotations, Comparator.comparing(AnnotationInfo::getKey));
@@ -750,6 +764,46 @@ public class Prop {
 
     public boolean isKeyField() {
         return keyField;
+    }
+
+    public boolean isIdProperty() {
+        return idProperty;
+    }
+
+    public boolean hasExplicitMultiplicity() {
+        return explicitMultiplicity;
+    }
+
+    public Integer getDeclaredOrderIndex() {
+        return declaredOrderIndex;
+    }
+
+    public List<AnnotationInfo> getReflectionAnnotations() {
+        return VmfReflectionAnnotations.forProperty(this);
+    }
+
+    private void initIdProperty(ModelType owner) {
+        for (Method declaration : owner.genericTypes().propertyDeclarations(getterMethod.getName())) {
+            if (declaration.isAnnotationPresent(Id.class)) {
+                idProperty = true;
+                return;
+            }
+        }
+    }
+
+    void validateIdProperty(ModelType owner) {
+        if (!idProperty) return;
+        if (isCollectionType() || isManagedValues() || isMapType()
+                || isContainmentProperty() || isCrossRefProperty() || syncInfo != null) {
+            throw GenericModelTypes.unsupportedProperty(getterMethod,
+                    "@Id requires a single-valued String or java.util.UUID property in " + owner.getFullTypeName());
+        }
+        boolean openGeneric = genericParameter != null && owner.isInterfaceOnly() && valueClass == null;
+        if (!openGeneric && !"java.lang.String".equals(getTypeName()) && !"java.util.UUID".equals(getTypeName())) {
+            throw GenericModelTypes.unsupportedProperty(getterMethod,
+                    "@Id requires a single-valued String or java.util.UUID property in " + owner.getFullTypeName()
+                            + ", found " + getTypeName());
+        }
     }
 
     public boolean isMapType() {

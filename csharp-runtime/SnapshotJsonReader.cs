@@ -75,21 +75,25 @@ public static partial class SnapshotJson
                 throw Invalid(ChildPath(path, IdField), "VMF JSON by value cannot contain a model ID");
             }
             var type = ReadType(node, expectedType, path);
-            string? id = node.TryGetProperty(IdField, out var idField)
+            string? explicitId = node.TryGetProperty(IdField, out var idField)
                 ? ReadId(idField, ChildPath(path, IdField))
                 : null;
-            var definition = new Definition(type, path, id);
-            if (id is not null && !definitions.TryAdd(id, definition))
-            {
-                throw Invalid(path, $"Duplicate {IdField} '{id}'");
-            }
+            var definition = new Definition(type, path, explicitId);
 
+            string? declaredId = null;
+            string? declaredIdPath = null;
             foreach (var property in type.Properties)
             {
                 if (node.TryGetProperty(property.WireName, out var field))
                 {
                     string fieldPath = ChildPath(path, property.WireName);
-                    definition.Fields.Add(new FieldValue(property, fieldPath, ReadField(field, property, fieldPath)));
+                    object? value = ReadField(field, property, fieldPath);
+                    definition.Fields.Add(new FieldValue(property, fieldPath, value));
+                    if (!type.IsImmutable && ReferenceEquals(property, type.IdProperty) && value is not null)
+                    {
+                        declaredId = FormatDeclaredId(value);
+                        declaredIdPath = fieldPath;
+                    }
                 }
                 else if (property.StageBuilderDefault is not null)
                 {
@@ -101,6 +105,32 @@ public static partial class SnapshotJson
                     object empty = property.IsMap ? Array.Empty<ScalarMapEntry>() : Array.Empty<object?>();
                     definition.Fields.Add(new FieldValue(property, path, empty));
                 }
+            }
+            if (profile == Profile.References)
+            {
+                if (declaredId is not null)
+                {
+                    if (declaredId.Length == 0)
+                    {
+                        throw Invalid(declaredIdPath!, "An @Id property cannot be empty");
+                    }
+                    if (explicitId is not null && explicitId != declaredId)
+                    {
+                        throw Invalid(path, $"Conflicting {IdField} '{explicitId}' and @Id '{declaredId}'");
+                    }
+                    if (!definitions.TryAdd(declaredId, definition))
+                    {
+                        throw Invalid(path, $"Duplicate @Id '{declaredId}'");
+                    }
+                }
+                else if (explicitId is not null && !definitions.TryAdd(explicitId, definition))
+                {
+                    throw Invalid(path, $"Duplicate {IdField} '{explicitId}'");
+                }
+            }
+            else if (explicitId is not null && !definitions.TryAdd(explicitId, definition))
+            {
+                throw Invalid(path, $"Duplicate {IdField} '{explicitId}'");
             }
             if (type.IsImmutable && type.StageImmutableBuilder is not null && definition.Fields.Count > 1)
             {

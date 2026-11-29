@@ -29,6 +29,44 @@ public sealed class JournalBinding
         ValueCodecs = valueCodecs ?? throw new ArgumentNullException(nameof(valueCodecs));
     }
 
+    /// <summary>
+    /// Creates an automatic <see cref="JournalBinding"/> for a generated VMF model whose types
+    /// declare {@code @Id} properties, using the registered snapshot metadata for IDs, wire type
+    /// names, and factories.
+    /// </summary>
+    public static JournalBinding ForModel(string model, int version, SnapshotRegistry registry,
+        JournalValueCodecs? valueCodecs = null)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        return new JournalBinding(model, version, instance => ReadDeclaredId(instance, registry),
+            getPropertyKey: null, valueCodecs ?? JournalValueCodecs.Standard);
+    }
+
+    private static string ReadDeclaredId(object instance, SnapshotRegistry registry)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        var type = registry.TypeForClass(instance.GetType(), "$");
+        if (type.IdProperty is not { } idProperty)
+        {
+            throw new InvalidOperationException(
+                $"Model type '{type.WireName}' does not declare an @Id property. Annotate an identifier property "
+                + "with @Id or supply a custom JournalBinding.");
+        }
+        object? raw = idProperty.Get(instance);
+        if (raw is null)
+        {
+            throw new InvalidOperationException(
+                $"Null @Id value on '{type.WireName}.{idProperty.ModelName}'.");
+        }
+        string id = SnapshotJson.FormatDeclaredId(raw);
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            throw new InvalidOperationException(
+                $"Blank @Id value on '{type.WireName}.{idProperty.ModelName}'.");
+        }
+        return id;
+    }
+
     private JournalBinding(JournalBinding source)
         : this(source.Model, source.Version, source.getId, source.getPropertyKey, source.ValueCodecs)
     {

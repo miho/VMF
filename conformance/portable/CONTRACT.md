@@ -183,7 +183,18 @@ back to the container (its opposite).
   index, the properties it inherits come first, in the order of the supertypes that declare them, then its own
   by index; otherwise all its properties, inherited ones included, are sorted alphabetically.
 - **F2** `@Annotation` key/value pairs of types and properties are available in declaration order;
-  repeated keys are allowed. Keys starting with `vmf:` are reserved for VMF and ignored by the scenarios.
+  repeated keys are allowed. Keys starting with `vmf:` are reserved for VMF (excluded by user-annotation checks
+  and covered by F3).
+- **F3** Built-in VMF declarations are projected into reserved `vmf:*` reflection annotations uniformly across
+  targets: type keys (`vmf:type:immutable`, `vmf:type:interface-only`, `vmf:type:id-property`,
+  `vmf:type:equality`, `vmf:type:doc`, `vmf:type:delegate`, plus user-declared `vmf:wire:type`) and property
+  keys (`vmf:property:id`, `vmf:property:containment-info`, `vmf:property:reference-opposite`,
+  `vmf:property:reference-default`, `vmf:property:default`, `vmf:property:getter-only`,
+  `vmf:property:ignore-equals`, `vmf:property:ignore-to-string`, `vmf:property:doc`, `vmf:property:sync-with`,
+  `vmf:property:order`, `vmf:collection:key`, `vmf:constraint:required`, `vmf:constraint:multiplicity`,
+  `vmf:constraint:range`, `vmf:constraint:length`, `vmf:constraint:pattern`). Synthesized keys other than
+  `vmf:property:containment-info` and `vmf:property:reference-opposite` are emitted only when the corresponding
+  declaration applies. See [Stable IDs and reflection](../../docs/stable-ids-and-reflection.md).
 
 ## Equality modes (optional)
 
@@ -222,6 +233,15 @@ are read by every other target.
   a mutable object cannot be written as a plain document: by default the writer rejects it. Every target offers
   an explicit option to leave such references out instead; the document then holds the containment tree only.
 - **J6** Writers reject a reference to an object outside the written containment tree.
+- **J7** A mutable model type may declare (or inherit) at most one `@Id` property of type `String` or
+  `java.util.UUID`. In reference-aware documents, a mutable object with a declared `@Id` property uses that
+  property's value directly as its reference target id (canonical lower-case form for `UUID`) and omits
+  synthetic `@vmf-id`. Types without `@Id` in the same document fall back to synthetic `@vmf-id` numbering
+  (`"1"`, `"2"`, …), skipping any values already occupied by declared `@Id` values in the document. Empty
+  `""` `@Id` values, duplicate non-null `@Id` values across the document (or collisions with `@vmf-id`), and
+  a `null` `@Id` on a referenced target are rejected; an unreferenced `null` `@Id` is allowed. Readers accept
+  a redundant matching `@vmf-id` alongside a declared `@Id` and reject a conflicting one. `@Immutable` values
+  stay by-value (J2). See [Stable IDs and reflection](../../docs/stable-ids-and-reflection.md).
 
 ## Validation (optional)
 

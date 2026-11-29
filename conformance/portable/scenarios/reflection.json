@@ -64,6 +64,80 @@
         {"new": "m", "type": "MultipleAnnotationsPerKey"},
         {"annotations": "m", "are": [["key 1", "my value 1"], ["key 2", "my value 2"], ["key 2", "my value 3"]]}
       ]
+    },
+    {
+      "id": "vmf-reserved-type-and-property-annotations",
+      "model": "stableid",
+      "requires": ["reflection", "externals"],
+      "rules": ["F3"],
+      "steps": [
+        {"new": "b", "type": "Board"},
+        {"new": "s", "type": "Slot"},
+        {"new": "t", "type": "Token"},
+        {"new": "m", "type": "Marker"},
+        {"vmfAnnotation": "b", "key": "vmf:wire:type", "value": "board"},
+        {"vmfAnnotation": "b", "key": "vmf:type:id-property", "value": "id"},
+        {"vmfAnnotation": "b", "key": "vmf:type:doc", "value": "Root board with stable @Id and vmf:* reflection metadata."},
+        {"vmfAnnotation": "b", "key": "vmf:type:immutable", "absent": true},
+        {"vmfAnnotation": "b", "key": "vmf:type:equality", "absent": true},
+        {"vmfAnnotation": "b.id", "key": "vmf:property:id", "value": "true"},
+        {"vmfAnnotation": "b.id", "key": "vmf:property:doc", "value": "Stable board identifier"},
+        {"vmfAnnotation": "b.id", "key": "vmf:property:containment-info", "value": "none"},
+        {"vmfAnnotation": "b.title", "key": "vmf:property:default", "value": "\"untitled\""},
+        {"vmfAnnotation": "b.title", "key": "vmf:constraint:length", "value": "min=1,max=40"},
+        {"vmfAnnotation": "b.title", "key": "vmf:property:id", "absent": true},
+        {"vmfAnnotation": "b.priority", "key": "vmf:constraint:required", "value": "true"},
+        {"vmfAnnotation": "b.priority", "key": "vmf:constraint:range", "value": "min=0,minInclusive=true,max=100,maxInclusive=true"},
+        {"vmfAnnotation": "b.tag", "key": "vmf:constraint:pattern", "value": "^[A-Z]{2}-[0-9]+$"},
+        {"vmfAnnotation": "b.tag", "key": "vmf:property:ignore-equals", "value": "true"},
+        {"vmfAnnotation": "b.tag", "key": "vmf:property:ignore-to-string", "value": "true"},
+        {"vmfAnnotation": "b.labels", "key": "vmf:constraint:multiplicity", "value": "lower=0,upper=5,ordered=true,unique=false"},
+        {"vmfAnnotation": "b.slots", "key": "vmf:property:containment-info", "value": "contained:board"},
+        {"vmfAnnotation": "b.activeSlot", "key": "vmf:property:reference-opposite", "value": "activeOn"},
+        {"vmfAnnotation": "b.activeSlot", "key": "vmf:property:containment-info", "value": "none"},
+        {"vmfAnnotation": "s", "key": "vmf:wire:type", "value": "slot"},
+        {"vmfAnnotation": "s", "key": "vmf:type:id-property", "value": "code"},
+        {"vmfAnnotation": "s.code", "key": "vmf:property:id", "value": "true"},
+        {"vmfAnnotation": "s.board", "key": "vmf:property:containment-info", "value": "container:slots"},
+        {"vmfAnnotation": "t", "key": "vmf:type:id-property", "value": "uid"},
+        {"vmfAnnotation": "t.uid", "key": "vmf:property:id", "value": "true"},
+        {"vmfAnnotation": "m", "key": "vmf:type:id-property", "absent": true},
+        {"vmfAnnotation": "m", "key": "vmf:type:doc", "absent": true},
+        {"vmfAnnotation": "m.name", "key": "vmf:property:id", "absent": true},
+        {"vmfAnnotation": "m.name", "key": "vmf:property:default", "absent": true}
+      ]
+    },
+    {
+      "id": "vmf-reserved-property-order-annotations",
+      "model": "order",
+      "requires": ["reflection"],
+      "rules": ["F3", "F1"],
+      "steps": [
+        {"new": "c", "type": "CustomOrder"},
+        {"new": "d", "type": "DefaultOrder"},
+        {"vmfAnnotation": "c.z", "key": "vmf:property:order", "value": "1"},
+        {"vmfAnnotation": "c.b", "key": "vmf:property:order", "value": "2"},
+        {"vmfAnnotation": "c.d", "key": "vmf:property:order", "value": "3"},
+        {"vmfAnnotation": "c.x", "key": "vmf:property:order", "value": "4"},
+        {"vmfAnnotation": "c.b", "key": "vmf:property:reference-opposite", "value": ""},
+        {"vmfAnnotation": "d.z", "key": "vmf:property:order", "absent": true}
+      ]
+    },
+    {
+      "id": "vmf-reserved-immutable-and-getter-only-annotations",
+      "model": "immutable",
+      "requires": ["reflection", "views"],
+      "rules": ["F3", "V3"],
+      "steps": [
+        {"new": "i", "type": "ImmutableObj", "with": {"name": "a"}},
+        {"new": "m", "type": "MutableObj", "with": {"name": "b"}},
+        {"new": "p", "type": "Palette", "with": {"title": "warm"}},
+        {"vmfAnnotation": "i", "key": "vmf:type:immutable", "value": ""},
+        {"vmfAnnotation": "m", "key": "vmf:type:immutable", "absent": true},
+        {"vmfAnnotation": "i.name", "key": "vmf:property:getter-only", "value": "true"},
+        {"vmfAnnotation": "m.name", "key": "vmf:property:getter-only", "value": "true"},
+        {"vmfAnnotation": "p.title", "key": "vmf:property:getter-only", "absent": true}
+      ]
     }
   ]
 }

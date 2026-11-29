@@ -105,20 +105,26 @@ edit that triggered them.
 
 ## Reflection (F)
 
-`ModelSnapshot.Reflection.Reflect(x)` returns the reflection of an object: `Properties` in VMF property order,
-each with `Name` and `Annotations`, and the type's `Annotations`.
+`ModelSnapshot.Reflection.Reflect(x)` returns the reflection of an object: `Properties` in VMF property order (`F1`),
+each with `Name` and `Annotations`, and the type's `Annotations` — including both user `@Annotation` pairs (`F2`) and
+reserved `vmf:*` metadata (`F3`, such as `vmf:type:id-property`, `vmf:property:id`, `vmf:property:default`,
+`vmf:constraint:*`). See [Stable IDs and reflection](../stable-ids-and-reflection.md).
 
 ## Documents (J)
 
 | Document | C# |
 |---|---|
-| with `@vmf-id` and `@vmf-type` | `ModelSnapshot.Write(x)`, `ModelSnapshot.Read<X>(json)` |
+| with `@Id` / `@vmf-id` and `@vmf-type` | `ModelSnapshot.Write(x)`, `ModelSnapshot.Read<X>(json)` |
 | plain (J5) | `ModelSnapshot.WritePlain(x)`, `ModelSnapshot.ReadPlain<X>(json)` |
 | plain, references left out | `ModelSnapshot.WritePlain(x, ReferenceMode.Omit)` |
 
-`Mihosoft.Vmf.Runtime.ReferenceMode` is `Ids`, `Reject` or `Omit`; documents without ids reject references to mutable
-objects unless `Omit` is given. References to immutable values are written by value in every mode. XML and YAML
-variants of these methods exist but are not part of the contract.
+Mutable types declaring `@Id` (`string` or `Guid`) use their declared `@Id` value directly as the reference target ID
+and omit synthetic `@vmf-id` (`J7`, also in XML/YAML and Draft-07 schema); types without `@Id` fall back to synthetic
+`@vmf-id`. `Mihosoft.Vmf.Runtime.ReferenceMode` is `Ids`, `Reject` or `Omit`; documents without ids reject references
+to mutable objects unless `Omit` is given. References to immutable values are written by value in every mode. For
+change journals on `@Id` models, `ModelSnapshot.CreateJournalBinding(modelId, version)` (or
+`JournalBinding.ForModel(...)`) creates a zero-boilerplate binding. XML and YAML variants of snapshot methods exist
+but are not part of the contract.
 
 ## Validation (L)
 

@@ -92,8 +92,10 @@ changed object's own listeners, and an ancestor's recording recorded a listener'
 
 ## Reflection (F)
 
-`x.vmf().reflect().properties()` lists the properties in VMF property order; `x.vmf().reflect().annotations()`
-and `property.annotations()` return the `@Annotation` key/value pairs; `propertyByName(name)` finds one property.
+`x.vmf().reflect().properties()` lists the properties in VMF property order (`F1`); `x.vmf().reflect().annotations()`
+and `property.annotations()` return both user `@Annotation` pairs (`F2`) and reserved `vmf:*` metadata (`F3`, such as
+`vmf:type:id-property`, `vmf:property:id`, `vmf:property:default`, `vmf:constraint:*`); `annotationByKey("vmf:...")`
+and `propertyByName(name)` look up single entries. See [Stable IDs and reflection](../stable-ids-and-reflection.md).
 
 ## Documents (J)
 
@@ -102,14 +104,17 @@ vmf-jackson writes and reads snapshot documents with Jackson's `ObjectMapper`:
 ```java
 VMFJacksonModule module = VMFJacksonModule.newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL);
 ObjectMapper mapper = new ObjectMapper().registerModule(
-        module.withModelWireTypeAliases(Catalog.class).withReferences(true));   // @vmf-id and @vmf-type
+        module.withModelWireTypeAliases(Catalog.class).withReferences(true));   // @Id / @vmf-id and @vmf-type
 String json = mapper.writeValueAsString(catalog);
 Catalog copy = mapper.readValue(json, Catalog.class);
 ```
 
-Without `withReferences(true)` the documents are plain (J5): references to mutable objects are rejected, or
-left out with `withReferences(VMFJacksonModule.ReferenceMode.OMIT)`. References to immutable values are
-written by value in every mode.
+Mutable types declaring `@Id` (`String` or `UUID`) use their declared `@Id` value directly as the reference target ID
+and omit synthetic `@vmf-id` (`J7`); types without `@Id` fall back to synthetic `@vmf-id`. Without
+`withReferences(true)` the documents are plain (`J5`): references to mutable objects are rejected, or left out with
+`withReferences(VMFJacksonModule.ReferenceMode.OMIT)`. References to immutable values are written by value in every
+mode. `VMFJacksonModule` also serializes and deserializes `ChangeJournal` directly in JSON and YAML, and
+`JournalBinding.forModel(modelId, version, Root.class)` builds a zero-boilerplate binding from `@Id` metadata.
 
 ## Validation (L)
 

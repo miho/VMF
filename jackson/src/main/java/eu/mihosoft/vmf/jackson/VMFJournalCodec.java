@@ -160,6 +160,17 @@ public final class VMFJournalCodec {
     public static String write(ChangeJournal journal, VMFDocumentFormat format) throws IOException {
         Objects.requireNonNull(journal, "journal");
         Objects.requireNonNull(format, "format");
+        ObjectNode envelope = toTree(journal);
+        switch (format) {
+            case JSON: return JSON_WRITER.writeValueAsString(envelope);
+            case YAML: return Yaml.MAPPER.writeValueAsString(envelope);
+            case XML: return VMFJournalXml.write(envelope);
+            default: throw new AssertionError(format);
+        }
+    }
+
+    static ObjectNode toTree(ChangeJournal journal) {
+        Objects.requireNonNull(journal, "journal");
         ObjectNode envelope = NODES.objectNode()
                 .put("format", ChangeJournal.FORMAT)
                 .put("version", journal.wireVersion());
@@ -167,12 +178,11 @@ public final class VMFJournalCodec {
         envelope.put("root", journal.root());
         envelope.set("base", NODES.objectNode().put("checkpoint", journal.checkpoint()).put("sequence", journal.baseSequence()));
         envelope.set("transactions", writeArray(journal.transactions(), VMFJournalCodec::writeFrame));
-        switch (format) {
-            case JSON: return JSON_WRITER.writeValueAsString(envelope);
-            case YAML: return Yaml.MAPPER.writeValueAsString(envelope);
-            case XML: return VMFJournalXml.write(envelope);
-            default: throw new AssertionError(format);
-        }
+        return envelope;
+    }
+
+    static ChangeJournal fromTree(JsonNode tree) throws IOException {
+        return readEnvelope(object(tree, "$"));
     }
 
     /**

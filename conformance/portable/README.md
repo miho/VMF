@@ -94,7 +94,8 @@ host value's codec.
 | `{"record": path}`, `{"recorded": path, "count": n}` | start recording, count recorded changes (H1) |
 | `{"undoAll": path}`, `{"redoAll": path}` | stop recording, undo all in reverse order; redo them in order (H2, H3) |
 | `{"properties": path, "are": [names]}` | reflected property names in order (F1) |
-| `{"annotations": path, "are": [[key, value]]}` | annotations of an object, or of a property if the path ends in one (F2) |
+| `{"annotations": path, "are": [[key, value]]}` | user annotations of an object, or of a property if the path ends in one (F2; excludes `vmf:*`) |
+| `{"vmfAnnotation": path, "key": k, "value": v}` / `"absent": true` | checks a reserved `vmf:*` reflection annotation (or its absence) on an object or property (F3) |
 | `{"write": path, "as": d, "plain": true?, "references": "omit"?}` | write a snapshot document (J), plain without metadata, optionally leaving references out |
 | `{"read": d or {"json": ...}, "type": T, "as": l, "plain": true?}` | read a written or a literal document |
 | `{"document": d, "is": json}` | compare a written document; key order is ignored, numbers compare by value |
@@ -171,11 +172,11 @@ installed codecs, and takes replacement behaviors from its `replacements`.
 
 | Target | Models generated | Scenarios passed | Known failures |
 |---|---|---|---|
-| Java | 23 of 23 | 251 of 251 (the 2 identity-equality scenarios do not apply) | none |
-| C# | 23 of 23 | 251 of 251 (the 2 identity-equality scenarios do not apply) | none |
-| TypeScript | 23 of 23 | 249 of 249 (identity-equality; the 4 equality-mode scenarios do not apply) | none |
+| Java | 24 of 24 | 257 of 257 (the 2 identity-equality scenarios do not apply) | none |
+| C# | 24 of 24 | 257 of 257 (the 2 identity-equality scenarios do not apply) | none |
+| TypeScript | 24 of 24 | 255 of 255 (identity-equality; the 4 equality-mode scenarios do not apply) | none |
 
-Every one of the 85 rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all applicable targets.
+Every one of the 87 rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all applicable targets.
 
 The first runs found three bugs that are fixed now: clearing a many-to-one reference notified the owner twice
 (Java and C#), and content equality of `@Immutable` types was identity (Java). The JSON module led to one

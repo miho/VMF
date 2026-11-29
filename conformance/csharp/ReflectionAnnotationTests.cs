@@ -18,8 +18,9 @@ public class ReflectionAnnotationTests
             Assert.Equal(new[] { "first", "second" }, reflection.AnnotationsByKey("tag").Select(item => item.Value));
             Assert.Null(reflection.AnnotationByKey("Tag"));
             var name = reflection.FindProperty("name")!;
-            Assert.Equal(new[] { "role", "role", "vmf:jackson:rename", "vmf:property:containment-info" },
+            Assert.Equal(new[] { "role", "role", "vmf:jackson:rename", "vmf:property:containment-info", "vmf:property:default" },
                 name.Annotations.Select(item => item.Key));
+            Assert.Equal("\"idle\\nready\"", name.AnnotationByKey("vmf:property:default")?.Value);
             Assert.Equal("label", name.AnnotationByKey("role")?.Value);
             Assert.Equal(new[] { "label", "text" }, name.AnnotationsByKey("role").Select(item => item.Value));
             Assert.Throws<NotSupportedException>(() => ((IList<ModelAnnotation>)name.Annotations)

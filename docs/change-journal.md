@@ -7,11 +7,17 @@ version. Readers reject other envelope versions, including `2` through `6`
 from earlier previews. Once the format is stable, each supported version
 will keep its own reader and writer so newer releases can read old journals.
 
-`JournalRecorder` captures native VMF changes as immutable records. `VMFJournalCodec` writes and reads those records in JSON, YAML, and XML. `JournalReplayer` resolves IDs in a copy of a checkpoint and returns the replayed root.
+`JournalRecorder` captures native VMF changes as immutable records. `VMFJournalCodec` writes and reads those records in JSON, YAML, and XML (and `VMFJacksonModule` also serializes/deserializes `ChangeJournal` directly in JSON and YAML). `JournalReplayer` resolves IDs in a copy of a checkpoint and returns the replayed root.
+
+### Zero-boilerplate binding with `@Id`
+
+If your model types declare a stable identifier property with `@Id` (`String` or `java.util.UUID`; see [Stable IDs and reflection](stable-ids-and-reflection.md)), create the `JournalBinding` in a single line — no manual `id`/`type`/`create` switches required:
 
 ```java
-// Register stable wire type names and factories in a model-specific JournalBinding.
-// Supply an ID for each object that survives saving and loading the checkpoint.
+// Automatic binding derived from @Id, vmf:wire:type, and generated model metadata:
+JournalBinding binding = JournalBinding.forModel("example.document", 1, Document.class);
+// Optional: .withWirePropertyNames(), .withSimpleTypeNames(), .withTypeAlias(...), .withValueCodecs(...)
+
 Document checkpoint = loadCheckpoint();
 String checkpointId = verifiedCheckpointId();
 Document working = checkpoint.vmf().content().deepCopy();
@@ -25,9 +31,11 @@ try (JournalRecorder recorder = JournalRecorder.start(working, binding, checkpoi
     journal = recorder.finish();
 }
 
-String json = VMFJournalCodec.write(journal);
+String json = VMFJournalCodec.write(journal); // or objectMapper.writeValueAsString(journal) with VMFJacksonModule
 Document result = JournalReplayer.replay(loadCheckpoint(), binding, checkpointId, VMFJournalCodec.read(json));
 ```
+
+In C#, the equivalent one-liner is `ModelSnapshot.CreateJournalBinding("example.document", 1)` (or `JournalBinding.ForModel("example.document", 1, ModelSnapshot.Registry)`). Models that do not use `@Id`, or need custom per-application ID strategies, can still implement `JournalBinding` explicitly.
 
 The recorder owns one native recording session and replaces the previous native history at start. Publish groups with the root's `Changes` API. `finish()` publishes the pending group, stops native recording, and verifies the complete journal. Plain `close()` stops recording without publishing the pending group. It leaves live edits, individual changes, and previously published groups available. Call `finish()` explicitly to obtain the verified journal before leaving a try-with-resources scope. Edits omitted from explicit groups are stored in individual frames in native history order. A native transaction groups edits that have already run on the working model. The recorder replays each published transaction on a private graph and checks it against the live graph at that boundary. `finish()` rejects a recording if any checked state diverged, including the final state. Edit a child after reattaching it so its property changes are observable from the root. The replayer applies a journal on an independent graph and returns it after all frames succeed.
 
@@ -88,7 +96,7 @@ property name, even when the element types differ. The receiving list
 validates its own bounds and null rules, reports its own displaced values,
 and updates its own inverse links.
 
-`VMFJacksonModule` rejects serialization and deserialization of live `Change` objects. Save the `ChangeJournal` with `VMFJournalCodec.write()` and restore it with `VMFJournalCodec.read()`, as in the example above. The envelope preserves ordered transaction sequences and stores stable IDs for affected objects and reference payloads.
+`VMFJacksonModule` rejects serialization and deserialization of live `Change` objects, but supports `ChangeJournal` directly in JSON and YAML (delegating to the canonical `VMFJournalCodec` envelope). Use `VMFJournalCodec.write()` and `VMFJournalCodec.read()` for explicit JSON, YAML, or XML handling. The envelope preserves ordered transaction sequences and stores stable IDs for affected objects and reference payloads.
 
 The deprecated `ModelDiff.apply(source, diff)` accepts changes bound to the original source. Pass that same source as the first argument. Use a change journal for recorded edits that need to replay from an independent checkpoint.
 

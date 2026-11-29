@@ -30,6 +30,7 @@ import eu.mihosoft.vmf.core.ExternalType;
 import eu.mihosoft.vmf.core.Model;
 import eu.mihosoft.vmf.core.ModelType;
 import eu.mihosoft.vmf.core.Prop;
+import eu.mihosoft.vmf.core.VmfReflectionAnnotations;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.CallableMethod;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.CallableParameter;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.CallableType;
@@ -133,10 +134,7 @@ final class ResolvedModelProjection {
     }
 
     private static List<MetadataAnnotation> typeAnnotations(ModelType type) {
-        var annotations = projectAnnotations(type.getImplementation().getAnnotations());
-        if (type.isImmutable()) annotations.add(new MetadataAnnotation("vmf:type:immutable", ""));
-        if (type.isInterfaceOnly()) annotations.add(new MetadataAnnotation("vmf:type:interface-only", ""));
-        return annotations;
+        return projectAnnotations(VmfReflectionAnnotations.forType(type));
     }
 
     private static List<MetadataAnnotation> projectAnnotations(Collection<AnnotationInfo> source) {
@@ -311,7 +309,7 @@ final class ResolvedModelProjection {
         var annotations = propertyAnnotations(prop, kind);
         boolean getterOnly = prop.isGetterOnly() || kind == Property.Kind.CONTAINER && prop.isReadOnly();
         return new Property(prop.getName(), wireName, prop.getParent().getTypeName(), valueType, keyType,
-                entryKey, entryKeyFields.contains(propertyId), kind,
+                entryKey, entryKeyFields.contains(propertyId), prop.isIdProperty(), kind,
                 collection, allowsNullElements, prop.getLowerBound(), prop.getUpperBound(), prop.isOrdered(),
                 prop.isUnique(), oppositeName(prop), getterOnly, prop.isIgnoredForEquals(),
                 prop.isIgnoredForToString(), hasDefault, scalarDefault, collectionDefault, referenceSetDefault,
@@ -319,17 +317,8 @@ final class ResolvedModelProjection {
     }
 
     private static List<MetadataAnnotation> propertyAnnotations(Prop prop, Property.Kind kind) {
-        var annotations = projectAnnotations(prop.getAnnotations());
-        String opposite = oppositeName(prop);
-        if (!prop.isContainmentProperty() && (prop.getType() != null || prop.getReferenceInfo() != null)) {
-            annotations.add(new MetadataAnnotation("vmf:property:reference-opposite", opposite));
-        }
-        if (prop.hasReferenceDefault()) annotations.add(new MetadataAnnotation("vmf:property:reference-default", "true"));
-        String containment = kind == Property.Kind.CONTAINER ? "container"
-                : kind == Property.Kind.CONTAINMENT ? "contained" : "none";
-        annotations.add(new MetadataAnnotation("vmf:property:containment-info",
-                prop.isContainmentProperty() && !opposite.isEmpty() ? containment + ":" + opposite : containment));
-        return annotations;
+        boolean shadowedScalarContainment = kind == Property.Kind.SCALAR && prop.isContainmentProperty();
+        return projectAnnotations(VmfReflectionAnnotations.forProperty(prop, shadowedScalarContainment));
     }
 
     private EntryKey projectEntryKey(Prop containment, String relationshipId) {

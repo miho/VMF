@@ -71,6 +71,7 @@ public class ModelType {
     private final boolean interfaceOnly;
 
     private EqualsType equalsAndHashCode;
+    private boolean explicitEqualsDeclared;
 
     private boolean interfaceWithGettersOnly;
 
@@ -127,6 +128,25 @@ public class ModelType {
         return this.equalsAndHashCode==EqualsType.ALL; 
     }
 
+    public EqualsType getEqualsType() {
+        if (this.equalsAndHashCode == null) {
+            this.equalsAndHashCode = getModel().getModelConfig().getEqualsDefaultImpl();
+        }
+        return this.equalsAndHashCode;
+    }
+
+    public boolean hasExplicitEquality() {
+        return explicitEqualsDeclared || getEqualsType() != EqualsType.INSTANCE;
+    }
+
+    public Optional<Prop> getIdProperty() {
+        return getImplementation().getProperties().stream().filter(Prop::isIdProperty).findFirst();
+    }
+
+    public List<AnnotationInfo> getReflectionAnnotations() {
+        return VmfReflectionAnnotations.forType(this);
+    }
+
     public boolean isEqualsAndHashCodeCONTAINMENT_AND_EXTERNAL() {
 
         if(this.equalsAndHashCode==null) {
@@ -155,6 +175,7 @@ public class ModelType {
         VMFEquals equalsAnn = clazz.getAnnotation(VMFEquals.class);
         if(equalsAnn != null) {
             this.equalsAndHashCode = equalsAnn.value();
+            this.explicitEqualsDeclared = true;
         }
 
         intitCustomDocumentation(clazz);
@@ -272,6 +293,11 @@ public class ModelType {
         Annotation[] annotationObjects = clazz.getDeclaredAnnotationsByType(Annotation.class);
 
         for(Annotation a : annotationObjects) {
+            if (VmfReflectionAnnotations.TYPE_ID_PROPERTY.equals(a.key())) {
+                throw new IllegalArgumentException(
+                        "Invalid annotation '" + VmfReflectionAnnotations.TYPE_ID_PROPERTY + "' on "
+                                + getFullTypeName() + ": use @Id on a property to declare the stable identifier.");
+            }
             annotations.add(new AnnotationInfo(a.key(),a.value()));
         }
 

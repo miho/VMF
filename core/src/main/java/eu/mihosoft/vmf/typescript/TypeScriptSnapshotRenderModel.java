@@ -80,6 +80,9 @@ final class TypeScriptSnapshotRenderModel {
         } else if (property.getKind() == Property.Kind.SCALAR) {
             // Scalars, lists and sets, with the value semantics of external types.
             data += source.scalarData(property);
+            if (property.isIdProperty()) {
+                data += ", idProperty: true";
+            }
         } else {
             data += "modelType: () => " + source.runtimeTypeName(value);
             if (property.getKind() == Property.Kind.REFERENCE && !property.getOppositeName().isEmpty()) {

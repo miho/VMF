@@ -159,6 +159,8 @@ public sealed class SnapshotProperty
     internal Action<object, object?>? Set { get; }
     internal Action<object, object>? Add { get; }
     internal Action<object, object, object?>? Put { get; }
+    /// <summary>True when this property is marked with {@code @Id} as the stable identifier of the object.</summary>
+    public bool IsIdProperty { get; init; }
     /// <summary>Supplies a generated mutable builder's independently evaluated scalar or managed collection default.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public Func<object?>? StageBuilderDefault { get; init; }
@@ -226,12 +228,26 @@ public sealed class SnapshotType
 
         var fields = properties.ToArray();
         var names = new HashSet<string>(StringComparer.Ordinal);
+        SnapshotProperty? idProperty = null;
         foreach (var field in fields)
         {
             ArgumentNullException.ThrowIfNull(field);
             if (!names.Add(field.WireName))
             {
                 throw new ArgumentException($"Duplicate snapshot field '{wireName}.{field.WireName}'.", nameof(properties));
+            }
+            if (field.IsIdProperty)
+            {
+                if (idProperty is not null)
+                {
+                    throw new ArgumentException($"Snapshot type '{wireName}' declares multiple @Id properties.", nameof(properties));
+                }
+                Type scalar = Nullable.GetUnderlyingType(field.ValueType) ?? field.ValueType;
+                if (field.Kind != SnapshotPropertyKind.Scalar || (scalar != typeof(string) && scalar != typeof(Guid)))
+                {
+                    throw new ArgumentException($"Snapshot @Id property '{wireName}.{field.WireName}' must be a string or Guid scalar.", nameof(properties));
+                }
+                idProperty = field;
             }
             if (createImmutable is not null && field.IsContainment)
             {
@@ -255,6 +271,7 @@ public sealed class SnapshotType
         Create = create;
         CreateImmutable = createImmutable;
         Properties = fields;
+        IdProperty = idProperty;
         HasStagedBuilderDefaults = fields.Any(field => field.StageBuilderDefault is not null);
         WriteType = writeType;
     }
@@ -268,6 +285,7 @@ public sealed class SnapshotType
     public Func<Func<IReadOnlyDictionary<string, object?>, object>>? StageImmutableBuilder { get; init; }
     internal bool IsImmutable => CreateImmutable is not null;
     internal IReadOnlyList<SnapshotProperty> Properties { get; }
+    internal SnapshotProperty? IdProperty { get; }
     internal bool HasStagedBuilderDefaults { get; }
     internal bool WriteType { get; }
 }

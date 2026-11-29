@@ -81,7 +81,10 @@ public static class SnapshotSchema
             var schema = new JsonObject { ["type"] = "object", ["properties"] = properties };
             if (profile == SnapshotSchemaProfile.References)
             {
-                properties[SnapshotJson.IdField] = IdSchema(nullable: false);
+                if (type.IsImmutable || type.IdProperty is null)
+                {
+                    properties[SnapshotJson.IdField] = IdSchema(nullable: false);
+                }
             }
             else
             {

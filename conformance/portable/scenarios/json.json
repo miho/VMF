@@ -266,6 +266,105 @@
         {"new": "c", "type": "Catalog", "with": {"sections": [{"obj": "s"}], "highlights": [{"obj": "inside"}, {"obj": "outside"}]}},
         {"write": "c", "as": "d", "fails": true}
       ]
+    },
+    {
+      "id": "stable-id-references-omit-vmf-id",
+      "model": "stableid",
+      "requires": ["json", "externals"],
+      "rules": ["J7", "J2", "J4"],
+      "steps": [
+        {"new": "s1", "type": "Slot", "with": {"code": "slot-a", "label": "A"}},
+        {"new": "s2", "type": "Slot", "with": {"code": "slot-b", "label": "B"}},
+        {"new": "t", "type": "Token", "with": {"uid": "980E13C6-84A0-49D6-821D-737269635AEF", "name": "tok"}},
+        {"new": "m1", "type": "Marker", "with": {"name": "m1"}},
+        {"new": "m2", "type": "Marker", "with": {"name": "m2"}},
+        {"new": "b", "type": "Board", "with": {"id": "board-1", "title": "Main", "priority": 5, "tag": "AB-1",
+          "labels": ["a"], "slots": [{"obj": "s1"}, {"obj": "s2"}], "tokens": [{"obj": "t"}],
+          "markers": [{"obj": "m1"}, {"obj": "m2"}], "activeSlot": {"obj": "s2"},
+          "featuredTokens": [{"obj": "t"}, {"obj": "t"}], "highlightedMarker": {"obj": "m1"}}},
+        {"write": "b", "as": "d"},
+        {"document": "d", "is": {
+          "id": "board-1", "title": "Main", "priority": 5, "tag": "AB-1", "labels": ["a"],
+          "slots": [
+            {"code": "slot-a", "label": "A"},
+            {"code": "slot-b", "label": "B", "activeOn": "board-1"}
+          ],
+          "tokens": [{"uid": "980e13c6-84a0-49d6-821d-737269635aef", "name": "tok"}],
+          "markers": [{"@vmf-id": "1", "name": "m1"}, {"name": "m2"}],
+          "activeSlot": "slot-b",
+          "featuredTokens": ["980e13c6-84a0-49d6-821d-737269635aef", "980e13c6-84a0-49d6-821d-737269635aef"],
+          "highlightedMarker": "1"
+        }},
+        {"read": "d", "type": "Board", "as": "copy"},
+        {"equal": ["b", "copy"]},
+        {"check": "copy.tag", "value": "AB-1"},
+        {"same": ["copy.activeSlot", "copy.slots[1]"]},
+        {"same": ["copy.slots[1].activeOn", "copy"]},
+        {"check": "copy.featuredTokens", "objs": ["copy.tokens[0]", "copy.tokens[0]"]},
+        {"same": ["copy.highlightedMarker", "copy.markers[0]"]}
+      ]
+    },
+    {
+      "id": "stable-id-collision-avoidance-and-matching-vmf-id",
+      "model": "stableid",
+      "requires": ["json", "externals"],
+      "rules": ["J7", "J4"],
+      "steps": [
+        {"new": "s", "type": "Slot", "with": {"code": "2", "label": "S"}},
+        {"new": "u", "type": "Slot", "with": {"label": "U"}},
+        {"new": "m1", "type": "Marker", "with": {"name": "m1"}},
+        {"new": "b", "type": "Board", "with": {"id": "1", "slots": [{"obj": "s"}, {"obj": "u"}],
+          "markers": [{"obj": "m1"}], "activeSlot": {"obj": "s"}, "highlightedMarker": {"obj": "m1"}}},
+        {"write": "b", "as": "d"},
+        {"document": "d", "is": {
+          "id": "1", "title": "untitled", "labels": [],
+          "slots": [{"code": "2", "label": "S", "activeOn": "1"}, {"label": "U"}],
+          "tokens": [],
+          "markers": [{"@vmf-id": "3", "name": "m1"}],
+          "activeSlot": "2", "featuredTokens": [], "highlightedMarker": "3"
+        }},
+        {"read": "d", "type": "Board", "as": "copy"},
+        {"equal": ["b", "copy"]},
+        {"same": ["copy.activeSlot", "copy.slots[0]"]},
+        {"same": ["copy.highlightedMarker", "copy.markers[0]"]},
+        {"check": "copy.slots[1].code", "value": null},
+        {"read": {"json": {
+          "id": "b1", "@vmf-id": "b1",
+          "slots": [{"code": "s1", "@vmf-id": "s1", "activeOn": "b1"}],
+          "tokens": [{"uid": "980e13c6-84a0-49d6-821d-737269635aef", "@vmf-id": "980e13c6-84a0-49d6-821d-737269635aef", "name": "t"}],
+          "activeSlot": "s1",
+          "featuredTokens": ["980e13c6-84a0-49d6-821d-737269635aef"]
+        }}, "type": "Board", "as": "matched"},
+        {"same": ["matched.activeSlot", "matched.slots[0]"]},
+        {"same": ["matched.slots[0].activeOn", "matched"]},
+        {"check": "matched.featuredTokens", "objs": ["matched.tokens[0]"]}
+      ]
+    },
+    {
+      "id": "stable-id-rejects-null-empty-duplicate-and-conflict",
+      "model": "stableid",
+      "requires": ["json", "externals"],
+      "rules": ["J7", "J4"],
+      "steps": [
+        {"new": "nullRef", "type": "Slot", "with": {"label": "no-id"}},
+        {"new": "bNull", "type": "Board", "with": {"id": "b1", "slots": [{"obj": "nullRef"}], "activeSlot": {"obj": "nullRef"}}},
+        {"write": "bNull", "as": "d1", "fails": true},
+        {"new": "emptySlot", "type": "Slot", "with": {"code": ""}},
+        {"new": "bEmpty", "type": "Board", "with": {"id": "b2", "slots": [{"obj": "emptySlot"}]}},
+        {"write": "bEmpty", "as": "d2", "fails": true},
+        {"new": "dupSlot", "type": "Slot", "with": {"code": "dup"}},
+        {"new": "bDup", "type": "Board", "with": {"id": "dup", "slots": [{"obj": "dupSlot"}]}},
+        {"write": "bDup", "as": "d3", "fails": true},
+        {"read": {"json": {"id": "b1", "slots": [{"code": ""}]}}, "type": "Board", "as": "r1", "fails": true},
+        {"read": {"json": {"id": "b1", "slots": [{"code": "s1"}, {"code": "s1"}]}}, "type": "Board", "as": "r2", "fails": true},
+        {"read": {"json": {"id": "dup", "slots": [{"code": "dup"}]}}, "type": "Board", "as": "r3", "fails": true},
+        {"read": {"json": {"id": "b1", "slots": [{"code": "s1", "@vmf-id": "other"}], "activeSlot": "other"}},
+          "type": "Board", "as": "r4", "fails": true},
+        {"read": {"json": {"id": "b1", "tokens": [{"uid": "980e13c6-84a0-49d6-821d-737269635aef", "@vmf-id": "tok-1"}],
+          "featuredTokens": ["tok-1"]}}, "type": "Board", "as": "r5", "fails": true},
+        {"read": {"json": {"id": "b1", "slots": [{"code": "1"}], "markers": [{"@vmf-id": "1", "name": "m"}]}},
+          "type": "Board", "as": "r6", "fails": true}
+      ]
     }
   ]
 }

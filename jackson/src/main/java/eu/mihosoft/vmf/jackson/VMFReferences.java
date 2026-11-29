@@ -48,6 +48,8 @@ final class VMFReferences {
     static final String ID_FIELD_XML = "vmf-id";
 
     private static final String CONTAINMENT_INFO = "vmf:property:containment-info";
+    private static final String TYPE_ID_PROPERTY = "vmf:type:id-property";
+    private static final String PROPERTY_ID = "vmf:property:id";
 
     private static final ThreadLocal<WriteSession> WRITE_SESSION = new ThreadLocal<>();
     private static final ThreadLocal<ReadSession> READ_SESSION = new ThreadLocal<>();
@@ -116,6 +118,7 @@ final class VMFReferences {
      */
     static final class WriteSession {
         private final Map<Object, String> ids = new IdentityHashMap<>();
+        private final Set<Object> syntheticIdFields = Collections.newSetFromMap(new IdentityHashMap<>());
         private final Set<Object> writtenImmutables = Collections.newSetFromMap(new IdentityHashMap<>());
 
         boolean alreadyWroteImmutable(VObject value) {
@@ -123,11 +126,43 @@ final class VMFReferences {
         }
 
         /**
-         * Returns the id of the specified object or {@code null} if it is not referenced.
+         * Returns the reference id of the specified object (declared {@code @Id} or synthetic
+         * {@code @vmf-id}), or {@code null} if it has none.
          */
         String idOf(Object o) {
             return ids.get(o);
         }
+
+        /**
+         * Returns the synthetic {@code @vmf-id} to emit on the object itself, or {@code null} when
+         * the object either is unreferenced or supplies its identity via a declared {@code @Id}
+         * property (Option B).
+         */
+        String syntheticIdFieldOf(Object o) {
+            return syntheticIdFields.contains(o) ? ids.get(o) : null;
+        }
+    }
+
+    /** Returns the name of the {@code @Id} property declared/inherited on {@code o}, or {@code null}. */
+    static String declaredIdPropertyName(VObject o) {
+        Optional<Annotation> marker = o.vmf().reflect().annotationByKey(TYPE_ID_PROPERTY);
+        if (marker.isPresent() && !marker.get().getValue().isEmpty()) {
+            return marker.get().getValue();
+        }
+        for (Property p : o.vmf().reflect().properties()) {
+            if (p.annotationByKey(PROPERTY_ID).map(a -> "true".equals(a.getValue())).orElse(false)) {
+                return p.getName();
+            }
+        }
+        return null;
+    }
+
+    static String formatDeclaredId(Object raw) {
+        if (raw == null) return null;
+        if (raw instanceof java.util.UUID) {
+            return raw.toString().toLowerCase(java.util.Locale.ROOT);
+        }
+        return raw.toString();
     }
 
     /**
@@ -213,19 +248,62 @@ final class VMFReferences {
         }
 
         WriteSession session = new WriteSession();
+        Set<String> usedIds = new java.util.HashSet<>();
+
+        // Pass 1: collect and validate declared @Id values on mutable objects in the containment tree.
+        for (VObject o : preOrder) {
+            if (o instanceof Immutable) continue;
+            String idPropName = declaredIdPropertyName(o);
+            if (idPropName == null) continue;
+            Object raw = o.vmf().reflect().propertyByName(idPropName).orElseThrow().get();
+            if (raw == null) {
+                if (targets.contains(o)) {
+                    throw JsonMappingException.from(gen, "Cannot write reference to " + typeName(o)
+                            + ": its @Id property '" + idPropName + "' is null.");
+                }
+                continue;
+            }
+            String idText = formatDeclaredId(raw);
+            if (idText.isEmpty()) {
+                throw JsonMappingException.from(gen, "Empty @Id value on " + typeName(o) + "." + idPropName + ".");
+            }
+            if (!usedIds.add(idText)) {
+                throw JsonMappingException.from(gen, "Duplicate @Id '" + idText + "' in snapshot (second occurrence on "
+                        + typeName(o) + ").");
+            }
+            session.ids.put(o, idText);
+        }
+
+        // Pass 2: assign synthetic @vmf-id counters for referenced objects without @Id (skipping collisions).
         int nextId = 1;
         for (VObject o : preOrder) {
-            if (targets.contains(o)) {
-                session.ids.put(o, Integer.toString(nextId++));
+            if (targets.contains(o) && !session.ids.containsKey(o)) {
+                String synthetic = allocateSyntheticId(usedIds, nextId);
+                nextId = Integer.parseInt(synthetic) + 1;
+                session.ids.put(o, synthetic);
+                session.syntheticIdFields.add(o);
             }
         }
 
         // Allocate immutable ids after the containment ids used by existing documents.
         for (VObject value : immutableOrder) {
-            if (targets.contains(value)) session.ids.put(value, Integer.toString(nextId++));
+            if (targets.contains(value)) {
+                String synthetic = allocateSyntheticId(usedIds, nextId);
+                nextId = Integer.parseInt(synthetic) + 1;
+                session.ids.put(value, synthetic);
+                session.syntheticIdFields.add(value);
+            }
         }
         WRITE_SESSION.set(session);
         return session;
+    }
+
+    private static String allocateSyntheticId(Set<String> usedIds, int start) {
+        int candidate = start;
+        while (!usedIds.add(Integer.toString(candidate))) {
+            candidate++;
+        }
+        return Integer.toString(candidate);
     }
 
     /**
@@ -478,6 +556,38 @@ final class VMFReferences {
                 var property = owner.vmf().reflect().propertyByName(name).orElseThrow();
                 property.set(entries);
             });
+        }
+
+        /**
+         * Registers a newly deserialized object under its declared {@code @Id} (mutable types) and/or
+         * explicit {@code @vmf-id}. Rejects empty {@code @Id}, conflicting explicit/declared IDs, and
+         * duplicate IDs within the document.
+         */
+        void registerObject(JsonNode node, boolean isXml, Object o, JsonParser p) throws JsonMappingException {
+            String explicitId = idOf(node, isXml, p);
+            if (o instanceof VObject && !(o instanceof Immutable)) {
+                VObject vobj = (VObject) o;
+                String idPropName = declaredIdPropertyName(vobj);
+                if (idPropName != null) {
+                    Object raw = vobj.vmf().reflect().propertyByName(idPropName).orElseThrow().get();
+                    if (raw != null) {
+                        String declaredId = formatDeclaredId(raw);
+                        if (declaredId.isEmpty()) {
+                            throw JsonMappingException.from(p, "Empty @Id value on " + typeName(vobj)
+                                    + "." + idPropName + ".");
+                        }
+                        if (explicitId != null && !explicitId.equals(declaredId)) {
+                            throw JsonMappingException.from(p, "Conflicting " + ID_FIELD + " '" + explicitId
+                                    + "' and @Id '" + declaredId + "' on " + typeName(vobj) + ".");
+                        }
+                        register(declaredId, o, p);
+                        return;
+                    }
+                }
+            }
+            if (explicitId != null) {
+                register(explicitId, o, p);
+            }
         }
 
         /**

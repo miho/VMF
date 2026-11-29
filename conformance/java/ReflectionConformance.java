@@ -331,7 +331,8 @@ public final class ReflectionConformance {
                     "Repeated type annotations retain source order");
             var name = reflect.propertyByName("name").orElseThrow();
             check(name.annotations().stream().map(Annotation::getKey).collect(Collectors.toList()).equals(
-                    List.of("role", "role", "vmf:jackson:rename", "vmf:property:containment-info"))
+                    List.of("role", "role", "vmf:jackson:rename", "vmf:property:containment-info", "vmf:property:default"))
+                            && name.annotationByKey("vmf:property:default").orElseThrow().getValue().equals("\"idle\\nready\"")
                             && name.annotationByKey("role").orElseThrow().getValue().equals("label"),
                     "Inherited property metadata retains repeated declared values");
         }

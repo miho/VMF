@@ -272,7 +272,7 @@ internal sealed class Execution(string model)
     [
         "new", "set", "add", "insert", "remove", "clear", "check", "let", "equal", "notEqual", "nativeEqual",
         "nativeNotEqual", "same", "notSame", "copy", "readOnly", "instanceOf", "notInstanceOf", "listen", "unlisten",
-        "events", "record", "recorded", "undoAll", "redoAll", "properties", "annotations", "write", "read", "calls",
+        "events", "record", "recorded", "undoAll", "redoAll", "properties", "annotations", "vmfAnnotation", "write", "read", "calls",
         "document", "validate", "put", "putAll", "removeKey", "find", "call", "replaceBehavior",
         "traverse", "visit", "openCursor", "cursorNext", "cursorReplace", "cursorInsert", "cursorRejectReadOnly",
     ];
@@ -547,6 +547,9 @@ internal sealed class Execution(string model)
             }
             case "annotations":
                 CheckAnnotations(Json.Text(node["annotations"]), node["are"]!.AsArray());
+                break;
+            case "vmfAnnotation":
+                CheckVmfAnnotation(Json.Text(node["vmfAnnotation"]), Json.Text(node["key"]), node);
                 break;
             case "write":
             {
@@ -1671,6 +1674,34 @@ internal sealed class Execution(string model)
         if (!actual.SequenceEqual(wanted))
         {
             throw new ScenarioFailure(path + ": expected annotations " + List(wanted) + ", found " + List(actual));
+        }
+    }
+
+    private void CheckVmfAnnotation(string path, string key, JsonObject step)
+    {
+        IReadOnlyList<ModelAnnotation> annotations;
+        if (path.Contains('.'))
+        {
+            var (owner, name, _) = Owner(path);
+            annotations = Property(owner, name).Annotations;
+        }
+        else
+        {
+            annotations = Reflect(Resolve(path)).Annotations;
+        }
+        var values = annotations.Where(annotation => annotation.Key == key).Select(annotation => annotation.Value).ToList();
+        if (step["absent"] is JsonNode absent && absent.GetValue<bool>())
+        {
+            if (values.Count > 0)
+            {
+                throw new ScenarioFailure(path + ": expected no annotation '" + key + "', found " + List(values));
+            }
+            return;
+        }
+        string expected = Json.Text(step["value"]);
+        if (!values.Contains(expected, StringComparer.Ordinal))
+        {
+            throw new ScenarioFailure(path + ": expected annotation '" + key + "'='" + expected + "', found " + List(values));
         }
     }
 

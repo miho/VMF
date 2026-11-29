@@ -291,7 +291,7 @@ public final class PortableRunner {
         static final List<String> OPERATIONS = List.of("new", "set", "add", "insert", "remove", "clear", "check",
                 "let", "equal", "notEqual", "nativeEqual", "nativeNotEqual", "same", "notSame", "copy", "readOnly",
                 "instanceOf", "notInstanceOf", "listen", "unlisten", "events", "record", "recorded", "undoAll",
-                "redoAll", "properties", "annotations", "write", "read", "document", "calls", "validate", "put",
+                "redoAll", "properties", "annotations", "vmfAnnotation", "write", "read", "document", "calls", "validate", "put",
                 "putAll", "removeKey", "find", "call", "replaceBehavior",
                 "traverse", "visit", "openCursor", "cursorNext", "cursorReplace", "cursorInsert",
                 "cursorRejectReadOnly");
@@ -509,6 +509,9 @@ public final class PortableRunner {
                     break;
                 case "annotations":
                     checkAnnotations(node.get("annotations").asText(), node.get("are"));
+                    break;
+                case "vmfAnnotation":
+                    checkVmfAnnotation(node.get("vmfAnnotation").asText(), node.get("key").asText(), node);
                     break;
                 case "write": {
                     Object root = resolve(node.get("write").asText());
@@ -1500,6 +1503,28 @@ public final class PortableRunner {
             expected.forEach(pair -> wanted.add(pair.get(0).asText() + "=" + pair.get(1).asText()));
             if (!actual.equals(wanted)) {
                 throw new ScenarioFailure(path + ": expected annotations " + wanted + ", found " + actual);
+            }
+        }
+
+        void checkVmfAnnotation(String path, String key, JsonNode step) {
+            List<Annotation> annotations;
+            if (path.contains(".")) {
+                Object[] owner = owner(path);
+                annotations = property(owner[0], (String) owner[1]).annotations();
+            } else {
+                annotations = vobject(resolve(path)).vmf().reflect().annotations();
+            }
+            List<String> values = annotations.stream().filter(a -> key.equals(a.getKey()))
+                    .map(Annotation::getValue).collect(Collectors.toList());
+            if (step.path("absent").asBoolean(false)) {
+                if (!values.isEmpty()) {
+                    throw new ScenarioFailure(path + ": expected no annotation '" + key + "', found " + values);
+                }
+                return;
+            }
+            String expected = step.get("value").asText();
+            if (!values.contains(expected)) {
+                throw new ScenarioFailure(path + ": expected annotation '" + key + "'='" + expected + "', found " + values);
             }
         }
 

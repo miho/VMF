@@ -28,8 +28,8 @@ It generates/supports:
 - object graph traversal API via iterators and streams
 - immutable types and read-only wrappers
 - delegation
-- annotations
-- reflection
+- annotations and [unified `vmf:*` reflection metadata](docs/stable-ids-and-reflection.md#reserved-vmf-reflection-annotations-f3)
+- [stable reference IDs (`@Id`) and zero-boilerplate journal bindings](docs/stable-ids-and-reflection.md)
 - [collection properties, UML multiplicity, and keyed relationships](docs/collection-properties.md)
 - [managed map properties](docs/typed-model-properties.md)
 - [generic model interfaces and inherited relationships](docs/generic-model-interfaces.md)
@@ -50,12 +50,12 @@ VMF models are declared once as annotated Java interfaces and can generate nativ
 |---|---|---|---|
 | **Core modeling** | Types, multiple inheritance, `@InterfaceOnly`, redeclaration, generics, scalars & defaults, containment & cycles, opposite references, content equality & deep copy, read-only views & `@Immutable`, sets/ordered sets/maps/keyed containment, `@DelegateTo` behaviors & hooks, external types/enums/UUID/untyped `Object`, reflection order & annotations, declared validation (`@Multiplicity`, `@Range`, `@Length`, `@Pattern`), depth-first graph traversal & writable cursors (`traversal`) | Builders (`applyFrom`/`applyTo`), static type catalog & reflection writes, `ModelValidator` application rules & reference-following, shallow copy*, list `sort` / `removeIf`* | **Java:** generator host (Gradle/Maven plugins, IntelliJ integration, `vmfedit`), VCollections interop.<br>**C#:** `IEquatable<T>`, object initializers, partial binding methods.<br>**TypeScript:** `vmf.edit(...)` rollback blocks, `installModelBindings(...)`, `bigint` for 64-bit `long`, identity-only `===` (`N3`) with `contentEquals()`. |
 | **Events & history** | Local & recursive listeners, registration order (`E7`), nearest-ancestor delivery (`E8`), immediate reentrant listener edits (`E9`), recording & undo/redo with causal recording order (`H4`) | Direct property & raw collection listeners, native transactions | **Java:** JavaBeans `PropertyChangeListener`.<br>**C#:** `INotifyPropertyChanged` (WPF/MAUI/Avalonia binding) on mutable models & read-only views. |
-| **Serialization & interchange** | **JSON** (`json` module): reference-aware snapshots (`@vmf-id`, `@vmf-type`) and plain external JSON (`ReferenceMode`: `IDS` / `REJECT` / `OMIT`) | XML & YAML snapshots (via Jackson in Java), Draft-07 JSON Schema generation, feature bundles (plugin persistence), V1 preview change journals / diff / merge / patches** | **Java:** arbitrary Jackson-serializable untyped `Object` payloads. |
+| **Serialization & interchange** | **JSON** (`json` module): reference-aware snapshots (stable `@Id` references `J7` or synthetic `@vmf-id`, plus `@vmf-type`) and plain external JSON (`ReferenceMode`: `IDS` / `REJECT` / `OMIT`) | XML & YAML snapshots (via Jackson in Java), Draft-07 JSON Schema generation, feature bundles (plugin persistence), V1 preview change journals (`JournalBinding.forModel` / `CreateJournalBinding`) / diff / merge / patches** | **Java:** arbitrary Jackson-serializable untyped `Object` payloads; direct `ChangeJournal` JSON/YAML via `VMFJacksonModule`. |
 
 \* Shallow copy and list `sort`/`removeIf` are kept Java+C# for now and recorded as candidates for future contract extension.  
 \*\* Portable change journals remain a feature preview (envelope v1) and will be evaluated for a portable contract module once the format leaves preview.
 
-- **Contract & scenarios:** The [portable contract](conformance/portable/CONTRACT.md) defines all 85 shared rules across 13 modules; `./gradlew :vmf:verifyPortableContract` executes the shared JSON scenarios on Java, C#, and TypeScript.
+- **Contract & scenarios:** The [portable contract](conformance/portable/CONTRACT.md) defines all 87 shared rules across 13 modules; `./gradlew :vmf:verifyPortableContract` executes the shared JSON scenarios on Java, C#, and TypeScript.
 - **Language mappings:** [Java](docs/targets/java.md), [C#](docs/targets/csharp.md), and [TypeScript](docs/targets/typescript.md).
 - **Workshop & C# conformance:** The [Workshop example](examples/csharp-workshop/README.md) exchanges reference-aware and plain JSON across all three targets; [conformance/TEST-AREAS.md](conformance/TEST-AREAS.md) records the classification of every C# conformance area.
 

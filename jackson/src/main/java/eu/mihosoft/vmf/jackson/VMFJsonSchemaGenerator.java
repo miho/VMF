@@ -301,10 +301,13 @@ public class VMFJsonSchemaGenerator {
         schema.put("type", "object");
         Map<String, Object> properties = new LinkedHashMap<>();
         schema.put("properties", properties);
-        if (referencesEnabled) properties.put(VMFReferences.ID_FIELD, idSchema(false));
 
         VObject prototype = createPrototypeIfPossible(modelClass);
         List<Property> reflected = prototype == null ? type.reflect().properties() : prototype.vmf().reflect().properties();
+        boolean hasDeclaredId = !Immutable.class.isAssignableFrom(modelClass)
+                && reflected.stream().anyMatch(p -> p.annotationByKey("vmf:property:id")
+                        .map(a -> "true".equals(a.getValue())).orElse(false));
+        if (referencesEnabled && !hasDeclaredId) properties.put(VMFReferences.ID_FIELD, idSchema(false));
         List<String> required = new ArrayList<>();
 
         int order = 0;
