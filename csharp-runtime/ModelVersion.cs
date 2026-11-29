@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>A process-local version of a live instance. Its timestamp is that of the most recently delivered change.</summary>
 /// <remarks>The timestamp is in stopwatch ticks. Versions are independent across instances and restored snapshots.</remarks>

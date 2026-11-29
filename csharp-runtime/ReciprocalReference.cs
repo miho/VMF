@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Finds the endpoint at the other end of a reciprocal reference, on the object it points to.</summary>
 internal interface IReciprocalOpposite

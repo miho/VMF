@@ -1,6 +1,6 @@
 using System.Collections;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 public sealed partial class ModelReflectionRegistry
 {

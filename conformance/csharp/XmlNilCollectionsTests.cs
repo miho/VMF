@@ -2,7 +2,7 @@ using System.Xml;
 using Eu.Mihosoft.Vmf.Conformance.Collectiondefaults;
 using Eu.Mihosoft.Vmf.Conformance.Ordinarycontainment;
 using Eu.Mihosoft.Vmf.Conformance.Values;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using CollectionDefaults = Eu.Mihosoft.Vmf.Conformance.Collectiondefaults.ModelSnapshot;
 using Ordinary = Eu.Mihosoft.Vmf.Conformance.Ordinarycontainment.ModelSnapshot;

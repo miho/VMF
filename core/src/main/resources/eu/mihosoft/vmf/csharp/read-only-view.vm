@@ -42,10 +42,10 @@
             ${lookup.expression};
 #end
 
-        public global::System.Collections.Generic.IReadOnlyList<global::Vmf.Runtime.ValidationIssue> Validate() =>
+        public global::System.Collections.Generic.IReadOnlyList<global::Mihosoft.Vmf.Runtime.ValidationIssue> Validate() =>
             model.Validate();
 
-        public global::Vmf.Runtime.ReadOnlyModelChanges VmfChanges =>
+        public global::Mihosoft.Vmf.Runtime.ReadOnlyModelChanges VmfChanges =>
             ModelSnapshot.Reflection.ChangesForReadOnlyView(this);
 
 #set($propertyEventIndent = "        ")

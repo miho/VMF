@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Connects generated CLR property-change events to direct VMF property notifications.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]

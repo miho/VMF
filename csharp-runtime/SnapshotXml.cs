@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Reads and writes the Jackson XML representation of registered VMF snapshots.</summary>
 /// <remarks>Uses the model's registered field vocabulary, including scalar map entries and unordered set members.</remarks>

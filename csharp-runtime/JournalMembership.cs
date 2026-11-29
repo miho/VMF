@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>A membership edit on an unordered scalar set or identity reference set.</summary>
 public sealed class JournalMembershipEdit : JournalOperation

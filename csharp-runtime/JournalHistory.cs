@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Navigates the registered checkpoints and journal segments of one model timeline.</summary>
 public sealed class JournalHistory<T> where T : class

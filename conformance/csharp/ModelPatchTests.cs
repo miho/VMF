@@ -1,6 +1,6 @@
 using Eu.Mihosoft.Vmf.Conformance.Values;
 using Eu.Mihosoft.Vmf.Example.Workshops;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using Values = Eu.Mihosoft.Vmf.Conformance.Values.ModelSnapshot;
 using Workshops = Eu.Mihosoft.Vmf.Example.Workshops.ModelSnapshot;

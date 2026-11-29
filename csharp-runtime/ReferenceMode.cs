@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>How a snapshot treats non-containment references to mutable model objects.</summary>
 /// <remarks>References to immutable values are written by value in every mode.</remarks>

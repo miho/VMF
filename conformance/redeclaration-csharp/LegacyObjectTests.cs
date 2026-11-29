@@ -2,7 +2,7 @@ using System.Collections;
 using System.Numerics;
 using System.Text.Json;
 using Eu.Mihosoft.Vmf.Conformance.Redeclarations;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 
 namespace Vmf.CSharp.Conformance;

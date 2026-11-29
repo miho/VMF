@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 public sealed partial class ModelChanges
 {

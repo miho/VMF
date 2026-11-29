@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 internal sealed record ReciprocalCollection(bool Unique, Func<IEnumerable<object?>> Values, Func<object, int> Count,
     Action<object, ReciprocalEdit> Add, Action<object, bool, ReciprocalEdit> Remove,

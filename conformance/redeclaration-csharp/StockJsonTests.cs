@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Eu.Mihosoft.Vmftest.Complex.Vmf_text.Generated.Json;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using JsonArrayModel = Eu.Mihosoft.Vmftest.Complex.Vmf_text.Generated.Json.Array;
 
@@ -61,11 +61,11 @@ public sealed class StockJsonTests
 
     private static (Func<T, string> Write, Func<string, T> Read) Codecs<T>(string format) where T : Val => format switch
     {
-        "xml" => (model => ModelSnapshot.WriteXmlWithoutReferences(model, global::Vmf.Runtime.ReferenceMode.Omit),
+        "xml" => (model => ModelSnapshot.WriteXmlWithoutReferences(model, global::Mihosoft.Vmf.Runtime.ReferenceMode.Omit),
             ModelSnapshot.ReadXmlWithoutReferences<T>),
-        "yaml" => (model => ModelSnapshot.WriteYamlWithoutReferences(model, global::Vmf.Runtime.ReferenceMode.Omit),
+        "yaml" => (model => ModelSnapshot.WriteYamlWithoutReferences(model, global::Mihosoft.Vmf.Runtime.ReferenceMode.Omit),
             ModelSnapshot.ReadYamlWithoutReferences<T>),
-        _ => (model => ModelSnapshot.WriteWithoutReferences(model, global::Vmf.Runtime.ReferenceMode.Omit),
+        _ => (model => ModelSnapshot.WriteWithoutReferences(model, global::Mihosoft.Vmf.Runtime.ReferenceMode.Omit),
             ModelSnapshot.ReadWithoutReferences<T>),
     };
 

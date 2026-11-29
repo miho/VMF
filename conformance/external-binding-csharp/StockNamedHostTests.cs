@@ -4,7 +4,7 @@ using System.Xml.Linq;
 using Eu.Mihosoft.Vmf.Jackson.Test.External_types01;
 using Eu.Mihosoft.Vmf.Jackson.Test.Type_formats01;
 using Eu.Mihosoft.Vmftest.Complex.Supplier;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using EnumSnapshot = Eu.Mihosoft.Vmf.Jackson.Test.External_types01.ModelSnapshot;
 using FormatSnapshot = Eu.Mihosoft.Vmf.Jackson.Test.Type_formats01.ModelSnapshot;

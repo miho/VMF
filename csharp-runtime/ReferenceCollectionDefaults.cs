@@ -2,7 +2,7 @@ using System.Collections;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Holds reference-set fallback identities captured by generated constructors and builders.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]

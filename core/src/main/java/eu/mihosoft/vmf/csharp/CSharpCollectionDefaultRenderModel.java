@@ -11,7 +11,7 @@ import java.util.stream.Collectors;
 /** Lowers typed literal and explicitly bound managed collection defaults. */
 final class CSharpCollectionDefaultRenderModel {
     private static final String GENERIC = "global::System.Collections.Generic.";
-    private static final String RUNTIME = "global::Vmf.Runtime.ManagedCollectionDefaults.";
+    private static final String RUNTIME = "global::Mihosoft.Vmf.Runtime.ManagedCollectionDefaults.";
 
     private CSharpCollectionDefaultRenderModel() {
     }

@@ -7,7 +7,7 @@ using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 internal static class FeatureBundleXml
 {

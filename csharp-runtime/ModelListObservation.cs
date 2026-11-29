@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>A value and its position in a list change.</summary>
 public readonly record struct ModelListEntry<T>(int Index, T Value);

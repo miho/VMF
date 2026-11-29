@@ -15,8 +15,8 @@ sourceFiles...)` does the same. Each model namespace becomes one `Model.g.cs`: `
 becomes the namespace `Eu.Mihosoft.Vmf.Portable.Tree` in `Eu/Mihosoft/Vmf/Portable/Tree/Model.g.cs`. Each
 namespace has a static `ModelSnapshot` class for documents, reflection and copies.
 
-Generated code targets .NET 10 and depends on the `Vmf.Runtime` library (`csharp-runtime/`).
-`./gradlew :vmf:packCSharpRuntime` packs it as `core/build/target-runtimes/Vmf.Runtime.<version>.nupkg`; it is
+Generated code targets .NET 10 and depends on the `Mihosoft.Vmf.Runtime` library (`csharp-runtime/`).
+`./gradlew :vmf:packCSharpRuntime` packs it as `core/build/target-runtimes/Mihosoft.Vmf.Runtime.<version>.nupkg`; it is
 not published to nuget.org yet.
 
 Generated code and runtime belong to one VMF version. The generated classes call members of the runtime that
@@ -116,7 +116,7 @@ each with `Name` and `Annotations`, and the type's `Annotations`.
 | plain (J5) | `ModelSnapshot.WritePlain(x)`, `ModelSnapshot.ReadPlain<X>(json)` |
 | plain, references left out | `ModelSnapshot.WritePlain(x, ReferenceMode.Omit)` |
 
-`Vmf.Runtime.ReferenceMode` is `Ids`, `Reject` or `Omit`; documents without ids reject references to mutable
+`Mihosoft.Vmf.Runtime.ReferenceMode` is `Ids`, `Reject` or `Omit`; documents without ids reject references to mutable
 objects unless `Omit` is given. References to immutable values are written by value in every mode. XML and YAML
 variants of these methods exist but are not part of the contract.
 

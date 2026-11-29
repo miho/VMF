@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 public sealed partial class OrderedReferenceSet<T> where T : class
 {

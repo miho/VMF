@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Selects the native JSON snapshot representation described by a Draft-07 schema.</summary>
 public enum SnapshotSchemaProfile

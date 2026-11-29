@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Selects how an in-place patch checks the current values of its source graph.</summary>
 public enum ModelPatchApplyMode

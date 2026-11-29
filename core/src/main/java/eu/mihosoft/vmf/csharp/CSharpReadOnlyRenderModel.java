@@ -36,8 +36,8 @@ import java.util.stream.Collectors;
 /** Prepares live read-only interfaces and their hidden, identity-preserving implementations. */
 final class CSharpReadOnlyRenderModel {
     private static final String LIST = "global::System.Collections.Generic.IReadOnlyList";
-    private static final String REFERENCE_SET = "global::Vmf.Runtime.IReadOnlyReferenceSet";
-    private static final String ORDERED_REFERENCE_SET = "global::Vmf.Runtime.IReadOnlyOrderedReferenceSet";
+    private static final String REFERENCE_SET = "global::Mihosoft.Vmf.Runtime.IReadOnlyReferenceSet";
+    private static final String ORDERED_REFERENCE_SET = "global::Mihosoft.Vmf.Runtime.IReadOnlyOrderedReferenceSet";
 
     private final CSharpRenderModel source;
 
@@ -79,7 +79,7 @@ final class CSharpReadOnlyRenderModel {
                         : readOnlyType(parameter.getBound(), false)).collect(Collectors.toList()));
         var interfaces = model.getSuperTypeApplications().stream()
                 .map(value -> readOnlySuperType(model, value)).collect(Collectors.toList());
-        String base = interfaces.isEmpty() ? " : global::Vmf.Runtime.IReadOnlyModelView"
+        String base = interfaces.isEmpty() ? " : global::Mihosoft.Vmf.Runtime.IReadOnlyModelView"
                 : " : " + String.join(", ", interfaces);
         var constraints = parameters.stream().filter(parameter -> parameter.getBound() != null).map(parameter ->
                 "where " + CSharpRenderModel.identifier(parameter.getName(), model.getQualifiedName())
@@ -207,7 +207,7 @@ final class CSharpReadOnlyRenderModel {
         }
         String project = source.usesGetterContract(value) ? projectTrait(readOnly, "child") + (nullable.isEmpty() ? "!" : "")
                 : "child" + nullable + ".AsReadOnly()";
-        String initializer = "new global::Vmf.Runtime." + adapter + "<" + source.propertyValueTypeName(property) + nullable + ", "
+        String initializer = "new global::Mihosoft.Vmf.Runtime." + adapter + "<" + source.propertyValueTypeName(property) + nullable + ", "
                 + readOnly + nullable + ">(" + target + ", child => " + project + ")";
         String type = contract + "<" + readOnly + nullable + ">";
         if (CSharpRenderModel.isOrdinaryContainment(property)

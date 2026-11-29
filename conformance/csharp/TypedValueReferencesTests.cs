@@ -3,7 +3,7 @@ using System.Xml;
 using Eu.Mihosoft.Vmf.Conformance.Traits;
 using Eu.Mihosoft.Vmf.Conformance.Values;
 using Eu.Mihosoft.Vmf.Example.Workshops;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using YamlDotNet.Core;
 using TraitModels = Eu.Mihosoft.Vmf.Conformance.Traits.ModelSnapshot;

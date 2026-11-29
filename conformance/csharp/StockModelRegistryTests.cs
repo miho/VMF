@@ -1,4 +1,4 @@
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using Core = Eu.Mihosoft.Vmftest.Staticreflection;
 using Numeric = Eu.Mihosoft.Vmf.Conformance.Numeric;

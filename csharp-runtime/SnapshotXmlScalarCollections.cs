@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 public static partial class SnapshotXml
 {

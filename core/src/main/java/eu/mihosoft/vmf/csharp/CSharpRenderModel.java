@@ -341,7 +341,7 @@ final class CSharpRenderModel {
                 }
                 var sequence = new LinkedHashMap<>(rendered);
                 sequence.put(ownsKeyedSequence ? "promotedSequence" : "sequenceBase", true);
-                sequence.put("sequenceType", "global::Vmf.Runtime.IModelList<" + typeName(property.getValueType()) + "?>");
+                sequence.put("sequenceType", "global::Mihosoft.Vmf.Runtime.IModelList<" + typeName(property.getValueType()) + "?>");
                 sequence.put("sequenceGetter", getter);
                 rendered = Map.copyOf(sequence);
             }
@@ -461,7 +461,7 @@ final class CSharpRenderModel {
                     .map(property -> Map.of("modelName", CSharpSnapshotRenderModel.literal(property.getName()),
                             "member", propertyName(type, property))).collect(Collectors.toUnmodifiableList());
         if (!replayLists.isEmpty()) {
-            parent += (parent.isEmpty() ? " : " : ", ") + "global::Vmf.Runtime.IModelListReplayAccess";
+            parent += (parent.isEmpty() ? " : " : ", ") + "global::Mihosoft.Vmf.Runtime.IModelListReplayAccess";
         }
         var replayMembership = immutableType ? List.<Map<String, String>>of()
                 : type.getEffectiveProperties().stream().filter(CSharpRenderModel::hasScalarMembershipReplay)
@@ -470,19 +470,19 @@ final class CSharpRenderModel {
                             "collectionType", CSharpScalarCollections.mutableType(this, property)))
                     .collect(Collectors.toUnmodifiableList());
         if (!replayMembership.isEmpty()) {
-            parent += (parent.isEmpty() ? " : " : ", ") + "global::Vmf.Runtime.IModelScalarCollectionReplayAccess";
+            parent += (parent.isEmpty() ? " : " : ", ") + "global::Mihosoft.Vmf.Runtime.IModelScalarCollectionReplayAccess";
         }
         var companionAdapter = hierarchy.adapter(type);
         boolean addsGraphAccess = Boolean.TRUE.equals(companionAdapter.get("addGraphAccess"));
         if (!addsGraphAccess && ownedRoleRoots.contains(type)) {
-            parent += (parent.isEmpty() ? " : " : ", ") + "global::Vmf.Runtime.IModelGraphAccess";
+            parent += (parent.isEmpty() ? " : " : ", ") + "global::Mihosoft.Vmf.Runtime.IModelGraphAccess";
             addsGraphAccess = true;
         }
         if (!hasBase) {
             parent += (parent.isEmpty() ? " : " : ", ") + (immutableType
-                    ? "global::Vmf.Runtime.IImmutableModel"
-                    : "global::System.ComponentModel.INotifyPropertyChanged, global::Vmf.Runtime.IModelReadOnlyProjection"
-                        + ", global::Vmf.Runtime.IModelLinkAccess");
+                    ? "global::Mihosoft.Vmf.Runtime.IImmutableModel"
+                    : "global::System.ComponentModel.INotifyPropertyChanged, global::Mihosoft.Vmf.Runtime.IModelReadOnlyProjection"
+                        + ", global::Mihosoft.Vmf.Runtime.IModelLinkAccess");
         }
         var propertyChangedNames = immutableType ? List.<Map<String, String>>of()
                 : type.getEffectiveProperties().stream().filter(property -> !property.isCollection())
@@ -558,7 +558,7 @@ final class CSharpRenderModel {
             throw invalidName(owner.getQualifiedName(), getter, "conflicts with a projection accessor");
         }
         String value = objectAlternative ? "object?" : typeName(property.getValueType()) + "?";
-        String type = property.isCollection() ? "global::Vmf.Runtime.IModelList<" + value + ">" : value;
+        String type = property.isCollection() ? "global::Mihosoft.Vmf.Runtime.IModelList<" + value + ">" : value;
         return Map.of("name", name, "getter", getter, "type", type);
     }
 
@@ -597,7 +597,7 @@ final class CSharpRenderModel {
 
     private String owningChildAccess(Property property, String expression) {
         var use = property.getValueType();
-        return usesGetterContract(use) ? "((global::Vmf.Runtime.IModelGraphAccess)" + expression + ")" : expression;
+        return usesGetterContract(use) ? "((global::Mihosoft.Vmf.Runtime.IModelGraphAccess)" + expression + ")" : expression;
     }
 
     CSharpImmutableRenderModel getImmutable() {
@@ -783,7 +783,7 @@ final class CSharpRenderModel {
                 String element = target + (isOrdinaryContainment(property) ? "?" : "");
                 return Map.of("name", name, "containment", true, "container", false,
                         "initialized", false, "singular", !collection, "storage", storage,
-                        "valueType", target, "type", "global::Vmf.Runtime." + implementation + "<"
+                        "valueType", target, "type", "global::Mihosoft.Vmf.Runtime." + implementation + "<"
                                 + ownerType + ", " + element + ">");
             case CONTAINER:
                 return prepareContainer(target, name, property);
@@ -793,7 +793,7 @@ final class CSharpRenderModel {
                             + (isReciprocal(property) ? ", opposite: " + oppositeAccessor(property) : "") + ")";
                     return Map.of("name", name, "containment", false, "container", false,
                             "initialized", true, "initializer", initializer,
-                            "type", "global::Vmf.Runtime." + referenceCollectionName(property)
+                            "type", "global::Mihosoft.Vmf.Runtime." + referenceCollectionName(property)
                                     + "<" + target + ">");
                 }
                 if (isReciprocal(property)) {
@@ -801,7 +801,7 @@ final class CSharpRenderModel {
                             + ", opposite: " + oppositeAccessor(property) + ")";
                     return Map.of("name", name, "containment", false, "container", false, "reciprocal", true,
                             "initialized", true, "initializer", initializer, "storage", reciprocalStorage(name),
-                            "valueType", target, "type", "global::Vmf.Runtime.ReciprocalReference<" + target + ">");
+                            "valueType", target, "type", "global::Mihosoft.Vmf.Runtime.ReciprocalReference<" + target + ">");
                 }
                 return observedMember(ownerType, name, target + "?", property, runsHook);
             case SCALAR:
@@ -948,7 +948,7 @@ final class CSharpRenderModel {
         String childAccess = "child" + (ordinary ? "!" : "") + "." + childLink;
         String linkAccessor = "static child => " + childAccess;
         if (usesGetterContract(property.getValueType())) {
-            linkAccessor = "static child => child is global::Vmf.Runtime.IModelGraphAccess item ? item.VmfContainmentLink"
+            linkAccessor = "static child => child is global::Mihosoft.Vmf.Runtime.IModelGraphAccess item ? item.VmfContainmentLink"
                     + " : throw new global::System.ArgumentException(\"An owning role requires a mutable model.\", nameof(child))";
         } else if (!property.getOppositeName().isEmpty()) {
             Type childType = findType(property.getValueType().getModelType());

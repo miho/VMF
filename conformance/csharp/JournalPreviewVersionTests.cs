@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using YamlDotNet.Core;
 

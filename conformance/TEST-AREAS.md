@@ -48,7 +48,7 @@ every run early and makes its results useless.
 
 ## What the suite covers
 
-Measured on 2026-11-28 with `dotnet-coverage` (line coverage of `Vmf.Runtime`; each test method was also run
+Measured on 2026-11-28 with `dotnet-coverage` (line coverage of `Mihosoft.Vmf.Runtime`; each test method was also run
 alone), Stryker.NET (see above) and JaCoCo (generator lines reached while generating each model set):
 
 - **Runtime lines.** The suite covers 95.0% of the runtime's 9,415 coverable lines, the portable scenarios

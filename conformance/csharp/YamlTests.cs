@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 using Eu.Mihosoft.Vmf.Conformance.Immutables;
 using Eu.Mihosoft.Vmf.Conformance.Values;
 using Eu.Mihosoft.Vmf.Example.Workshops;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using YamlDotNet.Core;
 using Immutables = Eu.Mihosoft.Vmf.Conformance.Immutables.ModelSnapshot;

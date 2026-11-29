@@ -36,7 +36,7 @@ import java.util.stream.Collectors;
 
 /** Constructor and registry data for immutable VMF values. */
 final class CSharpImmutableRenderModel {
-    private static final String RUNTIME = "global::Vmf.Runtime.";
+    private static final String RUNTIME = "global::Mihosoft.Vmf.Runtime.";
     private static final String GENERIC = "global::System.Collections.Generic.";
     private static final String COLLECTIONS = RUNTIME + "ImmutableCollections.";
     private final CSharpRenderModel source;

@@ -30,7 +30,7 @@ import java.util.Map;
 
 /** Describes deferred inputs that generated mutable and immutable builders share. */
 final class CSharpNestedBuilderRenderModel {
-    private static final String RUNTIME = "global::Vmf.Runtime.";
+    private static final String RUNTIME = "global::Mihosoft.Vmf.Runtime.";
     private static final String GENERIC = "global::System.Collections.Generic.";
     private static final String LINQ = "global::System.Linq.Enumerable.";
 

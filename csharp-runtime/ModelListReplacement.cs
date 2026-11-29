@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Applies a full-range replacement to a writable VMF list.</summary>
 public static class ModelListReplacement

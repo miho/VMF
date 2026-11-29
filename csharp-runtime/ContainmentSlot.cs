@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Owns at most one child and participates in automatic reparenting.</summary>
 public sealed class ContainmentSlot<TParent, TChild> : IContainment, IContainmentCursorSlot

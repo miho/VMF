@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>The current model location and diagnostic sink supplied to a validation callback.</summary>
 public sealed class ValidationContext

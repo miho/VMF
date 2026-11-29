@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Xml;
 using YamlDotNet.Core;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>The transport format of a VMF document.</summary>
 public enum VmfDocumentFormat

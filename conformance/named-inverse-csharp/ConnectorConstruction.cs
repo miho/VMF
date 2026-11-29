@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 
 namespace Eu.Mihosoft.Vmf.Conformance.Namedinverse;
 

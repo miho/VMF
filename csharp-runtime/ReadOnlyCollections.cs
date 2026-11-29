@@ -1,6 +1,6 @@
 using System.Collections;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>A live, read-only projection of an ordered model collection.</summary>
 public sealed class ReadOnlyList<TSource, TView> : IReadOnlyList<TView>, IModelListObservation<TView>, IModelListProjection

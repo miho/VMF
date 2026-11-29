@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Validates complete keyed containment inputs before a builder or model applies them.</summary>
 public static class ContainmentKeys

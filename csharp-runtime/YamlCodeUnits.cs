@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 // Jackson represents isolated Java Character values with whole-scalar \u escapes.
 // YamlDotNet validates Unicode scalars, so pass these code units through temporarily.

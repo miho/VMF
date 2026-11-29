@@ -2,7 +2,7 @@ using System.Collections;
 using Builders = Eu.Mihosoft.Vmftest.Builders;
 using Ends = Eu.Mihosoft.Vmftest.Referenceends;
 using Equality = Eu.Mihosoft.Vmftest.Equals;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 
 namespace Vmf.CSharp.Conformance;

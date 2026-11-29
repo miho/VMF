@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 public sealed partial class ContainmentList<TParent, TChild> : IModelList<TChild>, IModelListObservation<TChild>,
     IOrdinaryModelListMembership<TChild>, IModelListReplacement<TChild>, IModelListPredicateRemoval<TChild>

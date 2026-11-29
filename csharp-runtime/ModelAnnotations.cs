@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>An annotation exposed by the generated model reflection API.</summary>
 public sealed record ModelAnnotation(string Key, string Value)

@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>The initial properties of an object first introduced by a journal edit.</summary>
 public sealed class JournalCreation

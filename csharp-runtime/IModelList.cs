@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>A live model sequence as exposed by a parent whose concrete owner supplies its relationship semantics.</summary>
 public interface IModelList<T> : IList<T>, IReadOnlyList<T>

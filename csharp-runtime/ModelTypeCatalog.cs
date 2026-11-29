@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>A model declaration or a portable value used in a model type signature.</summary>
 public enum ModelValueKind

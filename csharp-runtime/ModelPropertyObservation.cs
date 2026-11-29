@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>An old and new value delivered directly by a modeled property.</summary>
 public sealed class ModelPropertyNotification

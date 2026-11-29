@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Copies and compares collections used by immutable VMF values.</summary>
 public static class ImmutableCollections

@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 using Eu.Mihosoft.Vmftest.Propertyorder;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 
 namespace Vmf.CSharp.Conformance;

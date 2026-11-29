@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Eu.Mihosoft.Vmf.Conformance.Immutables;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 
 namespace Vmf.CSharp.Conformance;

@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>A fixed group of edits already applied to the live model.</summary>
 public sealed class ModelTransaction

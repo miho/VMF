@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Eu.Mihosoft.Vmf.Conformance.Externalbinding.Host;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 
 namespace Vmf.CSharp.Conformance
 {

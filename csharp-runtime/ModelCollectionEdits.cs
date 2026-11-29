@@ -1,6 +1,6 @@
 using System.Collections.Frozen;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEqualityComparer<T> comparer,
     ModelChangeKind kind, bool isModelReference, int upperBound = -1, bool unique = false)

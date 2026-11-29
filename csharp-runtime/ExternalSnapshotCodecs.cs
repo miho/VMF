@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Supplies the XML element content representation of an external snapshot value.</summary>
 /// <remarks>The surrounding element belongs to the model. Its children and text can encode the external value.

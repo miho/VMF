@@ -1,5 +1,5 @@
 using Eu.Mihosoft.Vmf.Conformance.Values;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using BehaviorModels = Eu.Mihosoft.Vmf.Conformance.Behavior.ModelSnapshot;
 using ValueModels = Eu.Mihosoft.Vmf.Conformance.Values.ModelSnapshot;

@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using System.Xml;
 using System.Xml.Linq;
 using Eu.Mihosoft.Vmf.Conformance.Hosts;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 
 namespace Eu.Mihosoft.Vmf.Conformance.Hosts
 {

@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Recognizes immutable model contracts generated before the native marker was emitted.</summary>
 internal static class LegacyImmutableModel

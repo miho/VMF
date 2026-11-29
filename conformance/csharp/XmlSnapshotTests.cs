@@ -4,7 +4,7 @@ using System.Xml.Linq;
 using Eu.Mihosoft.Vmf.Conformance.Immutables;
 using Eu.Mihosoft.Vmf.Conformance.Values;
 using Eu.Mihosoft.Vmf.Example.Workshops;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Values = Eu.Mihosoft.Vmf.Conformance.Values.ModelSnapshot;
 using ImmutableModels = Eu.Mihosoft.Vmf.Conformance.Immutables.ModelSnapshot;
 using WorkshopModels = Eu.Mihosoft.Vmf.Example.Workshops.ModelSnapshot;

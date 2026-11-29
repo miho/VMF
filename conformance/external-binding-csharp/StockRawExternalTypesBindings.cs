@@ -1,6 +1,6 @@
 using System.Collections;
 using System.Text.Json;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 
 namespace Eu.Mihosoft.Vmftest.Externaltypes.Host
 {

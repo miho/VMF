@@ -1,4 +1,4 @@
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Associates live features with exact owner instances, including read-only views.</summary>
 public sealed class FeatureAttachments

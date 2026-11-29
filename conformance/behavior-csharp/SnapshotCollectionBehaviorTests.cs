@@ -1,5 +1,5 @@
 using Eu.Mihosoft.Vmf.Conformance.Behavior;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 
 namespace Vmf.CSharp.Conformance;

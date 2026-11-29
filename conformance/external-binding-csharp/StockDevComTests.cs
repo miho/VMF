@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using System.Xml;
 using Eu.Mihosoft.Vmftest.Complex.Devcom;
 using Eu.Mihosoft.Vmftest.Complex.Devcom.Host;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 
 namespace Vmf.CSharp.Conformance;

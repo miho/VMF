@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using Eu.Mihosoft.Vmf.Conformance.Values;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 
 namespace Vmf.CSharp.Conformance;

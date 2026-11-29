@@ -17,7 +17,7 @@ import static eu.mihosoft.vmf.csharp.CSharpSnapshotRenderModel.literal;
 
 /** Emits static metadata from the resolved declarations without constructing a model object. */
 final class CSharpTypeMetadataRenderModel {
-    private static final String RUNTIME = "global::Vmf.Runtime.";
+    private static final String RUNTIME = "global::Mihosoft.Vmf.Runtime.";
 
     private final ResolvedModel model;
     private final CSharpRenderModel names;

@@ -1,5 +1,5 @@
 using Eu.Mihosoft.Vmftest.Collectioncontract;
-using Vmf.Runtime;
+using Mihosoft.Vmf.Runtime;
 using Xunit;
 using Ordinary = Eu.Mihosoft.Vmf.Conformance.Ordinarycontainment;
 using Stock = Eu.Mihosoft.Vmftest.Setteridentity;

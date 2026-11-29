@@ -1,6 +1,6 @@
 using System.Collections;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>A live, editable unordered containment set shared by mutable views of an owning model.</summary>
 public interface IContainmentSet<TChild> : IReadOnlyReferenceSet<TChild> where TChild : class

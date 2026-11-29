@@ -1,6 +1,6 @@
 using System.Collections;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Selects which model edges and occurrences a traversal visits.</summary>
 public enum ModelTraversalStrategy

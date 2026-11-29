@@ -1,6 +1,6 @@
 using System.Collections;
 
-namespace Vmf.Runtime;
+namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>An ordered sequence of non-owning model references that can repeat an object or contain null.</summary>
 public sealed class ReferenceList<T> : IModelList<T?>, IJournalSequence, IModelListObservation<T?>,

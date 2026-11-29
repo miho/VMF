@@ -1,6 +1,6 @@
     public ${type.builder.modifier}static Builder NewBuilder() => new();
 
-    public ${type.builder.modifier}sealed class Builder : global::Vmf.Runtime.IModelBuilder<${type.builder.type}>
+    public ${type.builder.modifier}sealed class Builder : global::Mihosoft.Vmf.Runtime.IModelBuilder<${type.builder.type}>
     {
 #if(!$type.builder.copy.isEmpty() && $type.builder.copy.hasCollections)
         private bool __vmfAppendCollections = true;
@@ -89,11 +89,11 @@
             }
 #if($property.orderedKeyed)
             var prepared = ${property.create};
-            prepared.AddRange(global::Vmf.Runtime.ContainmentKeys.RequireNonNullEntries(${property.field}));
-            prepared.AddRange(global::Vmf.Runtime.ContainmentKeys.RequireNonNullEntries(values));
+            prepared.AddRange(global::Mihosoft.Vmf.Runtime.ContainmentKeys.RequireNonNullEntries(${property.field}));
+            prepared.AddRange(global::Mihosoft.Vmf.Runtime.ContainmentKeys.RequireNonNullEntries(values));
             ${property.field} = ${property.stagedValues};
 #else
-            With${property.name}(global::Vmf.Runtime.ContainmentKeys.RequireNonNullEntries(
+            With${property.name}(global::Mihosoft.Vmf.Runtime.ContainmentKeys.RequireNonNullEntries(
                 global::System.Linq.Enumerable.Concat(${property.field}, values)));
 #end
 #else
