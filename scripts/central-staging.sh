@@ -19,6 +19,7 @@ ARTIFACTS="vmf vmf-runtime vmf-gradle-plugin eu.mihosoft.vmf.gradle.plugin vmf-j
 props_file() {
   PROPS="${VMF_PUBLISH_PROPS:-/f/gradle.properties}"
   [ -f "$PROPS" ] || { echo "credentials file not found: $PROPS (mount the drive or set VMF_PUBLISH_PROPS)" >&2; exit 2; }
+  [ -r "$PROPS" ] || { echo "credentials file not readable: $PROPS (on Windows, use scripts/publish-central.ps1)" >&2; exit 2; }
 }
 
 bearer() {

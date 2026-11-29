@@ -61,10 +61,15 @@ with VMF-Text on 2026-10-20: two snapshot pushes left the organization's
 numbers in the Usage Center unchanged; snapshots are listed under a separate
 `eu.mihosoft.snapshots` row).
 
-Publish a snapshot from a clean `main` whose `sh ./build-and-test-all.sh` is
-green:
+Publish a snapshot from a clean `main` whose `build-and-test-all` is green:
+
+```powershell
+# Windows (PowerShell):
+.\scripts\publish-central.ps1
+```
 
 ```sh
+# Linux / macOS:
 sh scripts/publish-central.sh
 ```
 
@@ -207,13 +212,23 @@ after publication.
 NuGet.org and npm versions are immutable — instead of a mutable `-SNAPSHOT`, publish SemVer 2.0 prereleases such as `0.5.0-preview.1`, `0.5.0-preview.2`, etc. (marked **Prerelease** on NuGet and tagged `--tag next` on npm, so default installs are unaffected):
 
 - **Dry-run locally (no upload):**
+  ```powershell
+  # Windows (PowerShell):
+  .\scripts\publish-runtimes.ps1 -Version 0.5.0-preview.1
+  ```
   ```sh
+  # Linux / macOS:
   sh scripts/publish-runtimes.sh dry-run --version 0.5.0-preview.1
   ```
 - **GitHub Actions (`Publish Target Runtimes`):**
   Run **workflow_dispatch** on `main` with `prerelease_version=0.5.0-preview.1` and `dry_run=true` first (inspect the uploaded artifacts), then re-run with `dry_run=false`.
 - **Bootstrap first npm prerelease from CLI (once, so the package exists on npm for Trusted Publishing):**
+  ```powershell
+  # Windows (PowerShell — uses `npm login` session or npm.token / NPM_TOKEN):
+  .\scripts\publish-runtimes.ps1 -Mode npm -Version 0.5.0-preview.1 -NpmTag next
+  ```
   ```sh
+  # Linux / macOS:
   sh scripts/publish-runtimes.sh npm --version 0.5.0-preview.1 --tag next
   ```
 
