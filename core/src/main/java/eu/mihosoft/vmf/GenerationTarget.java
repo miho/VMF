@@ -27,5 +27,6 @@ package eu.mihosoft.vmf;
 public enum GenerationTarget {
     JAVA,
     CSHARP,
-    TYPESCRIPT
+    TYPESCRIPT,
+    PYTHON
 }

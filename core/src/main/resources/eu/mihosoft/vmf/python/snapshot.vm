@@ -1,0 +1,85 @@
+class ModelSnapshot:
+    registry: _vmf_typing.ClassVar[vmf.SnapshotRegistry] = vmf.SnapshotRegistry(
+        (
+#foreach($type in $registrations)
+            vmf.SnapshotType(
+                wire_name=${type.wireName},
+                runtime_type=${type.name},
+                create=lambda: ${type.name}(),
+                properties=(
+#foreach($property in $type.properties)
+                    vmf.SnapshotProperty(
+                        wire_name=${property.wireName},
+                        kind="${property.kind}",
+                        ${property.getter},
+                        ${property.data},
+                        ${property.mutator},
+                    ),
+#end
+                ),
+                write_type=${type.writeType},
+#if($type.immutable)
+                immutable=True,
+                create_with=lambda values: ${type.name}(**values),
+#end
+                equality=${type.equality},
+            ),
+#end
+        ),
+        {
+#foreach($alias in $aliases)
+            ${alias.name}: ${alias.target},
+#end
+        },
+    )
+
+    @classmethod
+    def write(cls, root: object) -> str:
+        return vmf.SnapshotJson.write(root, cls.registry)
+
+    @classmethod
+    def read(cls, json_text: str, root_type: type[_vmf_typing.Any]) -> _vmf_typing.Any:
+        return vmf.SnapshotJson.read(json_text, root_type, cls.registry)
+
+    @classmethod
+    def write_plain(
+        cls,
+        root: _vmf_typing.Any,
+        root_type: type[_vmf_typing.Any],
+        references: _vmf_typing.Literal["reject", "omit"] = "reject",
+    ) -> str:
+        return vmf.SnapshotJson.write_plain(root, root_type, cls.registry, references)
+
+    @classmethod
+    def read_plain(cls, json_text: str, root_type: type[_vmf_typing.Any]) -> _vmf_typing.Any:
+        return vmf.SnapshotJson.read_plain(json_text, root_type, cls.registry)
+
+    @classmethod
+    def traverse(
+        cls,
+        root: object,
+        strategy: vmf.ModelTraversalStrategy = "unique_node",
+    ) -> _vmf_collections_abc.Iterator[object]:
+        return vmf.traverse(root, cls.registry, strategy)
+
+    @classmethod
+    def visit(
+        cls,
+        root: object,
+        on_enter: _vmf_typing.Callable[[object], None],
+        on_exit: _vmf_typing.Callable[[object], None],
+        strategy: vmf.ModelTraversalStrategy = "unique_node",
+    ) -> None:
+        vmf.visit(root, cls.registry, on_enter, on_exit, strategy)
+
+    @classmethod
+    def open_containment_cursor(cls, root: object) -> vmf.ModelGraphCursor:
+        return vmf.open_containment_cursor(root, cls.registry)
+
+    @classmethod
+    def open_graph_cursor(
+        cls,
+        root: object,
+        strategy: vmf.ModelTraversalStrategy = "unique_node",
+    ) -> vmf.ModelGraphCursor:
+        return vmf.open_graph_cursor(root, cls.registry, strategy)

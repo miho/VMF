@@ -6,14 +6,15 @@ on:
       target:
         description: 'Which target runtime(s) to publish'
         required: true
-        default: 'both'
+        default: 'all'
         type: choice
         options:
-          - both
+          - all
           - nuget
           - npm
+          - pypi
       dry_run:
-        description: 'Pack and verify without uploading to NuGet or npm'
+        description: 'Pack and verify without uploading to NuGet, npm, or PyPI'
         required: true
         default: true
         type: boolean
@@ -67,6 +68,10 @@ jobs:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
 
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
       - name: Resolve and validate runtime version
         id: meta
         env:
@@ -98,7 +103,7 @@ jobs:
           case "$version" in
             *-SNAPSHOT)
               if [ "$DRY_RUN" != "true" ]; then
-                echo "::error::Refusing to publish -SNAPSHOT version '$version' to NuGet/npm. Provide prerelease_version (e.g. 0.5.0-preview.1) or run from a release tag."
+                echo "::error::Refusing to publish -SNAPSHOT version '$version' to NuGet/npm/PyPI. Provide prerelease_version (e.g. 0.5.0-preview.1) or run from a release tag."
                 exit 1
               fi
               [ -n "$tag" ] || tag="next"
@@ -108,15 +113,18 @@ jobs:
               ;;
           esac
 
+          pep440_version=$(python python-runtime/build_wheel.py --pep440 "$version")
+
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "pep440_version=$pep440_version" >> "$GITHUB_OUTPUT"
           echo "gradle_arg=$gradle_arg" >> "$GITHUB_OUTPUT"
           echo "npm_tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "Resolved runtime version: $version (npm_tag=${tag:-latest}, dry_run=$DRY_RUN)"
+          echo "Resolved runtime version: $version (pep440=$pep440_version, npm_tag=${tag:-latest}, dry_run=$DRY_RUN)"
 
-      - name: Pack C# and TypeScript runtimes
+      - name: Pack C#, TypeScript, and Python runtimes
         env:
           GRADLE_ARG: ${{ steps.meta.outputs.gradle_arg }}
-        run: ./gradlew --no-daemon --console=plain :vmf:packCSharpRuntime :vmf:packTypeScriptRuntime $GRADLE_ARG
+        run: ./gradlew --no-daemon --console=plain :vmf:packCSharpRuntime :vmf:packTypeScriptRuntime :vmf:packPythonRuntime $GRADLE_ARG
 
       - name: Inspect packed artifacts
         run: ls -lh core/build/target-runtimes/
@@ -130,7 +138,7 @@ jobs:
           retention-days: 7
 
       - name: Dry-run npm publish
-        if: inputs.dry_run && (inputs.target == 'npm' || inputs.target == 'both')
+        if: inputs.dry_run && (inputs.target == 'npm' || inputs.target == 'all')
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           NPM_TAG: ${{ steps.meta.outputs.npm_tag }}
@@ -142,8 +150,22 @@ jobs:
             npm publish "$tgz" --access public --dry-run
           fi
 
+      - name: Dry-run PyPI wheel validation
+        if: inputs.dry_run && (inputs.target == 'pypi' || inputs.target == 'all')
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          PEP440_VERSION: ${{ steps.meta.outputs.pep440_version }}
+        run: |
+          whl="core/build/target-runtimes/mihosoft_vmf_runtime-${PEP440_VERSION}-py3-none-any.whl"
+          python python-runtime/build_wheel.py --verify "$whl" --version "$VERSION"
+          python -m pip install --quiet twine
+          python -m twine check --strict "$whl"
+          python -m venv /tmp/vmf-wheel-smoke
+          /tmp/vmf-wheel-smoke/bin/pip install --quiet --no-deps "$whl"
+          /tmp/vmf-wheel-smoke/bin/python -c "import vmf_runtime; assert vmf_runtime.__version__ == '${PEP440_VERSION}'; print('Installed wheel OK:', vmf_runtime.__version__)"
+
       - name: NuGet Trusted Publishing login (OIDC)
-        if: (!inputs.dry_run) && (inputs.target == 'nuget' || inputs.target == 'both')
+        if: (!inputs.dry_run) && (inputs.target == 'nuget' || inputs.target == 'all')
         uses: NuGet/login@v1
         id: nuget-login
         with:
@@ -151,7 +173,7 @@ jobs:
           user: miho
 
       - name: Push Mihosoft.Vmf.Runtime to NuGet.org
-        if: (!inputs.dry_run) && (inputs.target == 'nuget' || inputs.target == 'both')
+        if: (!inputs.dry_run) && (inputs.target == 'nuget' || inputs.target == 'all')
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
@@ -164,7 +186,7 @@ jobs:
           fi
 
       - name: Publish @mihosoft/vmf-runtime to npm (OIDC Trusted Publishing)
-        if: (!inputs.dry_run) && (inputs.target == 'npm' || inputs.target == 'both')
+        if: (!inputs.dry_run) && (inputs.target == 'npm' || inputs.target == 'all')
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           NPM_TAG: ${{ steps.meta.outputs.npm_tag }}
@@ -175,3 +197,22 @@ jobs:
           else
             npm publish "$tgz" --access public --provenance
           fi
+
+      - name: Stage Python wheel for PyPI
+        if: (!inputs.dry_run) && (inputs.target == 'pypi' || inputs.target == 'all')
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          PEP440_VERSION: ${{ steps.meta.outputs.pep440_version }}
+        run: |
+          whl="core/build/target-runtimes/mihosoft_vmf_runtime-${PEP440_VERSION}-py3-none-any.whl"
+          python python-runtime/build_wheel.py --verify "$whl" --version "$VERSION"
+          rm -rf core/build/pypi-dist
+          mkdir -p core/build/pypi-dist
+          cp "$whl" core/build/pypi-dist/
+
+      - name: Publish mihosoft-vmf-runtime to PyPI (OIDC Trusted Publishing)
+        if: (!inputs.dry_run) && (inputs.target == 'pypi' || inputs.target == 'all')
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: core/build/pypi-dist/
+          skip-existing: true

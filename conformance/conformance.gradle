@@ -675,3 +675,33 @@ tasks.register('verifyTypeScriptStockModels', Exec) {
     commandLine 'node', rootProject.file('conformance/portable/typescript/node_modules/typescript/bin/tsc').absolutePath,
             '-p', stockTypeScript.file('tsconfig.json').asFile.absolutePath
 }
+
+// The same stock packages for Python: generated, byte-compiled, and imported cleanly against vmf_runtime.
+def stockPython = conformance.dir('stock-python')
+def stockPythonGenerated = stockPython.dir('build/generated')
+def generatePythonStockModels = tasks.register('generatePythonStockModels', GenerateConformanceModelTask) {
+    dependsOn compileStockGenerator
+    classpath = files(stockClasses) + modelClasspath
+    mainClass = 'eu.mihosoft.vmf.conformance.GenerateStockModels'
+    args 'python', rootProject.projectDir.absolutePath, stockPythonGenerated.asFile.absolutePath,
+            stockPackages.asFile.absolutePath
+    inputs.file stockPackages
+    inputs.files stockSources
+    outputs.dir stockPythonGenerated
+    doFirst {
+        fileSystemOperations.delete { delete(stockPythonGenerated) }
+    }
+}
+tasks.register('verifyPythonStockModels', Exec) {
+    group = 'verification'
+    description = 'Generates Python from every test-suite and vmf-jackson model package, compiles, and imports it.'
+    dependsOn generatePythonStockModels
+    workingDir stockPython.asFile
+    environment 'PYTHONPATH', [
+            rootProject.file('python-runtime/src').absolutePath,
+            stockPythonGenerated.asFile.absolutePath,
+            stockPython.dir('hosts').asFile.absolutePath,
+    ].join(File.pathSeparator)
+    environment 'PYTHONDONTWRITEBYTECODE', '1'
+    commandLine resolvePythonExecutable(), 'verify.py', stockPythonGenerated.asFile.absolutePath
+}

@@ -146,8 +146,8 @@ class VMFSourceVirtualDirectoryImpl implements VMFSourceVirtualDirectory, HasPub
 
 class VMFPluginExtension {
     /**
-     * Languages to generate besides Java: 'csharp' and 'typescript'. The sources of a source set are written to
-     * build/generated-src/vmf-&lt;source set&gt;-&lt;language&gt;; Java is always generated.
+     * Languages to generate besides Java: 'csharp', 'typescript', and 'python'. The sources of a source set are
+     * written to build/generated-src/vmf-&lt;source set&gt;-&lt;language&gt;; Java is always generated.
      */
     List<String> targets = []
 }
@@ -260,6 +260,7 @@ class VMFPlugin implements Plugin<Project> {
                         // the sources of the other target languages, next to the Java sources
                         final File csharpDirectory = new File(outputDirectoryName + "-csharp")
                         final File typescriptDirectory = new File(outputDirectoryName + "-typescript")
+                        final File pythonDirectory = new File(outputDirectoryName + "-python")
 
                         final String outputDirectoryNameModelDef =
                                 project.layout.buildDirectory.get().asFile.absolutePath + "/vmf-modeldef-compiled/vmf-" + sourceSet.getName();
@@ -310,9 +311,11 @@ class VMFPlugin implements Plugin<Project> {
                                 vmfTask._targets.set(project.provider { CompileVMFTask.targetsOf(extension.targets) })
                                 vmfTask._csharpOutputFolder = csharpDirectory
                                 vmfTask._typescriptOutputFolder = typescriptDirectory
+                                vmfTask._pythonOutputFolder = pythonDirectory
                                 vmfTask._targetOutputFolders.from(project.provider {
                                     CompileVMFTask.targetsOf(extension.targets).collect { target ->
-                                        target == 'csharp' ? csharpDirectory : typescriptDirectory
+                                        target == 'csharp' ? csharpDirectory
+                                                : target == 'typescript' ? typescriptDirectory : pythonDirectory
                                     }
                                 })
                                 vmfTask.dependsOn(compileVMFModelDefTask)
@@ -339,7 +342,7 @@ class VMFPlugin implements Plugin<Project> {
                                 outputDirectoryModelDef.listFiles().each {
                                     f -> f.deleteDir()
                                 }
-                                [csharpDirectory, typescriptDirectory].each { directory ->
+                                [csharpDirectory, typescriptDirectory, pythonDirectory].each { directory ->
                                     directory.listFiles().each { f -> f.deleteDir() }
                                 }
                             }
@@ -401,7 +404,7 @@ class CompileVMFTask extends DefaultTask {
     @InputFiles
     FileCollection _vmfClassPath
 
-    /** Languages to generate besides Java: 'csharp', 'typescript'. */
+    /** Languages to generate besides Java: 'csharp', 'typescript', 'python'. */
     @Input
     final ListProperty<String> _targets = project.objects.listProperty(String)
 
@@ -410,6 +413,9 @@ class CompileVMFTask extends DefaultTask {
 
     @Internal
     File _typescriptOutputFolder
+
+    @Internal
+    File _pythonOutputFolder
 
     /** The output folders of the requested languages besides Java. */
     @OutputDirectories
@@ -423,8 +429,8 @@ class CompileVMFTask extends DefaultTask {
             if (name == 'java') {
                 continue
             }
-            if (name != 'csharp' && name != 'typescript') {
-                throw new GradleException("Unknown VMF target '" + entry + "': use 'csharp' or 'typescript'")
+            if (name != 'csharp' && name != 'typescript' && name != 'python') {
+                throw new GradleException("Unknown VMF target '" + entry + "': use 'csharp', 'typescript', or 'python'")
             }
             if (!result.contains(name)) {
                 result.add(name)
@@ -516,14 +522,15 @@ class CompileVMFTask extends DefaultTask {
             )
 
             for (String target : _targets.get()) {
-                File folder = target == 'csharp' ? _csharpOutputFolder : _typescriptOutputFolder
+                File folder = target == 'csharp' ? _csharpOutputFolder
+                        : target == 'typescript' ? _typescriptOutputFolder : _pythonOutputFolder
                 println(" -> generating " + target + " code for vmf model in package: " + vmfModelPath)
                 def targetType
                 try {
                     targetType = classLoader.loadClass("eu.mihosoft.vmf.GenerationTarget")
                 } catch (ClassNotFoundException e) {
                     throw new GradleException("This VMF version generates Java only; '" + target
-                            + "' needs a VMF version with C# and TypeScript support", e)
+                            + "' needs a VMF version with multi-target support", e)
                 }
                 vmfClass.generate(Enum.valueOf(targetType, target.toUpperCase(Locale.ROOT)), folder, classLoader,
                         vmfModelPath)

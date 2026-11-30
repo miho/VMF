@@ -55,8 +55,8 @@ public class Test {
 
     @org.junit.Test
     public void targetsSelectTheLanguagesBesidesJava() {
-        assertEquals(java.util.Arrays.asList("csharp", "typescript"),
-                CompileVMFTask.targetsOf(java.util.Arrays.asList("CSharp", "java", " typescript ", "csharp")));
+        assertEquals(java.util.Arrays.asList("csharp", "typescript", "python"),
+                CompileVMFTask.targetsOf(java.util.Arrays.asList("CSharp", "java", " typescript ", "Python", "csharp")));
         Project project = ProjectBuilder.builder().build();
         project.getPlugins().apply("eu.mihosoft.vmf");
         assertTrue(project.getExtensions().getByType(VMFPluginExtension.class).getTargets().isEmpty());

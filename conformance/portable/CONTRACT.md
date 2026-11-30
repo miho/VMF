@@ -1,7 +1,7 @@
 # Portable VMF contract
 
 A VMF model is declared once, as Java interfaces. This contract says what every generated target language
-(Java, C#, TypeScript, ...) must do with such a model so that the model can be recreated in that language
+(Java, C#, TypeScript, Python, ...) must do with such a model so that the model can be recreated in that language
 and behaves the same way where it matters.
 
 The contract is about **what the model looks like after an edit**, not about how or when an implementation
@@ -53,6 +53,7 @@ must hold; the mapping says how to reach it in that language.
 - [Java](../../docs/targets/java.md) (the reference)
 - [C#](../../docs/targets/csharp.md)
 - [TypeScript](../../docs/targets/typescript.md)
+- [Python](../../docs/targets/python.md)
 
 ## Core
 
@@ -207,7 +208,7 @@ back to the container (its opposite).
   mode, and content equality (Q1) remains available as an operation. The target's language mapping says so.
 
 A target claims `equality-modes` (N1, N2) or `identity-equality` (N1, N3), whichever its language allows.
-Java and C# claim `equality-modes`. TypeScript claims `identity-equality`: JavaScript has no equality that a
+Java, C#, and Python claim `equality-modes`. TypeScript claims `identity-equality`: JavaScript has no equality that a
 class can define; `===`, `Map` and `Set` compare objects by identity.
 
 ## JSON (optional)

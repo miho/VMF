@@ -33,6 +33,8 @@ import eu.mihosoft.vmf.core.ExternalType;
 @Annotation(key = "vmf:csharp:external-type", value = "System.Collections.ArrayList")
 @Annotation(key = "vmf:typescript:external-type", value = "JavaList")
 @Annotation(key = "vmf:typescript:external-module", value = "@vmftest/hosts")
+@Annotation(key = "vmf:python:external-type", value = "JavaList")
+@Annotation(key = "vmf:python:external-module", value = "vmftest_hosts")
 interface List {
 
 }
@@ -41,6 +43,8 @@ interface List {
 @Annotation(key = "vmf:csharp:external-type", value = "Eu.Mihosoft.Vmftest.Externaltypes.Host.ModelAction")
 @Annotation(key = "vmf:typescript:external-type", value = "ModelAction")
 @Annotation(key = "vmf:typescript:external-module", value = "@vmftest/hosts")
+@Annotation(key = "vmf:python:external-type", value = "ModelAction")
+@Annotation(key = "vmf:python:external-module", value = "vmftest_hosts")
 interface MyAction {
 
 }
@@ -56,6 +60,8 @@ interface MyType {
 @Annotation(key = "vmf:csharp:external-type", value = "Eu.Mihosoft.Vmftest.Externaltypes.Host.Image")
 @Annotation(key = "vmf:typescript:external-type", value = "Image")
 @Annotation(key = "vmf:typescript:external-module", value = "@vmftest/hosts")
+@Annotation(key = "vmf:python:external-type", value = "Image")
+@Annotation(key = "vmf:python:external-module", value = "vmftest_hosts")
 interface Image {
 
 }
@@ -64,6 +70,8 @@ interface Image {
 @Annotation(key = "vmf:csharp:external-type", value = "Eu.Mihosoft.Vmftest.Externaltypes.Host.BufferedImage")
 @Annotation(key = "vmf:typescript:external-type", value = "BufferedImage")
 @Annotation(key = "vmf:typescript:external-module", value = "@vmftest/hosts")
+@Annotation(key = "vmf:python:external-type", value = "BufferedImage")
+@Annotation(key = "vmf:python:external-module", value = "vmftest_hosts")
 interface BufferedImage { }
 
 interface Model {

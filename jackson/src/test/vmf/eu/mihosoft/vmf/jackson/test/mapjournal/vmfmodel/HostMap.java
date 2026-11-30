@@ -7,4 +7,6 @@ import eu.mihosoft.vmf.core.ExternalType;
 @Annotation(key = "vmf:csharp:external-type", value = "Eu.Mihosoft.Vmf.Conformance.Hosts.JavaMap")
 @Annotation(key = "vmf:typescript:external-type", value = "JavaMap")
 @Annotation(key = "vmf:typescript:external-module", value = "@vmftest/hosts")
+@Annotation(key = "vmf:python:external-type", value = "JavaMap")
+@Annotation(key = "vmf:python:external-module", value = "vmftest_hosts")
 interface Map { }

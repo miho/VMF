@@ -31,6 +31,7 @@ import eu.mihosoft.vmf.core.io.IOUtils;
 import eu.mihosoft.vmf.core.io.Resource;
 import eu.mihosoft.vmf.core.io.ResourceSet;
 import eu.mihosoft.vmf.csharp.CSharpGenerator;
+import eu.mihosoft.vmf.python.PythonGenerator;
 import eu.mihosoft.vmf.typescript.TypeScriptGenerator;
 import io.github.classgraph.ClassGraph;
 
@@ -103,6 +104,9 @@ public class VMF {
                 break;
             case TYPESCRIPT:
                 TypeScriptGenerator.generate(output, interfaces);
+                break;
+            case PYTHON:
+                PythonGenerator.generate(output, interfaces);
                 break;
             default:
                 throw new IllegalArgumentException("Unsupported generation target: " + target);

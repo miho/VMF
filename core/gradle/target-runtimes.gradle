@@ -1,8 +1,10 @@
-// Packages of the C# and TypeScript runtimes that generated code depends on.
-// By default both carry VMF's publication.version; pass -PvmfRuntimeVersion=<semver-prerelease>
-// (e.g. 0.5.0-preview.1) to pack an immutable NuGet/npm prerelease from a -SNAPSHOT branch
+// Packages of the C#, TypeScript, and Python runtimes that generated code depends on.
+// By default all carry VMF's publication.version; pass -PvmfRuntimeVersion=<semver-prerelease>
+// (e.g. 0.5.0-preview.1) to pack an immutable NuGet/npm/PyPI prerelease from a -SNAPSHOT branch
 // without mutating tracked files. Publishing is done via scripts/publish-runtimes.sh or
 // .github/workflows/publish-runtimes.yml, never by these tasks.
+
+apply from: rootProject.file('core/gradle/python-toolchain.gradle')
 
 def runtimePackages = layout.buildDirectory.dir('target-runtimes')
 def explicitRuntimeVersion = providers.gradleProperty('vmfRuntimeVersion').orNull
@@ -82,6 +84,32 @@ tasks.register('packTypeScriptRuntime', Exec) {
             if (declared != runtimeVersion) {
                 throw new GradleException("typescript-runtime/package.json has version ${declared}, VMF is ${runtimeVersion}")
             }
+        }
+        output.mkdirs()
+    }
+}
+
+tasks.register('packPythonRuntime', Exec) {
+    group = 'vmf'
+    description = 'Packs the Python runtime (mihosoft-vmf-runtime) as a wheel in build/target-runtimes.'
+    def output = runtimePackages.get().asFile
+    def runtimeVersion = explicitRuntimeVersion ?: project.version.toString()
+    def pep440Version = semverToPep440(runtimeVersion)
+    def sourceDir = rootProject.file('python-runtime')
+    workingDir sourceDir
+    def argsList = [resolvePythonExecutable(), 'build_wheel.py', '--output', output.absolutePath, '--version', runtimeVersion]
+    if (explicitRuntimeVersion == null) {
+        argsList.add('--check-declared')
+    }
+    commandLine argsList
+    inputs.files fileTree(sourceDir) {
+        exclude '**/__pycache__/**', '**/*.pyc', 'dist/**', 'build/**', '*.egg-info/**'
+    }
+    inputs.property 'version', runtimeVersion
+    outputs.file new File(output, "mihosoft_vmf_runtime-${pep440Version}-py3-none-any.whl")
+    doFirst {
+        if (explicitRuntimeVersion != null && !explicitRuntimeVersion.contains('-')) {
+            throw new GradleException("vmfRuntimeVersion override must be a SemVer prerelease (containing '-'), got '${explicitRuntimeVersion}'")
         }
         output.mkdirs()
     }

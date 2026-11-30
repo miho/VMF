@@ -49,6 +49,8 @@ public final class PortableCapabilities {
     enum Profile {
         /** The TypeScript generator: the portable core contract without language-specific extras. */
         TYPESCRIPT,
+        /** The Python generator: portable core contract plus native equality modes. */
+        PYTHON,
         CSHARP
     }
 
@@ -57,6 +59,14 @@ public final class PortableCapabilities {
 
     public static void validate(ResolvedModel model, String targetName) {
         validate(model, targetName, Profile.TYPESCRIPT);
+    }
+
+    public static void validatePython(ResolvedModel model) {
+        validate(model, "Python", Profile.PYTHON);
+    }
+
+    private static boolean isDynamicTarget(Profile profile) {
+        return profile == Profile.TYPESCRIPT || profile == Profile.PYTHON;
     }
 
     static void validate(ResolvedModel model, String targetName, Profile profile) {
@@ -91,7 +101,7 @@ public final class PortableCapabilities {
             if (type.isInterfaceOnly()) {
                 diagnostics.add(name + " needs a concrete immutable declaration");
             } else {
-                if (profile == Profile.TYPESCRIPT) {
+                if (isDynamicTarget(profile)) {
                     checkTypeScriptImmutable(model, type, diagnostics);
                 } else {
                     PortableInheritance.checkCSharpImmutableBases(model, type, diagnostics);
@@ -100,7 +110,7 @@ public final class PortableCapabilities {
                     validateImmutableProperty(model, property, name + "." + property.getName(), diagnostics);
                 }
             }
-        } else if (profile == Profile.TYPESCRIPT) {
+        } else if (isDynamicTarget(profile)) {
             for (String parent : type.getSuperTypes()) {
                 model.findType(parent).filter(Type::isImmutable).ifPresent(immutable -> diagnostics.add(
                         name + " cannot extend the immutable type " + immutable.getQualifiedName()));
@@ -112,10 +122,14 @@ public final class PortableCapabilities {
         if (profile == Profile.TYPESCRIPT && (!type.getEffectiveMethods().isEmpty() || type.getConstructionHook().isPresent())) {
             TypeScriptCapabilities.validateBehavior(model, type, diagnostics);
         }
+        if (profile == Profile.PYTHON && (!type.getEffectiveMethods().isEmpty() || type.getConstructionHook().isPresent())) {
+            PythonCapabilities.validateBehavior(model, type, diagnostics);
+        }
         for (var feature : type.getFeatures()) {
             if (profile == Profile.CSHARP && feature == Feature.DELEGATION) continue;
-            if (profile == Profile.TYPESCRIPT && feature == Feature.DELEGATION) continue;
-            if (feature == Feature.CUSTOM_EQUALITY && profile == Profile.CSHARP && type.isStructuralEquality()) {
+            if (isDynamicTarget(profile) && feature == Feature.DELEGATION) continue;
+            if (feature == Feature.CUSTOM_EQUALITY && (profile == Profile.CSHARP || profile == Profile.PYTHON)
+                    && type.isStructuralEquality()) {
                 continue;
             }
             // TypeScript has no language equality to configure; content equality is always generated.
@@ -123,9 +137,8 @@ public final class PortableCapabilities {
             diagnostics.add(name + " uses " + feature.getDescription());
         }
         if (type.getSuperTypeApplications().size() > 1) {
-            if (profile == Profile.TYPESCRIPT) {
-                // A TypeScript class extends one base class and implements the other supertypes; it declares the
-                // properties of the implemented ones itself, so their behavior would not be inherited.
+            if (isDynamicTarget(profile)) {
+                // A TypeScript or Python class checks secondary supertypes for compatible properties and behavior roles.
                 checkTypeScriptSecondaries(model, type, diagnostics);
                 checkTypeScriptComposition(model, type, diagnostics);
             } else {
@@ -134,7 +147,7 @@ public final class PortableCapabilities {
         }
 
         for (var parameter : type.getTypeParameters()) {
-            if (profile == Profile.TYPESCRIPT && (parameter.isNumberBound() || parameter.getBound() == null)) {
+            if (isDynamicTarget(profile) && (parameter.isNumberBound() || parameter.getBound() == null)) {
                 // A scalar parameter stays open in the interface-only class that declares it; concrete classes
                 // bind it, so their documents know the scalar type.
                 if (!type.isInterfaceOnly() || type.isImmutable()) {
@@ -143,7 +156,7 @@ public final class PortableCapabilities {
                 }
                 continue;
             }
-            if (profile == Profile.TYPESCRIPT && parameter.getBounds().size() == 1
+            if (isDynamicTarget(profile) && parameter.getBounds().size() == 1
                     && parameter.getBound().getKind() == ValueType.Kind.PARAMETER
                     && parameter.getBound().getModelType() != null) continue;
             if (profile == Profile.CSHARP && parameter.isNumberBound()) continue;
@@ -182,16 +195,17 @@ public final class PortableCapabilities {
         }
     }
 
-    /** A Java-only pattern needs one counterpart in the target's dialect: vmf:pattern:csharp or vmf:pattern:typescript. */
+    /** A Java-only pattern needs one counterpart in the target's dialect: vmf:pattern:csharp, typescript, or python. */
     private static void validatePatternBindings(String owner, Property property, Profile profile,
                                                 List<String> diagnostics) {
+        String dialect = profile == Profile.CSHARP ? "csharp" : profile == Profile.PYTHON ? "python" : "typescript";
+        String label = profile == Profile.CSHARP ? "CLR" : profile == Profile.PYTHON ? "Python" : "TypeScript";
         for (var constraint : property.getConstraints()) {
             if (constraint.isPortable()) continue;
-            var bindings = constraint.getPatternBindings(profile == Profile.CSHARP ? "csharp" : "typescript");
+            var bindings = constraint.getPatternBindings(dialect);
             if (bindings.size() == 1 && !bindings.get(0).isBlank()) continue;
             diagnostics.add(owner + "." + property.getName() + (bindings.isEmpty() ? " uses a Java-only @Pattern"
-                    : " needs one " + (profile == Profile.CSHARP ? "CLR" : "TypeScript")
-                        + " pattern binding for each Java-only @Pattern"));
+                    : " needs one " + label + " pattern binding for each Java-only @Pattern"));
         }
     }
 
@@ -531,6 +545,10 @@ public final class PortableCapabilities {
                 if (!isScalarSlot(owner, argument) && !(isImmutableType(model, argument)
                         && acceptsScalarParameter(parent, parameter.getName(), false))
                         && !TypeScriptCapabilities.supportsExternalType(model, argument)) return false;
+            } else if (profile == Profile.PYTHON && parameter.getBound() == null) {
+                if (!isScalarSlot(owner, argument) && !(isImmutableType(model, argument)
+                        && acceptsScalarParameter(parent, parameter.getName(), false))
+                        && !PythonCapabilities.supportsExternalType(model, argument)) return false;
             } else if (argument.getModelType() == null) {
                 return false;
             }
@@ -557,7 +575,7 @@ public final class PortableCapabilities {
         for (var property : type.getProperties()) {
             var inherited = findProperty(parent, property.getName());
             if (inherited.isEmpty()) continue;
-            if (profile == Profile.TYPESCRIPT
+            if (isDynamicTarget(profile)
                     && supportsTypeScriptRedeclaration(model, type, parent, application, property, inherited.get())) continue;
             if (profile == Profile.CSHARP && type.isImmutable() && !type.isInterfaceOnly()
                     && parent.isGetterOnlyTrait() && inherited.get().isGetterOnly()
@@ -968,7 +986,13 @@ public final class PortableCapabilities {
                 }
                 continue;
             }
-            // Both targets check declared value constraints; validatePatternBindings covers Java-only patterns.
+            if (profile == Profile.PYTHON && feature == Feature.DEFAULT_VALUE) {
+                if (!PythonCapabilities.acceptsDefault(model, owner, property)) {
+                    diagnostics.add(PythonCapabilities.unsupportedDefault(property, name));
+                }
+                continue;
+            }
+            // All targets check declared value constraints; validatePatternBindings covers Java-only patterns.
             if (feature == Feature.VALUE_CONSTRAINT) continue;
             if (feature == Feature.READ_ONLY && property.isSharedContainer()) continue;
             diagnostics.add(name + " uses " + feature.getDescription());
@@ -976,6 +1000,9 @@ public final class PortableCapabilities {
 
         if (profile == Profile.TYPESCRIPT) {
             TypeScriptCapabilities.validateDefault(property, name, diagnostics);
+        }
+        if (profile == Profile.PYTHON) {
+            PythonCapabilities.validateDefault(property, name, diagnostics);
         }
 
         if (property.isGetterOnly() && !owner.isImmutable() && !owner.isInterfaceOnly()
@@ -997,16 +1024,24 @@ public final class PortableCapabilities {
                 && (property.isCollection()
                     ? property.isOrdered() && !property.isUnique() && property.allowsNullElements()
                     : property.getLowerBound() == 0 && property.getUpperBound() == 1);
-        // TypeScript maps UUID, annotated host types and untyped Object values (see TypeScriptCapabilities).
+        // TypeScript and Python map UUID, annotated host types and untyped Object values.
         boolean typescriptExternal = profile == Profile.TYPESCRIPT
                 && (TypeScriptCapabilities.supportsExternalProperty(model, property)
                     || TypeScriptCapabilities.supportsObjectProperty(model, owner, property));
-        if (valueType.getKind() == ValueType.Kind.EXTERNAL && !external && !objectGetter && !objectValue && !typescriptExternal
-                || (profile == Profile.TYPESCRIPT && !TYPESCRIPT_TYPES.contains(valueType.getKind()) && !typescriptExternal)) {
+        boolean pythonExternal = profile == Profile.PYTHON
+                && (PythonCapabilities.supportsExternalProperty(model, property)
+                    || PythonCapabilities.supportsObjectProperty(model, owner, property));
+        if (valueType.getKind() == ValueType.Kind.EXTERNAL && !external && !objectGetter && !objectValue
+                && !typescriptExternal && !pythonExternal
+                || (isDynamicTarget(profile) && !TYPESCRIPT_TYPES.contains(valueType.getKind())
+                    && !typescriptExternal && !pythonExternal)) {
             diagnostics.add(name + " has unsupported type " + valueType.getSourceType());
         }
         if (typescriptExternal) {
             TypeScriptCapabilities.validateMapping(model, valueType, name, diagnostics);
+        }
+        if (pythonExternal) {
+            PythonCapabilities.validateMapping(model, valueType, name, diagnostics);
         }
 
         switch (property.getKind()) {
@@ -1033,7 +1068,7 @@ public final class PortableCapabilities {
                     checkOpposite(model, owner, property, Property.Kind.REFERENCE, profile, name, diagnostics);
                     // A getter-only trait can be the other end when every implementation is mutable: each one
                     // declares the reciprocal reference itself.
-                    if (profile == Profile.TYPESCRIPT && (isImmutableType(model, valueType)
+                    if (isDynamicTarget(profile) && (isImmutableType(model, valueType)
                             || isGetterOnlyTrait(model, valueType) && !hasOnlyMutableImplementations(model, valueType))) {
                         diagnostics.add(name + " needs a mutable model type for a reference with an opposite");
                     }

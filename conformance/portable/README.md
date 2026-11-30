@@ -14,6 +14,8 @@ conformance/portable/
   csharp/                     the C# runner; Hosts/ holds the C# host code of the models
   typescript/                 the TypeScript runner (runner.mjs) and the project that compiles the generated code;
                               hosts/<model>.ts holds the bindings the runner installs and named replacement behaviors
+  python/                     the Python runner (runner.py); hosts/<model>.py holds the bindings the runner installs
+                              and named replacement behaviors
   portable.gradle             generation and run tasks
 ```
 
@@ -23,7 +25,8 @@ conformance/portable/
 ./gradlew :vmf:runPortableJava          # Java
 ./gradlew :vmf:runPortableCSharp        # C# (.NET 10)
 ./gradlew :vmf:runPortableTypeScript    # TypeScript (Node.js 22 or newer)
-./gradlew :vmf:verifyPortableContract   # all three
+./gradlew :vmf:runPortablePython        # Python (3.10 or newer)
+./gradlew :vmf:verifyPortableContract   # all four
 ./gradlew :vmf:runPortableJava -PportableFilter=containment/   # only matching scenario ids
 ```
 

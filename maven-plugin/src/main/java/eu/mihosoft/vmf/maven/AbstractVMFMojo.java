@@ -117,7 +117,7 @@ public abstract class AbstractVMFMojo extends AbstractMojo {
 	@Parameter(defaultValue = "${project}", required = true, readonly = true)
 	protected MavenProject project;
 
-	/** Languages to generate besides Java: {@code csharp} and {@code typescript}. */
+	/** Languages to generate besides Java: {@code csharp}, {@code typescript}, and {@code python}. */
 	@Parameter(property = "vmf.targets")
 	private List<String> targets;
 
@@ -128,6 +128,10 @@ public abstract class AbstractVMFMojo extends AbstractMojo {
 	/** The folder for generated TypeScript sources; by default {@code typescript-vmf} next to the Java target folder. */
 	@Parameter(property = "vmf.typescriptDirectory")
 	private File typescriptDirectory;
+
+	/** The folder for generated Python sources; by default {@code python-vmf} next to the Java target folder. */
+	@Parameter(property = "vmf.pythonDirectory")
+	private File pythonDirectory;
 
 	@Override
 	public void execute() throws MojoExecutionException, MojoFailureException {
@@ -213,8 +217,11 @@ public abstract class AbstractVMFMojo extends AbstractMojo {
 				case "typescript":
 					target = GenerationTarget.TYPESCRIPT;
 					break;
+				case "python":
+					target = GenerationTarget.PYTHON;
+					break;
 				default:
-					throw new MojoExecutionException("Unknown VMF target '" + entry + "': use csharp or typescript");
+					throw new MojoExecutionException("Unknown VMF target '" + entry + "': use csharp, typescript, or python");
 			}
 			if (!result.contains(target)) {
 				result.add(target);
@@ -225,7 +232,8 @@ public abstract class AbstractVMFMojo extends AbstractMojo {
 
 	/** The output folder of a language besides Java. */
 	File getDirectory(GenerationTarget target) {
-		File configured = target == GenerationTarget.CSHARP ? csharpDirectory : typescriptDirectory;
+		File configured = target == GenerationTarget.CSHARP ? csharpDirectory
+				: target == GenerationTarget.TYPESCRIPT ? typescriptDirectory : pythonDirectory;
 		return configured != null ? configured
 				: new File(getTargetDirectory().getParentFile(), target.name().toLowerCase(Locale.ROOT) + "-vmf");
 	}
@@ -240,6 +248,10 @@ public abstract class AbstractVMFMojo extends AbstractMojo {
 
 	void setTypeScriptDirectory(File directory) {
 		this.typescriptDirectory = directory;
+	}
+
+	void setPythonDirectory(File directory) {
+		this.pythonDirectory = directory;
 	}
 
 	private URLClassLoader createModelClassLoader() throws IOException, DependencyResolutionRequiredException {

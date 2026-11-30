@@ -1,0 +1,17 @@
+#if($type.emitValidation)
+
+    def _vmf_validate_into(
+        self,
+        issues: list[vmf.ValidationIssue],
+        path: str,
+        model_path: str,
+        pending: list[vmf.ValidationTask],
+    ) -> None:
+#if($type.validation.isEmpty())
+        pass
+#else
+#foreach($statement in $type.validation)
+        ${statement}
+#end
+#end
+#end

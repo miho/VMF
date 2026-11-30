@@ -1,12 +1,13 @@
 # Releasing VMF
 
 How VMF is published to Maven Central (releases and snapshots), the Gradle
-Plugin Portal, npm (`@mihosoft/vmf-runtime`), and NuGet.org
-(`Mihosoft.Vmf.Runtime`). Maven Central and Gradle Plugin Portal publishing is
-done by hand with the scripts below; NuGet and npm runtimes can be published
-either via GitHub Actions Trusted Publishing (`.github/workflows/publish-runtimes.yml`,
-manual `workflow_dispatch`, no long-lived tokens) or locally via
-`scripts/publish-runtimes.sh`.
+Plugin Portal, npm (`@mihosoft/vmf-runtime`), NuGet.org
+(`Mihosoft.Vmf.Runtime`), and PyPI (`mihosoft-vmf-runtime`). Maven Central and
+Gradle Plugin Portal publishing is done by hand with the scripts below; NuGet,
+npm, and PyPI runtimes can be published either via GitHub Actions Trusted
+Publishing (`.github/workflows/publish-runtimes.yml`, manual
+`workflow_dispatch`, no long-lived tokens) or locally via
+`scripts/publish-runtimes.sh` / `scripts/publish-runtimes.ps1`.
 
 ## Artifacts and versions
 
@@ -19,13 +20,16 @@ manual `workflow_dispatch`, no long-lived tokens) or locally via
 | `eu.mihosoft.vmf:vmf-maven-plugin` | Maven Central | separate Maven build in `maven-plugin/` |
 | `Mihosoft.Vmf.Runtime` (`.nupkg` + `.snupkg`) | NuGet.org | `:vmf:packCSharpRuntime` (`csharp-runtime/`) |
 | `@mihosoft/vmf-runtime` (`.tgz`) | npm | `:vmf:packTypeScriptRuntime` (`typescript-runtime/`) |
+| `mihosoft-vmf-runtime` (`.whl`) | PyPI | `:vmf:packPythonRuntime` (`python-runtime/`) |
 
 `vmfedit` (`vmf-edit` on Central) has its own publishing and is not covered here.
 
 One version for all of them: `publication.version` in
 `config/common.properties`, mirrored in `typescript-runtime/package.json`
-(`packTypeScriptRuntime` fails if they disagree). Between releases `main`
-carries the next version as `-SNAPSHOT`.
+(`packTypeScriptRuntime` fails if they disagree) and in PEP 440 form in
+`python-runtime/pyproject.toml` and `python-runtime/src/vmf_runtime/__init__.py`
+(`packPythonRuntime` fails if they disagree). Between releases `main`
+carries the next version as `-SNAPSHOT` (PEP 440 `.dev0` for Python).
 
 The Sonatype namespace is `eu.mihosoft`. It belongs to an organization that
 also publishes other projects, and the Central Portal enforces **monthly
@@ -48,6 +52,7 @@ first); set `VMF_PUBLISH_PROPS` to use another file.
 | `gradle.publish.key`, `gradle.publish.secret` | Gradle Plugin Portal |
 | `npm.token` (or env `NPM_TOKEN`) | npm Granular Access Token for `@mihosoft/vmf-runtime` |
 | `nuget.apiKey` (or env `NUGET_API_KEY`) | NuGet.org API key for `Mihosoft.Vmf.Runtime` |
+| `pypi.token` (or env `PYPI_API_TOKEN`) | PyPI API token (`pypi-...`) for `mihosoft-vmf-runtime` |
 
 ## Snapshots
 
@@ -142,10 +147,11 @@ requires a new VCollections fix, release VCollections first and update
 `vcollectionsVersion` before releasing VMF.
 
 1. **Git** (on `main`, after `sh ./build-and-test-all.sh` and multi-target verification are green):
-   - set `publication.version=X` in `config/common.properties` and `"version": "X"` in `typescript-runtime/package.json`,
-     `git commit config/common.properties typescript-runtime/package.json -m "release X"`
+   - set `publication.version=X` in `config/common.properties`, `"version": "X"` in `typescript-runtime/package.json`,
+     and the matching PEP 440 version in `python-runtime/pyproject.toml` and `python-runtime/src/vmf_runtime/__init__.py`;
+     `git commit config/common.properties typescript-runtime/package.json python-runtime/pyproject.toml python-runtime/src/vmf_runtime/__init__.py -m "release X"`
    - `git tag vX`
-   - set the next `Y-SNAPSHOT` in both files, `git commit config/common.properties typescript-runtime/package.json -m "development version Y-SNAPSHOT"`
+   - set the next `Y-SNAPSHOT` (PEP 440 `Y.dev0` in Python) in those files, `git commit config/common.properties typescript-runtime/package.json python-runtime/pyproject.toml python-runtime/src/vmf_runtime/__init__.py -m "development version Y-SNAPSHOT"`
    - `git push origin main && git push origin vX`
 2. **Maven Central**, from the tag (`git checkout vX`):
 
@@ -208,8 +214,8 @@ after publication.
   - **Environment:** *(blank)*
   After that, trigger **Actions → Publish Target Runtimes** on the release tag (`vX`) with `dry_run=false` — npm mints a short-lived OIDC token and attaches a cryptographic `--provenance` badge with no stored secrets.
 
-### Prereleases (the NuGet / npm equivalent of Maven `-SNAPSHOT`)
-NuGet.org and npm versions are immutable — instead of a mutable `-SNAPSHOT`, publish SemVer 2.0 prereleases such as `0.5.0-preview.1`, `0.5.0-preview.2`, etc. (marked **Prerelease** on NuGet and tagged `--tag next` on npm, so default installs are unaffected):
+### Prereleases (the NuGet / npm / PyPI equivalent of Maven `-SNAPSHOT`)
+NuGet.org, npm, and PyPI versions are immutable — instead of a mutable `-SNAPSHOT`, publish SemVer 2.0 prereleases such as `0.5.0-preview.1`, `0.5.0-preview.2`, etc. (marked **Prerelease** on NuGet, tagged `--tag next` on npm, and converted to PEP 440 `0.5.0a1`, `0.5.0a2` on PyPI, so default installs are unaffected on all three registries):
 
 - **Dry-run locally (no upload):**
   ```powershell
@@ -257,7 +263,7 @@ sh scripts/publish-runtimes.sh npm --version 0.5.0-preview.1 --tag next
      - **CI/CD Provider:** `GitHub Actions`
      - **Repository Owner:** `miho`, **Repository:** `VMF`, **Workflow File:** `publish-runtimes.yml`, **Environment:** *(blank)*
      - **Glob Patterns and Packages:** `Mihosoft.Vmf.*`
-   - Run **Actions → Publish Target Runtimes** in GitHub on the release tag (`vX`) with `target=nuget` (or `both`) and `dry_run=false`. The workflow uses `NuGet/login@v1` with `user: miho` (the NuGet user who created the org policy) to mint a short-lived OIDC key and push `.nupkg` + `.snupkg`.
+   - Run **Actions → Publish Target Runtimes** in GitHub on the release tag (`vX`) with `target=nuget` (or `all`) and `dry_run=false`. The workflow uses `NuGet/login@v1` with `user: miho` (the NuGet user who created the org policy) to mint a short-lived OIDC key and push `.nupkg` + `.snupkg`.
 4. **Alternative — Local CLI push with an API Key:**
    - Open **`miho` → API Keys → Create**, set **Package Owner: `mihosoft`**, scope **Push new packages and package versions**, glob `Mihosoft.Vmf.*`, and save `nuget.apiKey=<key>` in `/f/gradle.properties`.
    - From `git checkout vX`: `sh scripts/publish-runtimes.sh nuget`.
@@ -266,3 +272,45 @@ NuGet.org validates and indexes new packages within ~5–15 minutes. Verify at
 <https://www.nuget.org/packages/Mihosoft.Vmf.Runtime> (check the rendered
 README, Apache-2.0 license, `.NET 10.0` target framework, and symbol package
 status).
+
+## Python runtime (PyPI: `mihosoft-vmf-runtime`)
+
+### First-time setup & Trusted Publishing (OIDC)
+PyPI supports **Pending Publishers**, so Trusted Publishing works even for the very first publish with no bootstrap API token:
+
+1. Sign in to <https://pypi.org> (with 2FA enabled) and open **Your Account → Publishing → Add a new pending publisher**:
+   - **PyPI Project Name:** `mihosoft-vmf-runtime`
+   - **Owner:** `miho`
+   - **Repository name:** `VMF`
+   - **Workflow name:** `publish-runtimes.yml`
+   - **Environment name:** *(blank)*
+2. Run **Actions → Publish Target Runtimes** in GitHub on a release tag (`vX`) — or on `main` with `prerelease_version=0.5.0-preview.1` — using `target=pypi` (or `all`) and `dry_run=true` first (verifies `build_wheel.py --verify`, `twine check --strict`, and isolated `pip install`), then re-run with `dry_run=false`.
+3. `pypa/gh-action-pypi-publish@release/v1` mints a short-lived OIDC token and uploads the pure-Python wheel (`mihosoft_vmf_runtime-<pep440>-py3-none-any.whl`). Once the first upload succeeds, PyPI automatically converts the pending publisher into a project Trusted Publisher.
+
+### SemVer-to-PEP-440 version mapping
+`python-runtime/build_wheel.py` and `core/gradle/python-toolchain.gradle` convert VMF versions to canonical PEP 440 automatically:
+
+- `0.5.0` → `0.5.0`
+- `0.5.0-preview.1` / `0.5.0-alpha.1` → `0.5.0a1`
+- `0.5.0-beta.1` → `0.5.0b1`
+- `0.5.0-rc.1` → `0.5.0rc1`
+- `0.5.0-SNAPSHOT` → `0.5.0.dev0` (dry-run / local only; refused for PyPI upload)
+
+`pip install mihosoft-vmf-runtime` skips prereleases (`a`/`b`/`rc`) by default unless the user opts in with `--pre` or pins the exact version (e.g. `pip install mihosoft-vmf-runtime==0.5.0a1`).
+
+### Alternative — Local CLI dry-run and publish
+Save a PyPI API token as `pypi.token=pypi-...` in `/f/gradle.properties` (or set `PYPI_API_TOKEN`). Both `uv publish` (preferred when installed) and `twine upload` are supported:
+
+```powershell
+# Windows (PowerShell):
+.\scripts\publish-runtimes.ps1 -Version 0.5.0-preview.1
+.\scripts\publish-runtimes.ps1 -Mode pypi -Version 0.5.0-preview.1
+```
+
+```sh
+# Linux / macOS:
+sh scripts/publish-runtimes.sh dry-run --version 0.5.0-preview.1
+sh scripts/publish-runtimes.sh pypi --version 0.5.0-preview.1
+```
+
+Verify the published package at <https://pypi.org/project/mihosoft-vmf-runtime/> (README, Apache-2.0 license, Python 3.10+ metadata, and `Typing :: Typed` classifier).

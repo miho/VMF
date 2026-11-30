@@ -1,6 +1,6 @@
 # VMF Maven plugin
 
-The VMF Maven plugin generates Java model classes during a normal Maven build, and on request C# and TypeScript
+The VMF Maven plugin generates Java model classes during a normal Maven build, and on request C#, TypeScript, and Python
 from the same model. The example uses Maven 3.9, JDK 21, and VMF 0.4.0 from Maven Central.
 
 ## Generate your model
@@ -46,9 +46,9 @@ Maven's test compile roots.
 
 For an executable example, see [VMF Tutorial 16](https://github.com/miho/VMF-Tutorials/tree/master/VMF-Tutorial-16).
 
-## Generate C# and TypeScript
+## Generate C#, TypeScript, and Python
 
-Builds after VMF 0.4.0 can also generate C# and TypeScript from the same model interfaces:
+Builds after VMF 0.4.0 can also generate C#, TypeScript, and Python from the same model interfaces:
 
 ```xml
 <plugin>
@@ -59,6 +59,7 @@ Builds after VMF 0.4.0 can also generate C# and TypeScript from the same model i
         <targets>
             <target>csharp</target>
             <target>typescript</target>
+            <target>python</target>
         </targets>
     </configuration>
     <executions>
@@ -72,8 +73,8 @@ Builds after VMF 0.4.0 can also generate C# and TypeScript from the same model i
 ```
 
 Java is always generated. The other languages go next to the Java sources, to
-`target/generated-sources/csharp-vmf` and `target/generated-sources/typescript-vmf` (`generated-test-sources` for
-the `vmf-test` goal); `csharpDirectory` and `typescriptDirectory` choose other folders. The build fails if a model
+`target/generated-sources/csharp-vmf`, `target/generated-sources/typescript-vmf`, and `target/generated-sources/python-vmf` (`generated-test-sources` for
+the `vmf-test` goal); `csharpDirectory`, `typescriptDirectory`, and `pythonDirectory` choose other folders. The build fails if a model
 uses features a language does not support. The [language mappings](../docs/targets/) describe the generated code and
 its runtime.
 

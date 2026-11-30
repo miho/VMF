@@ -1,0 +1,53 @@
+// Shared Python 3.10+ executable resolution for Gradle tasks (packPythonRuntime, portable contract,
+// Workshop interchange, and stock model verification).
+// Respects -PpythonExecutable=<path>, VMF_PYTHON env var, PATH lookup (skipping WindowsApps stubs),
+// and ~/.local/bin fallbacks so tasks work identically across Linux, macOS, and Windows.
+
+ext.resolvePythonExecutable = {
+    def explicit = providers.gradleProperty('pythonExecutable').orNull ?: System.getenv('VMF_PYTHON')
+    if (explicit != null && !explicit.trim().isEmpty()) {
+        return explicit.trim()
+    }
+    boolean isWin = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')
+    def candidates = isWin
+            ? ['python3.12', 'python3', 'python']
+            : ['python3', 'python3.12', 'python']
+    def pathDirs = (System.getenv('PATH') ?: '').split(java.util.regex.Pattern.quote(File.pathSeparator))
+    for (String cmd : candidates) {
+        String exe = isWin && !cmd.endsWith('.exe') ? cmd + '.exe' : cmd
+        for (String dir : pathDirs) {
+            if (dir.isEmpty()) continue
+            if (isWin && dir.toLowerCase(Locale.ROOT).contains('windowsapps')) continue
+            File f = new File(dir, exe)
+            if (f.isFile() && f.canExecute()) {
+                return f.absolutePath
+            }
+        }
+    }
+    String home = System.getProperty('user.home')
+    for (String rel : isWin
+            ? ['.local/bin/python3.12.exe', '.local/bin/python3.11.exe', '.local/bin/python3.exe', '.local/bin/python.exe']
+            : ['.local/bin/python3.12', '.local/bin/python3.11', '.local/bin/python3', '.local/bin/python']) {
+        File f = new File(home, rel)
+        if (f.isFile()) {
+            return f.absolutePath
+        }
+    }
+    return isWin ? 'python' : 'python3'
+}
+
+ext.semverToPep440 = { String version ->
+    String v = version.trim()
+    if (v ==~ /\d+\.\d+\.\d+/) return v
+    def m = (v =~ /^(\d+\.\d+\.\d+)-SNAPSHOT$/)
+    if (m.matches()) return "${m.group(1)}.dev0"
+    m = (v =~ /(?i)^(\d+\.\d+\.\d+)-(?:alpha|a|preview)\.?(\d+)$/)
+    if (m.matches()) return "${m.group(1)}a${m.group(2)}"
+    m = (v =~ /(?i)^(\d+\.\d+\.\d+)-(?:beta|b)\.?(\d+)$/)
+    if (m.matches()) return "${m.group(1)}b${m.group(2)}"
+    m = (v =~ /(?i)^(\d+\.\d+\.\d+)-rc\.?(\d+)$/)
+    if (m.matches()) return "${m.group(1)}rc${m.group(2)}"
+    m = (v =~ /(?i)^(\d+\.\d+\.\d+)-dev\.?(\d+)$/)
+    if (m.matches()) return "${m.group(1)}.dev${m.group(2)}"
+    return v
+}

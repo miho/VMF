@@ -1,0 +1,2 @@
+# Known failures of the Python portable contract target (one scenario id per line).
+# Keep empty: Python claims all 12 applicable modules and passes every scenario.

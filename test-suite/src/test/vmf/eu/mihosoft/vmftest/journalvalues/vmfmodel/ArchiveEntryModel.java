@@ -34,6 +34,8 @@ interface UUID {
 @Annotation(key = "vmf:csharp:external-value-type", value = "Eu.Mihosoft.Vmftest.Journalvalues.DocumentRevision")
 @Annotation(key = "vmf:typescript:external-type", value = "DocumentRevision")
 @Annotation(key = "vmf:typescript:external-module", value = "@vmftest/hosts")
+@Annotation(key = "vmf:python:external-type", value = "DocumentRevision")
+@Annotation(key = "vmf:python:external-module", value = "vmftest_hosts")
 interface DocumentRevision {
 }
 
@@ -41,6 +43,8 @@ interface DocumentRevision {
 @Annotation(key = "vmf:csharp:external-type", value = "System.Text.StringBuilder")
 @Annotation(key = "vmf:typescript:external-type", value = "StringBuilder")
 @Annotation(key = "vmf:typescript:external-module", value = "@vmftest/hosts")
+@Annotation(key = "vmf:python:external-type", value = "StringBuilder")
+@Annotation(key = "vmf:python:external-module", value = "vmftest_hosts")
 interface StringBuilder {
 }
 

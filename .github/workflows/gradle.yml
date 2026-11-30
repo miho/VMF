@@ -82,21 +82,21 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Check generated C# and TypeScript models on Linux
-        if: matrix.jdk == 17 && runner.os == 'Linux'
-        shell: bash
-        run: ./gradlew --console=plain :vmf:verifyCSharpConformance :vmf:verifyTypeScriptWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPortableContract checkPerformanceTargets
-
-      - name: Check generated C# and TypeScript models on Windows
-        if: matrix.jdk == 17 && runner.os == 'Windows'
-        shell: cmd
-        run: call gradlew.bat --console=plain :vmf:verifyCSharpConformance :vmf:verifyTypeScriptWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPortableContract checkPerformanceTargets
-
-      - name: Set up Python for snapshot schema verification
-        if: matrix.jdk == 17 && runner.os == 'Linux'
+      - name: Set up Python for the Python targets and schema verification
+        if: matrix.jdk == 17 && runner.os != 'macOS'
         uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+
+      - name: Check generated C#, TypeScript, and Python models on Linux
+        if: matrix.jdk == 17 && runner.os == 'Linux'
+        shell: bash
+        run: ./gradlew --console=plain :vmf:verifyCSharpConformance :vmf:verifyTypeScriptWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonWorkshop :vmf:verifyPythonStockModels :vmf:verifyPortableContract checkPerformanceTargets
+
+      - name: Check generated C#, TypeScript, and Python models on Windows
+        if: matrix.jdk == 17 && runner.os == 'Windows'
+        shell: cmd
+        run: call gradlew.bat --console=plain :vmf:verifyCSharpConformance :vmf:verifyTypeScriptWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonWorkshop :vmf:verifyPythonStockModels :vmf:verifyPortableContract checkPerformanceTargets
 
       - name: Validate generated snapshot schemas
         if: matrix.jdk == 17 && runner.os == 'Linux'

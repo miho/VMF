@@ -104,6 +104,19 @@ interface AmbiguousTypeScriptPattern {
     String getText();
 }
 
+interface PythonPattern {
+    @Pattern(value = "(?i)abc", portable = false)
+    @Annotation(key = "vmf:pattern:python", value = "(?i)abc")
+    String getText();
+}
+
+interface AmbiguousPythonPattern {
+    @Pattern(value = "(?i)abc", portable = false)
+    @Annotation(key = "vmf:pattern:python", value = "abc")
+    @Annotation(key = "vmf:pattern:python", value = "ABC")
+    String getText();
+}
+
 public class PortableScalarsTest {
     @Test
     public void wideScalarKindsPreservePrimitiveAndBoxedTypes() {
@@ -122,8 +135,9 @@ public class PortableScalarsTest {
         assertTrue(required.isRequired());
         assertFalse(required.getValueType().isPrimitive());
 
-        // TypeScript maps every portable scalar kind, the narrow ones included (contract rule T6).
+        // TypeScript and Python map every portable scalar kind, the narrow ones included (contract rule T6).
         PortableCapabilities.validate(model, "TypeScript");
+        PortableCapabilities.validatePython(model);
     }
 
     @Test
@@ -204,6 +218,21 @@ public class PortableScalarsTest {
                 () -> PortableCapabilities.validate(model(AmbiguousTypeScriptPattern.class), "TypeScript"));
         assertTrue(ts.getMessage(), ts.getMessage()
                 .contains("AmbiguousTypeScriptPattern.text needs one TypeScript pattern binding for each Java-only @Pattern"));
+    }
+
+    @Test
+    public void pythonChecksJavaOnlyPatternsThroughOneBinding() {
+        var model = model(PythonPattern.class);
+        assertEquals(List.of("(?i)abc"),
+                property(model, "PythonPattern", "text").getConstraints().get(0).getPatternBindings("python"));
+        PortableCapabilities.validatePython(model);
+        var cs = assertThrows(IllegalArgumentException.class, () -> CSharpCapabilities.validate(model));
+        assertTrue(cs.getMessage(), cs.getMessage().contains("PythonPattern.text uses a Java-only @Pattern"));
+
+        var py = assertThrows(IllegalArgumentException.class,
+                () -> PortableCapabilities.validatePython(model(AmbiguousPythonPattern.class)));
+        assertTrue(py.getMessage(), py.getMessage()
+                .contains("AmbiguousPythonPattern.text needs one Python pattern binding for each Java-only @Pattern"));
     }
 
     private static ResolvedModel model(Class<?>... declarations) {

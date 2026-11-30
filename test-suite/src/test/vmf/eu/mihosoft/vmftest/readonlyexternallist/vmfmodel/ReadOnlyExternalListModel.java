@@ -32,6 +32,8 @@ import eu.mihosoft.vmf.core.ExternalType;
 @Annotation(key = "vmf:csharp:external-type", value = "System.Text.StringBuilder")
 @Annotation(key = "vmf:typescript:external-type", value = "StringBuilder")
 @Annotation(key = "vmf:typescript:external-module", value = "@vmftest/hosts")
+@Annotation(key = "vmf:python:external-type", value = "StringBuilder")
+@Annotation(key = "vmf:python:external-module", value = "vmftest_hosts")
 interface StringBuilder {
 }
 

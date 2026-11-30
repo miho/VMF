@@ -10,7 +10,7 @@ def javaRuntime = evaluationDependsOn(':vmf-runtime').sourceSets.main.runtimeCla
 
 tasks.register('generateModel', JavaExec) {
     group = 'vmf'
-    description = 'Generates Java, C#, or TypeScript sources from Java VMF declarations supplied via --args.'
+    description = 'Generates Java, C#, TypeScript, or Python sources from Java VMF declarations supplied via --args.'
     workingDir rootProject.projectDir
     classpath = sourceSets.main.runtimeClasspath + javaRuntime
     mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
@@ -229,5 +229,75 @@ tasks.register('verifyTypeScriptWorkshop') {
     dependsOn tasks.named('verifyCSharpSnapshots'), readInTypeScript, readTypeScriptInJava, readTypeScriptInCSharp
     doLast {
         println 'Java, C#, and TypeScript exchanged reference-aware snapshots and plain external JSON.'
+    }
+}
+
+def pythonWorkshop = workshop.dir('python')
+def generatedPython = pythonWorkshop.dir('build/generated')
+def pythonSnapshots = workshop.dir('build/snapshots/python').asFile.absolutePath
+def workshopPythonRuntimeSrc = rootProject.layout.projectDirectory.dir('python-runtime/src')
+
+def generatePython = tasks.register('generatePythonWorkshop', JavaExec) {
+    group = 'vmf'
+    description = 'Generates the shared Workshop and Catalog example in Python.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
+    args 'python', generatedPython.asFile.absolutePath
+    args model.files.sort().collect { it.absolutePath }
+    inputs.files model
+    outputs.dir generatedPython
+}
+
+def pythonWorkshopEnv = { ->
+    [
+            PYTHONPATH: [
+                    workshopPythonRuntimeSrc.asFile.absolutePath,
+                    generatedPython.asFile.absolutePath,
+                    pythonWorkshop.asFile.absolutePath,
+            ].join(File.pathSeparator),
+            PYTHONDONTWRITEBYTECODE: '1',
+    ]
+}
+
+def writePython = tasks.register('writePythonWorkshopSnapshots', Exec) {
+    dependsOn generatePython
+    workingDir pythonWorkshop.asFile
+    doFirst { environment pythonWorkshopEnv() }
+    commandLine resolvePythonExecutable(), 'verify.py', 'write', fixtures, pythonSnapshots
+}
+
+def readInPython = tasks.register('readWorkshopSnapshotsInPython', Exec) {
+    dependsOn writeJava, writeCSharp, writeTypeScript, writePython
+    workingDir pythonWorkshop.asFile
+    doFirst { environment pythonWorkshopEnv() }
+    commandLine resolvePythonExecutable(), 'verify.py', 'read', fixtures, javaSnapshots, csharpSnapshots, typescriptSnapshots, pythonSnapshots
+}
+
+def readPythonInJava = tasks.register('readPythonWorkshopSnapshotsInJava', JavaExec) {
+    dependsOn compileSnapshots, writePython
+    classpath = snapshotClasspath
+    mainClass = 'eu.mihosoft.vmf.example.workshops.verification.WorkshopSnapshots'
+    args 'snapshot-read', pythonSnapshots, fixtures
+}
+
+def readPythonInCSharp = tasks.register('readPythonWorkshopSnapshotsInCSharp', Exec) {
+    dependsOn buildCSharp, writePython
+    workingDir workshop.asFile
+    commandLine 'dotnet', 'run', '--project', 'WorkshopSmoke.csproj', '--configuration', 'Release',
+            '--no-build', '--', 'snapshot-read', pythonSnapshots, fixtures
+}
+
+def readPythonInTypeScript = tasks.register('readPythonWorkshopSnapshotsInTypeScript', Exec) {
+    dependsOn compileTypeScript, writePython
+    workingDir typescript.asFile
+    commandLine 'node', 'verify.mjs', 'read', fixtures, pythonSnapshots
+}
+
+tasks.register('verifyPythonWorkshop') {
+    group = 'verification'
+    description = 'Verifies Python graph behavior and four-way JSON interchange with Java, C#, and TypeScript.'
+    dependsOn tasks.named('verifyTypeScriptWorkshop'), readInPython, readPythonInJava, readPythonInCSharp, readPythonInTypeScript
+    doLast {
+        println 'Java, C#, TypeScript, and Python exchanged reference-aware snapshots and plain external JSON.'
     }
 }

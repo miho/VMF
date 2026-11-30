@@ -1,14 +1,14 @@
 # Multi-target VMF code generation
 
 VMF uses a Java-hosted generator to produce native models from one set of annotated Java interfaces for **Java**,
-**C# (.NET 10)**, and **TypeScript (ES2022)**, and is structured so additional targets (such as C++, Rust, or Python)
+**C# (.NET 10)**, **TypeScript (ES2022)**, and **Python (3.10+)**, and is structured so additional targets (such as C++ or Rust)
 can be added without copying Java templates.
 
 ## Architecture: core modeling vs. serialization vs. language-specific extras
 
 - **Portable modeling contract (`conformance/portable/CONTRACT.md`):** Defines the in-memory model semantics every
   target shares (`core`, `views`, `events`, `history`, `reflection`, `equality-modes`/`identity-equality`,
-  `validation`, `collections`, `externals`, `behavior`, `traversal`). Verified across Java, C#, and TypeScript by
+  `validation`, `collections`, `externals`, `behavior`, `traversal`). Verified across Java, C#, TypeScript, and Python by
   `./gradlew :vmf:verifyPortableContract`.
 - **Universal interchange (`json` module):** JSON is the portable cross-language serialization format (reference-aware
   `@vmf-id`/`@vmf-type` snapshots and plain external JSON).
@@ -24,9 +24,9 @@ Start after [model resolution](../core/src/main/java/eu/mihosoft/vmf/core/CodeGe
 - Record declaration and property identities, inheritance, scalar types, and resolved type references. Represent generic parameter identity, bounds, and ordered arguments explicitly.
 - Record value or reference equality, containment, opposite ends, multiplicity, ordering, uniqueness, mutability, and presence separately from target collection and property types.
 - Carry declarative constraints and source locations. Treat Java delegates, executable default expressions, and external types as inputs that need an explicit target binding.
-- Keep target namespaces, naming and escaping, native type mappings, and file layout in each backend (`eu.mihosoft.vmf.csharp`, `eu.mihosoft.vmf.typescript`). Reuse the existing [resource output interface](../core/src/main/java/eu/mihosoft/vmf/core/io/ResourceSet.java) where it fits.
+- Keep target namespaces, naming and escaping, native type mappings, and file layout in each backend (`eu.mihosoft.vmf.csharp`, `eu.mihosoft.vmf.typescript`, `eu.mihosoft.vmf.python`). Reuse the existing [resource output interface](../core/src/main/java/eu/mihosoft/vmf/core/io/ResourceSet.java) where it fits.
 
-Each backend validates its supported features (`PortableCapabilities`) before emitting files. Diagnostics identify the target, declaration or property, and missing capability or binding. Each backend lowers the same model facts to its own native API and runtime (`Mihosoft.Vmf.Runtime` for C#, `@mihosoft/vmf-runtime` for TypeScript).
+Each backend validates its supported features (`PortableCapabilities`) before emitting files. Diagnostics identify the target, declaration or property, and missing capability or binding. Each backend lowers the same model facts to its own native API and runtime (`Mihosoft.Vmf.Runtime` for C#, `@mihosoft/vmf-runtime` for TypeScript, `mihosoft-vmf-runtime` / `vmf_runtime` for Python).
 
 ## Target status and design pressures
 
@@ -37,13 +37,13 @@ Semantic parity means the same model operations produce the same observable grap
 | Java | Implemented (reference) | [Java mapping](targets/java.md) — generator host, Jackson JSON/XML/YAML, VCollections, JavaBeans. |
 | C# (.NET 10) | Implemented | [C# mapping](targets/csharp.md) — native interfaces and properties, `INotifyPropertyChanged`, `IEquatable<T>`, `Mihosoft.Vmf.Runtime` + optional Java-parity extras. |
 | TypeScript (ES2022) | Implemented | [TypeScript mapping](targets/typescript.md) — runtime checks for erased types, `bigint` for 64-bit `long`, identity-only `===` (`N3`) with `contentEquals()`, `@mihosoft/vmf-runtime`. |
+| Python (3.10+) | Implemented | [Python mapping](targets/python.md) — PEP 8 `snake_case`, PEP 484/561 typing, runtime enforcement of types/numeric ranges, native `__eq__`/`__hash__` (`N2`), zero-dependency `mihosoft-vmf-runtime` (`vmf_runtime`). |
 | C++ | Planned | Explicit graph lifetime and safe references across containment changes (graph-owned handles). |
 | Rust | Planned | Explicit mutation and ownership for graphs with inverse and cyclic cross-references (typed handles or arena ownership). |
-| Python | Planned | Runtime enforcement of declared types, numeric ranges, and managed relationship changes. |
 
 Qualify every portable capability using the same model declarations and scenarios in
 [conformance/portable/CONTRACT.md](../conformance/portable/CONTRACT.md).
-Both C# and TypeScript render from `ResolvedModel` using Apache Velocity 2.x in strict rendering mode (keeping the
+C#, TypeScript, and Python render from `ResolvedModel` using Apache Velocity 2.x in strict rendering mode (keeping the
 Java generator's relocated Velocity 1.7.5 path untouched for compatibility).
 
 ## Adding a target language

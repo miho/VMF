@@ -24,7 +24,7 @@ def compilePortableGenerator = tasks.register('compilePortableGenerator', JavaCo
 }
 
 def portableGeneration = [:]
-['java', 'csharp', 'typescript'].each { target ->
+['java', 'csharp', 'typescript', 'python'].each { target ->
     portableGeneration[target] = tasks.register("generatePortable${target.capitalize()}", JavaExec) {
         group = 'vmf'
         description = "Generates the portable contract models for ${target}."
@@ -119,8 +119,30 @@ def runPortableTypeScript = tasks.register('runPortableTypeScript', Exec) {
     argumentProviders.add({ [portableFilter.get()] } as CommandLineArgumentProvider)
 }
 
+def portablePython = portable.dir('python')
+def pythonRuntimeSrc = rootProject.layout.projectDirectory.dir('python-runtime/src')
+
+def runPortablePython = tasks.register('runPortablePython', Exec) {
+    group = 'verification'
+    description = 'Runs the portable contract scenarios against generated Python code.'
+    dependsOn portableGeneration['python']
+    workingDir portablePython.asFile
+    environment 'PYTHONPATH', [
+            pythonRuntimeSrc.asFile.absolutePath,
+            portableOutput('python').asFile.absolutePath,
+            portablePython.asFile.absolutePath,
+    ].join(File.pathSeparator)
+    environment 'PYTHONDONTWRITEBYTECODE', '1'
+    commandLine resolvePythonExecutable(), 'runner.py',
+            portableScenarios.asFile.absolutePath,
+            portableBuild.file('generated/python-unsupported.txt').asFile.absolutePath,
+            portable.file('expected-failures/python.txt').asFile.absolutePath,
+            portableBuild.file('results/python.json').asFile.absolutePath
+    argumentProviders.add({ [portableFilter.get()] } as CommandLineArgumentProvider)
+}
+
 tasks.register('verifyPortableContract') {
     group = 'verification'
     description = 'Runs the portable contract scenarios for every target and fails on unexpected results.'
-    dependsOn runPortableJava, runPortableCSharp, runPortableTypeScript
+    dependsOn runPortableJava, runPortableCSharp, runPortableTypeScript, runPortablePython
 }
