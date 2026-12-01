@@ -111,7 +111,7 @@ from .views import (
     unwrap_read_only,
 )
 
-__version__ = "0.4.1.dev0"
+__version__ = "0.5.0.dev0"
 
 __all__ = [
     "AnnotationPairs",

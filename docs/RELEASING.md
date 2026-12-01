@@ -112,7 +112,7 @@ pluginManagement {
 
 ```groovy
 plugins {
-    id 'eu.mihosoft.vmf' version '0.4.0-SNAPSHOT'
+    id 'eu.mihosoft.vmf' version '0.5.0-SNAPSHOT'
 }
 
 repositories {
@@ -125,7 +125,7 @@ repositories {
 
 dependencies {
     // only if needed
-    implementation 'eu.mihosoft.vmf:vmf-jackson:0.4.0-SNAPSHOT'
+    implementation 'eu.mihosoft.vmf:vmf-jackson:0.5.0-SNAPSHOT'
 }
 ```
 

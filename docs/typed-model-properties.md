@@ -1,6 +1,6 @@
 # Managed maps and generic model interfaces
 
-These features require the matching VMF 0.4.1-SNAPSHOT generator, runtime, and build plugin from this branch. The runtime depends on VCollections 0.3.7-SNAPSHOT with observable map views. Use the matching VMF Jackson module for model persistence. For local development, publish the VCollections dependency before building VMF, then regenerate the model sources. [VMF build instructions](../README.md#building-vmf-core-runtime-and-plugin)
+These features require the matching VMF 0.5.0-SNAPSHOT generator, runtime, and build plugin from this branch. The runtime depends on VCollections 0.3.7-SNAPSHOT with observable map views. Use the matching VMF Jackson module for model persistence. For local development, publish the VCollections dependency before building VMF, then regenerate the model sources. [VMF build instructions](../README.md#building-vmf-core-runtime-and-plugin)
 
 ## Declare a managed map
 
