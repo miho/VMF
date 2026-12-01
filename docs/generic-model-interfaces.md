@@ -100,7 +100,7 @@ Use a named model interface when a bound needs to combine several model APIs. Fo
 
 ### Read an existing JSON document
 
-Choose the concrete model class when reading a document. The binding supplies the type of each nested item, including when the input contains an empty array. An existing field name can be mapped on the generic declaration with `@Annotation(key = "vmf:jackson:rename", value = "items")` on `getProducts()`.
+Choose the concrete model class when reading a document. The binding supplies the type of each nested item, including when the input contains an empty array. An existing field name can be mapped on the generic declaration with `@WireName("items")` (or legacy `@Annotation(key = "vmf:jackson:rename", value = "items")`) on `getProducts()`.
 
 ```java
 var mode = VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL;

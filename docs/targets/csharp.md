@@ -107,8 +107,8 @@ edit that triggered them.
 
 `ModelSnapshot.Reflection.Reflect(x)` returns the reflection of an object: `Properties` in VMF property order (`F1`),
 each with `Name` and `Annotations`, and the type's `Annotations` — including both user `@Annotation` pairs (`F2`) and
-reserved `vmf:*` metadata (`F3`, such as `vmf:type:id-property`, `vmf:property:id`, `vmf:property:default`,
-`vmf:constraint:*`). See [Stable IDs and reflection](../stable-ids-and-reflection.md).
+reserved `vmf:*` metadata (`F3`, such as `vmf:type:id-property`, `vmf:property:id`, `vmf:wire:type`, `vmf:wire:name`,
+`vmf:wire:*:<format>`, `vmf:property:default`, `vmf:constraint:*`). See [Stable IDs, wire names, and reflection](../stable-ids-and-reflection.md).
 
 ## Documents (J)
 
@@ -123,7 +123,7 @@ and omit synthetic `@vmf-id` (`J7`, also in XML/YAML and Draft-07 schema); types
 `@vmf-id`. `Mihosoft.Vmf.Runtime.ReferenceMode` is `Ids`, `Reject` or `Omit`; documents without ids reject references
 to mutable objects unless `Omit` is given. References to immutable values are written by value in every mode. For
 change journals on `@Id` models, `ModelSnapshot.CreateJournalBinding(modelId, version)` (or
-`JournalBinding.ForModel(...)`) creates a zero-boilerplate binding. XML and YAML variants of snapshot methods exist
+`JournalBinding.ForModel(...)`) creates a zero-boilerplate binding. `@WireName` default and per-format overrides (`json`, `xml`, `yaml`, `journal`) are honored across JSON, XML, YAML, Draft-07 schema, and change journals. XML and YAML variants of snapshot methods exist
 but are not part of the contract.
 
 ## Validation (L)

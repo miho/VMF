@@ -146,10 +146,13 @@ public class VMFJacksonModule extends SimpleModule {
 
     private final Map<String, String> typeAliases = new HashMap<>();
     private final Map<String, String> typeAliasesReverse = new HashMap<>();
+    private final Map<String, Map<String, String>> formatTypeAliases = new HashMap<>();
+    private final Map<String, Map<String, String>> formatTypeAliasesReverse = new HashMap<>();
 
     private volatile ReferenceMode referenceMode = ReferenceMode.REJECT;
     private volatile boolean rootTypeDiscriminator;
     private volatile ModelRegistry modelRegistry;
+    private volatile String wireFormatOverride;
     private volatile ModelValidator modelValidator;
     private final ThreadLocal<Boolean> readingModelForValidation = new ThreadLocal<>();
 
@@ -272,6 +275,85 @@ public class VMFJacksonModule extends SimpleModule {
     }
 
     /**
+     * Adds a format-specific type alias (e.g. {@code "json"}, {@code "xml"}, {@code "yaml"}).
+     * Takes precedence over default aliases when reading or writing that format.
+     */
+    public void addTypeAlias(String format, String alias, String className) {
+        Objects.requireNonNull(format, "format");
+        if (format.isEmpty()) {
+            addTypeAlias(alias, className);
+            return;
+        }
+        formatTypeAliases.computeIfAbsent(format, ignored -> new HashMap<>()).put(alias, className);
+        formatTypeAliasesReverse.computeIfAbsent(format, ignored -> new HashMap<>()).put(className, alias);
+    }
+
+    /**
+     * Adds a format-specific type alias and returns this module for chaining.
+     */
+    public VMFJacksonModule withTypeAlias(String format, String alias, String className) {
+        addTypeAlias(format, alias, className);
+        return this;
+    }
+
+    String resolveWireTypeAlias(String className, String format) {
+        if (format != null && !format.isEmpty()) {
+            Map<String, String> reverse = formatTypeAliasesReverse.get(format);
+            if (reverse != null && reverse.containsKey(className)) {
+                return reverse.get(className);
+            }
+        }
+        return typeAliasesReverse.getOrDefault(className, className);
+    }
+
+    String resolveClassNameForWireType(String wireName, String format) {
+        if (format != null && !format.isEmpty()) {
+            Map<String, String> forward = formatTypeAliases.get(format);
+            if (forward != null && forward.containsKey(wireName)) {
+                return forward.get(wireName);
+            }
+        }
+        return typeAliases.getOrDefault(wireName, wireName);
+    }
+
+    /**
+     * Explicitly selects the {@code @WireName} format identifier (e.g. {@code "json"}, {@code "xml"},
+     * {@code "yaml"}, {@code "toml"}, or a custom format name) used by this module instead of
+     * auto-detecting the format from the Jackson parser/generator factory.
+     * Pass {@code null} or {@code ""} to restore automatic format detection.
+     */
+    public VMFJacksonModule withFormat(String format) {
+        this.wireFormatOverride = format == null || format.isBlank() ? null : format.toLowerCase(Locale.ROOT);
+        return this;
+    }
+
+    /** Returns the explicitly configured wire format override, or {@code null} for automatic detection. */
+    public String getFormat() {
+        return wireFormatOverride;
+    }
+
+    String wireFormat(JsonParser p) {
+        String override = wireFormatOverride;
+        if (override != null) return override;
+        String fmt = p.getCodec() == null ? "" : p.getCodec().getFactory().getFormatName();
+        return fmt == null || fmt.isBlank() ? "json" : fmt.toLowerCase(Locale.ROOT);
+    }
+
+    String wireFormat(JsonGenerator gen) {
+        String override = wireFormatOverride;
+        if (override != null) return override;
+        if (isInstanceOf(gen, "com.fasterxml.jackson.dataformat.xml.ser.ToXmlGenerator")) return "xml";
+        if (isInstanceOf(gen, "com.fasterxml.jackson.dataformat.yaml.YAMLGenerator")) return "yaml";
+        if (gen.getCodec() != null) {
+            String fmt = gen.getCodec().getFactory().getFormatName();
+            if (fmt != null && !fmt.isBlank()) {
+                return fmt.toLowerCase(Locale.ROOT);
+            }
+        }
+        return "json";
+    }
+
+    /**
      * Returns the type aliases of the module.
      * @return the type aliases of the module
      */
@@ -368,12 +450,31 @@ public class VMFJacksonModule extends SimpleModule {
     }
 
     /**
-     * Registers aliases declared with the VMF annotation key {@code vmf:wire:type}.
+     * Registers aliases declared via {@code @WireName} (default and format-specific overrides)
+     * as well as legacy {@code vmf:wire:type} annotations.
      * @param modelType a generated concrete type from the model
      * @return this module
      */
     public VMFJacksonModule withModelWireTypeAliases(Class<? extends VObject> modelType) {
-        return withTypeAliases(VMFTypeUtils.modelWireTypeAliases(modelType, typeAliases));
+        withTypeAliases(VMFTypeUtils.modelWireTypeAliases(modelType, typeAliases));
+        Map<String, Map<String, String>> perFormat = VMFTypeUtils.modelFormatWireTypeAliases(modelType);
+        for (Map.Entry<String, Map<String, String>> entry : perFormat.entrySet()) {
+            String format = entry.getKey();
+            Map<String, String> existing = formatTypeAliases.getOrDefault(format, Map.of());
+            for (Map.Entry<String, String> alias : entry.getValue().entrySet()) {
+                for (Map.Entry<String, String> configured : existing.entrySet()) {
+                    boolean sameAlias = alias.getKey().equals(configured.getKey());
+                    boolean sameType = alias.getValue().equals(configured.getValue());
+                    if (sameAlias != sameType) {
+                        throw new IllegalArgumentException("VMF wire type alias '" + alias.getKey()
+                                + "' (format '" + format + "') for " + alias.getValue()
+                                + " conflicts with a configured alias");
+                    }
+                }
+                addTypeAlias(format, alias.getKey(), alias.getValue());
+            }
+        }
+        return this;
     }
 
     /**
@@ -559,7 +660,7 @@ public class VMFJacksonModule extends SimpleModule {
                 if (numbers.currentToken() == null) numbers.nextToken();
                 node = STRICT_MODEL_TREE.deserialize(numbers, ctxt);
             } else {
-                node = p.readValueAsTree();
+                node = p.getCodec() != null ? p.readValueAsTree() : ctxt.readTree(p);
             }
 
             if (isVMFObj(_valueClass) && !node.isObject()) {
@@ -626,6 +727,7 @@ public class VMFJacksonModule extends SimpleModule {
             private final JsonNode root;
             private final Class<?> rootType;
             private final boolean xml;
+            private final String format;
             private final Map<String, JsonNode> nodes = new HashMap<>();
             private final Map<String, Class<?>> types = new HashMap<>();
             private boolean indexed;
@@ -635,6 +737,7 @@ public class VMFJacksonModule extends SimpleModule {
                 this.context = context;
                 this.root = root;
                 this.rootType = rootType;
+                format = module.wireFormat(parser);
                 xml = parser.getCodec() != null && "XML".equals(parser.getCodec().getFactory().getFormatName());
             }
 
@@ -660,7 +763,7 @@ public class VMFJacksonModule extends SimpleModule {
                     }
                 }
                 try {
-                    for (var entry : BUILDER_PLANS.get(actual).fieldMethods().entrySet()) {
+                    for (var entry : BUILDER_PLANS.get(actual).fieldMethods(format).entrySet()) {
                         Property property = entry.getValue().property;
                         JsonNode value = node.get(entry.getKey());
                         if (value == null || property == null || !property.getType().isModelType()) continue;
@@ -682,6 +785,7 @@ public class VMFJacksonModule extends SimpleModule {
         private T buildNode(JsonParser p, DeserializationContext ctxt, JsonNode node, Class<?> actualClass,
                             VMFReferences.ReadSession session) throws IOException {
             // Nested objects are often read from a tree parser; its codec retains the source format.
+            String format = module.wireFormat(p);
             boolean isXml = p.getCodec() != null && "XML".equals(p.getCodec().getFactory().getFormatName());
 
             // non-containment references of this object (only if references are enabled): they are
@@ -693,11 +797,11 @@ public class VMFJacksonModule extends SimpleModule {
             try {
 
                 final Map<String, VMFReferences.ReferenceProperty> referenceProperties = session == null
-                        ? Collections.emptyMap() : VMFReferences.referenceProperties(actualClass);
+                        ? Collections.emptyMap() : VMFReferences.referenceProperties(actualClass, format);
 
                 BuilderPlan plan = BUILDER_PLANS.get(actualClass);
                 Object builder = plan.newInstance.invoke(null);
-                Map<String, BuilderSetter> methodMap = plan.fieldMethods();
+                Map<String, BuilderSetter> methodMap = plan.fieldMethods(format);
 
                 // Iterate over JSON fields and invoke corresponding builder methods
                 node.fields().forEachRemaining(entry -> {
@@ -1012,7 +1116,7 @@ public class VMFJacksonModule extends SimpleModule {
                 return name.substring(4, 5).toLowerCase(locale) + name.substring(5);
             }
 
-            private Map<String, BuilderSetter> fieldMethods() throws ReflectiveOperationException {
+            private Map<String, BuilderSetter> fieldMethods(String format) throws ReflectiveOperationException {
                 Map<String, BuilderSetter> result = new HashMap<>();
                 Locale locale = Locale.getDefault();
                 boolean useDescribedFields = describedLocale.equals(locale);
@@ -1028,7 +1132,7 @@ public class VMFJacksonModule extends SimpleModule {
                         property = prototype.vmf().reflect().propertyByName(name).orElseThrow();
                     }
                     // Read the current annotations because generated reflection exposes them.
-                    if (property != null) name = VMFTypeUtils.getFieldNameForProperty(property);
+                    if (property != null) name = VMFTypeUtils.getFieldNameForProperty(property, format);
                     result.put(name, setter.property == property ? setter : new BuilderSetter(setter.method, name, property));
                 }
                 return result;
@@ -1164,7 +1268,7 @@ public class VMFJacksonModule extends SimpleModule {
             }
 
             String name = discriminator.asText();
-            String type = module.typeAliases.getOrDefault(name, name);
+            String type = module.resolveClassNameForWireType(name, module.wireFormat(p));
             if (registry != null) {
                 Class<?> registeredClass = registry.findType(type)
                         .filter(descriptor -> !descriptor.isInterfaceOnly())
@@ -1256,15 +1360,11 @@ public class VMFJacksonModule extends SimpleModule {
                 gen.writeString(session.idOf(obj));
                 return;
             }
+            String format = module.wireFormat(gen);
             boolean root = gen.getOutputContext().inRoot();
             if (root) {
                 // set start name
-                String startName = obj.vmf().reflect().type().getName();
-
-                // check type alias
-                if (module.getTypeAliasesReverse().containsKey(startName)) {
-                    startName = module.getTypeAliasesReverse().get(startName);
-                }
+                String startName = module.resolveWireTypeAlias(obj.vmf().reflect().type().getName(), format);
 
                 // Start writing the object using the start name in case of xml
                 var clsName = "com.fasterxml.jackson.dataformat.xml.ser.ToXmlGenerator";
@@ -1302,11 +1402,8 @@ public class VMFJacksonModule extends SimpleModule {
 
                 gen.writeFieldName(typeFieldName);
 
-                // check if we have a type alias
-                String typeName = obj.vmf().reflect().type().getName();
-                if(module.getTypeAliases().containsValue(typeName)) {
-                    typeName = module.getTypeAliasesReverse().get(typeName);
-                }
+                // check if we have a type alias (format-specific override or default)
+                String typeName = module.resolveWireTypeAlias(obj.vmf().reflect().type().getName(), format);
 
                 gen.writeString(typeName);
             }
@@ -1326,7 +1423,7 @@ public class VMFJacksonModule extends SimpleModule {
                     // Omitting a cleared scalar would reinstate the builder's non-null default on load.
                     if ((NULLABLE_SCALAR_TYPES.contains(p.getType().getName()) || p.getType().isEnumType())
                             && p.getDefault() != null) {
-                        gen.writeFieldName(VMFTypeUtils.getFieldNameForProperty(p));
+                        gen.writeFieldName(VMFTypeUtils.getFieldNameForProperty(p, format));
                         if (isInstanceOf(gen, "com.fasterxml.jackson.dataformat.xml.ser.ToXmlGenerator")) {
                             XmlNullableValues.writeNull(gen);
                         } else {
@@ -1349,7 +1446,7 @@ public class VMFJacksonModule extends SimpleModule {
                     propValue = items;
                 }
                 if (session != null && VMFReferences.isReferenceProperty(p)) {
-                    gen.writeFieldName(VMFTypeUtils.getFieldNameForProperty(p));
+                    gen.writeFieldName(VMFTypeUtils.getFieldNameForProperty(p, format));
                     writeModelValue(gen, p, VMFReferences.referenceValue(session, obj, p, propValue, gen));
                     continue;
                 }
@@ -1370,7 +1467,7 @@ public class VMFJacksonModule extends SimpleModule {
                             }
                         }
                     }
-                    gen.writeFieldName(VMFTypeUtils.getFieldNameForProperty(p));
+                    gen.writeFieldName(VMFTypeUtils.getFieldNameForProperty(p, format));
                     if (p.getType().isSetType()
                             && isInstanceOf(gen, "com.fasterxml.jackson.dataformat.xml.ser.ToXmlGenerator")) {
                         ManagedSetXml.write((java.util.Set<?>) propValue, gen);

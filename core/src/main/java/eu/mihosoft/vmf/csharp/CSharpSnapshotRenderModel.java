@@ -63,11 +63,26 @@ final class CSharpSnapshotRenderModel {
                 .filter(property -> property.getKind() != Property.Kind.CONTAINER)
                 .map(property -> prepareProperty(source, type, property, staged))
                 .collect(Collectors.toUnmodifiableList());
+        var typeInitializers = new java.util.ArrayList<String>();
+        String builderStage = type.isImmutable() ? source.getImmutable().snapshotBuilderStage(type) : "";
+        if (!builderStage.isEmpty()) {
+            String trimmed = builderStage.trim();
+            if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+                typeInitializers.add(trimmed.substring(1, trimmed.length() - 1).trim());
+            } else {
+                typeInitializers.add(trimmed);
+            }
+        }
+        if (!type.getFormatWireTypeNames().isEmpty()) {
+            typeInitializers.add("FormatWireNames = " + formatWireNamesLiteral(type.getFormatWireTypeNames()));
+        }
+        String typeInitializerBlock = typeInitializers.isEmpty()
+                ? "" : " { " + String.join(", ", typeInitializers) + " }";
         return Map.of("name", source.typeName(type), "wireName", literal(type.getQualifiedName()),
                 "factory", type.isImmutable() ? source.getImmutable().snapshotFactory(type)
                         : "() => new " + source.typeName(type) + "()",
                 "writeType", Boolean.toString(writeType), "properties", properties,
-                "builderStage", type.isImmutable() ? source.getImmutable().snapshotBuilderStage(type) : "");
+                "builderStage", typeInitializerBlock);
     }
 
     private static Map<String, String> prepareProperty(CSharpRenderModel source, Type type, Property property,
@@ -90,6 +105,9 @@ final class CSharpSnapshotRenderModel {
         var initializers = new java.util.ArrayList<String>();
         if (property.isIdProperty()) {
             initializers.add("IsIdProperty = true");
+        }
+        if (!property.getFormatWireNames().isEmpty()) {
+            initializers.add("FormatWireNames = " + formatWireNamesLiteral(property.getFormatWireNames()));
         }
         if (staged && (CSharpCapabilities.hasManagedCollectionDefault(property)
                 || CSharpCapabilities.bindsExecutableDefault(property))) {
@@ -114,6 +132,14 @@ final class CSharpSnapshotRenderModel {
                 Map.entry("mutator", (type.isImmutable() ? "" : ", " + prepareMutator(source, property, member, valueType))
                         + collectionMetadata(source, property)),
                 Map.entry("stagedDefault", stagedDefault));
+    }
+
+    private static String formatWireNamesLiteral(Map<String, String> formatWireNames) {
+        String entries = formatWireNames.entrySet().stream()
+                .map(entry -> "[" + literal(entry.getKey()) + "] = " + literal(entry.getValue()))
+                .collect(Collectors.joining(", "));
+        return "new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { "
+                + entries + " }";
     }
 
     private static String propertyKind(Property property) {

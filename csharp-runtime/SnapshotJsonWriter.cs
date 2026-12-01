@@ -7,7 +7,7 @@ namespace Mihosoft.Vmf.Runtime;
 
 public static partial class SnapshotJson
 {
-    private sealed class SnapshotWriter(SnapshotRegistry registry, Profile profile, ReferenceMode referenceMode)
+    private sealed class SnapshotWriter(SnapshotRegistry registry, Profile profile, ReferenceMode referenceMode, string format = JsonFormat)
     {
         private readonly Dictionary<object, Definition> definitions = new(ReferenceEqualityComparer.Instance);
         private readonly List<Definition> mutableOrder = new();
@@ -58,7 +58,7 @@ public static partial class SnapshotJson
                     string idText = FormatDeclaredId(raw);
                     if (idText.Length == 0)
                     {
-                        throw Invalid(ChildPath(node.Path, idProperty.WireName), "An @Id property cannot be empty");
+                        throw Invalid(ChildPath(node.Path, idProperty.WireNameFor(format)), "An @Id property cannot be empty");
                     }
                     if (!usedIds.Add(idText))
                     {
@@ -134,7 +134,7 @@ public static partial class SnapshotJson
 
             foreach (var property in type.Properties)
             {
-                string fieldPath = ChildPath(path, property.WireName);
+                string fieldPath = ChildPath(path, property.WireNameFor(format));
                 object? field = property.Get(value);
                 if (profile != Profile.References && property.IsReference && HasMutableTarget(property, field, fieldPath))
                 {
@@ -367,7 +367,7 @@ public static partial class SnapshotJson
             writer.WriteStartObject();
             if (profile != Profile.Plain && (node.Type.WriteType || expectedType != node.Type.RuntimeType))
             {
-                writer.WriteString(TypeField, registry.OutputName(node.Type));
+                writer.WriteString(TypeField, registry.OutputName(node.Type, format));
             }
             if (emitSyntheticId)
             {
@@ -377,7 +377,7 @@ public static partial class SnapshotJson
             foreach (var field in node.Fields)
             {
                 var property = field.Property;
-                writer.WritePropertyName(property.WireName);
+                writer.WritePropertyName(property.WireNameFor(format));
                 if (property.IsMap)
                 {
                     WriteMap(writer, (List<ScalarMapEntry>)field.Value!, property);

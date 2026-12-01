@@ -365,6 +365,43 @@
         {"read": {"json": {"id": "b1", "slots": [{"code": "1"}], "markers": [{"@vmf-id": "1", "name": "m"}]}},
           "type": "Board", "as": "r6", "fails": true}
       ]
+    },
+    {
+      "id": "wire-name-default-format-override-and-legacy-round-trip",
+      "model": "wirenames",
+      "requires": ["json"],
+      "rules": ["J1", "J3", "J4", "J7"],
+      "steps": [
+        {"new": "s", "type": "SpecialEntry", "with": {"id": "s-1", "label": "alpha", "metric": 7}},
+        {"new": "e", "type": "WireEntry", "with": {"id": "e-1", "label": "beta"}},
+        {"new": "l", "type": "LegacyItem", "with": {"title": "old"}},
+        {"new": "c", "type": "WireCatalog", "with": {
+          "title": "Main",
+          "externalRef": "urn:cat:1",
+          "entries": [{"obj": "s"}, {"obj": "e"}],
+          "featured": {"obj": "s"},
+          "legacyItems": [{"obj": "l"}]
+        }},
+        {"write": "c", "as": "d"},
+        {"document": "d", "is": {
+          "catalog_title": "Main",
+          "$ref": "urn:cat:1",
+          "entries": [
+            {"@vmf-type": "special_json", "id": "s-1", "display_label": "alpha", "metric_val": 7},
+            {"@vmf-type": "entry", "id": "e-1", "display_label": "beta"}
+          ],
+          "featured_entry": "s-1",
+          "legacyItems": [{"legacy_title": "old"}]
+        }},
+        {"read": "d", "type": "WireCatalog", "as": "copy"},
+        {"check": "copy.title", "value": "Main"},
+        {"check": "copy.externalRef", "value": "urn:cat:1"},
+        {"instanceOf": "copy.entries[0]", "type": "SpecialEntry"},
+        {"check": "copy.entries[0].label", "value": "alpha"},
+        {"check": "copy.entries[0].metric", "value": 7},
+        {"same": ["copy.featured", "copy.entries[0]"]},
+        {"check": "copy.legacyItems[0].title", "value": "old"}
+      ]
     }
   ]
 }

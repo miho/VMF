@@ -214,8 +214,9 @@ the starting state (H4).
 
 `x.vmf_type` returns a `vmf.ModelType` with `name`, `immutable`, `properties` (tuple of `vmf.ModelProperty`
 in VMF property order, `F1`), `annotations` (tuple of `vmf.ModelAnnotation` key/value pairs including both
-user annotations `F2` and reserved `vmf:*` metadata `F3`), and `property(name)`. Each `ModelProperty` exposes
-its logical VMF `name`, Python `member_name`, and `annotations`.
+user annotations `F2` and reserved `vmf:*` metadata `F3`, including `vmf:wire:type`, `vmf:wire:name`, and
+`vmf:wire:*:<format>`), and `property(name)`. Each `ModelProperty` exposes
+its logical VMF `name`, Python `member_name`, and `annotations`. See [Stable IDs, wire names, and reflection](../stable-ids-and-reflection.md).
 
 ## Documents (J)
 
@@ -226,7 +227,7 @@ its logical VMF `name`, Python `member_name`, and `annotations`.
 | plain, references left out | `ModelSnapshot.write_plain(x, X, "omit")` |
 
 Mutable types declaring `@Id` (`str` or canonical UUID) serialize their declared `@Id` value as the reference
-target ID and omit synthetic `@vmf-id` (J7). Strict JSON parsing rejects duplicate keys, trailing garbage,
+target ID and omit synthetic `@vmf-id` (J7). `@WireName` JSON overrides (`format = WireName.JSON`) and default `@WireName` names are applied automatically. Strict JSON parsing rejects duplicate keys, trailing garbage,
 and non-canonical numbers, and round-trips full 64-bit signed integers exactly. References to immutable values
 are serialized inline by value in every mode.
 

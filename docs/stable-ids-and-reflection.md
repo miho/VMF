@@ -1,6 +1,6 @@
-# Stable IDs (`@Id`) and Reserved `vmf:*` Reflection Metadata
+# Stable IDs (`@Id`), Wire Names (`@WireName`), and Reserved `vmf:*` Reflection Metadata
 
-VMF models can declare a domain identifier property with `@Id` so that reference-aware documents and portable change journals use your domain IDs directly — without synthetic `@vmf-id` noise and without hand-written journal binding boilerplate. In parallel, built-in VMF declarations are projected into the reserved `vmf:*` reflection annotation namespace uniformly across Java, C#, and TypeScript.
+VMF models can declare a domain identifier property with `@Id` so that reference-aware documents and portable change journals use your domain IDs directly — without synthetic `@vmf-id` noise and without hand-written journal binding boilerplate — and can declare default or per-format serialization names with `@WireName`. In parallel, built-in VMF declarations are projected into the reserved `vmf:*` reflection annotation namespace uniformly across Java, C#, TypeScript, and Python.
 
 ---
 
@@ -24,8 +24,11 @@ interface Identified {
     String getId();
 }
 
-@Annotation(key = "vmf:wire:type", value = "plant")
+@WireName("plant")
+@WireName(value = "PlantDocument", format = WireName.XML)
 interface Plant extends Identified {
+    @WireName("plant_name")
+    @WireName(value = "plant-name", format = WireName.XML)
     String getName();
 
     @Contains(opposite = "plant")
@@ -68,12 +71,12 @@ interface Sensor {
 
 ### 2. Write & read clean reference-aware snapshots
 
-Reference-aware writers in **Java** (`VMFJacksonModule.withReferences(true)` for JSON/YAML/XML), **C#** (`ModelSnapshot.Write`/`Read` for JSON/YAML/XML), and **TypeScript** (`ModelSnapshot.write`/`read` for JSON) automatically pick up `@Id`:
+Reference-aware writers in **Java** (`VMFJacksonModule.withReferences(true)` for JSON/YAML/XML), **C#** (`ModelSnapshot.Write`/`Read` for JSON/YAML/XML), **TypeScript** (`ModelSnapshot.write`/`read` for JSON), and **Python** (`ModelSnapshot.write`/`read` for JSON) automatically pick up `@Id` and `@WireName`:
 
 ```json
 {
   "id": "plant-1",
-  "name": "Pilot",
+  "plant_name": "Pilot",
   "vessels": [
     { "id": "vessel-1", "label": "Feed" },
     { "id": "vessel-2", "label": "Mix", "primaryFor": "plant-1" }
@@ -114,8 +117,8 @@ Plant replayed = JournalReplayer.replay(checkpoint, binding, checkpointId, resto
 ```
 
 Optional customization on `ModelJournalBinding`:
-- `.withWirePropertyNames()` — use `vmf:jackson:rename` wire names in journal entries.
-- `.withSimpleTypeNames()` — use simple class names (`"Vessel"`) instead of qualified names when no `vmf:wire:type` is declared.
+- `.withWirePropertyNames()` — use `@WireName` (`vmf:wire:name:journal` / `vmf:wire:name`, or legacy `vmf:jackson:rename`) wire names in journal entries.
+- `.withSimpleTypeNames()` — use simple class names (`"Vessel"`) instead of qualified names when no `@WireName` (`vmf:wire:type:journal` / `vmf:wire:type`) is declared.
 - `.withTypeAlias("vessel/v1", Vessel.class)` — override individual wire type names.
 - `.withValueCodecs(codecs)` — supply custom external value codecs beyond the standard ones (`UUID` is built in).
 
@@ -160,7 +163,7 @@ You can adopt `@Id` incrementally on selected types in a model:
 
 ### 4. Typed VMF readers vs. model-agnostic JSON tools
 Because Option B omits `@vmf-id` on `@Id` types:
-- **Typed VMF readers** (Java `VMFJacksonModule`, C# `ModelSnapshot`, TypeScript `ModelSnapshot`) know from generated model metadata which property holds `@Id` and resolve all references cleanly across JSON, YAML, and XML.
+- **Typed VMF readers** (Java `VMFJacksonModule`, C# `ModelSnapshot`, TypeScript `ModelSnapshot`, Python `ModelSnapshot`) know from generated model metadata which property holds `@Id` and resolve all references cleanly across JSON, YAML, and XML.
 - **Model-agnostic tools** (generic JSON graph viewers or scripts without VMF metadata) cannot tell from a raw JSON object alone whether `"id"`, `"code"`, or `"uid"` is the reference target key unless they know the schema or read `vmf:type:id-property` via reflection.
 - **Interoperability / migration safety:** VMF readers **accept** documents that redundantly carry a *matching* `"@vmf-id"` alongside the declared `@Id` property (e.g., `"id": "vessel-2", "@vmf-id": "vessel-2"`), and **reject** a *conflicting* `"@vmf-id"` (e.g., `"id": "vessel-2", "@vmf-id": "other"`).
 
@@ -179,11 +182,39 @@ VMF treats `@Id` as an ordinary model property at runtime (so builders, deserial
 
 ---
 
+## Wire Names (`@WireName`)
+
+`@WireName` controls how model types and properties are named on the wire across serialization formats and target languages:
+
+```java
+@WireName("plant")                                           // default for all formats
+@WireName(value = "PlantDocument", format = WireName.XML)    // XML root/discriminator override
+@WireName(value = "plant/v1", format = WireName.JOURNAL)     // ChangeJournal type name override
+@WireName(value = "plant_pb", format = "protobuf")           // custom format (extensible without changing vmf-core)
+interface Plant {
+    @WireName("vol_l")                                       // default property wire name
+    @WireName(value = "volume-liters", format = WireName.XML)// XML element name override
+    double getVolumeLiters();
+
+    @WireName(value = "$ref", format = WireName.JSON)        // JSON-only override (non-XML-NCName is fine in JSON)
+    @WireName(value = "external-ref", format = WireName.XML) // valid XML NCName for XML
+    String getExternalRef();
+}
+```
+
+- **Resolution precedence for format `<fmt>`:** `vmf:wire:{type|name}:<fmt>` → `vmf:wire:{type|name}` (or legacy `vmf:jackson:rename`) → model qualified type / property name.
+- **Built-in format constants:** `WireName.ALL` (`""`), `WireName.JSON` (`"json"`), `WireName.XML` (`"xml"`), `WireName.YAML` (`"yaml"`), `WireName.JOURNAL` (`"journal"`). Any lowercase identifier matching `[a-z][a-z0-9_-]*` is accepted for custom formats (`VMFJacksonModule.withFormat("<fmt>")` selects a custom format explicitly in Java).
+- **Inheritance:** Type-level `@WireName` is **not** inherited by subtypes; property-level `@WireName` **is** inherited from supertypes/traits and can be overridden on `@Override` getters.
+- **Validation:** Blank values, duplicate entries for the same format, reserved wire fields (`@vmf-type`, `@vmf-id`, and `vmf-type`/`vmf-id` for XML), non-NCName XML overrides, and per-format collisions across types or properties are rejected at generation time.
+- **Soft backward compatibility:** Legacy `@Annotation(key = "vmf:wire:type", value = "...")` and `@Annotation(key = "vmf:jackson:rename", value = "...")` remain accepted (and may be combined with format-specific `@WireName` overrides, while conflicting default declarations are rejected).
+
+---
+
 ## Reserved `vmf:*` Reflection Annotations (`F3`)
 
-Every VMF target exposes annotations via one unified key/value model (`Annotation` in Java, `ModelAnnotation` in C#, `{ key, value }` in TypeScript). User `@Annotation(key = ..., value = ...)` entries appear first; built-in VMF semantics are projected under the reserved `vmf:` prefix so tools, UI generators, serializers, and validators can inspect model metadata uniformly across languages without target-specific reflection hacks.
+Every VMF target exposes annotations via one unified key/value model (`Annotation` in Java, `ModelAnnotation` in C#, `{ key, value }` in TypeScript, `ModelAnnotation(key, value)` in Python). User `@Annotation(key = ..., value = ...)` entries appear first; built-in VMF semantics are projected under the reserved `vmf:` prefix so tools, UI generators, serializers, and validators can inspect model metadata uniformly across languages without target-specific reflection hacks.
 
-> Keys starting with `vmf:` are reserved by VMF. Manually declaring `@Annotation(key = "vmf:property:id", ...)` or `@Annotation(key = "vmf:type:id-property", ...)` is rejected at generation time; use `@Id` instead.
+> Keys starting with `vmf:` are reserved by VMF. Manually declaring `@Annotation(key = "vmf:property:id", ...)`, `@Annotation(key = "vmf:type:id-property", ...)`, `@Annotation(key = "vmf:wire:name", ...)`, or format-qualified `vmf:wire:*:<format>` keys is rejected at generation time; use `@Id` and `@WireName` instead. Legacy `@Annotation(key = "vmf:wire:type", ...)` and `@Annotation(key = "vmf:jackson:rename", ...)` remain accepted for soft backward compatibility.
 
 ### Type-level `vmf:*` keys
 
@@ -195,13 +226,16 @@ Every VMF target exposes annotations via one unified key/value model (`Annotatio
 | `vmf:type:equality` | `"INSTANCE"`, `"CONTAINMENT_AND_EXTERNAL"`, or `"ALL"` | Type declares `@VMFEquals` or inherits a non-`INSTANCE` `@VMFModel(equality = ...)` |
 | `vmf:type:doc` | Documentation text | Type declares non-empty `@Doc(...)` |
 | `vmf:type:delegate` | Fully qualified delegation class name | Type declares a constructor `@DelegateTo` hook |
-| `vmf:wire:type` | Wire discriminator alias (user-declared in `vmf:` namespace) | Type declares `@Annotation(key = "vmf:wire:type", value = "...")` |
+| `vmf:wire:type` | Default wire discriminator / type alias | Type declares `@WireName("...")` (or legacy `@Annotation(key = "vmf:wire:type", value = "...")`) |
+| `vmf:wire:type:<format>` | Format-specific wire type override (e.g. `xml`, `json`, `yaml`, `journal`, or custom) | Type declares `@WireName(value = "...", format = "<format>")` |
 
 ### Property-level `vmf:*` keys
 
 | Key | Value format | When emitted |
 |---|---|---|
 | `vmf:property:id` | `"true"` | Property is marked with `@Id` (including inherited) |
+| `vmf:wire:name` | Default wire field/element name | Property declares `@WireName("...")` |
+| `vmf:wire:name:<format>` | Format-specific wire field/element override (e.g. `xml`, `json`, `yaml`, `journal`, or custom) | Property declares `@WireName(value = "...", format = "<format>")` |
 | `vmf:property:containment-info` | `"none"`, `"contained"`, `"contained:<opposite>"`, `"container"`, or `"container:<opposite>"` | Always emitted on every property |
 | `vmf:property:reference-opposite` | `""` or `<oppositePropertyName>` | Emitted on non-containment model reference properties |
 | `vmf:property:reference-default` | `"true"` | Property declares a reference default |
@@ -218,7 +252,7 @@ Every VMF target exposes annotations via one unified key/value model (`Annotatio
 | `vmf:constraint:range` | Comma-separated present bounds, e.g. `"min=0,minInclusive=true,max=100,maxInclusive=true"` | For each `@Range(...)` on property |
 | `vmf:constraint:length` | `"min=<n>,max=<m>"` or `"min=<n>"` (when `max < 0`) | For each `@Length(...)` on property |
 | `vmf:constraint:pattern` | Pattern regex string | For each `@Pattern(...)` on property |
-| `vmf:jackson:rename` | Wire field name (user-declared in `vmf:` namespace) | Property declares `@Annotation(key = "vmf:jackson:rename", value = "...")` |
+| `vmf:jackson:rename` | Legacy wire field name (soft-compatible) | Property declares legacy `@Annotation(key = "vmf:jackson:rename", value = "...")` |
 
 ### Inspecting `vmf:*` annotations at runtime
 
@@ -237,4 +271,11 @@ Every VMF target exposes annotations via one unified key/value model (`Annotatio
   ```ts
   const idProp = plant.vmfType.annotations
       .find(a => a.key === "vmf:type:id-property")?.value;
+  ```
+- **Python:**
+  ```python
+  id_prop = next(
+      (a.value for a in plant.vmf_type.annotations if a.key == "vmf:type:id-property"),
+      None,
+  )
   ```

@@ -14,7 +14,7 @@ will keep its own reader and writer so newer releases can read old journals.
 If your model types declare a stable identifier property with `@Id` (`String` or `java.util.UUID`; see [Stable IDs and reflection](stable-ids-and-reflection.md)), create the `JournalBinding` in a single line — no manual `id`/`type`/`create` switches required:
 
 ```java
-// Automatic binding derived from @Id, vmf:wire:type, and generated model metadata:
+// Automatic binding derived from @Id, @WireName (format = "journal" or default), and generated model metadata:
 JournalBinding binding = JournalBinding.forModel("example.document", 1, Document.class);
 // Optional: .withWirePropertyNames(), .withSimpleTypeNames(), .withTypeAlias(...), .withValueCodecs(...)
 

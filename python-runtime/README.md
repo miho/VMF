@@ -21,7 +21,7 @@ pip install mihosoft-vmf-runtime
 - Local and recursive change listeners, recording, and undo/redo history.
 - Reflection metadata (`vmf_type`), including uniform `vmf:*` annotations.
 - Constraint validation (`@Multiplicity`, `@Range`, `@Length`, `@Pattern`).
-- Reference-aware and plain JSON snapshots (`ModelSnapshot.write` / `read` / `write_plain` / `read_plain`), including `@Id` stable references and exact arbitrary-precision integers.
+- Reference-aware and plain JSON snapshots (`ModelSnapshot.write` / `read` / `write_plain` / `read_plain`), including `@Id` stable references, `@WireName`, and exact arbitrary-precision integers.
 - Depth-first graph traversal, enter/exit visitors, and writable graph cursors (`ModelGraphCursor`).
 
 ## Usage
@@ -44,4 +44,4 @@ restored = ModelSnapshot.read(payload, Plant)
 
 - [Python language mapping](https://github.com/miho/VMF/blob/main/docs/targets/python.md)
 - [Portable VMF contract](https://github.com/miho/VMF/blob/main/conformance/portable/CONTRACT.md)
-- [Stable IDs (`@Id`) and `vmf:*` reflection](https://github.com/miho/VMF/blob/main/docs/stable-ids-and-reflection.md)
+- [Stable IDs (`@Id`), wire names (`@WireName`), and `vmf:*` reflection](https://github.com/miho/VMF/blob/main/docs/stable-ids-and-reflection.md)

@@ -72,6 +72,13 @@ public final class PortableCapabilities {
     static void validate(ResolvedModel model, String targetName, Profile profile) {
         var diagnostics = new ArrayList<String>();
         var typeIds = new HashMap<String, String>();
+        var formatTypeIds = new HashMap<String, Map<String, String>>();
+        var declaredTypeFormats = new java.util.LinkedHashSet<String>();
+        for (var type : model.getTypes()) {
+            if (!type.isInterfaceOnly()) {
+                declaredTypeFormats.addAll(type.getFormatWireTypeNames().keySet());
+            }
+        }
         if (model.getTypes().isEmpty()) {
             diagnostics.add(model.getNamespace() + " has no model types");
         }
@@ -81,6 +88,11 @@ public final class PortableCapabilities {
             if (!type.isInterfaceOnly()) {
                 checkWireTypeId(type.getWireTypeName(), type, typeIds, diagnostics);
                 checkWireTypeId(type.getQualifiedName(), type, typeIds, diagnostics);
+                for (String format : declaredTypeFormats) {
+                    var known = formatTypeIds.computeIfAbsent(format, ignored -> new HashMap<>());
+                    checkWireTypeId(type.getWireTypeName(format), type, known, diagnostics);
+                    checkWireTypeId(type.getQualifiedName(), type, known, diagnostics);
+                }
             }
             checkWireFieldNames(type, diagnostics);
             if (profile == Profile.CSHARP) checkInheritedReferenceTypes(type, diagnostics);
@@ -632,6 +644,7 @@ public final class PortableCapabilities {
         if (inherited.getKind() != Property.Kind.SCALAR || inherited.isCollection() || !inherited.isGetterOnly()
                 || !TypeScriptCapabilities.isUnboundObject(model, inherited.getValueType())
                 || property.isCollection() || !property.getWireName().equals(inherited.getWireName())
+                || !property.getFormatWireNames().equals(inherited.getFormatWireNames())
                 || !(property.getKind() == Property.Kind.SCALAR || property.getKind() == Property.Kind.REFERENCE
                     && property.getOppositeName().isEmpty() && property.getValueType().getKind() == ValueType.Kind.MODEL)) {
             return false;
@@ -742,6 +755,7 @@ public final class PortableCapabilities {
                 || !property.getValueType().getArguments().isEmpty()
                 || !property.getValueType().getModelType().equals(getter.getValueType().getModelType())
                 || !property.getWireName().equals(getter.getWireName())
+                || !property.getFormatWireNames().equals(getter.getFormatWireNames())
                 || property.hasDeclaredDefault() || !property.getConstraints().isEmpty()
                 || property.getLowerBound() != getter.getLowerBound() || property.getUpperBound() != getter.getUpperBound()) {
             return false;
@@ -793,7 +807,8 @@ public final class PortableCapabilities {
                 || property.isCollection() || property.isGetterOnly() || !property.getConstraints().isEmpty()
                 || property.getLowerBound() != 0 || property.getUpperBound() != 1
                 || property.getLowerBound() != getter.getLowerBound() || property.getUpperBound() != getter.getUpperBound()
-                || !property.getWireName().equals(getter.getWireName())) return false;
+                || !property.getWireName().equals(getter.getWireName())
+                || !property.getFormatWireNames().equals(getter.getFormatWireNames())) return false;
         if (CSharpCapabilities.narrowsObjectGetter(property, getter)) return true;
         if (property.hasDeclaredDefault()) return false;
         var type = property.getValueType();
@@ -913,15 +928,23 @@ public final class PortableCapabilities {
     }
 
     private static void checkWireFieldNames(Type type, List<String> diagnostics) {
-        var names = new HashSet<String>();
+        var formats = new java.util.LinkedHashSet<String>();
+        formats.add("");
         for (var property : type.getEffectiveProperties()) {
-            String name = property.getWireName();
-            if (name.isBlank() || RESERVED_WIRE_FIELDS.contains(name)) {
-                diagnostics.add(type.getQualifiedName() + "." + property.getName()
-                        + " has an empty or reserved wire field name '" + name + "'");
-            } else if (!names.add(name)) {
-                diagnostics.add(type.getQualifiedName() + "." + property.getName()
-                        + " duplicates wire field name '" + name + "'");
+            formats.addAll(property.getFormatWireNames().keySet());
+        }
+        for (String format : formats) {
+            var names = new HashSet<String>();
+            for (var property : type.getEffectiveProperties()) {
+                String name = property.getWireName(format);
+                if (name.isBlank() || RESERVED_WIRE_FIELDS.contains(name)) {
+                    diagnostics.add(type.getQualifiedName() + "." + property.getName()
+                            + " has an empty or reserved wire field name '" + name + "'");
+                } else if (!names.add(name)) {
+                    diagnostics.add(type.getQualifiedName() + "." + property.getName()
+                            + " duplicates wire field name '" + name + "'"
+                            + (format.isEmpty() ? "" : " for format '" + format + "'"));
+                }
             }
         }
     }
@@ -1255,7 +1278,7 @@ public final class PortableCapabilities {
             for (var property : parentType.get().getEffectiveProperties()) {
                 // The declaration as this type inherits it, with the supertype's arguments applied.
                 List<?> declaration = java.util.Arrays.asList(property.getKind(), property.isCollection(), property.isOrdered(),
-                        property.isUnique(), property.getWireName(), property.getOppositeName(),
+                        property.isUnique(), property.getWireName(), property.getFormatWireNames(), property.getOppositeName(),
                         PortableInheritance.boundTypeKey(parentType.get(), application, property.getValueType()));
                 var previous = declarations.putIfAbsent(property.getName(), declaration);
                 // A property the type declares again is checked against each supertype in checkOverrides. A plain

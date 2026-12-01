@@ -188,12 +188,14 @@ back to the container (its opposite).
   and covered by F3).
 - **F3** Built-in VMF declarations are projected into reserved `vmf:*` reflection annotations uniformly across
   targets: type keys (`vmf:type:immutable`, `vmf:type:interface-only`, `vmf:type:id-property`,
-  `vmf:type:equality`, `vmf:type:doc`, `vmf:type:delegate`, plus user-declared `vmf:wire:type`) and property
-  keys (`vmf:property:id`, `vmf:property:containment-info`, `vmf:property:reference-opposite`,
+  `vmf:type:equality`, `vmf:type:doc`, `vmf:type:delegate`, `vmf:wire:type`, `vmf:wire:type:<format>`) and property
+  keys (`vmf:property:id`, `vmf:wire:name`, `vmf:wire:name:<format>`, `vmf:property:containment-info`,
+  `vmf:property:reference-opposite`,
   `vmf:property:reference-default`, `vmf:property:default`, `vmf:property:getter-only`,
   `vmf:property:ignore-equals`, `vmf:property:ignore-to-string`, `vmf:property:doc`, `vmf:property:sync-with`,
   `vmf:property:order`, `vmf:collection:key`, `vmf:constraint:required`, `vmf:constraint:multiplicity`,
-  `vmf:constraint:range`, `vmf:constraint:length`, `vmf:constraint:pattern`). Synthesized keys other than
+  `vmf:constraint:range`, `vmf:constraint:length`, `vmf:constraint:pattern`, plus legacy `vmf:jackson:rename`).
+  Synthesized keys other than
   `vmf:property:containment-info` and `vmf:property:reference-opposite` are emitted only when the corresponding
   declaration applies. See [Stable IDs and reflection](../../docs/stable-ids-and-reflection.md).
 
@@ -216,8 +218,9 @@ class can define; `===`, `Map` and `Set` compare objects by identity.
 A snapshot document is the JSON form of a model and its containment tree. Documents written by one target
 are read by every other target.
 
-- **J1** Each model object is a JSON object; its properties are fields named by their wire name (the model
-  name, or the value of `vmf:jackson:rename`). Primitive values and lists are always written, an empty list
+- **J1** Each model object is a JSON object; its properties are fields named by their JSON wire name (from
+  `@WireName(value = "...", format = "json")`, default `@WireName("...")`, legacy `vmf:jackson:rename`, or the
+  model property name). Primitive values and lists are always written, an empty list
   as `[]`; an absent single value (`null`) is omitted, unless the property declares a non-null default: then
   `null` is written, so that readers keep `null` instead of restoring the default. Integers are exact,
   including all 64 bits of `long`; doubles are JSON numbers, and readers accept `2` as well as `2.0`. Field
@@ -226,8 +229,9 @@ are read by every other target.
   target, a string. Writers number the referenced objects `"1"`, `"2"`, ... in the order in which they occur in
   the document; reference lists keep their order and repeats. A reference to an immutable value is written by
   value, as a nested object without `@vmf-id`, in plain documents too: immutable values have no identity.
-- **J3** An object whose declared type has subtypes carries `@vmf-type`: the type's wire alias
-  (`vmf:wire:type`) or its qualified name.
+- **J3** An object whose declared type has subtypes carries `@vmf-type`: the type's JSON wire alias
+  (`@WireName(value = "...", format = "json")`, default `@WireName("...")`, or legacy `vmf:wire:type`) or its
+  qualified name.
 - **J4** Readers restore an equal model with the same references from any document that follows J1 to J3,
   and reject unknown type names, unresolved ids and duplicate ids.
 - **J5** A plain document is the same without `@vmf-id` and `@vmf-type`. A model with a non-empty reference to

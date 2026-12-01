@@ -104,6 +104,7 @@ public final class ResolvedModel {
         private final String name;
         private final String qualifiedName;
         private final String wireTypeName;
+        private final Map<String, String> formatWireTypeNames;
         private final List<ValueType> superTypeApplications;
         private final List<TypeParameter> typeParameters;
         private final List<Property> properties;
@@ -116,13 +117,16 @@ public final class ResolvedModel {
         private final Callables callables;
         private final List<MetadataAnnotation> annotations;
 
-        Type(String name, String qualifiedName, String wireTypeName, List<ValueType> superTypeApplications,
+        Type(String name, String qualifiedName, String wireTypeName, Map<String, String> formatWireTypeNames,
+             List<ValueType> superTypeApplications,
              List<TypeParameter> typeParameters, List<Property> properties, List<Property> effectiveProperties,
              boolean interfaceOnly, boolean getterOnlyTrait, boolean immutable, Equality equality, List<Feature> features,
              Callables callables, List<MetadataAnnotation> annotations) {
             this.name = name;
             this.qualifiedName = qualifiedName;
             this.wireTypeName = wireTypeName;
+            this.formatWireTypeNames = formatWireTypeNames.isEmpty()
+                    ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(formatWireTypeNames));
             this.superTypeApplications = List.copyOf(superTypeApplications);
             this.typeParameters = List.copyOf(typeParameters);
             this.properties = List.copyOf(properties);
@@ -145,6 +149,22 @@ public final class ResolvedModel {
         }
 
         public String getWireTypeName() {
+            return wireTypeName;
+        }
+
+        /** Format-specific type wire name overrides (non-empty format key -&gt; wire type name). */
+        public Map<String, String> getFormatWireTypeNames() {
+            return formatWireTypeNames;
+        }
+
+        /** Effective wire type name for the given format, falling back to default wire type name. */
+        public String getWireTypeName(String format) {
+            if (format != null && !format.isEmpty()) {
+                String override = formatWireTypeNames.get(format);
+                if (override != null) {
+                    return override;
+                }
+            }
             return wireTypeName;
         }
 
@@ -368,6 +388,7 @@ public final class ResolvedModel {
 
         private final String name;
         private final String wireName;
+        private final Map<String, String> formatWireNames;
         private final String declaringType;
         private final ValueType valueType;
         private final ValueType keyType;
@@ -394,7 +415,7 @@ public final class ResolvedModel {
         private final List<Feature> features;
         private final List<MetadataAnnotation> annotations;
 
-        Property(String name, String wireName, String declaringType, ValueType valueType, ValueType keyType,
+        Property(String name, String wireName, Map<String, String> formatWireNames, String declaringType, ValueType valueType, ValueType keyType,
                  EntryKey entryKey, boolean usedAsEntryKey, boolean idProperty, Kind kind, boolean collection,
                  boolean allowsNullElements, int lowerBound, int upperBound,
                  boolean ordered, boolean unique,
@@ -404,6 +425,8 @@ public final class ResolvedModel {
                  List<PropertyConstraint> constraints, List<Feature> features, List<MetadataAnnotation> annotations) {
             this.name = name;
             this.wireName = wireName;
+            this.formatWireNames = formatWireNames.isEmpty()
+                    ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(formatWireNames));
             this.declaringType = declaringType;
             this.valueType = valueType;
             this.keyType = keyType;
@@ -436,6 +459,22 @@ public final class ResolvedModel {
         }
 
         public String getWireName() {
+            return wireName;
+        }
+
+        /** Format-specific property wire name overrides (non-empty format key -&gt; wire field name). */
+        public Map<String, String> getFormatWireNames() {
+            return formatWireNames;
+        }
+
+        /** Effective wire field name for the given format, falling back to default wire field name. */
+        public String getWireName(String format) {
+            if (format != null && !format.isEmpty()) {
+                String override = formatWireNames.get(format);
+                if (override != null) {
+                    return override;
+                }
+            }
             return wireName;
         }
 

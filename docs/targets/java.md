@@ -94,8 +94,8 @@ changed object's own listeners, and an ancestor's recording recorded a listener'
 
 `x.vmf().reflect().properties()` lists the properties in VMF property order (`F1`); `x.vmf().reflect().annotations()`
 and `property.annotations()` return both user `@Annotation` pairs (`F2`) and reserved `vmf:*` metadata (`F3`, such as
-`vmf:type:id-property`, `vmf:property:id`, `vmf:property:default`, `vmf:constraint:*`); `annotationByKey("vmf:...")`
-and `propertyByName(name)` look up single entries. See [Stable IDs and reflection](../stable-ids-and-reflection.md).
+`vmf:type:id-property`, `vmf:property:id`, `vmf:wire:type`, `vmf:wire:name`, `vmf:wire:*:<format>`, `vmf:property:default`, `vmf:constraint:*`); `annotationByKey("vmf:...")`
+and `propertyByName(name)` look up single entries. See [Stable IDs, wire names, and reflection](../stable-ids-and-reflection.md).
 
 ## Documents (J)
 
@@ -114,7 +114,7 @@ and omit synthetic `@vmf-id` (`J7`); types without `@Id` fall back to synthetic 
 `withReferences(true)` the documents are plain (`J5`): references to mutable objects are rejected, or left out with
 `withReferences(VMFJacksonModule.ReferenceMode.OMIT)`. References to immutable values are written by value in every
 mode. `VMFJacksonModule` also serializes and deserializes `ChangeJournal` directly in JSON, YAML, and XML, and
-`JournalBinding.forModel(modelId, version, Root.class)` builds a zero-boilerplate binding from `@Id` metadata.
+`JournalBinding.forModel(modelId, version, Root.class)` builds a zero-boilerplate binding from `@Id` and `@WireName` metadata. `@WireName` supports per-format overrides (e.g. `WireName.JSON`, `WireName.XML`, `WireName.YAML`, `WireName.JOURNAL`, or custom formats selected via `VMFJacksonModule.withFormat(...)`).
 
 ## Validation (L)
 

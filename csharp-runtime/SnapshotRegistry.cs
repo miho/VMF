@@ -9,6 +9,8 @@ public sealed partial class SnapshotRegistry
     private readonly Dictionary<string, SnapshotType> typesByName = new(StringComparer.Ordinal);
     private readonly Dictionary<Type, SnapshotType> typesByClass = new();
     private readonly Dictionary<string, string> outputAliases = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<string, SnapshotType>> formatTypesByName = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<string, string>> formatOutputAliases = new(StringComparer.Ordinal);
     private readonly Func<object?, object?>? resolveReadOnly;
     internal bool HasReferenceCollectionDefaults { get; }
     internal bool HasUntypedObjectValues { get; }
@@ -29,7 +31,8 @@ public sealed partial class SnapshotRegistry
     }
 
     private SnapshotRegistry(IEnumerable<SnapshotType> types, IReadOnlyDictionary<string, string>? aliases,
-        Func<object?, object?>? resolveReadOnly, ExternalSnapshotCodecs externalValues)
+        Func<object?, object?>? resolveReadOnly, ExternalSnapshotCodecs externalValues,
+        bool includeFormatAliases = true)
     {
         ArgumentNullException.ThrowIfNull(types);
         this.resolveReadOnly = resolveReadOnly;
@@ -53,6 +56,53 @@ public sealed partial class SnapshotRegistry
             {
                 RegisterAlias(alias, typeName, allowMultipleNames: false);
             }
+        }
+        if (includeFormatAliases)
+        {
+            RegisterFormatAliases();
+        }
+    }
+
+    private void RegisterFormatAliases()
+    {
+        var formats = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var type in typesByClass.Values)
+        {
+            if (type.FormatWireNames is null) continue;
+            foreach (var format in type.FormatWireNames.Keys)
+            {
+                ArgumentException.ThrowIfNullOrWhiteSpace(format);
+                formats.Add(format);
+            }
+        }
+        foreach (var format in formats)
+        {
+            var byName = new Dictionary<string, SnapshotType>(StringComparer.Ordinal);
+            var outputs = new Dictionary<string, string>(StringComparer.Ordinal);
+            var effectiveNames = new Dictionary<string, SnapshotType>(StringComparer.Ordinal);
+            foreach (var type in typesByClass.Values)
+            {
+                string effective = type.FormatWireNames is not null
+                    && type.FormatWireNames.TryGetValue(format, out var custom)
+                    ? custom
+                    : outputAliases.GetValueOrDefault(type.WireName, type.WireName);
+                ArgumentException.ThrowIfNullOrWhiteSpace(effective);
+                if (typesByClass.Values.Any(other => !ReferenceEquals(other, type) && other.WireName == effective))
+                {
+                    throw new ArgumentException($"Conflicting snapshot wire type '{effective}' for format '{format}'.");
+                }
+                if (!effectiveNames.TryAdd(effective, type))
+                {
+                    throw new ArgumentException($"Duplicate snapshot wire type '{effective}' for format '{format}'.");
+                }
+                if (type.FormatWireNames is not null && type.FormatWireNames.TryGetValue(format, out var explicitAlias))
+                {
+                    outputs[type.WireName] = explicitAlias;
+                    byName[explicitAlias] = type;
+                }
+            }
+            formatTypesByName[format] = byName;
+            formatOutputAliases[format] = outputs;
         }
     }
 
@@ -94,9 +144,14 @@ public sealed partial class SnapshotRegistry
 
     internal object ModelIdentity(object value) => resolveReadOnly?.Invoke(value) ?? value;
 
-    internal SnapshotType TypeForName(string wireName, Type expectedType, string path)
+    internal SnapshotType TypeForName(string wireName, Type expectedType, string path, string? format = null)
     {
-        if (!typesByName.TryGetValue(wireName, out var type))
+        SnapshotType? type = null;
+        if (!string.IsNullOrEmpty(format) && formatTypesByName.TryGetValue(format, out var formatMap))
+        {
+            formatMap.TryGetValue(wireName, out type);
+        }
+        if (type is null && !typesByName.TryGetValue(wireName, out type))
         {
             throw new JsonException($"Unregistered VMF snapshot type '{wireName}' at {path}.");
         }
@@ -109,22 +164,67 @@ public sealed partial class SnapshotRegistry
         return type;
     }
 
-    internal string OutputName(SnapshotType type) => outputAliases.GetValueOrDefault(type.WireName, type.WireName);
-
-    internal string[] AcceptedNames(SnapshotType type)
+    internal string OutputName(SnapshotType type, string? format = null)
     {
-        string preferred = OutputName(type);
-        var otherAliases = typesByName.Where(entry => ReferenceEquals(entry.Value, type)
-                && entry.Key != preferred && entry.Key != type.WireName)
-            .Select(entry => entry.Key)
-            .Order(StringComparer.Ordinal);
-        return preferred == type.WireName
-            ? [preferred, .. otherAliases]
-            : [preferred, type.WireName, .. otherAliases];
+        if (!string.IsNullOrEmpty(format)
+            && formatOutputAliases.TryGetValue(format, out var formatMap)
+            && formatMap.TryGetValue(type.WireName, out var formatAlias))
+        {
+            return formatAlias;
+        }
+        return outputAliases.GetValueOrDefault(type.WireName, type.WireName);
     }
 
-    internal bool MatchesName(SnapshotType type, string name) =>
-        typesByName.TryGetValue(name, out var registered) && ReferenceEquals(type, registered);
+    internal string? ExplicitFormatOutputName(SnapshotType type, string format) =>
+        !string.IsNullOrEmpty(format)
+        && formatOutputAliases.TryGetValue(format, out var formatMap)
+        && formatMap.TryGetValue(type.WireName, out var formatAlias)
+            ? formatAlias
+            : null;
+
+    internal string[] AcceptedNames(SnapshotType type, string? format = null)
+    {
+        string preferred = OutputName(type, format);
+        var names = new List<string> { preferred };
+        if (preferred != type.WireName)
+        {
+            names.Add(type.WireName);
+        }
+        var extras = new SortedSet<string>(StringComparer.Ordinal);
+        if (!string.IsNullOrEmpty(format) && formatTypesByName.TryGetValue(format, out var formatMap))
+        {
+            foreach (var entry in formatMap)
+            {
+                if (ReferenceEquals(entry.Value, type) && entry.Key != preferred && entry.Key != type.WireName)
+                {
+                    extras.Add(entry.Key);
+                }
+            }
+        }
+        foreach (var entry in typesByName)
+        {
+            if (ReferenceEquals(entry.Value, type) && entry.Key != preferred && entry.Key != type.WireName)
+            {
+                if (string.IsNullOrEmpty(format) || !formatTypesByName.TryGetValue(format, out var fm) || !fm.ContainsKey(entry.Key))
+                {
+                    extras.Add(entry.Key);
+                }
+            }
+        }
+        names.AddRange(extras);
+        return names.ToArray();
+    }
+
+    internal bool MatchesName(SnapshotType type, string name, string? format = null)
+    {
+        if (!string.IsNullOrEmpty(format)
+            && formatTypesByName.TryGetValue(format, out var formatMap)
+            && formatMap.TryGetValue(name, out var formatRegistered))
+        {
+            return ReferenceEquals(type, formatRegistered);
+        }
+        return typesByName.TryGetValue(name, out var registered) && ReferenceEquals(type, registered);
+    }
 
     internal IEnumerable<SnapshotType> Types => typesByClass.Values;
 
@@ -153,12 +253,23 @@ public sealed partial class SnapshotRegistry
 
     private SnapshotRegistry CopyWithCodecs(ExternalSnapshotCodecs codecs)
     {
-        var copy = new SnapshotRegistry(Types, aliases: null, resolveReadOnly, codecs) { NativeReflection = NativeReflection };
+        var copy = new SnapshotRegistry(Types, aliases: null, resolveReadOnly, codecs, includeFormatAliases: false)
+        {
+            NativeReflection = NativeReflection
+        };
         foreach (var (name, type) in typesByName)
         {
             if (name != type.WireName) copy.typesByName.Add(name, type);
         }
         foreach (var (name, alias) in outputAliases) copy.outputAliases.Add(name, alias);
+        foreach (var (format, map) in formatTypesByName)
+        {
+            copy.formatTypesByName[format] = new Dictionary<string, SnapshotType>(map, StringComparer.Ordinal);
+        }
+        foreach (var (format, map) in formatOutputAliases)
+        {
+            copy.formatOutputAliases[format] = new Dictionary<string, string>(map, StringComparer.Ordinal);
+        }
         return copy;
     }
 

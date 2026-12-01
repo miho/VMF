@@ -45,8 +45,8 @@ final class PythonSnapshotRenderModel {
         registrations = concrete.stream()
                 .map(type -> prepareType(source, type, polymorphic.contains(type.getName())))
                 .collect(Collectors.toUnmodifiableList());
-        aliases = concrete.stream().filter(type -> !type.getWireTypeName().equals(type.getQualifiedName()))
-                .map(type -> Map.of("name", PythonNames.quoted(type.getWireTypeName()),
+        aliases = concrete.stream().filter(type -> !type.getWireTypeName("json").equals(type.getQualifiedName()))
+                .map(type -> Map.of("name", PythonNames.quoted(type.getWireTypeName("json")),
                         "target", PythonNames.quoted(type.getQualifiedName())))
                 .collect(Collectors.toUnmodifiableList());
     }
@@ -105,7 +105,7 @@ final class PythonSnapshotRenderModel {
         }
         String edit = property.getKind() == Property.Kind.MAP ? "put" : property.isCollection() ? "add" : "set";
         return Map.of(
-                "wireName", PythonNames.quoted(property.getWireName()),
+                "wireName", PythonNames.quoted(property.getWireName("json")),
                 "kind", propertyKind(property),
                 "data", data.toString(),
                 "getter", "get=lambda owner: owner." + member,

@@ -24,11 +24,15 @@
 package eu.mihosoft.vmf.core;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Single source of truth for the effective runtime reflection annotations emitted for VMF types
- * and properties across Java, C#, TypeScript, and future code generation targets.
+ * and properties across Java, C#, TypeScript, Python, and future code generation targets.
  *
  * <p>User {@link Annotation} entries come first in their declared/sorted order, followed by
  * reserved {@code vmf:*} annotations reflecting built-in VMF semantics so every target can inspect
@@ -41,6 +45,15 @@ public final class VmfReflectionAnnotations {
     public static final String TYPE_EQUALITY = "vmf:type:equality";
     public static final String TYPE_DOC = "vmf:type:doc";
     public static final String TYPE_DELEGATE = "vmf:type:delegate";
+
+    public static final String WIRE_TYPE = "vmf:wire:type";
+    public static final String WIRE_TYPE_PREFIX = "vmf:wire:type:";
+    public static final String WIRE_NAME = "vmf:wire:name";
+    public static final String WIRE_NAME_PREFIX = "vmf:wire:name:";
+    public static final String LEGACY_WIRE_RENAME = "vmf:jackson:rename";
+
+    public static final Set<String> RESERVED_WIRE_FIELDS = Set.of("@vmf-type", "@vmf-id");
+    public static final Set<String> RESERVED_XML_WIRE_FIELDS = Set.of("vmf-type", "vmf-id");
 
     public static final String PROPERTY_ID = "vmf:property:id";
     public static final String PROPERTY_REFERENCE_OPPOSITE = "vmf:property:reference-opposite";
@@ -85,6 +98,9 @@ public final class VmfReflectionAnnotations {
         if (!hooks.isEmpty() && !hooks.get(0).getFullTypeName().isEmpty()) {
             result.add(new AnnotationInfo(TYPE_DELEGATE, hooks.get(0).getFullTypeName()));
         }
+        for (Map.Entry<String, String> entry : type.getDeclaredWireTypeNames().entrySet()) {
+            result.add(new AnnotationInfo(wireTypeKey(entry.getKey()), entry.getValue()));
+        }
         return List.copyOf(result);
     }
 
@@ -108,6 +124,9 @@ public final class VmfReflectionAnnotations {
         result.add(new AnnotationInfo(PROPERTY_CONTAINMENT_INFO, containmentInfoValue(prop, shadowedScalarContainment)));
         if (prop.isIdProperty()) {
             result.add(new AnnotationInfo(PROPERTY_ID, "true"));
+        }
+        for (Map.Entry<String, String> entry : prop.getDeclaredWireNames().entrySet()) {
+            result.add(new AnnotationInfo(wireNameKey(entry.getKey()), entry.getValue()));
         }
         if (prop.hasDeclaredDefaultValue()) {
             result.add(new AnnotationInfo(PROPERTY_DEFAULT, prop.getDefaultValueAsString()));
@@ -192,5 +211,131 @@ public final class VmfReflectionAnnotations {
             return "min=" + constraint.getMinLength() + ",max=" + constraint.getMaxLength();
         }
         return "min=" + constraint.getMinLength();
+    }
+
+    /** Returns the generic reflection annotation key for a type-level {@link WireName}. */
+    public static String wireTypeKey(String format) {
+        return format == null || format.isEmpty() ? WIRE_TYPE : WIRE_TYPE_PREFIX + format;
+    }
+
+    /** Returns the generic reflection annotation key for a property-level {@link WireName}. */
+    public static String wireNameKey(String format) {
+        return format == null || format.isEmpty() ? WIRE_NAME : WIRE_NAME_PREFIX + format;
+    }
+
+    /** Validates the {@link WireName#format()} identifier (empty = all formats, else {@code [a-z][a-z0-9_-]*}). */
+    public static void validateWireFormat(String format, String ownerDescription) {
+        if (format == null) {
+            throw new IllegalArgumentException("Null @WireName format on " + ownerDescription + ".");
+        }
+        if (format.isEmpty()) {
+            return;
+        }
+        if (!isValidWireFormat(format)) {
+            throw new IllegalArgumentException("Invalid @WireName format '" + format + "' on "
+                    + ownerDescription + ": format must be empty or match [a-z][a-z0-9_-]*.");
+        }
+    }
+
+    /** Validates a {@link WireName#value()} (non-null, non-blank, and XML NCName when {@code format == "xml"}). */
+    public static void validateWireNameValue(String value, String format, boolean property, String ownerDescription) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Blank wire name on " + ownerDescription
+                    + (format == null || format.isEmpty() ? "." : " (format '" + format + "')."));
+        }
+        if (property && RESERVED_WIRE_FIELDS.contains(value)) {
+            throw new IllegalArgumentException("Reserved wire field name '" + value + "' on " + ownerDescription + ".");
+        }
+        if (WireName.XML.equals(format)) {
+            if (property && RESERVED_XML_WIRE_FIELDS.contains(value)) {
+                throw new IllegalArgumentException("Reserved XML wire field name '" + value + "' on "
+                        + ownerDescription + ".");
+            }
+            if (!isXmlNCName(value)) {
+                throw new IllegalArgumentException("Invalid XML wire name '" + value + "' on "
+                        + ownerDescription + ": XML wire names must be valid XML NCNames.");
+            }
+        }
+    }
+
+    /** Returns an ordered copy with default format ({@code ""}) first followed by named formats in lexical order. */
+    public static Map<String, String> orderWireNames(Map<String, String> source) {
+        if (source.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> ordered = new LinkedHashMap<>();
+        if (source.containsKey(WireName.ALL)) {
+            ordered.put(WireName.ALL, source.get(WireName.ALL));
+        }
+        TreeMap<String, String> sortedFormats = new TreeMap<>();
+        for (Map.Entry<String, String> entry : source.entrySet()) {
+            if (!entry.getKey().isEmpty()) {
+                sortedFormats.put(entry.getKey(), entry.getValue());
+            }
+        }
+        ordered.putAll(sortedFormats);
+        return java.util.Collections.unmodifiableMap(ordered);
+    }
+
+    private static boolean isValidWireFormat(String format) {
+        char first = format.charAt(0);
+        if (first < 'a' || first > 'z') {
+            return false;
+        }
+        for (int i = 1; i < format.length(); i++) {
+            char c = format.charAt(i);
+            boolean ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+            if (!ok) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Checks XML 1.0 (5th ed.) NCName syntax (Name without ':'). */
+    public static boolean isXmlNCName(String name) {
+        if (name == null || name.isEmpty()) {
+            return false;
+        }
+        int cp = name.codePointAt(0);
+        if (!isXmlNCNameStartChar(cp)) {
+            return false;
+        }
+        for (int i = Character.charCount(cp); i < name.length(); ) {
+            cp = name.codePointAt(i);
+            if (!isXmlNCNameChar(cp)) {
+                return false;
+            }
+            i += Character.charCount(cp);
+        }
+        return true;
+    }
+
+    private static boolean isXmlNCNameStartChar(int c) {
+        return (c >= 'A' && c <= 'Z')
+                || c == '_'
+                || (c >= 'a' && c <= 'z')
+                || (c >= 0xC0 && c <= 0xD6)
+                || (c >= 0xD8 && c <= 0xF6)
+                || (c >= 0xF8 && c <= 0x2FF)
+                || (c >= 0x370 && c <= 0x37D)
+                || (c >= 0x37F && c <= 0x1FFF)
+                || (c >= 0x200C && c <= 0x200D)
+                || (c >= 0x2070 && c <= 0x218F)
+                || (c >= 0x2C00 && c <= 0x2FEF)
+                || (c >= 0x3001 && c <= 0xD7FF)
+                || (c >= 0xF900 && c <= 0xFDCF)
+                || (c >= 0xFDF0 && c <= 0xFFFD)
+                || (c >= 0x10000 && c <= 0xEFFFF);
+    }
+
+    private static boolean isXmlNCNameChar(int c) {
+        return isXmlNCNameStartChar(c)
+                || c == '-'
+                || c == '.'
+                || (c >= '0' && c <= '9')
+                || c == 0xB7
+                || (c >= 0x0300 && c <= 0x036F)
+                || (c >= 0x203F && c <= 0x2040);
     }
 }

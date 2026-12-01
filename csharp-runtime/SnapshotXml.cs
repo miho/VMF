@@ -114,16 +114,16 @@ public static partial class SnapshotXml
         try
         {
             SnapshotType type = registry.TypeForClass(root.GetType(), "/");
-            if (rootAlias is not null && (rootAlias == type.WireName || !registry.MatchesName(type, rootAlias)))
+            if (rootAlias is not null && (rootAlias == type.WireName || !registry.MatchesName(type, rootAlias, SnapshotJson.XmlFormat)))
             {
                 throw new ArgumentException($"'{rootAlias}' is not a registered XML root alias for '{type.WireName}'.", nameof(rootAlias));
             }
 
             string json = profile switch
             {
-                Profile.Plain => SnapshotJson.WritePlain(root, rootType, registry, references),
-                Profile.TypedValues => SnapshotJson.WriteWithoutReferences(root, rootType, registry, references),
-                _ => SnapshotJson.Write(root, rootType, registry)
+                Profile.Plain => SnapshotJson.WriteFormat(root, rootType, registry, SnapshotJson.Profile.Plain, references, SnapshotJson.XmlFormat),
+                Profile.TypedValues => SnapshotJson.WriteFormat(root, rootType, registry, SnapshotJson.Profile.TypedValues, references, SnapshotJson.XmlFormat),
+                _ => SnapshotJson.WriteFormat(root, rootType, registry, SnapshotJson.Profile.References, ReferenceMode.Ids, SnapshotJson.XmlFormat)
             };
             using var data = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 1000 });
             var text = new StringBuilder();
@@ -134,7 +134,8 @@ public static partial class SnapshotXml
                 NewLineHandling = NewLineHandling.Entitize,
             }))
             {
-                projection.WriteRoot(xml, XmlConvert.VerifyNCName(rootAlias ?? type.WireName), data.RootElement, type);
+                string rootName = rootAlias ?? registry.ExplicitFormatOutputName(type, SnapshotJson.XmlFormat) ?? type.WireName;
+                projection.WriteRoot(xml, XmlConvert.VerifyNCName(rootName), data.RootElement, type);
             }
             string document = text.ToString();
             if (projection.HasCustomXmlContent) CheckOutputDepth(document);
@@ -189,9 +190,9 @@ public static partial class SnapshotXml
             string data = Encoding.UTF8.GetString(buffer.WrittenSpan);
             return profile switch
             {
-                Profile.Plain => SnapshotJson.ReadPlain<T>(data, registry),
-                Profile.TypedValues => SnapshotJson.ReadWithoutReferences<T>(data, registry),
-                _ => SnapshotJson.Read<T>(data, registry)
+                Profile.Plain => SnapshotJson.ReadFormat<T>(data, registry, SnapshotJson.Profile.Plain, SnapshotJson.XmlFormat),
+                Profile.TypedValues => SnapshotJson.ReadFormat<T>(data, registry, SnapshotJson.Profile.TypedValues, SnapshotJson.XmlFormat),
+                _ => SnapshotJson.ReadFormat<T>(data, registry, SnapshotJson.Profile.References, SnapshotJson.XmlFormat)
             };
         }
         catch (JsonException error)

@@ -250,6 +250,64 @@ public class Model {
 
         } // end pass 7
 
+        validateWireNames();
+    }
+
+    private void validateWireNames() {
+        List<ModelType> concreteTypes = types.values().stream()
+                .filter(t -> !t.isInterfaceOnly())
+                .sorted(Comparator.comparing(ModelType::getFullTypeName))
+                .collect(Collectors.toList());
+
+        Set<String> qualifiedNames = concreteTypes.stream()
+                .map(ModelType::getFullTypeName)
+                .collect(Collectors.toSet());
+
+        Set<String> typeFormats = new LinkedHashSet<>();
+        typeFormats.add(WireName.ALL);
+        for (ModelType t : concreteTypes) {
+            typeFormats.addAll(t.getWireTypeNames().keySet());
+        }
+        for (String format : typeFormats) {
+            Map<String, String> byWireType = new HashMap<>();
+            for (ModelType t : concreteTypes) {
+                String wireType = t.getWireTypeNameForFormat(format);
+                if (qualifiedNames.contains(wireType) && !wireType.equals(t.getFullTypeName())) {
+                    throw new IllegalArgumentException("Model type '" + t.getFullTypeName()
+                            + "' wire name '" + wireType + "'"
+                            + (format.isEmpty() ? "" : " (format '" + format + "')")
+                            + " conflicts with another model type's qualified name.");
+                }
+                String previous = byWireType.putIfAbsent(wireType, t.getFullTypeName());
+                if (previous != null && !previous.equals(t.getFullTypeName())) {
+                    throw new IllegalArgumentException("Model types '" + previous + "' and '"
+                            + t.getFullTypeName() + "' share wire name '" + wireType + "'"
+                            + (format.isEmpty() ? "" : " (format '" + format + "')") + ".");
+                }
+            }
+        }
+
+        for (ModelType t : types.values()) {
+            List<Prop> effectiveProps = t.getImplementation().getProperties();
+            Set<String> propFormats = new LinkedHashSet<>();
+            propFormats.add(WireName.ALL);
+            for (Prop p : effectiveProps) {
+                propFormats.addAll(p.getWireNames().keySet());
+            }
+            for (String format : propFormats) {
+                Map<String, String> byFieldName = new HashMap<>();
+                for (Prop p : effectiveProps) {
+                    String wireField = p.getWireNameForFormat(format);
+                    String previous = byFieldName.putIfAbsent(wireField, p.getName());
+                    if (previous != null && !previous.equals(p.getName())) {
+                        throw new IllegalArgumentException("Model type '" + t.getFullTypeName()
+                                + "' properties '" + previous + "' and '" + p.getName()
+                                + "' share wire field name '" + wireField + "'"
+                                + (format.isEmpty() ? "" : " (format '" + format + "')") + ".");
+                    }
+                }
+            }
+        }
     }
 
     public ModelConfig getModelConfig() {

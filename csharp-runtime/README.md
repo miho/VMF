@@ -1,6 +1,6 @@
 # `Mihosoft.Vmf.Runtime`
 
-Official runtime library from [VMF (`github.com/miho/VMF`)](https://github.com/miho/VMF) for C# (.NET 10) models generated from shared VMF model declarations alongside Java and TypeScript targets.
+Official runtime library from [VMF (`github.com/miho/VMF`)](https://github.com/miho/VMF) for C# (.NET 10) models generated from shared VMF model declarations alongside Java, TypeScript, and Python targets.
 
 ## Installation
 
@@ -18,7 +18,7 @@ dotnet add package Mihosoft.Vmf.Runtime
 - Local and recursive change listeners, recording, and undo/redo history (`VmfChanges`).
 - Reflection (`ModelSnapshot.Reflection`), including uniform `vmf:*` annotations.
 - Constraint validation (`Validate()`, `ModelValidator`) and Draft-07 JSON Schema generation (`SnapshotSchema`).
-- Reference-aware and plain snapshots in JSON, XML, and YAML (`ModelSnapshot.Write` / `Read` / `WritePlain` / `ReadPlain`), including `@Id` stable references.
+- Reference-aware and plain snapshots in JSON, XML, and YAML (`ModelSnapshot.Write` / `Read` / `WritePlain` / `ReadPlain`), including `@Id` stable references and `@WireName` default/per-format overrides.
 - Depth-first graph traversal, visitors, and writable graph cursors (`ModelGraphCursor`).
 - Portable change journals (V1 preview) with zero-boilerplate `ModelSnapshot.CreateJournalBinding(...)` for `@Id` models, diff, merge, and feature bundles.
 
@@ -46,4 +46,4 @@ var binding = ModelSnapshot.CreateJournalBinding("plant.twin", 1);
 
 - [C# language mapping](https://github.com/miho/VMF/blob/main/docs/targets/csharp.md)
 - [Portable VMF contract](https://github.com/miho/VMF/blob/main/conformance/portable/CONTRACT.md)
-- [Stable IDs (`@Id`) and `vmf:*` reflection](https://github.com/miho/VMF/blob/main/docs/stable-ids-and-reflection.md)
+- [Stable IDs (`@Id`), wire names (`@WireName`), and `vmf:*` reflection](https://github.com/miho/VMF/blob/main/docs/stable-ids-and-reflection.md)

@@ -203,12 +203,13 @@ public class VMFJsonSchemaGenerator {
     }
 
     /**
-     * Registers aliases declared with the VMF annotation key {@code vmf:wire:type}.
+     * Registers aliases declared via {@code @WireName} (JSON format override or default, and legacy
+     * {@code vmf:wire:type}).
      * @param modelType a generated concrete type from the model
      * @return this schema generator
      */
     public VMFJsonSchemaGenerator withModelWireTypeAliases(Class<? extends VObject> modelType) {
-        return withTypeAliases(VMFTypeUtils.modelWireTypeAliases(modelType, typeAliases));
+        return withTypeAliases(VMFTypeUtils.modelWireTypeAliasesForFormat(modelType, "json", typeAliases));
     }
 
     /**
@@ -314,7 +315,7 @@ public class VMFJsonSchemaGenerator {
         for (Property property : reflected) {
             if (isToBeExcludedFromSerialization(property, types)) continue;
 
-            String fieldName = VMFTypeUtils.getFieldNameForProperty(property);
+            String fieldName = VMFTypeUtils.getFieldNameForProperty(property, "json");
             Map<String, Object> propertySchema = getPropertySchema(property, types);
             propertySchema.putIfAbsent("propertyOrder", order++);
             properties.put(fieldName, propertySchema);
@@ -473,7 +474,7 @@ public class VMFJsonSchemaGenerator {
                 // Requiring the key is specific to entries in this list. The entry type may be used independently.
                 Type entryType = VMFTypeUtils.forClass(types.load(element));
                 Property key = entryType.reflect().propertyByName(keyName).orElseThrow();
-                String field = VMFTypeUtils.getFieldNameForProperty(key);
+                String field = VMFTypeUtils.getFieldNameForProperty(key, "json");
                 Map<String, Object> requiredKey = Map.of("required", List.of(field), "properties",
                         Map.of(field, Map.of("not", Map.of("type", "null"))));
                 propertySchema.put("items", Map.of("allOf", List.of(propertySchema.get("items"), requiredKey)));

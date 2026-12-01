@@ -54,11 +54,11 @@ final class VMFReferences {
     private static final ThreadLocal<WriteSession> WRITE_SESSION = new ThreadLocal<>();
     private static final ThreadLocal<ReadSession> READ_SESSION = new ThreadLocal<>();
 
-    private static final ClassValue<Map<String, ReferenceProperty>> REFERENCE_PROPERTIES =
-            new ClassValue<>() {
+    private static final ClassValue<java.util.concurrent.ConcurrentHashMap<String, Map<String, ReferenceProperty>>>
+            REFERENCE_PROPERTIES = new ClassValue<>() {
                 @Override
-                protected Map<String, ReferenceProperty> computeValue(Class<?> modelClass) {
-                    return findReferenceProperties(modelClass);
+                protected java.util.concurrent.ConcurrentHashMap<String, Map<String, ReferenceProperty>> computeValue(Class<?> modelClass) {
+                    return new java.util.concurrent.ConcurrentHashMap<>();
                 }
             };
 
@@ -382,10 +382,19 @@ final class VMFReferences {
     }
 
     /**
-     * Returns the reference properties of the specified model class, by JSON field name.
+     * Returns the reference properties of the specified model class, by wire field name for the default format.
      */
     static Map<String, ReferenceProperty> referenceProperties(Class<?> modelClass) {
-        return REFERENCE_PROPERTIES.get(modelClass);
+        return referenceProperties(modelClass, null);
+    }
+
+    /**
+     * Returns the reference properties of the specified model class, by wire field name for the given format.
+     */
+    static Map<String, ReferenceProperty> referenceProperties(Class<?> modelClass, String format) {
+        String key = format == null ? "" : format;
+        return REFERENCE_PROPERTIES.get(modelClass)
+                .computeIfAbsent(key, ignored -> findReferenceProperties(modelClass, format));
     }
 
     private static List<Property> inspectLegacyReferenceProperties(Class<?> modelClass) {
@@ -398,7 +407,7 @@ final class VMFReferences {
         }
     }
 
-    private static Map<String, ReferenceProperty> findReferenceProperties(Class<?> modelClass) {
+    private static Map<String, ReferenceProperty> findReferenceProperties(Class<?> modelClass, String format) {
         List<Property> declarations = VMFTypeUtils.generatedProperties(modelClass)
                 .orElseGet(() -> inspectLegacyReferenceProperties(modelClass));
         Map<String, ReferenceProperty> result = new LinkedHashMap<>();
@@ -417,7 +426,7 @@ final class VMFReferences {
                             + modelClass.getName() + "." + p.getName(), e);
                 }
             }
-            String fieldName = VMFTypeUtils.getFieldNameForProperty(p);
+            String fieldName = VMFTypeUtils.getFieldNameForProperty(p, format);
             boolean unique = p.getType().isReferenceSetType();
             boolean hasDefault = unique && p.annotationByKey("vmf:property:reference-default")
                     .filter(annotation -> "true".equals(annotation.getValue())).isPresent();

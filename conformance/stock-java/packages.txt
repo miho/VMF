@@ -23,6 +23,7 @@ jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/stableid/vmfmodel
 jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/story_graph_01/vmfmodel
 jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/type_formats01/vmfmodel
 jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/validation/schema/vmfmodel
+jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/wirename/vmfmodel
 test-suite/src/test/vmf/eu/mihosoft/vmftest/annotations/vmfmodel
 test-suite/src/test/vmf/eu/mihosoft/vmftest/builders/vmfmodel
 test-suite/src/test/vmf/eu/mihosoft/vmftest/collectioncontract/vmfmodel

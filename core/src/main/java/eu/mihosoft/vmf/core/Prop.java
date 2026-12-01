@@ -136,9 +136,51 @@ public class Prop {
     private String defaultValueAsString;
 
     private final List<AnnotationInfo> annotations = new ArrayList<>();
+    private Map<String, String> wireNames = Map.of();
+    private Map<String, String> declaredWireNames = Map.of();
 
     public Collection<AnnotationInfo> getAnnotations() {
         return annotations;
+    }
+
+    /** Effective property wire names keyed by format ({@code ""} for default, else e.g. {@code "xml"}). */
+    public Map<String, String> getWireNames() {
+        return wireNames;
+    }
+
+    /** Property wire names declared via {@link WireName} (excluding legacy {@code vmf:jackson:rename}). */
+    public Map<String, String> getDeclaredWireNames() {
+        return declaredWireNames;
+    }
+
+    /** Format-specific property wire overrides (excludes default {@code ""}). */
+    public Map<String, String> getFormatWireNames() {
+        if (wireNames.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> formats = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : wireNames.entrySet()) {
+            if (!entry.getKey().isEmpty()) {
+                formats.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return Collections.unmodifiableMap(formats);
+    }
+
+    /** Effective default wire name for this property (falls back to the model property name). */
+    public String getWireName() {
+        return wireNames.getOrDefault(WireName.ALL, getName());
+    }
+
+    /** Effective wire name for the given format, falling back to default wire name and then model property name. */
+    public String getWireNameForFormat(String format) {
+        if (format != null && !format.isEmpty()) {
+            String override = wireNames.get(format);
+            if (override != null) {
+                return override;
+            }
+        }
+        return getWireName();
     }
 
     private int propId;
@@ -205,6 +247,8 @@ public class Prop {
         this.readOnly = other.readOnly;
         this.defaultValueAsString = other.defaultValueAsString;
         this.annotations.addAll(other.getAnnotations());
+        this.wireNames = other.wireNames;
+        this.declaredWireNames = other.declaredWireNames;
         this.propId = other.propId;
         this.customDocumentation=other.getCustomDocumentation();
     }
@@ -570,10 +614,49 @@ public class Prop {
         }
 
         Annotation[] annotationObjects = getterMethod.getDeclaredAnnotationsByType(Annotation.class);
+        Map<String, String> effectiveWireNames = new LinkedHashMap<>();
+        Map<String, String> declaredPropertyWireNames = new LinkedHashMap<>();
+        String propDescription = parent.getFullTypeName() + "." + name;
 
         for (Annotation a : annotationObjects) {
+            if (VmfReflectionAnnotations.WIRE_NAME.equals(a.key())
+                    || a.key().startsWith(VmfReflectionAnnotations.WIRE_NAME_PREFIX)
+                    || VmfReflectionAnnotations.WIRE_TYPE.equals(a.key())
+                    || a.key().startsWith(VmfReflectionAnnotations.WIRE_TYPE_PREFIX)) {
+                throw GenericModelTypes.unsupportedProperty(getterMethod, "use @WireName(...) to declare wire names");
+            }
+            if (VmfReflectionAnnotations.LEGACY_WIRE_RENAME.equals(a.key())) {
+                VmfReflectionAnnotations.validateWireNameValue(a.value(), WireName.ALL, true, propDescription);
+                if (effectiveWireNames.containsKey(WireName.ALL)) {
+                    throw new IllegalArgumentException("Duplicate '" + VmfReflectionAnnotations.LEGACY_WIRE_RENAME
+                            + "' annotation on " + propDescription + ".");
+                }
+                effectiveWireNames.put(WireName.ALL, a.value());
+            }
             annotations.add(new AnnotationInfo(a.key(), a.value()));
         }
+
+        WireName[] wireNameObjects = getterMethod.getDeclaredAnnotationsByType(WireName.class);
+        for (WireName wn : wireNameObjects) {
+            String format = wn.format();
+            VmfReflectionAnnotations.validateWireFormat(format, propDescription);
+            VmfReflectionAnnotations.validateWireNameValue(wn.value(), format, true, propDescription);
+            if (declaredPropertyWireNames.containsKey(format)) {
+                throw new IllegalArgumentException("Duplicate @WireName"
+                        + (format.isEmpty() ? "" : " for format '" + format + "'")
+                        + " on " + propDescription + ".");
+            }
+            if (format.isEmpty() && effectiveWireNames.containsKey(WireName.ALL)) {
+                throw new IllegalArgumentException("Conflicting @WireName and @Annotation(key = \""
+                        + VmfReflectionAnnotations.LEGACY_WIRE_RENAME + "\") on " + propDescription
+                        + ": use @WireName alone.");
+            }
+            declaredPropertyWireNames.put(format, wn.value());
+            effectiveWireNames.put(format, wn.value());
+        }
+
+        this.declaredWireNames = VmfReflectionAnnotations.orderWireNames(declaredPropertyWireNames);
+        this.wireNames = VmfReflectionAnnotations.orderWireNames(effectiveWireNames);
 
         if (annotations.stream().anyMatch(a -> a.getKey().equals("vmf:collection:key"))) {
             throw GenericModelTypes.unsupportedProperty(getterMethod, "use @Keyed to declare the entry key");

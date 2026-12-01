@@ -127,8 +127,9 @@ final class ResolvedModelProjection {
         if (type.isEqualsAndHashCode()) features.add(Feature.CUSTOM_EQUALITY);
         if (!type.getDelegations().isEmpty()) features.add(Feature.DELEGATION);
 
-        String wireType = annotationValue(type.getAnnotations(), "vmf:wire:type", type.getFullTypeName());
-        return new Type(type.getTypeName(), type.getFullTypeName(), wireType, superTypes, parameters,
+        String wireType = type.getWireTypeName().orElse(type.getFullTypeName());
+        return new Type(type.getTypeName(), type.getFullTypeName(), wireType, type.getFormatWireTypeNames(),
+                superTypes, parameters,
                 properties, effectiveProperties, type.isInterfaceOnly(), projectsGetterOnlyTrait(type, !effectiveProperties.isEmpty()),
                 type.isImmutable(), equality(type), features, projectCallables(type), typeAnnotations(type));
     }
@@ -303,12 +304,12 @@ final class ResolvedModelProjection {
         var referenceSetDefault = prop.hasReferenceDefault() && kind == Property.Kind.REFERENCE
                 && prop.isUnique() && oppositeName(prop).isEmpty() && valueType.getKind() == ValueType.Kind.MODEL
                 ? JavaReferenceDefaults.parse(defaultSource, prop.getRelationshipTarget()) : null;
-        String wireName = annotationValue(prop.getAnnotations(), "vmf:jackson:rename", prop.getName());
+        String wireName = prop.getWireName();
         String propertyId = propertyIdentity(prop);
         var entryKey = prop.isKeyed() ? projectEntryKey(prop, propertyId) : null;
         var annotations = propertyAnnotations(prop, kind);
         boolean getterOnly = prop.isGetterOnly() || kind == Property.Kind.CONTAINER && prop.isReadOnly();
-        return new Property(prop.getName(), wireName, prop.getParent().getTypeName(), valueType, keyType,
+        return new Property(prop.getName(), wireName, prop.getFormatWireNames(), prop.getParent().getTypeName(), valueType, keyType,
                 entryKey, entryKeyFields.contains(propertyId), prop.isIdProperty(), kind,
                 collection, allowsNullElements, prop.getLowerBound(), prop.getUpperBound(), prop.isOrdered(),
                 prop.isUnique(), oppositeName(prop), getterOnly, prop.isIgnoredForEquals(),

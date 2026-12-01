@@ -12,7 +12,12 @@ public static partial class SnapshotJson
     internal const int MaxDocumentDepth = 1000;
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-    private enum Profile { References, TypedValues, Plain }
+    internal const string JsonFormat = "json";
+    internal const string XmlFormat = "xml";
+    internal const string YamlFormat = "yaml";
+    internal const string JournalFormat = "journal";
+
+    internal enum Profile { References, TypedValues, Plain }
 
     public static string Write(object root, SnapshotRegistry registry)
     {
@@ -77,10 +82,14 @@ public static partial class SnapshotJson
     }
 
     private static string Write(object root, Type expectedType, SnapshotRegistry registry, Profile profile) =>
-        Write(root, expectedType, registry, profile, ReferenceMode.Ids);
+        WriteFormat(root, expectedType, registry, profile, ReferenceMode.Ids, JsonFormat);
 
     private static string Write(object root, Type expectedType, SnapshotRegistry registry, Profile profile,
-        ReferenceMode references)
+        ReferenceMode references) =>
+        WriteFormat(root, expectedType, registry, profile, references, JsonFormat);
+
+    internal static string WriteFormat(object root, Type expectedType, SnapshotRegistry registry, Profile profile,
+        ReferenceMode references, string format)
     {
         if (profile != Profile.References && references == ReferenceMode.Ids)
         {
@@ -97,28 +106,28 @@ public static partial class SnapshotJson
         if (!expectedType.IsInstanceOfType(root))
             throw new JsonException($"Root type '{root.GetType()}' is not assignable to '{expectedType}'.");
 
-        return new SnapshotWriter(registry, profile, references).Write(root, expectedType);
+        return new SnapshotWriter(registry, profile, references, format).Write(root, expectedType);
     }
 
     public static T Read<T>(string json, SnapshotRegistry registry) where T : class =>
-        Read<T>(json, registry, Profile.References);
+        ReadFormat<T>(json, registry, Profile.References, JsonFormat);
 
     /// <summary>Reads VMF JSON by value and resolves type discriminators through the registry.</summary>
     /// <remarks>Embedded mutable singular and ordinary sequence values are restored as separate objects.</remarks>
     public static T ReadWithoutReferences<T>(string json, SnapshotRegistry registry) where T : class =>
-        Read<T>(json, registry, Profile.TypedValues);
+        ReadFormat<T>(json, registry, Profile.TypedValues, JsonFormat);
 
     /// <summary>Reads plain JSON using the supplied root type and the model's declared field types.</summary>
     public static T ReadPlain<T>(string json, SnapshotRegistry registry) where T : class =>
-        Read<T>(json, registry, Profile.Plain);
+        ReadFormat<T>(json, registry, Profile.Plain, JsonFormat);
 
     internal static T ReadCheckpoint<T>(string json, SnapshotRegistry registry, Func<object, bool> isLiveInstance) where T : class
     {
         ArgumentNullException.ThrowIfNull(isLiveInstance);
-        return Read<T>(json, registry, Profile.References, isLiveInstance);
+        return ReadFormat<T>(json, registry, Profile.References, JsonFormat, isLiveInstance);
     }
 
-    private static T Read<T>(string json, SnapshotRegistry registry, Profile profile,
+    internal static T ReadFormat<T>(string json, SnapshotRegistry registry, Profile profile, string format,
         Func<object, bool>? isLiveInstance = null) where T : class
     {
         ArgumentNullException.ThrowIfNull(json);
@@ -126,11 +135,11 @@ public static partial class SnapshotJson
 
         using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = MaxDocumentDepth });
         CheckFields(document.RootElement, "$", plain: false);
-        return (T)new SnapshotReader(registry, profile, isLiveInstance).Read(document.RootElement, typeof(T));
+        return (T)new SnapshotReader(registry, profile, isLiveInstance, format).Read(document.RootElement, typeof(T));
     }
 
     internal static object ReadReferenceElement(JsonElement value, Type expectedType, SnapshotRegistry registry) =>
-        new SnapshotReader(registry, Profile.References).Read(value, expectedType);
+        new SnapshotReader(registry, Profile.References, null, JsonFormat).Read(value, expectedType);
 
     internal static void CheckFields(JsonElement node, string path, bool plain)
     {

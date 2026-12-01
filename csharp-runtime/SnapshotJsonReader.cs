@@ -6,7 +6,7 @@ namespace Mihosoft.Vmf.Runtime;
 
 public static partial class SnapshotJson
 {
-    private sealed class SnapshotReader(SnapshotRegistry registry, Profile profile, Func<object, bool>? isLiveInstance = null)
+    private sealed class SnapshotReader(SnapshotRegistry registry, Profile profile, Func<object, bool>? isLiveInstance = null, string format = JsonFormat)
     {
         private readonly Dictionary<string, Definition> definitions = new(StringComparer.Ordinal);
         private readonly List<PendingField> pending = new();
@@ -84,9 +84,10 @@ public static partial class SnapshotJson
             string? declaredIdPath = null;
             foreach (var property in type.Properties)
             {
-                if (node.TryGetProperty(property.WireName, out var field))
+                string wireName = property.WireNameFor(format);
+                if (node.TryGetProperty(wireName, out var field))
                 {
-                    string fieldPath = ChildPath(path, property.WireName);
+                    string fieldPath = ChildPath(path, wireName);
                     object? value = ReadField(field, property, fieldPath);
                     definition.Fields.Add(new FieldValue(property, fieldPath, value));
                     if (!type.IsImmutable && ReferenceEquals(property, type.IdProperty) && value is not null)
@@ -97,7 +98,7 @@ public static partial class SnapshotJson
                 }
                 else if (property.StageBuilderDefault is not null)
                 {
-                    definition.Fields.Add(new FieldValue(property, ChildPath(path, property.WireName), null, UsesStagedDefault: true));
+                    definition.Fields.Add(new FieldValue(property, ChildPath(path, wireName), null, UsesStagedDefault: true));
                 }
                 else if (!type.IsImmutable && ModelProperty.CopiesManagedDefault(property) && !property.Schema.HasExecutableDefault)
                 {
@@ -138,11 +139,11 @@ public static partial class SnapshotJson
                 var positions = new Dictionary<string, int>(StringComparer.Ordinal);
                 foreach (var field in node.EnumerateObject()) positions.TryAdd(field.Name, positions.Count);
                 definition.Fields.Sort((left, right) =>
-                    positions[left.Property.WireName].CompareTo(positions[right.Property.WireName]));
+                    positions[left.Property.WireNameFor(format)].CompareTo(positions[right.Property.WireNameFor(format)]));
             }
             if (profile == Profile.Plain)
             {
-                var known = type.Properties.Select(property => property.WireName).ToHashSet(StringComparer.Ordinal);
+                var known = type.Properties.Select(property => property.WireNameFor(format)).ToHashSet(StringComparer.Ordinal);
                 foreach (var field in node.EnumerateObject())
                 {
                     if (!known.Contains(field.Name))
@@ -167,7 +168,7 @@ public static partial class SnapshotJson
             {
                 throw Invalid(fieldPath, "Expected a non-empty VMF type name");
             }
-            return registry.TypeForName(name, expectedType, path);
+            return registry.TypeForName(name, expectedType, path, format);
         }
 
         private object? ReadField(JsonElement field, SnapshotProperty property, string path)

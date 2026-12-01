@@ -120,7 +120,7 @@ public sealed class JournalBinding
         ChangeJournal.CheckName(InboundPropertyName!(instance, key));
 
     internal string TypeName(object instance, SnapshotType type, SnapshotRegistry registry) =>
-        ObjectType is null ? registry.OutputName(type) : ChangeJournal.CheckName(ObjectType(instance));
+        ObjectType is null ? registry.OutputName(type, SnapshotJson.JournalFormat) : ChangeJournal.CheckName(ObjectType(instance));
 
     internal object CreatePrototype(JournalCreation creation) =>
         ObjectFactory!(creation.Type, creation.Id);

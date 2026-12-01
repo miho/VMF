@@ -19,7 +19,7 @@ npm install @mihosoft/vmf-runtime
 - Local and recursive change listeners, recording, and undo/redo history.
 - Reflection metadata (`vmfType`), including uniform `vmf:*` annotations.
 - Constraint validation (`@Multiplicity`, `@Range`, `@Length`, `@Pattern`).
-- Reference-aware and plain JSON snapshots (`ModelSnapshot.write` / `read` / `writePlain` / `readPlain`), including `@Id` stable references and exact 64-bit `bigint` integers.
+- Reference-aware and plain JSON snapshots (`ModelSnapshot.write` / `read` / `writePlain` / `readPlain`), including `@Id` stable references, `@WireName`, and exact 64-bit `bigint` integers.
 - Depth-first graph traversal, enter/exit visitors, and writable graph cursors (`ModelGraphCursor`).
 
 ## Usage
@@ -44,4 +44,4 @@ const restored = ModelSnapshot.read(json, Plant);
 
 - [TypeScript language mapping](https://github.com/miho/VMF/blob/main/docs/targets/typescript.md)
 - [Portable VMF contract](https://github.com/miho/VMF/blob/main/conformance/portable/CONTRACT.md)
-- [Stable IDs (`@Id`) and `vmf:*` reflection](https://github.com/miho/VMF/blob/main/docs/stable-ids-and-reflection.md)
+- [Stable IDs (`@Id`), wire names (`@WireName`), and `vmf:*` reflection](https://github.com/miho/VMF/blob/main/docs/stable-ids-and-reflection.md)

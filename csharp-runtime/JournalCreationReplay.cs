@@ -290,7 +290,7 @@ internal sealed partial class JournalWorkspace
         try
         {
             if (!binding.HasObjectTypes)
-                return new(creation, registry.TypeForName(creation.Type, typeof(object), creation.Id), null);
+                return new(creation, registry.TypeForName(creation.Type, typeof(object), creation.Id, SnapshotJson.JournalFormat), null);
 
             object instance = binding.CreatePrototype(creation);
             if (instance is null || isLiveInstance?.Invoke(instance) == true || ContainsInstance(instance))

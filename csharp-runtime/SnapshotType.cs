@@ -161,6 +161,11 @@ public sealed class SnapshotProperty
     internal Action<object, object, object?>? Put { get; }
     /// <summary>True when this property is marked with {@code @Id} as the stable identifier of the object.</summary>
     public bool IsIdProperty { get; init; }
+    /// <summary>Optional format-specific wire field names (e.g. "json", "xml", "yaml", "journal").</summary>
+    public IReadOnlyDictionary<string, string>? FormatWireNames { get; init; }
+    internal string WireNameFor(string? format) =>
+        !string.IsNullOrEmpty(format) && FormatWireNames is not null
+        && FormatWireNames.TryGetValue(format, out var custom) ? custom : WireName;
     /// <summary>Supplies a generated mutable builder's independently evaluated scalar or managed collection default.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public Func<object?>? StageBuilderDefault { get; init; }
@@ -283,6 +288,8 @@ public sealed class SnapshotType
     /// <summary>Creates an immutable snapshot's builder before resolving its supplied fields.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public Func<Func<IReadOnlyDictionary<string, object?>, object>>? StageImmutableBuilder { get; init; }
+    /// <summary>Optional format-specific wire type names (e.g. "json", "xml", "yaml", "journal").</summary>
+    public IReadOnlyDictionary<string, string>? FormatWireNames { get; init; }
     internal bool IsImmutable => CreateImmutable is not null;
     internal IReadOnlyList<SnapshotProperty> Properties { get; }
     internal SnapshotProperty? IdProperty { get; }

@@ -138,6 +138,36 @@
         {"vmfAnnotation": "m.name", "key": "vmf:property:getter-only", "value": "true"},
         {"vmfAnnotation": "p.title", "key": "vmf:property:getter-only", "absent": true}
       ]
+    },
+    {
+      "id": "wire-name-annotations-across-types-properties-and-formats",
+      "model": "wirenames",
+      "requires": ["reflection"],
+      "rules": ["F3"],
+      "steps": [
+        {"new": "c", "type": "WireCatalog"},
+        {"new": "s", "type": "SpecialEntry"},
+        {"new": "l", "type": "LegacyItem"},
+        {"vmfAnnotation": "c", "key": "vmf:wire:type", "value": "catalog"},
+        {"vmfAnnotation": "c", "key": "vmf:wire:type:xml", "value": "CatalogXml"},
+        {"vmfAnnotation": "c", "key": "vmf:wire:type:protobuf", "value": "catalog_pb"},
+        {"vmfAnnotation": "c.title", "key": "vmf:wire:name", "value": "catalog_title"},
+        {"vmfAnnotation": "c.title", "key": "vmf:wire:name:xml", "value": "catalog-title"},
+        {"vmfAnnotation": "c.title", "key": "vmf:jackson:rename", "absent": true},
+        {"vmfAnnotation": "c.externalRef", "key": "vmf:wire:name", "absent": true},
+        {"vmfAnnotation": "c.externalRef", "key": "vmf:wire:name:json", "value": "$ref"},
+        {"vmfAnnotation": "c.externalRef", "key": "vmf:wire:name:xml", "value": "external-ref"},
+        {"vmfAnnotation": "s", "key": "vmf:wire:type", "value": "special_entry"},
+        {"vmfAnnotation": "s", "key": "vmf:wire:type:json", "value": "special_json"},
+        {"vmfAnnotation": "s", "key": "vmf:wire:type:xml", "value": "SpecialEntryXml"},
+        {"vmfAnnotation": "s.label", "key": "vmf:wire:name", "value": "display_label"},
+        {"vmfAnnotation": "s.label", "key": "vmf:wire:name:xml", "value": "display-label"},
+        {"vmfAnnotation": "s.metric", "key": "vmf:wire:name", "value": "metric_val"},
+        {"vmfAnnotation": "s.metric", "key": "vmf:wire:name:protobuf", "value": "metric_pb"},
+        {"vmfAnnotation": "l", "key": "vmf:wire:type", "value": "legacy_item"},
+        {"vmfAnnotation": "l.title", "key": "vmf:jackson:rename", "value": "legacy_title"},
+        {"vmfAnnotation": "l.title", "key": "vmf:wire:name", "absent": true}
+      ]
     }
   ]
 }

@@ -62,7 +62,10 @@ public final class ModelJournalBinding implements JournalBinding {
     private static final String TYPE_ID_PROPERTY_KEY = "vmf:type:id-property";
     private static final String PROPERTY_ID_KEY = "vmf:property:id";
     private static final String WIRE_TYPE_KEY = "vmf:wire:type";
-    private static final String WIRE_RENAME_KEY = "vmf:jackson:rename";
+    private static final String WIRE_TYPE_JOURNAL_KEY = "vmf:wire:type:journal";
+    private static final String WIRE_NAME_KEY = "vmf:wire:name";
+    private static final String WIRE_NAME_JOURNAL_KEY = "vmf:wire:name:journal";
+    private static final String LEGACY_WIRE_RENAME_KEY = "vmf:jackson:rename";
 
     private final String modelId;
     private final int modelVersion;
@@ -316,9 +319,13 @@ public final class ModelJournalBinding implements JournalBinding {
                 .orElseGet(() -> type.reflect().properties());
 
         Optional<String> explicitWire = typeAnnotations.stream()
-                .filter(a -> WIRE_TYPE_KEY.equals(a.getKey()))
+                .filter(a -> WIRE_TYPE_JOURNAL_KEY.equals(a.getKey()))
                 .map(Annotation::getValue)
-                .findFirst();
+                .findFirst()
+                .or(() -> typeAnnotations.stream()
+                        .filter(a -> WIRE_TYPE_KEY.equals(a.getKey()))
+                        .map(Annotation::getValue)
+                        .findFirst());
         String wireName = explicitWire.orElse(type.getName());
         if (wireName.isBlank()) {
             throw new IllegalArgumentException("Blank vmf:wire:type annotation on " + type.getName());
@@ -343,7 +350,11 @@ public final class ModelJournalBinding implements JournalBinding {
                 idPropertyName = p.getName();
                 idPropertyIndex = i;
             }
-            String wireProp = p.annotationByKey(WIRE_RENAME_KEY).map(Annotation::getValue).orElse(p.getName());
+            String wireProp = p.annotationByKey(WIRE_NAME_JOURNAL_KEY)
+                    .or(() -> p.annotationByKey(WIRE_NAME_KEY))
+                    .or(() -> p.annotationByKey(LEGACY_WIRE_RENAME_KEY))
+                    .map(Annotation::getValue)
+                    .orElse(p.getName());
             modelToWire.put(p.getName(), wireProp);
             wireToModel.put(wireProp, p.getName());
         }

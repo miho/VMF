@@ -119,8 +119,8 @@ public static partial class SnapshotXml
                     break;
                 case JsonValueKind.Object:
                     var type = data.TryGetProperty(SnapshotJson.TypeField, out var discriminator)
-                        ? registry.TypeForName(discriminator.GetString()!, property.ValueType, property.WireName)
-                        : registry.TypeForClass(property.ValueType, property.WireName);
+                        ? registry.TypeForName(discriminator.GetString()!, property.ValueType, property.WireNameFor(SnapshotJson.XmlFormat), SnapshotJson.XmlFormat)
+                        : registry.TypeForClass(property.ValueType, property.WireNameFor(SnapshotJson.XmlFormat));
                     WriteObject(xml, data, type);
                     break;
                 case JsonValueKind.String:
@@ -156,8 +156,8 @@ public static partial class SnapshotXml
 
             string? typeName = discriminator is null ? null : RequiredText(discriminator);
             var model = typeName is null ? registry.TypeForClass(expected, Path(node))
-                : registry.TypeForName(typeName, expected, Path(discriminator!));
-            if (depth == 0 && !registry.MatchesName(model, node.Name.LocalName))
+                : registry.TypeForName(typeName, expected, Path(discriminator!), SnapshotJson.XmlFormat);
+            if (depth == 0 && !registry.MatchesName(model, node.Name.LocalName, SnapshotJson.XmlFormat))
             {
                 throw Invalid(node, $"Expected the registered root element '{model.WireName}'");
             }
@@ -178,7 +178,7 @@ public static partial class SnapshotXml
                 }
                 if (!knownFields.Add(name)) throw Invalid(field, "Duplicate field");
 
-                json.WritePropertyName(property.WireName);
+                json.WritePropertyName(property.WireNameFor(SnapshotJson.XmlFormat));
                 if (property.IsMap)
                 {
                     ReadMap(field, json, property);
@@ -334,11 +334,12 @@ public static partial class SnapshotXml
             var result = new Dictionary<string, SnapshotProperty>(StringComparer.Ordinal);
             foreach (var property in model.Properties)
             {
-                if (property.WireName is XmlType or XmlId)
+                string xmlName = property.WireNameFor(SnapshotJson.XmlFormat);
+                if (xmlName is XmlType or XmlId)
                 {
-                    throw new XmlException($"Field '{property.WireName}' is reserved for VMF XML metadata.");
+                    throw new XmlException($"Field '{xmlName}' is reserved for VMF XML metadata.");
                 }
-                result.Add(property.WireName, property);
+                result.Add(xmlName, property);
             }
             fieldMaps.Add(model, result);
             return result;

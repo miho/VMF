@@ -228,8 +228,8 @@ listeners and recordings started inside a listener are not specified.
 
 `x.vmfType` returns `{ name, immutable, properties, annotations, property(name) }`; `properties` are in VMF
 property order (`F1`), each with `name` and `annotations` (`{ key, value }` pairs including user annotations `F2`
-and reserved `vmf:*` metadata `F3`, such as `vmf:type:id-property`, `vmf:property:id`, `vmf:property:default`,
-`vmf:constraint:*`). See [Stable IDs and reflection](../stable-ids-and-reflection.md).
+and reserved `vmf:*` metadata `F3`, such as `vmf:type:id-property`, `vmf:property:id`, `vmf:wire:type`, `vmf:wire:name`,
+`vmf:wire:*:<format>`, `vmf:property:default`, `vmf:constraint:*`). See [Stable IDs, wire names, and reflection](../stable-ids-and-reflection.md).
 
 ## Documents (J)
 
@@ -240,7 +240,7 @@ and reserved `vmf:*` metadata `F3`, such as `vmf:type:id-property`, `vmf:propert
 | plain, references left out | `ModelSnapshot.writePlain(x, X, "omit")` |
 
 Mutable types declaring `@Id` (`string` or canonical `UUID` string) use their declared `@Id` value directly as the
-reference target ID and omit synthetic `@vmf-id` (`J7`); types without `@Id` fall back to synthetic `@vmf-id`. Large
+reference target ID and omit synthetic `@vmf-id` (`J7`); types without `@Id` fall back to synthetic `@vmf-id`. `@WireName` JSON overrides (`format = WireName.JSON`) and default `@WireName` names are applied automatically. Large
 integers are read and written exactly (`bigint`). References to immutable values are written by value in every mode.
 
 ## Validation (L)

@@ -38,9 +38,12 @@ In Python, use `ModelSnapshot.write(root)` and
 In Java, register the VMF Jackson module with
 `withReferences(true).withModelWireTypeAliases(Catalog.class)`.
 
-Declare a stable subtype name once with `@Annotation(key = "vmf:wire:type", value = "...")`.
-Use `vmf:jackson:rename` to choose a wire property name. The Catalog fixture
-uses `items` for the inherited `products` property.
+Declare a stable subtype or property wire name once with `@WireName("...")` (and
+repeat with `format = WireName.XML` / `WireName.JSON` / `WireName.YAML` /
+`WireName.JOURNAL` or a custom format when a specific format needs a different
+name). The Catalog fixture uses `@WireName("items")` for the inherited `products`
+property; legacy `@Annotation(key = "vmf:wire:type", ...)` and `vmf:jackson:rename`
+remain supported for backward compatibility.
 
 The codecs share `@vmf-type` and document-local `@vmf-id` conventions. Use the
 expected root type when reading a snapshot. C#, TypeScript, and Python expect

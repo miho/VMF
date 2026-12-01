@@ -19,6 +19,10 @@ import java.util.stream.Collectors;
  */
 public final class VMFTypeUtils {
     private static final String WIRE_TYPE_KEY = "vmf:wire:type";
+    private static final String WIRE_TYPE_PREFIX = "vmf:wire:type:";
+    private static final String WIRE_NAME_KEY = "vmf:wire:name";
+    private static final String WIRE_NAME_PREFIX = "vmf:wire:name:";
+    private static final String LEGACY_WIRE_RENAME_KEY = "vmf:jackson:rename";
     private static final ClassValue<Optional<SnapshotDeclarations>> SNAPSHOT_DECLARATIONS = new ClassValue<>() {
         @Override
         protected Optional<SnapshotDeclarations> computeValue(Class<?> modelClass) {
@@ -234,42 +238,75 @@ public final class VMFTypeUtils {
     }
 
     /**
-     * Get the field name for a property. This method is used to determine the field name of a property. It checks for
-     * the presence of the `@vmf:jackson:rename` annotation and uses the value of the annotation as the field name if
-     * present.
+     * Get the default wire field name for a property. Checks {@code vmf:wire:name} first, then
+     * legacy {@code vmf:jackson:rename}, and falls back to the model property name.
      * @param p the property to get the field name for
-     * @return the field name of the property
+     * @return the wire field name of the property
      */
     public static String getFieldNameForProperty(Property p) {
-        var a = p.annotationByKey("vmf:jackson:rename");
-        if(a.isPresent()) {
-            return a.get().getValue();
+        return getFieldNameForProperty(p, null);
+    }
+
+    /**
+     * Get the wire field name for a property in a specific format (e.g. {@code "json"}, {@code "xml"},
+     * {@code "yaml"}). Resolution order: {@code vmf:wire:name:<format>}, then {@code vmf:wire:name},
+     * then legacy {@code vmf:jackson:rename}, then the model property name.
+     * @param p the property to get the field name for
+     * @param format optional format identifier ({@code null} or empty for default)
+     * @return the wire field name of the property for the requested format
+     */
+    public static String getFieldNameForProperty(Property p, String format) {
+        if (format != null && !format.isEmpty()) {
+            var formatSpecific = p.annotationByKey(WIRE_NAME_PREFIX + format);
+            if (formatSpecific.isPresent()) {
+                return formatSpecific.get().getValue();
+            }
+        }
+        var wireName = p.annotationByKey(WIRE_NAME_KEY);
+        if (wireName.isPresent()) {
+            return wireName.get().getValue();
+        }
+        var legacy = p.annotationByKey(LEGACY_WIRE_RENAME_KEY);
+        if (legacy.isPresent()) {
+            return legacy.get().getValue();
         }
         return p.getName();
     }
 
     /**
-     * Reads portable wire aliases declared on the model's concrete types.
+     * Reads default portable wire aliases declared on the model's concrete types via {@code @WireName}
+     * (or legacy {@code vmf:wire:type}).
      * @param modelType a generated type from the model
      * @return aliases mapped to generated Java type names
      * @throws IllegalArgumentException if an alias is blank, ambiguous or conflicts with an existing type name
      */
     public static Map<String, String> modelWireTypeAliases(Class<? extends VObject> modelType) {
-        var types = interfaceOnlyDeclaration(modelType).isPresent()
-                ? interfaceOnlyModelRegistry(modelType).allTypes()
-                : SNAPSHOT_DECLARATIONS.get(modelType)
-                        .map(declarations -> declarations.reflection.allTypes())
-                        .orElseGet(() -> forClass(modelType).reflect().allTypes());
+        return modelWireTypeAliasesForFormat(modelType, null);
+    }
+
+    /**
+     * Reads effective wire aliases for a specific format (e.g. {@code "json"}, {@code "xml"},
+     * {@code "yaml"}), checking {@code vmf:wire:type:<format>} first and falling back to {@code vmf:wire:type}.
+     * @param modelType a generated type from the model
+     * @param format optional format identifier ({@code null} or empty for default aliases only)
+     * @return aliases mapped to generated Java type names
+     * @throws IllegalArgumentException if an alias is blank, ambiguous or conflicts with an existing type name
+     */
+    public static Map<String, String> modelWireTypeAliasesForFormat(Class<? extends VObject> modelType, String format) {
+        var types = discoverModelTypes(modelType);
         var typeNames = types.stream().map(Type::getName).collect(Collectors.toSet());
         var aliases = new LinkedHashMap<String, String>();
+        String formatKey = format == null || format.isEmpty() ? null : WIRE_TYPE_PREFIX + format;
         for (Type type : types) {
             if (type.isInterfaceOnly()) {
                 continue;
             }
-            var annotations = snapshotDeclarations(type, modelType.getClassLoader())
-                    .map(declarations -> declarations.annotations)
-                    .orElseGet(() -> type.reflect().annotations());
-            var annotation = annotations.stream().filter(value -> WIRE_TYPE_KEY.equals(value.getKey())).findFirst();
+            var annotations = typeAnnotations(type, modelType.getClassLoader());
+            Optional<Annotation> annotation = formatKey == null ? Optional.empty()
+                    : annotations.stream().filter(value -> formatKey.equals(value.getKey())).findFirst();
+            if (annotation.isEmpty()) {
+                annotation = annotations.stream().filter(value -> WIRE_TYPE_KEY.equals(value.getKey())).findFirst();
+            }
             if (annotation.isEmpty()) {
                 continue;
             }
@@ -288,9 +325,78 @@ public final class VMFTypeUtils {
         return Map.copyOf(aliases);
     }
 
+    /**
+     * Reads format-specific wire type overrides ({@code vmf:wire:type:<format>}) declared on the
+     * model's concrete types, keyed by format identifier.
+     */
+    public static Map<String, Map<String, String>> modelFormatWireTypeAliases(Class<? extends VObject> modelType) {
+        var types = discoverModelTypes(modelType);
+        var formats = new java.util.LinkedHashSet<String>();
+        for (Type type : types) {
+            if (type.isInterfaceOnly()) {
+                continue;
+            }
+            for (Annotation annotation : typeAnnotations(type, modelType.getClassLoader())) {
+                if (annotation.getKey().startsWith(WIRE_TYPE_PREFIX)) {
+                    String fmt = annotation.getKey().substring(WIRE_TYPE_PREFIX.length());
+                    if (!fmt.isEmpty()) {
+                        formats.add(fmt);
+                    }
+                }
+            }
+        }
+        if (formats.isEmpty()) {
+            return Map.of();
+        }
+        var byFormat = new LinkedHashMap<String, Map<String, String>>();
+        for (String fmt : formats) {
+            // Validates collisions across all effective aliases in this format.
+            modelWireTypeAliasesForFormat(modelType, fmt);
+            String formatKey = WIRE_TYPE_PREFIX + fmt;
+            var overrides = new LinkedHashMap<String, String>();
+            for (Type type : types) {
+                if (type.isInterfaceOnly()) {
+                    continue;
+                }
+                var annotation = typeAnnotations(type, modelType.getClassLoader()).stream()
+                        .filter(value -> formatKey.equals(value.getKey()))
+                        .findFirst();
+                if (annotation.isPresent()) {
+                    overrides.put(annotation.get().getValue(), type.getName());
+                }
+            }
+            byFormat.put(fmt, Map.copyOf(overrides));
+        }
+        return Map.copyOf(byFormat);
+    }
+
+    private static List<Type> discoverModelTypes(Class<? extends VObject> modelType) {
+        return interfaceOnlyDeclaration(modelType).isPresent()
+                ? interfaceOnlyModelRegistry(modelType).allTypes()
+                : SNAPSHOT_DECLARATIONS.get(modelType)
+                        .map(declarations -> declarations.reflection.allTypes())
+                        .orElseGet(() -> forClass(modelType).reflect().allTypes());
+    }
+
+    private static List<Annotation> typeAnnotations(Type type, ClassLoader loader) {
+        return snapshotDeclarations(type, loader)
+                .map(declarations -> declarations.annotations)
+                .orElseGet(() -> type.reflect().annotations());
+    }
+
     static Map<String, String> modelWireTypeAliases(Class<? extends VObject> modelType,
                                                     Map<String, String> configuredAliases) {
-        var aliases = modelWireTypeAliases(modelType);
+        return checkAliasConflicts(modelWireTypeAliases(modelType), configuredAliases);
+    }
+
+    static Map<String, String> modelWireTypeAliasesForFormat(Class<? extends VObject> modelType,
+                                                             String format,
+                                                             Map<String, String> configuredAliases) {
+        return checkAliasConflicts(modelWireTypeAliasesForFormat(modelType, format), configuredAliases);
+    }
+
+    private static Map<String, String> checkAliasConflicts(Map<String, String> aliases,
+                                                           Map<String, String> configuredAliases) {
         for (var alias : aliases.entrySet()) {
             for (var existing : configuredAliases.entrySet()) {
                 boolean sameAlias = alias.getKey().equals(existing.getKey());

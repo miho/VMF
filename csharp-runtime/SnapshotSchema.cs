@@ -59,7 +59,7 @@ public static class SnapshotSchema
                 {
                     alternatives.Add(new JsonObject
                     {
-                        ["title"] = registry.OutputName(subtype),
+                        ["title"] = registry.OutputName(subtype, SnapshotJson.JsonFormat),
                         ["allOf"] = new JsonArray(Definition(subtype), Required(SnapshotJson.TypeField)),
                     });
                 }
@@ -68,7 +68,7 @@ public static class SnapshotSchema
             }
 
             var definitions = new JsonObject();
-            foreach (var type in types) definitions.Add(registry.OutputName(type), ObjectSchema(type));
+            foreach (var type in types) definitions.Add(registry.OutputName(type, SnapshotJson.JsonFormat), ObjectSchema(type));
             document["definitions"] = definitions;
             return document.ToJsonString(Indented);
         }
@@ -101,15 +101,16 @@ public static class SnapshotSchema
             int order = 0;
             foreach (var property in type.Properties)
             {
+                string fieldName = property.WireNameFor(SnapshotJson.JsonFormat);
                 if (!Included(property))
                 {
-                    excludedReferences[property.WireName] = AbsentReference(property);
+                    excludedReferences[fieldName] = AbsentReference(property);
                     continue;
                 }
                 var field = PropertySchema(property);
                 if (!field.ContainsKey("propertyOrder")) field["propertyOrder"] = order;
-                properties[property.WireName] = field;
-                if (RequiresPresence(property)) required.Add(property.WireName);
+                properties[fieldName] = field;
+                if (RequiresPresence(property)) required.Add(fieldName);
                 order++;
             }
             if (required.Count > 0) schema["required"] = required;
@@ -173,15 +174,16 @@ public static class SnapshotSchema
                     var entry = target.Properties.SingleOrDefault(field => field.ModelName == key)
                         ?? throw new InvalidOperationException($"Unknown keyed schema property '{target.WireName}.{key}'.");
                     if (!Included(entry)) continue;
+                    string entryFieldName = entry.WireNameFor(SnapshotJson.JsonFormat);
                     var assertion = new JsonObject
                     {
-                        ["required"] = new JsonArray(entry.WireName),
-                        ["properties"] = new JsonObject { [entry.WireName] = new JsonObject { ["not"] = TypeSchema("null") } },
+                        ["required"] = new JsonArray(entryFieldName),
+                        ["properties"] = new JsonObject { [entryFieldName] = new JsonObject { ["not"] = TypeSchema("null") } },
                     };
                     if (targets.Length > 1 && profile != SnapshotSchemaProfile.Plain)
                     {
                         var properties = (JsonObject)assertion["properties"]!;
-                        properties[SnapshotJson.TypeField] = new JsonObject { ["const"] = registry.OutputName(target) };
+                        properties[SnapshotJson.TypeField] = new JsonObject { ["const"] = registry.OutputName(target, SnapshotJson.JsonFormat) };
                     }
                     keyAssertions.Add(assertion);
                 }
@@ -282,14 +284,14 @@ public static class SnapshotSchema
             if (requiresDiscriminator) discriminator["required"] = new JsonArray(SnapshotJson.TypeField);
             return new JsonObject
             {
-                ["title"] = registry.OutputName(type),
+                ["title"] = registry.OutputName(type, SnapshotJson.JsonFormat),
                 ["allOf"] = new JsonArray(Definition(type), discriminator),
             };
         }
 
         private JsonObject Discriminator(SnapshotType type, bool readOnly = false)
         {
-            var names = new JsonArray(registry.AcceptedNames(type).Select(name => (JsonNode?)JsonValue.Create(name)).ToArray());
+            var names = new JsonArray(registry.AcceptedNames(type, SnapshotJson.JsonFormat).Select(name => (JsonNode?)JsonValue.Create(name)).ToArray());
             var field = new JsonObject { ["type"] = "string", ["enum"] = names };
             if (readOnly) field["readOnly"] = true;
             return field;
@@ -297,7 +299,7 @@ public static class SnapshotSchema
 
         private JsonObject Definition(SnapshotType type)
         {
-            var pointer = registry.OutputName(type).Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
+            var pointer = registry.OutputName(type, SnapshotJson.JsonFormat).Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
             return new JsonObject { ["$ref"] = "#/definitions/" + Uri.EscapeDataString(pointer) };
         }
 

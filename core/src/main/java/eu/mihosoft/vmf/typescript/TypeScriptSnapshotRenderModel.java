@@ -45,8 +45,8 @@ final class TypeScriptSnapshotRenderModel {
         registrations = concrete.stream()
                 .map(type -> prepareType(source, type, polymorphic.contains(type.getName())))
                 .collect(Collectors.toUnmodifiableList());
-        aliases = concrete.stream().filter(type -> !type.getWireTypeName().equals(type.getQualifiedName()))
-                .map(type -> Map.of("name", literal(type.getWireTypeName()), "target", literal(type.getQualifiedName())))
+        aliases = concrete.stream().filter(type -> !type.getWireTypeName("json").equals(type.getQualifiedName()))
+                .map(type -> Map.of("name", literal(type.getWireTypeName("json")), "target", literal(type.getQualifiedName())))
                 .collect(Collectors.toUnmodifiableList());
     }
 
@@ -98,7 +98,7 @@ final class TypeScriptSnapshotRenderModel {
             data += ", hasDefault: true";
         }
         String edit = property.getKind() == Property.Kind.MAP ? "put" : property.isCollection() ? "add" : "set";
-        return Map.of("wireName", literal(property.getWireName()), "kind", propertyKind(property),
+        return Map.of("wireName", literal(property.getWireName("json")), "kind", propertyKind(property),
                 "data", data, "getter", "get: owner => " + member,
                 "mutator", type.isImmutable() ? edit + ": vmf.rejectEdit"
                         : prepareMutator(source, property, member, valueType));

@@ -8,16 +8,31 @@ Jackson projects VMF multiplicity, numeric range, string length, and portable st
 
 ## Model-defined wire names
 
-Put `@Annotation(key = "vmf:wire:type", value = "thermometer")` on a concrete
-model declaration to share its discriminator across generated targets.
+Put `@WireName("thermometer")` on a concrete model declaration to share its
+discriminator across generated targets, or `@WireName("items")` on a property
+getter whose wire name differs from its model name. Repeat `@WireName` with an
+optional `format` argument to override a name for a specific format (e.g.
+`@WireName(value = "ThermometerXml", format = WireName.XML)`, `WireName.JSON`,
+`WireName.YAML`, `WireName.JOURNAL`, or any custom lowercase format string; use
+`VMFJacksonModule.withFormat("<format>")` to select a custom format explicitly):
+
+```java
+@WireName("thermometer")
+@WireName(value = "ThermometerXml", format = WireName.XML)
+interface Thermometer extends Instrument {
+    @WireName("vol_l")
+    @WireName(value = "volume-liters", format = WireName.XML)
+    double getVolumeLiters();
+}
+```
+
 Configure the Java mapper and schema generator with
 `withModelWireTypeAliases(Catalog.class)`, where `Catalog` is any concrete
-generated type from that model. This registers the model's aliases when
-polymorphism calls for a discriminator. Explicit `withTypeAlias` configuration
-remains available for existing callers.
-
-Use `@Annotation(key = "vmf:jackson:rename", value = "items")` for a property
-whose wire name differs from its model name. See the
+generated type from that model. This registers the model's default and
+format-specific aliases when polymorphism calls for a discriminator. Explicit
+`withTypeAlias` configuration and legacy `@Annotation(key = "vmf:wire:type", ...)`
+/ `@Annotation(key = "vmf:jackson:rename", ...)` annotations remain supported
+for backward compatibility. See the
 [Java and C# interchange example](../examples/csharp-workshop/README.md#exchange-json-snapshots).
 
 ## Reference-aware JSON and schema

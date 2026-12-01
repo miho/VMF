@@ -21,7 +21,7 @@ public sealed partial class SnapshotRegistry
             }
         }
         var combined = new SnapshotRegistry(types.Values, aliases: null, resolveReadOnly: ResolveReadOnly,
-            ExternalSnapshotCodecs.Combine(sources.Select(source => source.ExternalValues)));
+            ExternalSnapshotCodecs.Combine(sources.Select(source => source.ExternalValues)), includeFormatAliases: false);
         combined.NativeReflection = ModelReflectionRegistry.ComposeForSnapshots(combined, sources, ResolveReadOnly);
         return combined;
 

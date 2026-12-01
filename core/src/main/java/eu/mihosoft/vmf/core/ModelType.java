@@ -101,9 +101,51 @@ public class ModelType {
     private final List<DelegationInfo> constructorDelegations = new ArrayList<>();
 
     private final List<AnnotationInfo> annotations = new ArrayList<>();
+    private Map<String, String> wireTypeNames = Map.of();
+    private Map<String, String> declaredWireTypeNames = Map.of();
 
     public Collection<AnnotationInfo> getAnnotations() {
         return annotations;
+    }
+
+    /** Effective type-level wire names keyed by format ({@code ""} for default, else e.g. {@code "xml"}). */
+    public Map<String, String> getWireTypeNames() {
+        return wireTypeNames;
+    }
+
+    /** Type-level wire names declared via {@link WireName} (excluding legacy {@code @Annotation(key = "vmf:wire:type")}). */
+    public Map<String, String> getDeclaredWireTypeNames() {
+        return declaredWireTypeNames;
+    }
+
+    /** Default type-level wire name, if declared via {@link WireName} or {@code vmf:wire:type}. */
+    public Optional<String> getWireTypeName() {
+        return Optional.ofNullable(wireTypeNames.get(WireName.ALL));
+    }
+
+    /** Format-specific type-level wire overrides (excludes default {@code ""}). */
+    public Map<String, String> getFormatWireTypeNames() {
+        if (wireTypeNames.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> formats = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : wireTypeNames.entrySet()) {
+            if (!entry.getKey().isEmpty()) {
+                formats.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return Collections.unmodifiableMap(formats);
+    }
+
+    /** Effective wire type name for the given format, falling back to default alias and then qualified name. */
+    public String getWireTypeNameForFormat(String format) {
+        if (format != null && !format.isEmpty()) {
+            String override = wireTypeNames.get(format);
+            if (override != null) {
+                return override;
+            }
+        }
+        return wireTypeNames.getOrDefault(WireName.ALL, getFullTypeName());
     }
 
     /**
@@ -291,6 +333,8 @@ public class ModelType {
 
     private void initAnnotations(Class<?> clazz) {
         Annotation[] annotationObjects = clazz.getDeclaredAnnotationsByType(Annotation.class);
+        Map<String, String> effectiveWireTypes = new LinkedHashMap<>();
+        Map<String, String> declaredWireTypes = new LinkedHashMap<>();
 
         for(Annotation a : annotationObjects) {
             if (VmfReflectionAnnotations.TYPE_ID_PROPERTY.equals(a.key())) {
@@ -298,8 +342,45 @@ public class ModelType {
                         "Invalid annotation '" + VmfReflectionAnnotations.TYPE_ID_PROPERTY + "' on "
                                 + getFullTypeName() + ": use @Id on a property to declare the stable identifier.");
             }
+            if (VmfReflectionAnnotations.WIRE_NAME.equals(a.key())
+                    || a.key().startsWith(VmfReflectionAnnotations.WIRE_NAME_PREFIX)
+                    || a.key().startsWith(VmfReflectionAnnotations.WIRE_TYPE_PREFIX)) {
+                throw new IllegalArgumentException(
+                        "Invalid annotation '" + a.key() + "' on "
+                                + getFullTypeName() + ": use @WireName(...) to declare wire names.");
+            }
+            if (VmfReflectionAnnotations.WIRE_TYPE.equals(a.key())) {
+                VmfReflectionAnnotations.validateWireNameValue(a.value(), WireName.ALL, false, getFullTypeName());
+                if (effectiveWireTypes.containsKey(WireName.ALL)) {
+                    throw new IllegalArgumentException(
+                            "Duplicate 'vmf:wire:type' annotation on " + getFullTypeName() + ".");
+                }
+                effectiveWireTypes.put(WireName.ALL, a.value());
+            }
             annotations.add(new AnnotationInfo(a.key(),a.value()));
         }
+
+        WireName[] wireNameObjects = clazz.getDeclaredAnnotationsByType(WireName.class);
+        for (WireName wn : wireNameObjects) {
+            String format = wn.format();
+            VmfReflectionAnnotations.validateWireFormat(format, getFullTypeName());
+            VmfReflectionAnnotations.validateWireNameValue(wn.value(), format, false, getFullTypeName());
+            if (declaredWireTypes.containsKey(format)) {
+                throw new IllegalArgumentException("Duplicate @WireName"
+                        + (format.isEmpty() ? "" : " for format '" + format + "'")
+                        + " on " + getFullTypeName() + ".");
+            }
+            if (format.isEmpty() && effectiveWireTypes.containsKey(WireName.ALL)) {
+                throw new IllegalArgumentException("Conflicting @WireName and @Annotation(key = \""
+                        + VmfReflectionAnnotations.WIRE_TYPE + "\") on " + getFullTypeName()
+                        + ": use @WireName alone.");
+            }
+            declaredWireTypes.put(format, wn.value());
+            effectiveWireTypes.put(format, wn.value());
+        }
+
+        this.declaredWireTypeNames = VmfReflectionAnnotations.orderWireNames(declaredWireTypes);
+        this.wireTypeNames = VmfReflectionAnnotations.orderWireNames(effectiveWireTypes);
 
         // we require alphabetic order (by key)
         Collections.sort(annotations, Comparator.comparing(AnnotationInfo::getKey));
