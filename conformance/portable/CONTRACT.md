@@ -9,6 +9,26 @@ gets there. Naming, API shape, exception types, and platform hooks stay with eac
 the scenarios in [`scenarios/`](scenarios) cite the ids they check, and every target, Java included, runs the same
 scenarios ([README](README.md)).
 
+## Portable and extended modules
+
+The contract has two tiers.
+
+- **Portable modules** are the minimum: what a model does in every target language. Every target claims them as far
+  as its language allows (only the equality modules differ between languages). Their rules are checked by the shared
+  scenarios.
+- **Extended modules** state rules for features beyond the minimum; today these are further document formats and
+  change journals. A target is free to claim an extended module, and once it does, the rules bind it like portable
+  rules. Java and C# claim all of them, TypeScript and Python none. A further target can take them one module at a
+  time.
+
+An extended module can be a **preview**. Its rules say what the claiming targets do today, and those targets must
+agree, but the rules and the document format they describe may change in any release until the module is declared
+stable.
+
+Extended rules are checked in one of two ways, and each module says which: by shared scenarios, like portable rules,
+or, until a module has scenarios, by paired tests: one in each claiming language, checking the same statements and,
+for documents, reading what the other language wrote ([Extended modules](#extended-modules)).
+
 ## Core modeling vs. serialization
 
 VMF separates **core modeling behavior** from **serialization and interchange** (similar to EMF's separation of
@@ -19,30 +39,35 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
   depend on any wire format.
 - **Serialization (`json`)** specifies JSON as the universal cross-language interchange format that every target
   supports (reference-aware snapshots with `@vmf-id`/`@vmf-type`, plus plain external JSON).
-- **Optional serialization and platform features** — XML and YAML snapshots, Draft-07 JSON Schema generation, feature
-  bundles, V1 preview change journals, builders, and native UI/platform notifiers (`INotifyPropertyChanged`, JavaBeans
-  `PropertyChangeListener`) — stay target-specific unless promoted to a contract module.
+- **Extended serialization (`xml`, `yaml`, `journal`)** specifies XML and YAML snapshots and, as a preview, change
+  journals for the targets that offer them (Java and C#).
+- **Other optional and platform features** — Draft-07 JSON Schema generation, feature bundles, model patches, diff and
+  merge, builders, and native UI/platform notifiers (`INotifyPropertyChanged`, JavaBeans `PropertyChangeListener`) —
+  stay target-specific unless promoted to a contract module.
 
 ## Modules
 
-| Module | Category | Rules | Required |
-|---|---|---|---|
-| core | modeling | T (types and values), C (containment), R (references), Q (equality and copies) | yes |
-| views | modeling | V (read-only views, immutable types) | optional |
-| events | modeling | E (change listeners, hierarchy delivery, reentrant edits) | optional |
-| history | modeling | H (recording, undo, redo, causal recording order) | optional |
-| reflection | modeling | F (property order, annotations) | optional |
-| equality-modes | modeling | N1, N2 (the language's own equality follows `@VMFEquals` and `@VMFModel(equality = ...)`) | optional |
-| identity-equality | modeling | N1, N3 (the language compares objects by identity only) | optional |
-| validation | modeling | L (declared multiplicities and value constraints) | optional |
-| collections | modeling | K (sets, ordered sets, bounded lists, maps, keyed containment, their literal defaults) | optional |
-| externals | modeling | X (enum types, UUIDs, untyped `Object` values, host value types with codecs) | optional |
-| behavior | modeling | B (delegated methods and construction hooks, `@DelegateTo`) | optional |
-| traversal | modeling | G (depth-first graph traversal, enter/exit visitors, writable cursors) | optional |
-| json | serialization | J (reference-aware and plain JSON snapshot documents shared by every target) | optional |
+| Module | Tier | Category | Rules | Claimed by |
+|---|---|---|---|---|
+| core | portable, required | modeling | T (types and values), C (containment), R (references), Q (equality and copies) | all four |
+| views | portable | modeling | V (read-only views, immutable types) | all four |
+| events | portable | modeling | E (change listeners, hierarchy delivery, reentrant edits) | all four |
+| history | portable | modeling | H (recording, undo, redo, causal recording order) | all four |
+| reflection | portable | modeling | F (property order, annotations) | all four |
+| equality-modes | portable | modeling | N1, N2 (the language's own equality follows `@VMFEquals` and `@VMFModel(equality = ...)`) | Java, C#, Python |
+| identity-equality | portable | modeling | N1, N3 (the language compares objects by identity only) | TypeScript |
+| validation | portable | modeling | L (declared multiplicities and value constraints) | all four |
+| collections | portable | modeling | K (sets, ordered sets, bounded lists, maps, keyed containment, their literal defaults) | all four |
+| externals | portable | modeling | X (enum types, UUIDs, untyped `Object` values, host value types with codecs) | all four |
+| behavior | portable | modeling | B (delegated methods and construction hooks, `@DelegateTo`) | all four |
+| traversal | portable | modeling | G (depth-first graph traversal, enter/exit visitors, writable cursors) | all four |
+| json | portable | serialization | J (reference-aware and plain JSON snapshot documents shared by every target) | all four |
+| xml | extended | serialization | M (XML snapshot documents) | Java, C# |
+| yaml | extended | serialization | Y (YAML snapshot documents) | Java, C# |
+| journal | extended, preview | serialization | D (change journals: recording, documents, replay) | Java, C# |
 
-A target claims the modules it implements. Scenarios of modules it does not claim are skipped and reported
-as skipped, not as passed.
+"All four" are Java, C#, TypeScript and Python. Only `core` is required. A target claims the other modules it
+implements. Scenarios of modules it does not claim are skipped and reported as skipped, not as passed.
 
 ## Language mappings
 
@@ -429,6 +454,199 @@ strategies, enter/exit visitors, and writable cursors: Java `VIterator`/`content
   an unrelated external modification alters the selected slot (including singular containment replace-and-restore ABA),
   restructures its list, or changes an active ancestor containment edge, is rejected and leaves the model unchanged.
 
+## Extended modules
+
+The modules below go beyond the minimum ([Portable and extended modules](#portable-and-extended-modules)). Java and
+C# claim them. None has shared scenarios yet, so each module ends with a table that names, for every rule, the paired
+tests that check it. Most pairs are part of `./gradlew :vmf:verifyCSharpConformance`: a Java program and a C# test
+class use the same model declarations, check the same statements, and each reads the documents the other wrote
+(`conformance/build/interchange`). Java tests under `jackson/` and `test-suite/` run in the Java build
+(`build-and-test-all`). A table names the test classes; a document kind such as `catalog` is the name of the file
+both sides exchange.
+
+Scenarios will replace the pairs module by module. A target that claims an extended module before that has to pass
+the same exchange: read the documents Java and C# write, and write documents they read.
+
+## XML (extended)
+
+An XML snapshot document holds what the JSON document of the same model holds (J1 to J7, K11, K12, X1 to X5). This
+module says how that content is written as XML. Java writes and reads it with `vmf-jackson` and an `XmlMapper`, C#
+with `SnapshotXml` and the generated `WriteXml` and `ReadXml` family.
+
+- **M1** The root element is named by the root object's XML wire name (`@WireName(value = "...", format = "xml")`)
+  or, without one, by its qualified type name. Each property is a child element of its object, named by the
+  property's XML wire name: `@WireName(value = "...", format = "xml")`, default `@WireName("...")`, legacy
+  `vmf:jackson:rename`, or the model property name.
+- **M2** A scalar is the text of its element. Primitive values are always written, `0` and `false` included.
+  Integers are decimal, and readers accept a sign and leading zeros (`+0007`, `-0007`). Floating-point values are
+  decimal text and keep the sign of zero (`-0.0`). `long` keeps all 64 bits, and a `char` is one UTF-16 code unit.
+- **M3** An absent element leaves the property at its default. `null` is written where J1 writes it, for a cleared
+  property that declares a non-null default, as an empty element with `xsi:nil="true"` (namespace
+  `http://www.w3.org/2001/XMLSchema-instance`). An empty string is an empty element (`<name/>` or `<name></name>`),
+  which is not `null`.
+- **M4** A list is a wrapper element named by the property, with one `item` child per element, in order. An empty
+  list is an empty wrapper. An `item` holds the text of a scalar, the fields of a contained object or the id of a
+  referenced one. A `null` element of a list that allows `null` is `<item xsi:nil="true"/>`; an empty string is
+  `<item/>`.
+- **M5** A scalar set is a wrapper with one `member` child per value, and each `member` holds a `value` element. A map
+  is a wrapper with one `entry` child per entry, in iteration order. An `entry` holds a `key` and a `value`, or
+  `<null>true</null>` in place of the `value` when the value is `null`; maps with `String` keys and maps with other
+  keys look the same. Text that XML cannot carry verbatim (a carriage return, a character XML forbids, an unpaired
+  surrogate) is written as `key64` or `value64`: the Base64 form of its UTF-16 code units in big-endian order.
+  Floating-point members and keys can be `NaN`, `Infinity` and `-Infinity`, and `0.0` and `-0.0` are different
+  members and keys. Writers may spell one number differently (`1E+23`, `9.999999999999999E22`); readers restore the
+  same value. Readers reject a repeated member or key, also when two spellings denote one number, and reject text that
+  is not a number of the declared type, such as `0x1.0p0`, `1e9999`, `+Infinity` or a number with a leading space.
+- **M6** A present wrapper replaces a declared collection default (K12), also when it is empty; an absent wrapper
+  keeps the default. An empty wrapper may carry `xsi:nil="true"` (or `"1"`) and still reads as an empty collection.
+  `xsi:nil="false"` (or `"0"`) on a wrapper changes nothing.
+- **M7** A contained object is an element that holds its fields. Where J3 asks for a type name, the object has a
+  `vmf-type` child with the type's XML wire name, its default wire name or its qualified name. In a reference-aware
+  document a referenced object has a `vmf-id` child, unless its type declares `@Id` (J7), and a reference is the
+  target's id as text. A document without ids keeps `vmf-type` where a subtype occurs, and an immutable value is
+  written by value (J2).
+- **M8** A document written by one target is read by the other into an equal model with the same references. This
+  holds for plain documents, for documents with type names and no ids, and for reference-aware documents.
+- **M9** Readers skip child elements they do not know, repeated ones and everything inside them included, in every
+  kind of document, and keep the known fields and the defaults.
+- **M10** A host value type with a codec (X5) appears as the XML that its codec writes, also as list items with
+  `null` slots. Its element may carry attributes and text of the codec's own.
+
+| Rule | Java | C# | Exchanged documents and shared fixtures |
+|---|---|---|---|
+| M1 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java), [`WireNameSerializationTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/wirename/WireNameSerializationTest.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs), [`WireNameTests`](../csharp/WireNameTests.cs) | `inventory`, `catalog` |
+| M2 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs) | `inventory`, `defaults` |
+| M3 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs) | `defaults` |
+| M4 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java), [`XmlNilCollectionsConformance`](../java/XmlNilCollectionsConformance.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs), [`XmlNilCollectionsTests`](../csharp/XmlNilCollectionsTests.cs) | `archive`, `collections` |
+| M5 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs) | `collections` |
+| M6 | [`XmlNilCollectionsConformance`](../java/XmlNilCollectionsConformance.java) | [`XmlNilCollectionsTests`](../csharp/XmlNilCollectionsTests.cs) | the same literal documents on both sides |
+| M7 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java), [`StableIdAndJournalBindingTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/stableid/StableIdAndJournalBindingTest.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs), [`StableIdAndAutoJournalBindingTests`](../csharp/StableIdAndAutoJournalBindingTests.cs) | `catalog`, `archive`, `values` |
+| M8 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs) | `inventory`, `defaults`, `catalog`, `archive`, `collections`, `values` |
+| M9 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs) | [`xml-additive-fields.xml`](../fixtures/xml-additive-fields.xml) |
+| M10 | [`ExternalXmlAttributeConformance`](../external-binding-java/ExternalXmlAttributeConformance.java) | [`ExternalXmlAttributeTests`](../external-binding-csharp/ExternalXmlAttributeTests.cs) | `external-attributes` |
+
+## YAML (extended)
+
+A YAML snapshot document is the JSON document of the same model (J1 to J7, K11, K12, X1 to X5) written in YAML: the
+same fields, the same names, the same nesting. This module says what YAML adds. Java writes and reads it with
+`vmf-jackson` and a `YAMLMapper`, C# with `SnapshotYaml` and the generated `WriteYaml` and `ReadYaml` family.
+
+- **Y1** Objects are mappings, lists are sequences, and `@vmf-id` and `@vmf-type` are ordinary keys. A field is named
+  by the property's YAML wire name: `@WireName(value = "...", format = "yaml")`, default `@WireName("...")`, legacy
+  `vmf:jackson:rename`, or the model property name. References are ids (J2, J7); YAML anchors and aliases are not
+  used for identity.
+- **Y2** A string stays a string in both directions. Both writers quote string values, so text that looks like a
+  number, a boolean or `null` reads back as text, and a key such as `<<` is an ordinary key. An empty string is `""`,
+  which is not `null`.
+- **Y3** Integers are exact, all 64 bits of `long` included. Floating-point values keep the sign of zero. `NaN`,
+  `Infinity` and `-Infinity` are written as these words, plain or quoted, and readers accept both forms. A `char` is a
+  string of one UTF-16 code unit, U+0000 and an unpaired surrogate included.
+- **Y4** `null` is written where J1 writes it, for a cleared property that declares a non-null default, and reads
+  back as `null` instead of the default. A list keeps a `null` element as `null`.
+- **Y5** Collections follow K11: a set is a sequence, a map with `String` keys is a mapping whose keys are always
+  read as strings, a map with other keys is a sequence of `key` and `value` mappings, and a `null` value is `null`.
+  `0.0` and `-0.0` are different members and keys.
+- **Y6** Writers use one document of mappings, sequences and scalars, without anchors, aliases or tags. A document
+  written by one target is read by the other into an equal model with the same references. This holds for plain
+  documents, for documents with type names and no ids, and for reference-aware documents.
+
+| Rule | Java | C# | Exchanged documents |
+|---|---|---|---|
+| Y1 | [`YamlConformance`](../java/YamlConformance.java), [`WireNameSerializationTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/wirename/WireNameSerializationTest.java) | [`YamlTests`](../csharp/YamlTests.cs), [`WireNameTests`](../csharp/WireNameTests.cs) | `inventory`, `catalog`, `archive` |
+| Y2 | [`YamlConformance`](../java/YamlConformance.java) | [`YamlTests`](../csharp/YamlTests.cs) | `scalars`, `collections`, `defaults` |
+| Y3 | [`YamlConformance`](../java/YamlConformance.java) | [`YamlTests`](../csharp/YamlTests.cs) | `scalars`, `collections` |
+| Y4 | [`YamlConformance`](../java/YamlConformance.java) | [`YamlTests`](../csharp/YamlTests.cs) | `defaults`, `archive`, `collections` |
+| Y5 | [`YamlConformance`](../java/YamlConformance.java) | [`YamlTests`](../csharp/YamlTests.cs) | `collections` |
+| Y6 | [`YamlConformance`](../java/YamlConformance.java) | [`YamlTests`](../csharp/YamlTests.cs) | `inventory`, `catalog`, `catalog-value`, `archive`, `collections`, `defaults`, `scalars` |
+
+## Change journal (extended, preview)
+
+A change journal holds the edits made to one model graph since a checkpoint, so that another program can replay them
+on its own copy of that checkpoint. Java (`JournalRecorder`, `JournalReplayer`, `VMFJournalCodec`) and C#
+(`JournalRecorder<T>`, `JournalReplayer`, `JournalJson`, `JournalXml`, `JournalYaml`) record, write, read and replay
+the same journals. [Portable change journals](../../docs/change-journal.md) has the API and examples of every record.
+
+The module is a **preview**: envelope version `1` is the only grammar, and it may change in any release, also
+between builds that write the same version number. Seeking through a history of checkpoints, model patches, diff and
+merge are not part of this module.
+
+- **D1** A journal names the model it belongs to (an id and a model version, both chosen by the application), the id
+  of the root object, its base (the id of the checkpoint it starts from and that checkpoint's sequence number) and an
+  ordered list of frames. A frame has a sequence number and an ordered list of operations. The sequence numbers of
+  the frames follow the base sequence without gaps.
+- **D2** The envelope version identifies the grammar and is `1`. Readers reject a document with any other version,
+  the versions `2` to `6` of earlier previews included, and a document without one.
+- **D3** Every object of the graph has an id that the binding supplies: the value of its `@Id` property for a binding
+  derived from the model (J7), or an id that the application assigns. A journal names objects only by id. It names a
+  type as the binding does (by default the type's journal wire name: `@WireName(value = "...", format = "journal")`,
+  the default `@WireName`, or the qualified name) and a property by its model name unless the binding maps it.
+- **D4** An operation names its target object, a property, and the values before and after the edit:
+  - `SET`: one old and one new value of a single-valued property;
+  - `LIST_ADD`, `LIST_REMOVE`, `LIST_SET`: strictly increasing zero-based indices paired with their values. The
+    indices of `LIST_ADD` refer to the list after the edit, those of `LIST_REMOVE` and `LIST_SET` to the list before
+    it. Ordered sets use these operations too;
+  - `MAP_EDIT` and `TYPED_MAP_EDIT`: the affected entries of a map with string keys, or with typed keys, before and
+    after. A key in both arrays is replaced, a key only after is added, a key only before is removed. A `null` value
+    is present and explicit;
+  - `SET_EDIT`: the removed and the added members of a scalar set, two disjoint arrays;
+  - `REF_SET_EDIT`: the same for the ids of an unordered reference set.
+- **D5** A value is a kind and a text. The scalar kinds are `NULL`, `STRING`, `BOOLEAN`, `BYTE`, `SHORT`, `INT`,
+  `LONG`, `FLOAT`, `DOUBLE` and `CHAR`. Integers are in signed decimal notation and a `CHAR` is the unsigned decimal
+  value of its UTF-16 code unit. Floating-point values are in Java's hexadecimal notation (`0x1.8p1`, `-0x0.0p0`) or
+  one of `NaN`, `Infinity`, `-Infinity`, so every value is exact, the sign of zero included. `REFERENCE` carries the
+  id of a mutable object, `IMMUTABLE_REFERENCE` the id of an immutable value, and `EXTERNAL` the text of an external
+  value with the id of its codec (D7). Strings and map keys with an unpaired surrogate are rejected.
+- **D6** An object that enters the graph is defined exactly once, by a creation record on the operation that
+  introduces it: its id, its type and its initial properties. Scalars and lists are in `properties`; maps, typed maps
+  and sets are in sections of their own (`mapProperties`, `typedMapProperties`, `setProperties`), complete, also when
+  empty. Later operations name the object by id. An immutable value is created with all its properties, and every
+  place that names its id shares the one instance. A definition may refer to an object that is defined later; a cycle
+  of immutable definitions and a second definition of one id are rejected.
+- **D7** An external value is written by the codec that the binding registers for its type, together with the
+  codec's id. `java.uuid/v1` is the codec of UUIDs in both targets. Replay rejects an unknown codec id, a text that is
+  not the codec's canonical form and a value that the property cannot hold.
+- **D8** A recorder captures the edits of the working model from the checkpoint on. Each published group of edits is
+  one frame; edits outside a group become frames of their own, in the order of the native history. Within a frame the
+  operations are in the order in which the edits took effect: an edit made by a listener follows the edit that
+  triggered it (E9, H4).
+- **D9** A recorder returns a frame, and a finished journal, only after it has replayed the frame on a private copy
+  of the checkpoint and found that copy equal to the working model. An edit that the recorder did not capture, or a
+  model that differs after replay, makes it reject the recording. The edits themselves stay applied to the working
+  model.
+- **D10** Replaying a journal on a copy of its checkpoint yields a model equal to the recorded working model after
+  the last frame: values, containment, both ends of opposite references, shared immutable values, the order of lists
+  and of map entries. Every object keeps its id and its type. The checkpoint that was handed to replay is unchanged,
+  and two replays return independent models.
+- **D11** Replay checks the checkpoint id, the model id and version and the root id against the journal. For every
+  operation it checks the old values at the edited positions, that added keys and members are absent and that
+  removed ones are present. A mismatch, an unknown operation kind, type, object id or codec id, an index outside the
+  list, or a value that the property cannot hold rejects the journal. Whatever fails, also in a later frame, the
+  checkpoint stays unchanged and no model is returned.
+- **D12** A journal is written as JSON, YAML or XML, with the same records and the same validation. A document
+  written by one target in any of the three formats is read by the other, and all three yield the same operations.
+  - JSON: an object with `format` (`"vmf-journal"`), `version`, `model` (`id`, `version`), `root`, `base`
+    (`checkpoint`, `sequence`) and `transactions` (each with `sequence` and `operations`).
+  - YAML: the same keys and sequences, without aliases.
+  - XML: a `vmf-journal` root in place of `format`, lists as wrapper elements
+    (`<transactions><transaction>…</transaction></transactions>`), a `null` text as `<text null="true"/>`, and text
+    that XML cannot carry verbatim (control characters, carriage returns) as `<text encoding="base64">` holding its
+    UTF-8 bytes.
+
+| Rule | Java | C# | Exchanged documents and shared fixtures |
+|---|---|---|---|
+| D1 | [`JournalConformance`](../java/JournalConformance.java), [`JournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java) | [`JournalTests`](../csharp/JournalTests.cs) | `journal`; [`scalar-journal.json`](../fixtures/scalar-journal.json) and its [checkpoint](../fixtures/scalar-journal-checkpoint.json) |
+| D2 | [`JournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java) | [`JournalPreviewVersionTests`](../csharp/JournalPreviewVersionTests.cs) | none: each side reads literal envelopes in all three formats |
+| D3 | [`JournalBindingConformance`](../java/JournalBindingConformance.java), [`StableIdAndJournalBindingTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/stableid/StableIdAndJournalBindingTest.java) | [`JournalBindingTests`](../csharp/JournalBindingTests.cs), [`StableIdAndAutoJournalBindingTests`](../csharp/StableIdAndAutoJournalBindingTests.cs) | `creation-journal` (the `application-*` documents) |
+| D4 | [`PositionalJournalConformance`](../java/PositionalJournalConformance.java), [`MembershipJournalConformance`](../java/MembershipJournalConformance.java), [`ManagedMapJournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/mapjournal/ManagedMapJournalTest.java) | [`PositionalJournalTests`](../csharp/PositionalJournalTests.cs), [`MembershipJournalTests`](../csharp/MembershipJournalTests.cs) | `positional-journal`, `membership-journal` |
+| D5 | [`JournalConformance`](../java/JournalConformance.java), [`JournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java) | [`JournalTests`](../csharp/JournalTests.cs) | `journal`; [`scalar-journal.json`](../fixtures/scalar-journal.json) |
+| D6 | [`CreationJournalConformance`](../java/CreationJournalConformance.java), [`CollectionCreationJournalConformance`](../java/CollectionCreationJournalConformance.java), [`ImmutableJournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/immutablejournal/ImmutableJournalTest.java) | [`CreationJournalTests`](../csharp/CreationJournalTests.cs), [`CreationCollectionJournalTests`](../csharp/CreationCollectionJournalTests.cs) | `creation-journal`, `collection-creation-journal` |
+| D7 | [`ExternalValueConformance`](../external-java/ExternalValueConformance.java), [`ExternalValueJournalTest`](../../test-suite/src/test/java/eu/mihosoft/vmftest/journalvalues/ExternalValueJournalTest.java) | [`ExternalValueJournalTests`](../csharp/ExternalValueJournalTests.cs) | `external-journal` |
+| D8 | [`ObserverOrderConformance`](../java/ObserverOrderConformance.java), [`MembershipJournalConformance`](../java/MembershipJournalConformance.java), [`JournalConformance`](../java/JournalConformance.java) | [`ObserverOrderTests`](../csharp/ObserverOrderTests.cs), [`MembershipJournalTests`](../csharp/MembershipJournalTests.cs), [`JournalTests`](../csharp/JournalTests.cs) | `membership-journal`, `positional-journal` |
+| D9 | [`JournalVerificationTest`](../../test-suite/src/test/java/eu/mihosoft/vmftest/journalvalues/impl/JournalVerificationTest.java), [`JournalConformance`](../java/JournalConformance.java) | [`JournalTests`](../csharp/JournalTests.cs) | none: each side checks its own recorder |
+| D10 | [`JournalConformance`](../java/JournalConformance.java), [`PositionalJournalConformance`](../java/PositionalJournalConformance.java), [`MembershipJournalConformance`](../java/MembershipJournalConformance.java), [`CreationJournalConformance`](../java/CreationJournalConformance.java) | [`JournalTests`](../csharp/JournalTests.cs), [`PositionalJournalTests`](../csharp/PositionalJournalTests.cs), [`MembershipJournalTests`](../csharp/MembershipJournalTests.cs), [`CreationJournalTests`](../csharp/CreationJournalTests.cs) | every journal kind above, replayed from the other side's checkpoint |
+| D11 | [`JournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java), [`PositionalJournalConformance`](../java/PositionalJournalConformance.java) | [`JournalTests`](../csharp/JournalTests.cs), [`PositionalJournalTests`](../csharp/PositionalJournalTests.cs) | none: each side checks its own reader |
+| D12 | [`JournalConformance`](../java/JournalConformance.java), [`YamlConformance`](../java/YamlConformance.java), [`JournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java) | [`JournalTests`](../csharp/JournalTests.cs), [`YamlTests`](../csharp/YamlTests.cs), [`JournalPreviewVersionTests`](../csharp/JournalPreviewVersionTests.cs) | `journal` (JSON, XML), `creation-journal` (JSON, XML, YAML), the YAML journal of `yaml` |
+
 ## Deliberately unspecified
 
 These differ between languages, or between implementations of one language, and must not be tested
@@ -461,13 +679,29 @@ across targets:
   of a property whose constraints come from several declarations (a redeclared property)
 - `toString` formats and concrete hash code values; threading
 
+In the extended modules, these differ between Java and C#:
+
+- XML that the rules do not cover when it is read: a repeated known field, a document type declaration, an XML
+  namespace or an attribute on a model element, a root element with another name, `vmf-type` or `vmf-id` in a plain
+  document, and documents nested deeper than a reader's limit. C# rejects all of them and tests that; what Java does
+  is left to its XML parser and is not pinned by a test
+- YAML outside plain data when it is read: anchors, aliases, tags, merge keys, repeated keys and several documents.
+  C# rejects them and tests that; what Java does is left to its YAML parser
+- how a writer spells a value where the rules leave a choice: the decimal form of a floating-point number, quoted or
+  plain keys and non-finite numbers in YAML, the order of fields and child elements
+- the recorder's API and lifecycle beyond D8 and D9: when and how groups are published, what a callback may do while a
+  frame is published, and what a recorder that was closed without finishing leaves behind
+- the order of raw or direct platform callbacks relative to the recording (see
+  [Portable change journals](../../docs/change-journal.md))
+
 ## Not part of the cross-language contract
 
 Target-specific features may exist and are tested by each target's own suite:
 
-- **Optional serialization & interchange (Java + C#):** XML and YAML snapshots, Draft-07 JSON Schema generation,
-  feature bundles (plugin composition persistence), and V1 preview change journals / model patches / diff / merge
-  (change journals will be re-evaluated for a contract module once V1 leaves preview).
+- **Optional serialization & interchange (Java + C#):** Draft-07 JSON Schema generation, feature bundles (plugin
+  composition persistence), model patches, diff and merge, and seeking through a history of checkpoints and journals.
+  These are candidates for further extended modules. XML and YAML snapshots and change journals are extended modules
+  now (`xml`, `yaml`, and `journal` as a preview).
 - **Target-specific modeling & collection extras (Java + C#):** builder merge semantics (`applyFrom`, `applyTo`,
   appended collections), reflection writes and static type catalogs, `ModelValidator` application rules and
   reference-following validation, shallow copy, and list `sort` / `removeIf` (`RemoveWhere`) — shallow copy and list
@@ -476,5 +710,6 @@ Target-specific features may exist and are tested by each target's own suite:
   `vmf:typescript:bind-default`), C# `INotifyPropertyChanged`, JavaBeans `PropertyChangeListener` and raw VCollections
   listeners, Java `vmfedit`/Gradle/Maven/IntelliJ tooling, and TypeScript `vmf.edit(...)` / `installModelBindings(...)`.
 
-The Workshop example additionally exchanges files between Java, C# and TypeScript
-(`:vmf:verifyTypeScriptWorkshop`); the JSON module states and checks the format those files share.
+The Workshop example additionally exchanges files between Java, C#, TypeScript and Python
+(`:vmf:verifyTypeScriptWorkshop`, `:vmf:verifyPythonWorkshop`); the JSON module states and checks the format those
+files share.

@@ -6,18 +6,24 @@ This list assigns every class to one area, says whether the [portable contract](
 covers the area, and records the architectural decision for every area:
 
 - **Contract module.** The behavior is specified by rules and scenarios of the portable contract. Every target
-  (Java, C#, TypeScript, and any later one) implements it and passes the shared scenarios. The C# tests of the area
-  remain C# regression tests where they cover C#-specific details beyond the contract.
+  (Java, C#, TypeScript, Python, and any later one) implements it and passes the shared scenarios. The C# tests of
+  the area remain C# regression tests where they cover C#-specific details beyond the contract.
+- **Extended contract module.** The behavior is specified by rules of an extended module of the contract: a module
+  beyond the minimum that a target may claim. Java and C# claim it, TypeScript and Python do not have to. Until the
+  module has shared scenarios, the paired Java and C# tests of the area are its check, and the contract names them
+  rule by rule. A preview module can still change.
 - **C#-only.** The feature stays in the C# runtime, which matches Java there, and its C# tests remain its only
   check. Other targets do not have to offer it. Nothing changes in the code: the decision records that the
   feature is outside the contract. Java has these features too (except C# platform integration such as
   `INotifyPropertyChanged`); "C#-only" means that of the non-Java targets, only C# is required to offer them.
 - **Dropped.** The feature is removed from the C# runtime together with its tests. Java keeps it.
 
-The contract states cross-language rules for 17 of the 24 areas (87 rules across 13 modules, with at least two
-independent scenarios per rule — 259 scenarios in total, running on Java, C#, and TypeScript); the column "Contract"
-names the rules and says where they cover an area only in part. Core modeling features are separated from
-serialization: JSON is the universal interchange format (`json` module), while XML and YAML stay optional/target-specific.
+The contract states cross-language rules for 19 of the 24 areas. For 17 it does so through its portable modules (87
+rules across 13 modules, with at least two independent scenarios per rule — 261 scenarios in total, running on Java,
+C#, TypeScript, and Python). For 2 it does so through extended modules (`xml`, `yaml` and the preview `journal`: 28
+rules, checked by paired Java and C# tests). The column "Contract" names the rules and says where they cover an area
+only in part. Core modeling features are separated from serialization: JSON is the universal interchange format
+(`json` module), while XML, YAML and change journals are extended modules that Java and C# claim.
 
 Counts come from the last test run (one row per test case, including each case of a theory).
 
@@ -62,7 +68,7 @@ alone), Stryker.NET (see above) and JaCoCo (generator lines reached while genera
 
 - **Runtime lines.** The suite covers 95.0% of the runtime's 9,415 coverable lines, the portable scenarios
   35.1%. All but 13 of the lines the scenarios cover are also covered by the suite. The 60% that only the suite
-  covers are the features outside the contract: journals, patches, diff and merge, JSON schema, XML and YAML,
+  covers are the features that had no scenarios then: journals, patches, diff and merge, JSON schema, XML and YAML,
   cursors, feature bundles, builders, summaries.
 - **Seeded faults.** The suite and the scenarios notice 71% of the 9,521 seeded faults. 794 are in code that no
   test runs, and 1,928 change nothing that a test checks. Line coverage is the weaker measure: a test can run a
@@ -89,8 +95,8 @@ superfluous, and what remains open is the decision about the area.
 | Equality and copies | 13 | 27 | Q, N | content equality, equality modes, deep copies; shallow copies (not in the contract) | Keep. Shallow copy: C#-only, or a contract rule if every target should offer it. | Contract modules (`core`: Q; `equality-modes`/`identity-equality`: N). Shallow copy: C#-only for now (candidate for future contract extension) (2026-11-29). |
 | Reflection | 8 | 20 | F | property order and annotations; type catalog and default metadata (not in the contract) | Keep. | Contract module (`reflection`: F1–F3, including unified reserved `vmf:*` metadata); type catalog, reflection writes and default metadata stay C#-only (2026-11-29). |
 | JSON documents | 35 | 14 | J | reference-aware and plain documents, stable `@Id` references (`J7`), references by value, real-model round trips | Keep. | Contract module (`json`: J1–J7); JSON is the universal cross-language serialization format (2026-11-29). |
-| XML and YAML | 66 | 32 | none | XML and YAML snapshots, nil collections, XML attributes | C#-only, unless XML or YAML documents must pass between languages (then a module, and TypeScript needs it too). JSON is the exchange format today. | C#-only (optional serialization formats; JSON is the universal exchange format) (2026-11-29). |
-| Journals, patches, diff, merge, versions | 117 | 239 | none | the V1 change journal and its file format, positional and creation journals, checkpoints, model patches, merges, shared diffs, model versions | Largest area. If change journals are meant to pass between languages, make them a module with a format specification and a few dozen scenarios once the journal design is final (it is a preview); otherwise C#-only. | C#-only for now; defer contract module decision until journal V1 leaves feature preview (2026-11-29). |
+| XML and YAML | 66 | 32 | M, Y (extended modules) | XML and YAML snapshots, nil collections, XML attributes | C#-only, unless XML or YAML documents must pass between languages (then a module, and TypeScript needs it too). JSON is the exchange format today. | Extended contract modules `xml` (M1–M10) and `yaml` (Y1–Y6), claimed by Java and C# (2026-12-02); the paired tests of this area check them until they have scenarios. Reader strictness beyond the rules (depth limits, rejected XML and YAML constructs) stays C#-only. Before: C#-only (2026-11-29). |
+| Journals, patches, diff, merge, versions | 117 | 239 | D (extended module, preview) for journals; patches, diff, merge and versions none | the V1 change journal and its file format, positional and creation journals, checkpoints, model patches, merges, shared diffs, model versions | Largest area. If change journals are meant to pass between languages, make them a module with a format specification and a few dozen scenarios once the journal design is final (it is a preview); otherwise C#-only. | Extended contract module `journal` (D1–D12) as a preview, claimed by Java and C# (2026-12-02): recording, documents and replay; the paired tests of this area check it until it has scenarios. Model patches, diff, merge, versions and history seek stay C#-only for now. Before: defer until V1 leaves preview (2026-11-29). |
 | Validation and schema | 47 | 192 | L for the declared constraints; JSON schema none | configured validation, constraints, multiplicities, JSON schema generation | The declared constraints are contract module L: keep a few C# cases for the C# API. Application rules and JSON schema generation stay C#-only (most of the own lines are schema generation). | Contract module (`validation`: L) for declared constraints; custom `ModelValidator` rules and Draft-07 JSON Schema generation stay C#-only (2026-11-29). |
 | Keyed containment, maps, sets | 50 | 12 | K | keyed collections, maps, identity keys, sets of scalars and their events | Contract module K (29 scenarios on all three targets). Trim to the cases that test the C# collection classes beyond the rules. | Contract module (`collections`: K); C# tests kept as C# regression suite (2026-11-29). |
 | Behavior delegation and roles | 27 | 0 | B | @DelegateTo bindings, behavior hierarchies, role variants, applied calls | Contract module B. The tests add no runtime line; their models add generator lines (role resolution). Keep the models in a generate-and-compile check and one test per kind of binding; drop the 13 one-test role variants. | Contract module (`behavior`: B); C# tests kept as C# regression suite (2026-11-29). |

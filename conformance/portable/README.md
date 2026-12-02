@@ -5,7 +5,8 @@ One set of scenario files, one small runner per target language. The rules are i
 
 ```
 conformance/portable/
-  CONTRACT.md                 the rules (T, C, R, Q core; V, E, H, F, N, J, L, K, X, B, G optional modules)
+  CONTRACT.md                 the rules (T, C, R, Q core; V, E, H, F, N, J, L, K, X, B, G optional portable modules;
+                              M, Y, D extended modules, which paired Java and C# tests check instead of scenarios)
   models/                     model declarations, one small package per topic (eu.mihosoft.vmf.portable.<model>);
                               Java host code (enums, value types, delegation classes) next to the vmfmodel package
   scenarios/*.json            the scenarios, each citing the rules it checks and, where one exists, the Java test it came from
@@ -175,11 +176,14 @@ installed codecs, and takes replacement behaviors from its `replacements`.
 
 | Target | Models generated | Scenarios passed | Known failures |
 |---|---|---|---|
-| Java | 24 of 24 | 257 of 257 (the 2 identity-equality scenarios do not apply) | none |
-| C# | 24 of 24 | 257 of 257 (the 2 identity-equality scenarios do not apply) | none |
-| TypeScript | 24 of 24 | 255 of 255 (identity-equality; the 4 equality-mode scenarios do not apply) | none |
+| Java | 25 of 25 | 259 of 259 (the 2 identity-equality scenarios do not apply) | none |
+| C# | 25 of 25 | 259 of 259 (the 2 identity-equality scenarios do not apply) | none |
+| TypeScript | 25 of 25 | 257 of 257 (identity-equality; the 4 equality-mode scenarios do not apply) | none |
+| Python | 25 of 25 | 259 of 259 (the 2 identity-equality scenarios do not apply) | none |
 
-Every one of the 87 rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all applicable targets.
+Every one of the 87 portable rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all
+applicable targets. The 28 rules of the extended modules (`xml`, `yaml`, `journal`) have no scenarios yet: the paired
+Java and C# tests that the contract names for each rule check them (`./gradlew :vmf:verifyCSharpConformance`).
 
 The first runs found three bugs that are fixed now: clearing a many-to-one reference notified the owner twice
 (Java and C#), and content equality of `@Immutable` types was identity (Java). The JSON module led to one
@@ -195,6 +199,19 @@ lines of runtime code and 230 lines of generator changes; the views and reflecti
 in documents took about 500 more lines of runtime code and 300 of generator changes. The validation module needed
 no change in Java or C#; TypeScript gained value constraints with about 220 lines of runtime code and 150 more
 lines of generator code.
+
+## Moving an extended module to scenarios
+
+The extended modules (`xml`, `yaml`, `journal`) are checked by paired Java and C# tests today. A module moves to
+scenarios in three steps:
+
+1. Add the steps it needs to the [scenario format](#scenario-format): for a document format, `write` and `read` with
+   a format; for journals, steps to record, write, read and replay.
+2. Implement those steps in the runners of the targets that claim the module.
+3. Add at least two scenarios per rule, with the module's name in `requires`. Targets that do not claim the module
+   skip them, as they skip a portable module they do not claim.
+
+The paired tests of a rule can go once its scenarios pass in every claiming target.
 
 ## Where the scenarios come from
 

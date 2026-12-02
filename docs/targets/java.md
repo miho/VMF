@@ -7,6 +7,10 @@ restate what VMF's Java code does. This page says how each rule appears in the g
 Claimed modules: core, views, events, history, reflection, equality-modes, json, validation, collections,
 externals, behavior, traversal.
 
+Claimed extended modules: xml, yaml, journal (preview). Their rules (M, Y, D) are in the
+[extended part of the contract](../../conformance/portable/CONTRACT.md#extended-modules); Java implements them in
+`vmf-jackson` (`XmlMapper`, `YAMLMapper`, `VMFJournalCodec`) and in the journal classes of `vmf-runtime`.
+
 ## Generating
 
 The VMF Gradle and Maven plugins compile the model interfaces of a `vmfmodel` package and generate Java
@@ -159,6 +163,7 @@ ran, so what the hook set does not survive `newBuilder()...build()` (the contrac
 ## Target-specific features (outside the portable contract)
 
 Java is the generator host (Gradle & Maven plugins, IntelliJ integration, `vmfedit`) and additionally offers
-XML/YAML snapshots via `vmf-jackson`, Draft-07 JSON Schema generation, feature bundles, V1 preview change journals
-with diff/merge/patches, `ModelValidator` application rules & reference following, shallow copy, list `sort`/`removeIf`,
-JavaBeans `PropertyChangeListener`, raw VCollections list listeners, and native transactions.
+Draft-07 JSON Schema generation, feature bundles, diff/merge/patches, `ModelValidator` application rules & reference
+following, shallow copy, list `sort`/`removeIf`, JavaBeans `PropertyChangeListener`, raw VCollections list listeners,
+and native transactions. XML and YAML snapshots and the V1 preview change journals are extended contract modules
+(`xml`, `yaml`, `journal`) that Java claims.

@@ -6,6 +6,11 @@ API. Rule ids (T1, C2, ...) refer to the contract.
 Claimed modules: core, views, events, history, reflection, equality-modes, json, validation, collections,
 externals, behavior, traversal.
 
+Claimed extended modules: xml, yaml, journal (preview). Their rules (M, Y, D) are in the
+[extended part of the contract](../../conformance/portable/CONTRACT.md#extended-modules); C# implements them in
+`SnapshotXml`, `SnapshotYaml` and the journal classes of `Mihosoft.Vmf.Runtime` (`JournalRecorder<T>`,
+`JournalReplayer`, `JournalJson`, `JournalXml`, `JournalYaml`).
+
 ## Generating
 
 The Gradle plugin generates C# with `vmf { targets = ['csharp'] }` (into
@@ -170,7 +175,8 @@ it (B4); copies and objects read from documents start with the default behavior.
 
 In addition to the portable contract, C# provides idiomatic .NET `INotifyPropertyChanged` on mutable models and
 read-only views (reporting CLR property names for scalars, containment, inverse containers, and opposite references),
-object initializers and builders (`NewBuilder`, `ApplyFrom`/`ApplyTo`), XML and YAML snapshots, Draft-07 JSON Schema
-generation, feature bundles, V1 preview change journals with diff/merge/patches, `ModelValidator` custom rules,
-shallow copy, list `Sort`/`RemoveWhere`, `ModelSnapshot.TypeCatalog`, direct property/collection listeners, and
-`FormatSummary`/`ToString`. See [conformance/TEST-AREAS.md](../../conformance/TEST-AREAS.md) for the recorded boundary.
+object initializers and builders (`NewBuilder`, `ApplyFrom`/`ApplyTo`), Draft-07 JSON Schema generation, feature
+bundles, diff/merge/patches, `ModelValidator` custom rules, shallow copy, list `Sort`/`RemoveWhere`,
+`ModelSnapshot.TypeCatalog`, direct property/collection listeners, and `FormatSummary`/`ToString`. XML and YAML
+snapshots and the V1 preview change journals are extended contract modules (`xml`, `yaml`, `journal`) that C# claims.
+See [conformance/TEST-AREAS.md](../../conformance/TEST-AREAS.md) for the recorded boundary.

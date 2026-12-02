@@ -126,7 +126,7 @@ subscription bound to a property on a model instance.
 ## Traversing a model graph
 
 Graph traversal and writable cursors are part of the [portable contract](../conformance/portable/CONTRACT.md#traversal-optional)
-(`traversal` module, rules `G1`–`G6`) across Java, C#, and TypeScript:
+(`traversal` module, rules `G1`–`G6`) across Java, C#, TypeScript, and Python:
 
 - **Java:** `root.vmf().content().stream(strategy)` and `root.vmf().content().iterator(strategy)` (default
   `UNIQUE_NODE`) return a `Stream<VObject>` or writable `VIterator` (`set`, `add`, `isAddSupported`);
@@ -137,9 +137,13 @@ Graph traversal and writable cursors are part of the [portable contract](../conf
 - **TypeScript:** `ModelSnapshot.traverse(root, strategy)` (default `"uniqueNode"`),
   `ModelSnapshot.visit(root, onEnter, onExit, strategy)`, `ModelSnapshot.openContainmentCursor(root)`, and
   `ModelSnapshot.openGraphCursor(root, strategy)` provide the same traversal strategies, visitors, and writable cursors.
+- **Python:** `ModelSnapshot.traverse(root, strategy)` (default `"unique_node"`),
+  `ModelSnapshot.visit(root, on_enter, on_exit, strategy)`, `ModelSnapshot.open_containment_cursor(root)`, and
+  `ModelSnapshot.open_graph_cursor(root, strategy)` provide them under PEP 8 names.
 
-All three targets walk containment and reference edges depth first in VMF property order (`F1`), skip inverse
+All four targets walk containment and reference edges depth first in VMF property order (`F1`), skip inverse
 `@Container` edges and `null` slots, visit `@Immutable` values at every occurrence, and support read-only views for
-read-only traversal (`G1`–`G3`). Pass the strategy explicitly (`CONTAINMENT_TREE`/`ContainmentTree`/`"containmentTree"`,
-`UNIQUE_NODE`/`UniqueNode`/`"uniqueNode"`, `UNIQUE_PROPERTY`/`UniqueProperty`/`"uniqueProperty"`) whenever comparing
-traversal output across languages.
+read-only traversal (`G1`–`G3`). Pass the strategy explicitly whenever comparing traversal output across languages:
+`CONTAINMENT_TREE`/`ContainmentTree`/`"containmentTree"`/`"containment_tree"`,
+`UNIQUE_NODE`/`UniqueNode`/`"uniqueNode"`/`"unique_node"`, or
+`UNIQUE_PROPERTY`/`UniqueProperty`/`"uniqueProperty"`/`"unique_property"`.

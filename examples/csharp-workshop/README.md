@@ -123,8 +123,9 @@ verifies all shared rules across Java, C#, TypeScript, and Python, `:vmf:verifyT
 type-checks all stock model packages in TypeScript, and `:vmf:verifyPythonStockModels` generates, compiles, and imports
 all stock model packages in Python.
 
-For the exact API mapping and target-specific capabilities of each language (including C#'s XML/YAML snapshots,
-Draft-07 JSON Schema, builders, feature bundles, `INotifyPropertyChanged`, and V1 preview change journals), see:
+For the exact API mapping, the extended contract modules a language claims (XML and YAML snapshots and the V1 preview
+change journals in Java and C#) and its target-specific capabilities (such as C#'s Draft-07 JSON Schema, builders,
+feature bundles, and `INotifyPropertyChanged`), see:
 
 - [Java language mapping](../../docs/targets/java.md)
 - [C# language mapping](../../docs/targets/csharp.md)

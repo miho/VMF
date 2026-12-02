@@ -8,7 +8,11 @@ SDK that can build and run .NET 10.
 ```
 
 The cross-language rules are the [portable contract](portable/CONTRACT.md);
-this suite tests the C# implementation in much more detail.
+this suite tests the C# implementation in much more detail. The contract's
+[extended modules](portable/CONTRACT.md#extended-modules) (`xml`, `yaml` and the
+preview `journal`) are checked by this suite: for each of their rules the
+contract names the Java program and the C# test class that check it and the
+documents the two exchange.
 [TEST-AREAS.md](TEST-AREAS.md) assigns its tests to areas, says which areas
 the contract covers, and describes how the suite was trimmed to the tests
 that detect something the others do not.
@@ -67,7 +71,10 @@ JSON, XML, and YAML journal documents.
 ## Shared expectations
 
 This list describes the behavior that Java and C# share. Every fixture and
-every exchanged document below is checked in both languages. Since the suite
+every exchanged document below is checked in both languages. For XML and YAML
+snapshots and for change journals, the contract states the rules (M, Y and D in
+its [extended modules](portable/CONTRACT.md#extended-modules)); this list keeps
+the details of the fixtures. Since the suite
 was trimmed, not every sentence has a C# test of its own: a case that only
 repeated what other tests detect was removed.
 

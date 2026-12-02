@@ -102,8 +102,10 @@ The deprecated `ModelDiff.apply(source, diff)` accepts changes bound to the orig
 
 ### Runtime behavior contract
 
-**Scope:** Portable change journals are currently a **Java + C# feature preview** (outside the
-[portable contract](../conformance/portable/CONTRACT.md) until envelope V1 leaves preview).
+**Scope:** Portable change journals are a **Java + C# feature preview**. Their cross-language rules are the preview
+module `journal` (rules D1 to D12) in the
+[extended part of the contract](../conformance/portable/CONTRACT.md#change-journal-extended-preview); as a preview,
+the rules and the envelope may still change. TypeScript and Python do not claim the module.
 
 For modeled VMF change listeners (`vmf().changes()` / `VmfChanges` / `vmfChanges`), all targets follow the portable
 contract rules **`E7`–`E9` and `H4`**: listeners on one object run in registration order (`E7`), changes reach the
@@ -181,7 +183,7 @@ with generated models. These cases can be reused to qualify a new runtime.
 
 Run `./gradlew :vmf:verifyCSharpConformance` to generate and exchange these
 fixtures. The task writes the documents under `conformance/build/interchange`.
-The [multi-target design](multi-target-codegen.md#target-semantics) describes
+The [multi-target design](multi-target-codegen.md#adding-a-target-language) describes
 how to qualify portable capabilities for another backend.
 
 ## Seek through history

@@ -284,9 +284,10 @@ redeclared or declared by interface-only or generic types, delegated methods of 
 with the same number of parameters, delegated `Object` methods other than `toString()` (`equals`, `hashCode`)
 and immutable types that implement a getter-only trait whose supertypes are not getter-only traits. External
 types and default expressions need their TypeScript binding (`vmf:typescript:external-type`,
-`vmf:typescript:bind-default`); a model that has only the C# one is rejected. Optional target-specific features
-outside the contract — XML, YAML, Draft-07 JSON Schema, feature bundles, builders, shallow copy, list `sort`/`removeIf`,
-and V1 preview change journals — are not included in the TypeScript runtime.
+`vmf:typescript:bind-default`); a model that has only the C# one is rejected. TypeScript claims none of the
+[extended contract modules](../../conformance/portable/CONTRACT.md#extended-modules) (`xml`, `yaml`, `journal`), and
+the optional target-specific features outside the contract — Draft-07 JSON Schema, feature bundles, builders, shallow
+copy, list `sort`/`removeIf` — are not included in the TypeScript runtime.
 
 `:vmf:verifyTypeScriptStockModels` generates every model package of the test-suite and of vmf-jackson and
 type-checks the output.
