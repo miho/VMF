@@ -267,9 +267,10 @@ or declared by interface-only or generic types, delegated methods on generic typ
 number of parameters, delegated `Object` methods other than `toString()` (`equals`, `hashCode`), and
 immutable types implementing a getter-only trait whose supertypes are not getter-only traits. External types,
 non-literal defaults, and non-portable regex patterns require Python bindings (`vmf:python:external-type`,
-`vmf:python:bind-default`, `vmf:pattern:python`). Optional target-specific features outside the contract —
-XML, YAML, Draft-07 JSON Schema, feature bundles, builders, shallow copy, list `sort`/`removeIf`, and V1
-preview change journals — are not included in the Python runtime.
+`vmf:python:bind-default`, `vmf:pattern:python`). Python claims none of the
+[extended contract modules](../../conformance/portable/CONTRACT.md#extended-modules) (`xml`, `yaml`, `journal`), and
+the optional target-specific features outside the contract — Draft-07 JSON Schema, feature bundles, builders, shallow
+copy, list `sort`/`removeIf` — are not included in the Python runtime.
 
 `:vmf:verifyPythonStockModels` generates all 73 stock model packages of `test-suite` and `vmf-jackson`,
 compiles them, and imports every generated module; `:vmf:verifyPythonWorkshop` verifies four-way JSON

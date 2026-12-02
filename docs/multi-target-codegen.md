@@ -12,10 +12,15 @@ can be added without copying Java templates.
   `./gradlew :vmf:verifyPortableContract`.
 - **Universal interchange (`json` module):** JSON is the portable cross-language serialization format (reference-aware
   `@vmf-id`/`@vmf-type` snapshots and plain external JSON).
-- **Optional serialization & language-specific features:** XML and YAML snapshots, Draft-07 JSON Schema generation,
-  feature bundles, V1 preview change journals, builders, shallow copy, list `sort`/`removeIf`, and native platform
-  notifiers (`INotifyPropertyChanged`, JavaBeans `PropertyChangeListener`) stay target-specific unless promoted to a
-  contract module. See [conformance/TEST-AREAS.md](../conformance/TEST-AREAS.md) for the per-area classification.
+- **Extended contract modules (`xml`, `yaml`, `journal`):** XML and YAML snapshots and, as a preview, change journals
+  have rules of their own (M, Y, D) in the
+  [extended part of the contract](../conformance/portable/CONTRACT.md#extended-modules). A target may claim them one
+  at a time; Java and C# do. Until they have shared scenarios, paired Java and C# tests check them
+  (`./gradlew :vmf:verifyCSharpConformance`).
+- **Optional & language-specific features:** Draft-07 JSON Schema generation, feature bundles, diff/merge/patches,
+  builders, shallow copy, list `sort`/`removeIf`, and native platform notifiers (`INotifyPropertyChanged`, JavaBeans
+  `PropertyChangeListener`) stay target-specific unless promoted to a contract module. See
+  [conformance/TEST-AREAS.md](../conformance/TEST-AREAS.md) for the per-area classification.
 
 ## Generator boundary
 
@@ -61,7 +66,9 @@ C# and TypeScript were added the same way; a further language follows these step
    implements their steps ([adding a target](../conformance/portable/README.md#adding-a-target)), an empty
    `expected-failures/<target>.txt`, and `generatePortable<Target>` / `runPortable<Target>` tasks in
    `conformance/portable/portable.gradle`, included in `verifyPortableContract`. The runner claims the modules the
-   target implements; claim `core` first, then the optional modules one by one.
+   target implements; claim `core` first, then the optional modules one by one. The extended modules (`xml`, `yaml`,
+   `journal`) are claimed separately, each once the target passes its check
+   ([extended modules](../conformance/portable/CONTRACT.md#extended-modules)).
 4. **Language mapping.** Write `docs/targets/<target>.md`: claimed modules, how each rule appears in the language
    (names, creation, collections, numbers, equality, listeners, documents) and what it does not support.
 5. **Build integration.** Accept the target in the Gradle plugin (`vmf { targets = [...] }`) and the Maven plugin
