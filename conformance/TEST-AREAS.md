@@ -6,8 +6,8 @@ This list assigns every class to one area, says whether the [portable contract](
 covers the area, and records the architectural decision for every area:
 
 - **Contract module.** The behavior is specified by rules and scenarios of the portable contract. Every target
-  (Java, C#, TypeScript, and any later one) implements it and passes the shared scenarios. The C# tests of the area
-  remain C# regression tests where they cover C#-specific details beyond the contract.
+  (Java, C#, TypeScript, Python, and any later one) implements it and passes the shared scenarios. The C# tests of
+  the area remain C# regression tests where they cover C#-specific details beyond the contract.
 - **Extended contract module.** The behavior is specified by rules of an extended module of the contract: a module
   beyond the minimum that a target may claim. Java and C# claim it, TypeScript and Python do not have to. Until the
   module has shared scenarios, the paired Java and C# tests of the area are its check, and the contract names them

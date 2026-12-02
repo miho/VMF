@@ -53,15 +53,16 @@ Java generator's relocated Velocity 1.7.5 path untouched for compatibility).
 
 ## Adding a target language
 
-C# and TypeScript were added the same way; a further language follows these steps.
+C#, TypeScript and Python were added the same way; a further language follows these steps.
 
 1. **Generator.** Add a `GenerationTarget` value and its case in `VMF.generate`, and a package
    `core/src/main/java/eu/mihosoft/vmf/<target>/` that renders from `ResolvedModel` (the resolved, target-neutral
    model) and never from the Java templates. Check the model before writing files: `PortableCapabilities` holds the
-   C# and TypeScript profiles; reject what the language cannot represent with a diagnostic that names the
+   C#, TypeScript and Python profiles; reject what the language cannot represent with a diagnostic that names the
    declaration and the missing capability.
-2. **Runtime.** A small library next to `csharp-runtime/` and `typescript-runtime/` that implements containment,
-   opposites, collections, change events and history, documents, reflection and validation for generated classes.
+2. **Runtime.** A small library next to `csharp-runtime/`, `typescript-runtime/` and `python-runtime/` that
+   implements containment, opposites, collections, change events and history, documents, reflection and validation
+   for generated classes.
 3. **Contract runner.** Add `conformance/portable/<target>/` with a runner that reads the scenario files and
    implements their steps ([adding a target](../conformance/portable/README.md#adding-a-target)), an empty
    `expected-failures/<target>.txt`, and `generatePortable<Target>` / `runPortable<Target>` tasks in
@@ -75,10 +76,10 @@ C# and TypeScript were added the same way; a further language follows these step
    (`<targets>`), with an output folder of its own.
 6. **Qualification.** Generate the test-suite and vmf-jackson model packages with the new target and compile the
    output: `conformance/stock-java/GenerateStockModels.java` takes the target as its first argument, and
-   `:vmf:generateCSharpStockModels` / `:vmf:verifyTypeScriptStockModels` in `conformance/conformance.gradle` show the
-   gate for C# and TypeScript. The rejections the generator reports are the remaining gaps; the C# conformance model
-   packages are a further corpus. Add CI steps that run the stock gate and the contract runner on Linux and
-   Windows.
+   `:vmf:generateCSharpStockModels`, `:vmf:verifyTypeScriptStockModels` and `:vmf:verifyPythonStockModels` in
+   `conformance/conformance.gradle` show the gate for C#, TypeScript and Python. The rejections the generator
+   reports are the remaining gaps; the C# conformance model packages are a further corpus. Add CI steps that run the
+   stock gate and the contract runner on Linux and Windows.
 
 Contract scenarios grow with the targets: when a target needs a behavior that the rules do not pin yet, add the
-rule and a scenario that Java (the reference), C# and TypeScript pass too, rather than a test for one language.
+rule and a scenario that Java (the reference), C#, TypeScript and Python pass too, rather than a test for one language.

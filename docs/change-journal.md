@@ -183,7 +183,7 @@ with generated models. These cases can be reused to qualify a new runtime.
 
 Run `./gradlew :vmf:verifyCSharpConformance` to generate and exchange these
 fixtures. The task writes the documents under `conformance/build/interchange`.
-The [multi-target design](multi-target-codegen.md#target-semantics) describes
+The [multi-target design](multi-target-codegen.md#adding-a-target-language) describes
 how to qualify portable capabilities for another backend.
 
 ## Seek through history
