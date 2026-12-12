@@ -205,6 +205,10 @@ repeated what other tests detect was removed.
 - External value exchanges use the same UUID codec ID for Java UUID and C# Guid.
   They preserve scalar and nullable sequence entries, including fields on
   newly contained objects, in JSON, XML and YAML journals.
+- The `journal-composition` exchange replays every prefix after detaching and
+  reattaching a stable ID across checkpoints. Both targets produce and consume
+  JSON, XML and YAML using model names and journal wire names, with the object
+  either created in the first segment or present in its checkpoint.
 - Journal history cases seek across overlapping checkpoints, reject unsuitable
   records, and verify that concurrent seeks produce independent model copies.
   Replay preserves every reachable object ID and bound type, including when

@@ -198,6 +198,48 @@ Document atSequenceOne = history.seek(1);
 
 Supply segments from one timeline. Each covers its base sequence through its final transaction. `seek` uses the latest checkpoint whose segment covers the requested sequence and replays the required prefix. `Transaction.undo()` remains the live operation on a recorded transaction. Applications can supply checkpoints and journals entirely in memory or load them using the optional `vmf-jackson` module.
 
+### Export adjacent segments
+
+Use `compose` when a checkpoint rotation splits one timeline into several journals.
+Register the verified checkpoints as for `seek`. Pass the IDs that your application
+guarantees refer to the same logical objects across the entire timeline.
+
+```java
+var history = new History<Rack>(binding);
+history.addSegment("c0", initialRack, firstJournal);
+history.addSegment("c3", emptyRack, nextJournal);
+ChangeJournal combined = history.compose(Set.of("b"));
+Rack result = JournalReplayer.replay(initialRack, binding, "c0", combined);
+```
+
+In C# with `Mihosoft.Vmf.Runtime` 0.5.0-preview.4 or later, use the same binding mode.
+
+```csharp
+var history = new JournalHistory<Rack>(binding, ModelSnapshot.Registry);
+history.AddSegment("c0", initialRack, firstJournal);
+history.AddSegment("c3", emptyRack, nextJournal);
+ChangeJournal combined = history.Compose(["b"]);
+var result = JournalReplayer.Replay(initialRack, binding, "c0", combined, ModelSnapshot.Registry);
+```
+
+Suppose the first journal adds meter `b` at 2.5, changes its reading to 3.75 and
+removes it. The next journal starts from the empty rack and introduces `b` at 5.75.
+Replay from `c0` still holds the detached meter. Composition replaces the second
+definition with a checked edit from 3.75 to 5.75 and a reference to `b` in frame 4.
+If the initial checkpoint already contained `b`, no creation is needed.
+
+Composition uses every registered segment in sequence order. Each must replay
+independently, begin exactly where the previous one ends and agree with its final
+graph. A gap, overlap, unlisted ID collision, change of concrete type or edit to
+an immutable value fails the export. An empty set allows only fresh IDs. Ordinary
+replay still rejects duplicate definitions, including duplicates within a segment.
+
+The result uses the earliest checkpoint and the existing V1 format. Composition
+checks the graph after each rewritten frame on private copies. The original
+checkpoints and journals stay available for seeking or retrying. Use the same
+property key mode for all segments and readers. The [shared tests](../conformance/java/JournalCompositionConformance.java)
+exchange both modes in JSON, YAML and XML.
+
 ## External values
 
 VMF graph copies share external values and external list elements. Journals and history accept external values when the binding supplies a codec for their exact runtime class. The standard registry includes `java.util.UUID` with the wire codec ID `java.uuid/v1`.

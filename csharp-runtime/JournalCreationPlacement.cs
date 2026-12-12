@@ -43,7 +43,7 @@ internal static class JournalCreationPlacement
         _ => [],
     };
 
-    private static JournalOperation WithCreations(JournalOperation operation, IEnumerable<JournalCreation> created) => operation switch
+    internal static JournalOperation WithCreations(JournalOperation operation, IEnumerable<JournalCreation> created) => operation switch
     {
         JournalSet edit => new JournalSet(edit.Target, edit.Property, edit.Before, edit.After, created),
         JournalListEdit edit => new JournalListEdit(edit.Kind, edit.Target, edit.Property,

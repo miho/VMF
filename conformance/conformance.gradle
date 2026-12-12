@@ -525,6 +525,8 @@ verifyExchange('NamedInverse', 'namedinverse.NamedInverseConformance', 'named-in
 verifyExchange('Collections', 'CollectionConformance', 'collections', 'VMF_CONFORMANCE_COLLECTIONS',
         'fixtures/scalar-collections.json')
 verifyExchange('Journal', 'JournalConformance', 'journal', 'VMF_CONFORMANCE_JOURNAL', null)
+verifyExchange('JournalComposition', 'JournalCompositionConformance', 'journal-composition',
+        'VMF_CONFORMANCE_JOURNAL_COMPOSITION', null)
 verifyExchange('Defaults', 'DefaultConformance', 'defaults', 'VMF_CONFORMANCE_DEFAULTS', null)
 verifyExchange('CollectionDefaults', 'collectiondefaults.CollectionDefaultConformance', 'collection-defaults',
         'VMF_CONFORMANCE_COLLECTION_DEFAULTS', null)

@@ -176,9 +176,7 @@ public static class JournalReplayer
         }
 
         using var original = new JournalWorkspace(checkpoint, binding, registry);
-        var copy = original.CopyCheckpoint(checkpoint, preserveReferenceDefaults: true);
-        using var replay = new JournalWorkspace(copy, binding, registry);
-        replay.ValidateCheckpointCopy(original, copy, journal.Root);
+        using var replay = original.CopyForReplay(checkpoint, journal.Root, out var copy);
         foreach (var frame in journal.Transactions)
         {
             replay.Apply(frame);
@@ -206,6 +204,14 @@ internal sealed partial class JournalWorkspace : IDisposable
     }
 
     internal bool ContainsInstance(object source) => identities.ContainsKey(source);
+
+    internal JournalWorkspace CopyForReplay<T>(T checkpoint, string rootId, out T copy, bool verifyState = false) where T : class
+    {
+        copy = CopyCheckpoint(checkpoint, preserveReferenceDefaults: true);
+        var replay = new JournalWorkspace(copy, binding, registry);
+        replay.ValidateCheckpointCopy(this, copy, rootId, verifyState);
+        return replay;
+    }
 
     internal T CopyCheckpoint<T>(T root, bool preserveReferenceDefaults = false) where T : class
     {
@@ -274,43 +280,45 @@ internal sealed partial class JournalWorkspace : IDisposable
 
     internal void Apply(JournalFrame frame)
     {
-        foreach (var operation in frame.Operations)
+        foreach (var operation in frame.Operations) Apply(operation);
+    }
+
+    internal void Apply(JournalOperation operation)
+    {
+        if (!objects.TryGetValue(operation.Target, out var source) || binding.Id(source) != operation.Target)
         {
-            if (!objects.TryGetValue(operation.Target, out var source) || binding.Id(source) != operation.Target)
-            {
-                throw new InvalidOperationException($"Unknown or changed journal target '{operation.Target}'.");
-            }
-            if (registry.TypeForClass(source.GetType(), "$").IsImmutable)
-            {
-                throw new InvalidOperationException($"Journal target '{operation.Target}' is immutable.");
-            }
+            throw new InvalidOperationException($"Unknown or changed journal target '{operation.Target}'.");
+        }
+        if (registry.TypeForClass(source.GetType(), "$").IsImmutable)
+        {
+            throw new InvalidOperationException($"Journal target '{operation.Target}' is immutable.");
+        }
 
-            PrepareCreations(operation.Created);
-            string path = operation.Target + "." + operation.Property;
-            var property = FindProperty(source, operation.Property);
-            switch (operation)
-            {
-                case JournalSet set when property.Kind is SnapshotPropertyKind.Scalar or SnapshotPropertyKind.Reference or SnapshotPropertyKind.Containment
-                    && property.Set is not null:
-                    ApplySingle(source, property, set, path);
-                    break;
-                case JournalListEdit list:
-                    ApplyList(source, property, list, path);
-                    break;
-                case JournalMembershipEdit membership:
-                    ApplyMembership(source, property, membership, path);
-                    break;
-                case JournalMapEdit map:
-                    ApplyMap(source, property, map, path);
-                    break;
-                default:
-                    throw new InvalidOperationException($"Unsupported journal property operation at '{path}'.");
-            }
+        PrepareCreations(operation.Created);
+        string path = operation.Target + "." + operation.Property;
+        var property = FindProperty(source, operation.Property);
+        switch (operation)
+        {
+            case JournalSet set when property.Kind is SnapshotPropertyKind.Scalar or SnapshotPropertyKind.Reference or SnapshotPropertyKind.Containment
+                && property.Set is not null:
+                ApplySingle(source, property, set, path);
+                break;
+            case JournalListEdit list:
+                ApplyList(source, property, list, path);
+                break;
+            case JournalMembershipEdit membership:
+                ApplyMembership(source, property, membership, path);
+                break;
+            case JournalMapEdit map:
+                ApplyMap(source, property, map, path);
+                break;
+            default:
+                throw new InvalidOperationException($"Unsupported journal property operation at '{path}'.");
+        }
 
-            if (binding.Id(source) != operation.Target)
-            {
-                throw new InvalidOperationException($"The journal changed checkpoint object ID '{operation.Target}'.");
-            }
+        if (binding.Id(source) != operation.Target)
+        {
+            throw new InvalidOperationException($"The journal changed checkpoint object ID '{operation.Target}'.");
         }
     }
 

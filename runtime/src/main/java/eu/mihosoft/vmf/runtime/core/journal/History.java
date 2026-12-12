@@ -28,6 +28,7 @@ import eu.mihosoft.vmf.runtime.core.VObject;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -95,6 +96,29 @@ public final class History<T extends VObject> {
             entry = segments.lowerEntry(entry.getKey());
         }
         throw new IllegalArgumentException("No history segment covers sequence " + sequence);
+    }
+
+    /**
+     * Exports all registered segments in sequence order from the earliest checkpoint.
+     * Segments must be adjacent and their graphs must agree at each boundary.
+     * A later segment may reintroduce a detached object only when its ID is explicitly
+     * listed and its concrete type has not changed. Ordinary replay remains strict.
+     *
+     * @param sameObjectIds IDs guaranteed to denote one logical object throughout this history
+     * @return a portable journal with the original frame boundaries
+     * @throws IllegalStateException if no segments have been registered
+     * @throws IllegalArgumentException if the segments cannot be composed
+     */
+    public synchronized ChangeJournal compose(Set<String> sameObjectIds) {
+        if (segments.isEmpty()) throw new IllegalStateException("Cannot compose an empty history");
+        var ordered = segments.values().iterator();
+        var first = ordered.next();
+        var composer = new JournalComposer(binding, sameObjectIds, first.checkpoint, first.journal);
+        while (ordered.hasNext()) {
+            var segment = ordered.next();
+            composer.append(segment.checkpoint, segment.journal);
+        }
+        return composer.finish();
     }
 
     private static ChangeJournal prefix(ChangeJournal journal, int count) {

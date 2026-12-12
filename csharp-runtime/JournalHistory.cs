@@ -69,6 +69,51 @@ public sealed class JournalHistory<T> where T : class
         }
     }
 
+    /// <summary>Exports adjacent segments as one journal rooted at the earliest checkpoint.</summary>
+    /// <param name="sameObjectIds">IDs guaranteed to denote one logical object throughout this history.</param>
+    /// <remarks>Each boundary must agree in sequence and graph state. Only the listed IDs can be
+    /// reintroduced after detachment, with the same concrete type. Ordinary replay remains strict.</remarks>
+    public ChangeJournal Compose(IEnumerable<string> sameObjectIds)
+    {
+        ArgumentNullException.ThrowIfNull(sameObjectIds);
+        var allowed = sameObjectIds.Select(ChangeJournal.CheckName).ToHashSet(StringComparer.Ordinal);
+        lock (gate)
+        {
+            if (segments.Count == 0) throw new InvalidOperationException("Cannot compose an empty history.");
+            var initial = segments.Values[0];
+            var first = initial.Journal;
+            using var original = new JournalWorkspace(initial.Checkpoint, binding, registry);
+            using var combined = original.CopyForReplay(initial.Checkpoint, first.Root, out var root, verifyState: true);
+            var frames = new List<JournalFrame>(first.Transactions);
+            foreach (var frame in frames)
+            {
+                combined.Apply(frame);
+                combined.VerifyReachable(root);
+            }
+
+            foreach (var segment in segments.Values.Skip(1))
+            {
+                var journal = segment.Journal;
+                if (journal.BaseSequence != first.BaseSequence + frames.Count)
+                    throw new InvalidOperationException($"Non-adjacent journal at sequence {journal.BaseSequence}.");
+                if (!JournalWorkspace.EquivalentGraphs(segment.Checkpoint, root, binding, registry))
+                    throw new InvalidOperationException($"Checkpoint differs at sequence {journal.BaseSequence}.");
+
+                using var checkpoint = new JournalWorkspace(segment.Checkpoint, binding, registry);
+                using var local = checkpoint.CopyForReplay(segment.Checkpoint, journal.Root, out var localRoot, verifyState: true);
+                foreach (var frame in journal.Transactions)
+                {
+                    frames.Add(combined.ComposeFrame(frame, local, allowed));
+                    local.VerifyReachable(localRoot);
+                    combined.VerifyReachable(root);
+                    if (!JournalWorkspace.EquivalentGraphs(localRoot, root, binding, registry))
+                        throw new InvalidOperationException($"Composed replay differs at sequence {frame.Sequence}.");
+                }
+            }
+            return new ChangeJournal(first.Model, first.ModelVersion, first.Root, first.Checkpoint, first.BaseSequence, frames);
+        }
+    }
+
     private static ChangeJournal Prefix(ChangeJournal journal, int count) => count == journal.Transactions.Count
         ? journal
         : new ChangeJournal(journal.Model, journal.ModelVersion, journal.Root, journal.Checkpoint,

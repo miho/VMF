@@ -110,7 +110,7 @@ public final class JournalReplayer {
         verifyGraph(root);
     }
 
-    private void verifyGraph(VObject root) {
+    void verifyGraph(VObject root) {
         try (var reachable = workspace.index(root, binding)) {
             reachable.forEach((id, object) -> {
                 if (objects.get(id) != object) {
@@ -339,7 +339,7 @@ public final class JournalReplayer {
         }
     }
 
-    private void apply(Operation operation) {
+    void apply(Operation operation) {
         VObject target = object(operation.target());
         require(!(target instanceof Immutable), "A journal operation cannot edit an immutable target");
         Property property = JournalSupport.property(target, operation.property(), binding);
