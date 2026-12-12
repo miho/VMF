@@ -53,6 +53,7 @@ test-suite/src/test/vmf/eu/mihosoft/vmftest/getteronly/vmfmodel
 test-suite/src/test/vmf/eu/mihosoft/vmftest/history/vmfmodel
 test-suite/src/test/vmf/eu/mihosoft/vmftest/ignoretostring/vmfmodel
 test-suite/src/test/vmf/eu/mihosoft/vmftest/immutabletypes/vmfmodel
+test-suite/src/test/vmf/eu/mihosoft/vmftest/interfacereflection/vmfmodel
 test-suite/src/test/vmf/eu/mihosoft/vmftest/journalvalues/vmfmodel
 test-suite/src/test/vmf/eu/mihosoft/vmftest/keyed/vmfmodel
 test-suite/src/test/vmf/eu/mihosoft/vmftest/lazyinit/vmfmodel
