@@ -41,6 +41,20 @@ import java.util.function.Supplier;
  * Resolve type parameters only when reflecting on a particular application.
  */
 public abstract class InterfaceMetadata {
+    // An application loader may share nested classes with its parent. Only the
+    // interface's own Class identifies the type, independently of its metadata holder.
+    private static final ClassValue<Type> TYPES = new ClassValue<>() {
+        @Override
+        @SuppressWarnings("deprecation")
+        protected Type computeValue(Class<?> modelClass) {
+            return Type.newInstance(true, false, true, modelClass.getName(), modelClass);
+        }
+    };
+
+    public static Type typeOf(Class<?> modelClass) {
+        return TYPES.get(modelClass);
+    }
+
     /** Identifies the exact declaration without inheriting markers from Java supertypes. */
     @Retention(RetentionPolicy.RUNTIME)
     @Target(ElementType.TYPE)

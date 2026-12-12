@@ -5,9 +5,6 @@
       throw new AssertionError("Don't instantiate me!");
     }
 
-    private static final ${VMFPKG}.Type TYPE = ${VMFPKG}.Type.newInstance(
-        true, false, true, "${type.fullTypeName}", ${type.fullTypeName}.class);
-
     /** Internal declaration in the same property order as implementation reflection. */
     public static final class __VMF_${type.typeName}_Metadata extends ${VMFPKG_INT}.InterfaceMetadata {
       public __VMF_${type.typeName}_Metadata() {
@@ -47,5 +44,5 @@
 
   /** Returns the type of this interface-only declaration. */
   static ${VMFPKG}.Type type() {
-    return Builder.TYPE;
+    return ${VMFPKG_INT}.InterfaceMetadata.typeOf(${type.fullTypeName}.class);
   }

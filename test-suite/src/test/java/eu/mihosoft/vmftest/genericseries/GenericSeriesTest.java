@@ -263,6 +263,9 @@ public class GenericSeriesTest {
             assertNotEquals(localBase, otherBase);
             assertTrue(a.isModelSubtypeOf(localBase));
             assertFalse(a.isModelSubtypeOf(otherBase));
+            assertEquals(propertyType(a, "current"), propertyType(localBase, "current"));
+            assertNotEquals(propertyType(localBase, "current"), propertyType(otherBase, "current"));
+            assertNotEquals(propertyType(a, "current"), Station.type());
         }
     }
 
@@ -271,8 +274,7 @@ public class GenericSeriesTest {
         var location = Station.class.getProtectionDomain().getCodeSource().getLocation();
         return new java.net.URLClassLoader(new java.net.URL[]{location}, Station.class.getClassLoader()) {
             @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-                if (name.equals(Station.class.getName()) || name.equals(LocalSelection.class.getName())
-                        || name.equals(LocalSelection.class.getName().replace("LocalSelection", "__VMF__LocalSelection_IFACE_ONLY_HELPER"))) {
+                if (name.equals(Station.class.getName()) || name.equals(LocalSelection.class.getName())) {
                     Class<?> type = findLoadedClass(name);
                     if (type == null) type = findClass(name);
                     if (resolve) resolveClass(type);
