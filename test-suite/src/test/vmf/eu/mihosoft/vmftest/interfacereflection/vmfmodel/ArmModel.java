@@ -27,7 +27,6 @@ package eu.mihosoft.vmftest.interfacereflection.vmfmodel;
 import eu.mihosoft.vmf.core.Annotation;
 import eu.mihosoft.vmf.core.GetterOnly;
 import eu.mihosoft.vmf.core.Id;
-import eu.mihosoft.vmf.core.Immutable;
 import eu.mihosoft.vmf.core.InterfaceOnly;
 import eu.mihosoft.vmf.core.Multiplicity;
 import eu.mihosoft.vmf.core.Range;
@@ -70,16 +69,6 @@ interface Instrumented extends RobotArm {
     boolean isOnline();
 }
 
-@Immutable
-@InterfaceOnly
-interface Reading {
-    double getValue();
-}
-
-@Immutable
-interface AngleReading extends Reading {}
-
 interface Monitor {
     Instrumented getArm();
-    Reading getReading();
 }

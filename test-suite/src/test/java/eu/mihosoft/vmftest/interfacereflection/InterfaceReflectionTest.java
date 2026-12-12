@@ -24,11 +24,17 @@
  */
 package eu.mihosoft.vmftest.interfacereflection;
 
+import eu.mihosoft.jcompiler.JCompiler;
+import eu.mihosoft.vmf.VMF;
+import eu.mihosoft.vmf.core.io.MemoryResource;
+import eu.mihosoft.vmf.core.io.MemoryResourceSet;
 import eu.mihosoft.vmf.runtime.core.PropertyMetadata;
 import eu.mihosoft.vmf.runtime.core.Type;
 import eu.mihosoft.vmf.runtime.core.internal.ReflectImpl;
 import org.junit.Test;
 
+import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -95,13 +101,36 @@ public class InterfaceReflectionTest {
         assertTrue(arm.isInterfaceOnly());
         assertEquals(3, arm.reflect().propertyMetadata().size());
         assertFalse(arm.superTypes().get(0).isInterfaceOnly());
+    }
 
-        Type reading = monitor.propertyByName("reading").orElseThrow().getType();
+    @Test
+    public void immutableInterfaceHasMetadataButNoBuilder() throws Exception {
+        // Only Java supports @Immutable and @InterfaceOnly on the same declaration.
+        // Generate that combination here, separately from the shared model packages.
+        var source = new MemoryResource();
+        try (var writer = new PrintWriter(source.openForWriting(), false, StandardCharsets.UTF_8)) {
+            writer.append("package sample.readings.vmfmodel;\n")
+                    .append("import eu.mihosoft.vmf.core.*;\n")
+                    .append("@Immutable @InterfaceOnly interface Reading { double getValue(); }\n")
+                    .append("@Immutable interface AngleReading extends Reading {}\n")
+                    .append("interface Monitor { Reading getReading(); }\n");
+        }
+        var output = new MemoryResourceSet();
+        VMF.generate(output, source);
+        var compiler = JCompiler.newInstance();
+        for (var file : output.getMemSet().values()) compiler.addSource(file.asString());
+        var classes = compiler.compileAll().checkNoErrors(true).loadClasses();
+        Type monitor = (Type) classes.get("sample.readings.Monitor").getMethod("type").invoke(null);
+        Type angle = (Type) classes.get("sample.readings.AngleReading").getMethod("type").invoke(null);
+        Class<?> declaration = classes.get("sample.readings.Reading");
+
+        Type reading = monitor.reflect().propertyByName("reading").orElseThrow().getType();
         assertTrue(reading.isInterfaceOnly());
         assertEquals("double", reading.reflect().propertyMetadata().get(0).getTypeName());
-        assertTrue(AngleReading.type().superTypes().get(0).isInterfaceOnly());
-        assertFalse(AngleReading.type().isInterfaceOnly());
-        assertThrows(NoSuchMethodException.class, () -> Reading.class.getMethod("newBuilder"));
+        assertEquals(declaration.getMethod("type").invoke(null), reading);
+        assertTrue(angle.superTypes().get(0).isInterfaceOnly());
+        assertFalse(angle.isInterfaceOnly());
+        assertThrows(NoSuchMethodException.class, () -> declaration.getMethod("newBuilder"));
     }
 
     @Test
