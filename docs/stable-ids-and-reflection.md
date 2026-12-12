@@ -142,7 +142,7 @@ Plant replayed = JournalReplayer.Replay(checkpoint, binding, checkpointId, Journ
 
 Both bindings already select journal type aliases automatically. Existing recordings use model property names.
 For a wire-name recording, choose the same mode on both sides, including the reader. The C# opt-in requires a
-runtime built after `0.5.0-preview.2`.
+runtime version `0.5.0-preview.3` or later.
 
 ```java
 var binding = JournalBinding.forModel("Panel", 1, Panel.class).withWirePropertyNames();

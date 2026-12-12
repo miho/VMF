@@ -44,7 +44,8 @@ def stage = tasks.register('stageJournalInterop', Sync) {
 
 def pack = tasks.named('packCSharpRuntime')
 def localVersion = providers.gradleProperty('vmfRuntimeVersion').getOrElse(project.version.toString())
-def publicVersion = providers.gradleProperty('vmfPublishedVersion').getOrElse('0.5.0-preview.2')
+def published = providers.gradleProperty('vmfPublishedVersion')
+def publicVersion = published.getOrElse('0.5.0-preview.3')
 ['Packed', 'Published'].each { kind ->
     tasks.register("verify${kind}CSharpRuntime", Exec) {
         group = 'verification'
@@ -88,11 +89,12 @@ def compileTypeScript = tasks.register('compileJournalInteropTypeScript', Exec) 
 }
 def demo = example.dir('build/demo')
 def assembleDemo = tasks.register('assembleJournalDemo', Sync) {
-    dependsOn tasks.named('verifyPackedCSharpRuntime'), generatePython, compileTypeScript
+    dependsOn tasks.named(published.present ? 'verifyPublishedCSharpRuntime' : 'verifyPackedCSharpRuntime'),
+            generatePython, compileTypeScript
     into demo
-    from example.dir('build/packed')
+    from example.dir(published.present ? 'build/published' : 'build/packed')
     from example.file('index.html'), example.file('Start Demo.cmd'), example.file('server.py'), example.file('package.json')
-    from example.file('README.md'), rootProject.file('LICENSE')
+    from example.file('README.md'), example.file('THIRD-PARTY-NOTICES.txt'), rootProject.file('LICENSE')
     from example.dir('build/browser')
     into('node_modules/@mihosoft/vmf-runtime') {
         from tsRuntime
@@ -114,8 +116,8 @@ tasks.register('journalDemoZip', Zip) {
     group = 'distribution'
     description = 'Packages the verified journal demo for offline use with Java, .NET and Python installed.'
     dependsOn verifyDemo
-    archiveFileName = "vmf-journal-demo-${localVersion}.zip"
+    archiveFileName = "vmf-journal-demo-${published.getOrElse(localVersion)}.zip"
     destinationDirectory = example.dir('build')
     from demo
-    exclude '**/__pycache__/**'
+    exclude '**/__pycache__/**', '**/*.pdb'
 }

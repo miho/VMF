@@ -4,7 +4,7 @@ One model runs in four languages. Java and C# take turns recording and replaying
 
 ## Presenting the prepared demo
 
-Extract the ZIP first. Use a current browser, Java 17 or newer, the .NET 10 runtime and Python 3.10 or newer. The prepared demo runs locally without Gradle, Node.js or network access.
+Download the [prepared demo ZIP](https://github.com/miho/VMF/releases/download/journal-demo-v0.5.0-preview.3/vmf-journal-demo-0.5.0-preview.3.zip) and extract it first. Use a current browser, Java 17 or newer, the .NET 10 runtime and Python 3.10 or newer. The prepared demo runs locally without Gradle, Node.js or network access.
 
 - **Windows** — Double-click `Start Demo.cmd`.
 - **macOS or Linux** — In the extracted directory, run `python3 -B server.py`.
@@ -36,9 +36,10 @@ The model is in `examples/journal-interop/src/main/vmf/probe/plant/vmfmodel/Pane
 
 ```sh
 ./gradlew :vmf:verifyPackedCSharpRuntime
-./gradlew :vmf:verifyPublishedCSharpRuntime '-PvmfPublishedVersion=0.5.0-preview.2'
+./gradlew :vmf:verifyPublishedCSharpRuntime '-PvmfPublishedVersion=0.5.0-preview.3'
+./gradlew :vmf:journalDemoZip '-PvmfPublishedVersion=0.5.0-preview.3'
 ```
 
 The packed check restores a fresh .NET consumer with a byte-verified local VMF package and dependencies from nuget.org. The published check uses nuget.org alone. Both generate the same model from the current checkout. Both assert the journal type, existing edit, creation key, stable IDs, JSON names, replayed readings and checkpoint preservation in each direction.
 
-The public `0.5.0-preview.2` runtime corresponds to generator revision `72a71381` and supports the default journal property keys. The C# wire-key opt-in requires the newer development build. Preview.1 predates per-format snapshot metadata and fails this consumer check. See [the release guide](https://github.com/miho/VMF/blob/main/docs/RELEASING.md).
+With `-PvmfPublishedVersion`, the ZIP uses the exact runtime restored from NuGet. The [preview.3 source](https://github.com/miho/VMF/tree/journal-demo-v0.5.0-preview.3) and `0.5.0-preview.3` package support both modes. The `0.5.0-preview.2` runtime corresponds to generator revision `72a71381` and supports the default journal property keys. Preview.1 predates per-format snapshot metadata and fails this consumer check. See [the release guide](https://github.com/miho/VMF/blob/main/docs/RELEASING.md).

@@ -88,6 +88,9 @@ try {
     }
 
     Write-Host '==> packing C#, TypeScript, and Python runtimes'
+    if ($Mode -in 'dry-run', 'nuget', 'all') {
+        $gradleArgs.Add(':vmf:verifyPackedCSharpRuntime')
+    }
     & .\gradlew.bat --no-daemon :vmf:packCSharpRuntime :vmf:packTypeScriptRuntime :vmf:packPythonRuntime @gradleArgs
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

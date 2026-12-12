@@ -5,12 +5,12 @@ Official runtime library from [VMF (`github.com/miho/VMF`)](https://github.com/m
 ## Installation
 
 Use the .NET 10 SDK. This example pins the public preview paired with
-[VMF generator `72a71381`](https://github.com/miho/VMF/tree/72a71381).
+[VMF generator for preview.3](https://github.com/miho/VMF/tree/journal-demo-v0.5.0-preview.3).
 
 ```sh
 dotnet new console -n PanelDemo --no-restore --framework net10.0
 cd PanelDemo
-dotnet add package Mihosoft.Vmf.Runtime --version 0.5.0-preview.2
+dotnet add package Mihosoft.Vmf.Runtime --version 0.5.0-preview.3
 ```
 
 Use `dotnet add package Mihosoft.Vmf.Runtime --prerelease` to discover the latest preview. Copy your
@@ -54,7 +54,7 @@ Plant restored = ModelSnapshot.Read<Plant>(json);
 var binding = ModelSnapshot.CreateJournalBinding("plant.twin", 1);
 ```
 
-The default journal binding uses model property names. In development builds after preview.2,
+The default journal binding uses model property names. Starting with `0.5.0-preview.3`,
 append `.WithWirePropertyNames()` to exchange journal property names with Java's
 `.withWirePropertyNames()`. Select the same mode for both recording and replay.
 
