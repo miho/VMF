@@ -1,0 +1,121 @@
+// Build the same annotated model for a Java process and a clean .NET package consumer.
+def example = rootProject.layout.projectDirectory.dir('examples/journal-interop')
+def model = example.file('src/main/vmf/probe/plant/vmfmodel/Panel.java')
+def generated = example.dir('build/generated')
+def generate = { String target ->
+    tasks.register("generateJournalInterop${target.capitalize()}", JavaExec) {
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
+        args target, generated.dir(target).asFile.absolutePath, model.asFile.absolutePath
+        inputs.file model
+        outputs.dir generated.dir(target)
+    }
+}
+def generateJava = generate('java')
+def generateCSharp = generate('csharp')
+def jackson = tasks.named('compileWorkshopJackson', JavaCompile)
+def javaDependencies = files(jackson.flatMap { it.destinationDirectory }) + jackson.get().classpath
+def compileJava = tasks.register('compileJournalInteropJava', JavaCompile) {
+    dependsOn generateJava, jackson
+    source generated.dir('java'), example.file('java/Exchange.java')
+    classpath = javaDependencies
+    destinationDirectory = example.dir('build/classes')
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
+    options.release = 11
+    options.encoding = 'UTF-8'
+}
+
+def input = example.dir('build/input')
+def stage = tasks.register('stageJournalInterop', Sync) {
+    dependsOn compileJava, generateCSharp
+    into input
+    into('java') {
+        from compileJava.flatMap { it.destinationDirectory }
+        from javaDependencies
+        include '**/*.class', '*.jar', 'META-INF/services/**'
+        exclude '*-sources.jar'
+    }
+    into('csharp') {
+        from generated.dir('csharp')
+        from(example.dir('csharp')) { include 'Exchange.csproj', 'Program.cs' }
+    }
+    from model, example.file('interop.py')
+}
+
+def pack = tasks.named('packCSharpRuntime')
+def localVersion = providers.gradleProperty('vmfRuntimeVersion').getOrElse(project.version.toString())
+def publicVersion = providers.gradleProperty('vmfPublishedVersion').getOrElse('0.5.0-preview.2')
+['Packed', 'Published'].each { kind ->
+    tasks.register("verify${kind}CSharpRuntime", Exec) {
+        group = 'verification'
+        description = "Test the ${kind.toLowerCase()} NuGet runtime in isolation with generated Java and C# journals."
+        dependsOn stage
+        workingDir example.asFile
+        def local = kind == 'Packed'
+        commandLine resolvePythonExecutable(), 'check_package.py', input.asFile.absolutePath,
+            example.dir(local ? 'build/packed' : 'build/published').asFile.absolutePath,
+            local ? localVersion : publicVersion
+        if (local) {
+            dependsOn pack
+            args layout.buildDirectory.file("target-runtimes/Mihosoft.Vmf.Runtime.${localVersion}.nupkg").get().asFile.absolutePath
+        }
+    }
+}
+
+// Keep the NuGet release check independent of the two additional snapshot readers.
+def generatePython = generate('python')
+def generateTypeScript = generate('typescript')
+def ts = example.dir('build/typescript')
+def tsRuntime = rootProject.layout.projectDirectory.dir('typescript-runtime')
+def stageTypeScript = tasks.register('stageJournalInteropTypeScript', Sync) {
+    dependsOn generateTypeScript, tasks.named('buildWorkshopTypeScriptRuntime')
+    into ts
+    from generated.dir('typescript')
+    from example.file('package.json')
+    into('node_modules/@mihosoft/vmf-runtime') {
+        from tsRuntime
+        include 'dist/**', 'package.json'
+    }
+}
+def compileTypeScript = tasks.register('compileJournalInteropTypeScript', Exec) {
+    dependsOn stageTypeScript
+    workingDir ts.asFile
+    commandLine 'node', rootProject.file('examples/csharp-workshop/typescript/node_modules/typescript/bin/tsc'),
+            '--strict', '--noImplicitOverride', '--target', 'ES2022', '--module', 'NodeNext',
+            '--outDir', '../browser', 'probe/plant/model.g.ts'
+    inputs.dir ts
+    outputs.dir example.dir('build/browser')
+}
+def demo = example.dir('build/demo')
+def assembleDemo = tasks.register('assembleJournalDemo', Sync) {
+    dependsOn tasks.named('verifyPackedCSharpRuntime'), generatePython, compileTypeScript
+    into demo
+    from example.dir('build/packed')
+    from example.file('index.html'), example.file('Start Demo.cmd'), example.file('server.py'), example.file('package.json')
+    from example.file('README.md'), rootProject.file('LICENSE')
+    from example.dir('build/browser')
+    into('node_modules/@mihosoft/vmf-runtime') {
+        from tsRuntime
+        include 'dist/*.js', 'package.json', 'LICENSE'
+    }
+    into('python') {
+        from generated.dir('python'), rootProject.file('python-runtime/src')
+        include '**/*.py'
+    }
+}
+def verifyDemo = tasks.register('verifyJournalDemo', Exec) {
+    group = 'verification'
+    description = 'Builds the presentation and verifies the generated Python and TypeScript snapshot readers.'
+    dependsOn assembleDemo
+    workingDir demo.asFile
+    commandLine resolvePythonExecutable(), '-B', 'server.py', 'verify'
+}
+tasks.register('journalDemoZip', Zip) {
+    group = 'distribution'
+    description = 'Packages the verified journal demo for offline use with Java, .NET and Python installed.'
+    dependsOn verifyDemo
+    archiveFileName = "vmf-journal-demo-${localVersion}.zip"
+    destinationDirectory = example.dir('build')
+    from demo
+    exclude '**/__pycache__/**'
+}

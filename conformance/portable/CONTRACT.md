@@ -580,6 +580,8 @@ merge are not part of this module.
   derived from the model (J7), or an id that the application assigns. A journal names objects only by id. It names a
   type as the binding does (by default the type's journal wire name: `@WireName(value = "...", format = "journal")`,
   the default `@WireName`, or the qualified name) and a property by its model name unless the binding maps it.
+  The opt-in wire property mode uses the journal-specific `@WireName`, default `@WireName`, legacy
+  `vmf:jackson:rename`, or model property name, in that order, for both edits and creation records.
 - **D4** An operation names its target object, a property, and the values before and after the edit:
   - `SET`: one old and one new value of a single-valued property;
   - `LIST_ADD`, `LIST_REMOVE`, `LIST_SET`: strictly increasing zero-based indices paired with their values. The

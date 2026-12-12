@@ -155,8 +155,8 @@ public final class ModelJournalBinding implements JournalBinding {
     }
 
     /**
-     * Returns a copy that uses {@code vmf:jackson:rename} annotations as journal property keys
-     * instead of model property names.
+     * Returns a copy using journal-specific wire property names, falling back to the default
+     * wire name, legacy {@code vmf:jackson:rename}, then the model property name.
      */
     public ModelJournalBinding withWirePropertyNames() {
         return new ModelJournalBinding(modelId, modelVersion, valueCodecs, true, byModelName, byWireName);

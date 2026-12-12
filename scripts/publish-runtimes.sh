@@ -126,7 +126,11 @@ TGZ="$OUT_DIR/mihosoft-vmf-runtime-$VERSION.tgz"
 WHL="$OUT_DIR/mihosoft_vmf_runtime-$PEP440_VERSION-py3-none-any.whl"
 
 echo "==> packing C#, TypeScript, and Python runtimes"
-sh ./gradlew --no-daemon :vmf:packCSharpRuntime :vmf:packTypeScriptRuntime :vmf:packPythonRuntime $GRADLE_VERSION_ARG
+NUGET_CHECK=""
+case "$MODE" in
+  dry-run|nuget|all) NUGET_CHECK=":vmf:verifyPackedCSharpRuntime" ;;
+esac
+sh ./gradlew --no-daemon :vmf:packCSharpRuntime :vmf:packTypeScriptRuntime :vmf:packPythonRuntime $NUGET_CHECK $GRADLE_VERSION_ARG
 
 [ -f "$NUPKG" ] || { echo "missing NuGet package: $NUPKG" >&2; exit 1; }
 [ -f "$TGZ" ] || { echo "missing npm tarball: $TGZ" >&2; exit 1; }

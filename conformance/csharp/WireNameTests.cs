@@ -9,6 +9,65 @@ namespace Vmf.CSharp.Conformance;
 
 public sealed class WireNameTests
 {
+    [Fact]
+    public void JournalPropertyNamesAreOptInAndPreserveCodecsAndCustomTypes()
+    {
+        var codecs = JournalValueCodecs.Standard.WithImmutable<Uri>("uri", u => u.AbsoluteUri, text => new Uri(text));
+        var original = WireSnapshot.CreateJournalBinding("wire.plant", 3, codecs);
+        var binding = original.WithObjectTypes(_ => "custom-tank", (_, id) => new WireTank { Id = id })
+            .WithWirePropertyNames();
+        var plant = SamplePlant();
+        var tank = plant.Units[0]!;
+        Assert.Equal("volumeLiters", original.PropertyKey(tank, "volumeLiters"));
+        Assert.Equal("plant_name_j", binding.PropertyKey(plant, "name"));
+        Assert.Equal("externalRef", binding.PropertyKey(plant, "externalRef")); // JSON-only override
+        Assert.Equal("vol_journal", binding.PropertyKey(tank, "volumeLiters"));
+        Assert.Equal("max_bar", binding.PropertyKey(tank, "maxPressureBar"));
+        Assert.Equal("tag_label", binding.PropertyKey(plant.LegacyTags[0]!, "label"));
+        Assert.Same(codecs, binding.ValueCodecs);
+        Assert.Equal("tank-1", binding.Id(tank));
+        var journal = JournalRecorder<WirePlant>.RecordFrame(plant, WireSnapshot.Registry, binding, "cp", 0L, p =>
+        {
+            p.Name = "Edited";
+            p.LegacyTags[0]!.Label = "beta";
+            p.Units.Add(new WireTank { Id = "tank-2", VolumeLiters = 18, MaxPressureBar = 2 });
+        });
+        var creation = journal.Transactions.Single().Operations.SelectMany(op => op.Created).Single();
+        Assert.Equal("custom-tank", creation.Type);
+        Assert.Contains("vol_journal", creation.Properties.Keys);
+        Assert.Contains("max_bar", creation.Properties.Keys);
+        var checkpoint = SamplePlant();
+        var restored = JournalReplayer.Replay(checkpoint, binding, "cp", JournalJson.Read(JournalJson.Write(journal)),
+            WireSnapshot.Registry);
+        Assert.Equal("Edited", restored.Name);
+        Assert.Equal("beta", restored.LegacyTags[0]!.Label);
+        Assert.Equal(2, Assert.IsType<WireTank>(restored.Units[2]).MaxPressureBar);
+        Assert.Throws<InvalidOperationException>(() =>
+            JournalReplayer.Replay(checkpoint, original, "cp", journal, WireSnapshot.Registry));
+        Assert.Equal("Pilot", checkpoint.Name);
+        Assert.Equal(2, checkpoint.Units.Count);
+    }
+
+    [Fact]
+    public void AmbiguousJournalKeysAreRejectedBeforeRecordingOrCreatingInstances()
+    {
+        var type = new SnapshotType("panel", typeof(WirePlant), () => throw new Exception("Unexpected creation"),
+            new[] {
+                new SnapshotProperty("id", "id", SnapshotPropertyKind.Scalar, typeof(string),
+                    p => ((WirePlant)p).Id, set: (p, value) => ((WirePlant)p).Id = (string?)value) { IsIdProperty = true },
+                new SnapshotProperty("display", "name", SnapshotPropertyKind.Scalar, typeof(string),
+                    p => ((WirePlant)p).Name, set: (p, value) => ((WirePlant)p).Name = (string?)value)
+                    { FormatWireNames = new Dictionary<string, string> { ["journal"] = "id" } }
+            });
+        var binding = JournalBinding.ForModel("test", 1, new SnapshotRegistry(new[] { type }));
+        var error = Assert.Throws<InvalidOperationException>(() => binding.WithWirePropertyNames());
+        Assert.Contains("panel.name", error.Message);
+        Assert.Contains("'id'", error.Message);
+        Assert.Equal("name", binding.PropertyKey(new WirePlant(), "name"));
+        Assert.Throws<InvalidOperationException>(() =>
+            new JournalBinding("manual", 1, _ => "id").WithWirePropertyNames());
+    }
+
     private static WirePlant SamplePlant()
     {
         var tank = WireTank.NewBuilder()

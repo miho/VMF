@@ -58,6 +58,7 @@ VMF models are declared once as annotated Java interfaces and can generate nativ
 - **Contract & scenarios:** The [portable contract](conformance/portable/CONTRACT.md) defines the 87 shared rules of its 13 portable modules; `./gradlew :vmf:verifyPortableContract` executes the shared JSON scenarios on Java, C#, TypeScript, and Python.
 - **Extended contract:** The same document has [extended modules](conformance/portable/CONTRACT.md#extended-modules) for features beyond the minimum, which a target can claim one at a time: XML snapshots (`xml`), YAML snapshots (`yaml`) and, as a preview, change journals (`journal`), 28 further rules. Java and C# claim them; paired Java and C# tests check them in `./gradlew :vmf:verifyCSharpConformance`.
 - **Language mappings:** [Java](docs/targets/java.md), [C#](docs/targets/csharp.md), [TypeScript](docs/targets/typescript.md), and [Python](docs/targets/python.md).
+- **[Live journal exchange](examples/journal-interop/README.md)** uses one generated model in four runtimes. Java and C# record and replay a frame in either direction. Python measures the result and TypeScript displays it. Run `./gradlew :vmf:verifyJournalDemo` to build and check the demo.
 - **Workshop & C# conformance:** The [Workshop example](examples/csharp-workshop/README.md) exchanges reference-aware and plain JSON across all four targets; [conformance/TEST-AREAS.md](conformance/TEST-AREAS.md) records the classification of every C# conformance area.
 
 ## Using VMF

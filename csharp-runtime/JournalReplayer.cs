@@ -7,6 +7,7 @@ public sealed class JournalBinding
 {
     private readonly Func<object, string> getId;
     private readonly Func<object, string, string> getPropertyKey;
+    private SnapshotRegistry? ModelRegistry { get; init; }
     private Func<object, string, string>? InboundPropertyName { get; init; }
     private Func<object, string>? ObjectType { get; init; }
     private Func<string, string, object>? ObjectFactory { get; init; }
@@ -39,7 +40,7 @@ public sealed class JournalBinding
     {
         ArgumentNullException.ThrowIfNull(registry);
         return new JournalBinding(model, version, instance => ReadDeclaredId(instance, registry),
-            getPropertyKey: null, valueCodecs ?? JournalValueCodecs.Standard);
+            getPropertyKey: null, valueCodecs ?? JournalValueCodecs.Standard) { ModelRegistry = registry };
     }
 
     private static string ReadDeclaredId(object instance, SnapshotRegistry registry)
@@ -67,13 +68,42 @@ public sealed class JournalBinding
         return id;
     }
 
-    private JournalBinding(JournalBinding source)
-        : this(source.Model, source.Version, source.getId, source.getPropertyKey, source.ValueCodecs)
+    private JournalBinding(JournalBinding source, Func<object, string, string>? propertyKey = null)
+        : this(source.Model, source.Version, source.getId, propertyKey ?? source.getPropertyKey, source.ValueCodecs)
     {
+        ModelRegistry = source.ModelRegistry;
         InboundPropertyName = source.InboundPropertyName;
         ObjectType = source.ObjectType;
         ObjectFactory = source.ObjectFactory;
         ImmutableFactory = source.ImmutableFactory;
+    }
+
+    /// <summary>Returns a model binding that records and replays journal wire names instead of model property names.</summary>
+    /// <remarks>A journal override takes precedence over the default wire name. Other formats do not affect journals.
+    /// Both property mappings are replaced. IDs, type bindings and value codecs are preserved.</remarks>
+    public JournalBinding WithWirePropertyNames()
+    {
+        var registry = ModelRegistry ?? throw new InvalidOperationException(
+            "Wire property names require a model binding. Use JournalBinding.ForModel or ModelSnapshot.CreateJournalBinding.");
+        // Check the whole registry before recording an edit, including types that may be created later.
+        var outbound = new Dictionary<(Type, string), string>();
+        var inbound = new Dictionary<(Type, string), string>();
+        foreach (var type in registry.Types)
+        {
+            foreach (var property in type.Properties)
+            {
+                string key = ChangeJournal.CheckName(property.WireNameFor(SnapshotJson.JournalFormat));
+                if (!outbound.TryAdd((type.RuntimeType, property.ModelName), key)
+                    || !inbound.TryAdd((type.RuntimeType, key), property.ModelName))
+                    throw new InvalidOperationException(
+                        $"Ambiguous journal property '{type.WireName}.{property.ModelName}' with wire key '{key}'.");
+            }
+        }
+
+        return new(this, (obj, name) => outbound.GetValueOrDefault((obj.GetType(), name), name))
+        {
+            InboundPropertyName = (obj, key) => inbound.GetValueOrDefault((obj.GetType(), key), key)
+        };
     }
 
     /// <summary>Returns a binding with an explicit wire-key to model-property mapping.</summary>

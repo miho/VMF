@@ -19,6 +19,7 @@ tasks.register('packCSharpRuntime', Exec) {
             '--output', output.absolutePath, "-p:Version=${runtimeVersion}"
     inputs.files fileTree(rootProject.file('csharp-runtime')) { exclude 'bin/**', 'obj/**' }
     inputs.property 'version', runtimeVersion
+    inputs.property 'generatorRevision', rootProject.buildRevision
     outputs.file new File(output, "Mihosoft.Vmf.Runtime.${runtimeVersion}.nupkg")
     doFirst {
         if (explicitRuntimeVersion != null && !explicitRuntimeVersion.contains('-')) {

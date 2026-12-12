@@ -4,11 +4,23 @@ Official runtime library from [VMF (`github.com/miho/VMF`)](https://github.com/m
 
 ## Installation
 
-```bash
-dotnet add package Mihosoft.Vmf.Runtime
+Use the .NET 10 SDK. This example pins the public preview paired with
+[VMF generator `72a71381`](https://github.com/miho/VMF/tree/72a71381).
+
+```sh
+dotnet new console -n PanelDemo --no-restore --framework net10.0
+cd PanelDemo
+dotnet add package Mihosoft.Vmf.Runtime --version 0.5.0-preview.2
 ```
 
-> **Version lockstep:** Generated C# models (`Model.g.cs`) and `Mihosoft.Vmf.Runtime` belong to the same VMF version. When upgrading VMF, regenerate your models and update `Mihosoft.Vmf.Runtime` to the matching version.
+Use `dotnet add package Mihosoft.Vmf.Runtime --prerelease` to discover the latest preview. Copy your
+generated `Model.g.cs` into the project. The [C# quickstart](https://github.com/miho/VMF/blob/main/docs/targets/csharp.md#install-the-published-preview)
+includes a runnable example. Regenerate the model when declarations or the generator change and match the
+runtime to the generator revision.
+
+For unreleased changes, run `./gradlew :vmf:packCSharpRuntime` in the matching VMF checkout. Use
+`core/build/target-runtimes/` as a local NuGet source alongside nuget.org. The
+[release instructions](https://github.com/miho/VMF/blob/main/docs/RELEASING.md) explain how to test the package in isolation.
 
 ## What's included
 
@@ -41,6 +53,10 @@ Plant restored = ModelSnapshot.Read<Plant>(json);
 // Zero-boilerplate change journal binding for @Id models:
 var binding = ModelSnapshot.CreateJournalBinding("plant.twin", 1);
 ```
+
+The default journal binding uses model property names. In development builds after preview.2,
+append `.WithWirePropertyNames()` to exchange journal property names with Java's
+`.withWirePropertyNames()`. Select the same mode for both recording and replay.
 
 ## Documentation
 

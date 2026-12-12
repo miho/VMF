@@ -129,6 +129,12 @@ jobs:
       - name: Inspect packed artifacts
         run: ls -lh core/build/target-runtimes/
 
+      - name: Replay generated Java and C# journals using the packed NuGet artifact
+        if: inputs.target == 'nuget' || inputs.target == 'all'
+        env:
+          GRADLE_ARG: ${{ steps.meta.outputs.gradle_arg }}
+        run: ./gradlew --no-daemon --console=plain :vmf:verifyPackedCSharpRuntime $GRADLE_ARG
+
       - name: Upload packed artifacts for inspection
         if: inputs.dry_run
         uses: actions/upload-artifact@v4

@@ -138,6 +138,26 @@ string json = JournalJson.Write(journal);
 Plant replayed = JournalReplayer.Replay(checkpoint, binding, checkpointId, JournalJson.Read(json), ModelSnapshot.Registry);
 ```
 
+#### Choosing journal keys
+
+Both bindings already select journal type aliases automatically. Existing recordings use model property names.
+For a wire-name recording, choose the same mode on both sides, including the reader. The C# opt-in requires a
+runtime built after `0.5.0-preview.2`.
+
+```java
+var binding = JournalBinding.forModel("Panel", 1, Panel.class).withWirePropertyNames();
+```
+
+```csharp
+var binding = ModelSnapshot.CreateJournalBinding("Panel").WithWirePropertyNames();
+```
+
+The [runnable exchange](../examples/journal-interop/README.md) edits an existing gauge and attaches another.
+Both edits and creation records use `levelMm` by default and `reading` in wire mode. JSON snapshots always
+use `level_mm`. Journal keys prefer a journal-specific name, then a default `@WireName`, then a legacy
+`vmf:jackson:rename`, then the model name. C# checks for duplicate keys per type when creating the binding.
+Calling the method returns a new binding and preserves ID resolution, type factories and value codecs.
+
 ---
 
 ## Option B Semantics & Implications

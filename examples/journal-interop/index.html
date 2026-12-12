@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VMF · Journal exchange</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0b1115;--panel:#131d23;--line:#2a3840;--soft:#a2b3be;--a:#61e4bb;--b:#82b5ff;--warn:#ffc27b;--mono:Consolas,"Liberation Mono",monospace}
+body{margin:0;background:var(--bg);color:#f1f6f7;font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+main,header{width:min(1280px,94%);margin:auto}
+header,.row,.top,.toolbar,.segment,.status,.title,nav,.brand{display:flex;align-items:center}
+header,.top,.row,.status,.title{justify-content:space-between}
+header{height:66px;border-bottom:1px solid var(--line);font-size:14px;color:var(--soft)}
+.brand{gap:15px}.brand strong{color:white;font-size:23px;letter-spacing:-1px}.brand svg{width:30px}
+.version,.mono,code,.eyebrow,.stage,pre{font-family:var(--mono)}
+.version{font-size:12px}
+h1,h2,p{margin:0}h1{font-size:clamp(30px,3vw,44px);font-weight:600;letter-spacing:-1.6px}
+h2{font-size:21px;font-weight:600;letter-spacing:-.4px}
+p,.hint{color:var(--soft)}
+.top{gap:16px;margin:20px auto}.top p{font-size:16px}
+button,input{font:inherit;cursor:pointer}
+button{color:#d5dfe6;background:#1a272e;border:1px solid #35454e;border-radius:8px;padding:10px 16px;font-weight:550;transition:background .16s}
+button:hover:not(:disabled){background:#2a3b46}
+button:focus-visible,input:focus-visible{outline:2px solid white;outline-offset:3px}
+button:disabled,input:disabled{cursor:wait;opacity:.65}
+button.primary{background:var(--a);color:#06241e;border-color:transparent;min-width:150px}
+button.primary:hover:not(:disabled){background:#92ffdb}
+.toolbar{gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.segment{background:#0d161c;border:1px solid var(--line);border-radius:10px;padding:4px;gap:3px}
+.segment button,nav button{background:transparent;border:none;color:var(--soft);font-size:14px;padding:7px 14px;border-radius:6px}
+.segment button[aria-pressed=true],nav button[aria-pressed=true]{color:white;background:#2b3b44;box-shadow:0 1px 5px #0003}
+.spacer{flex:1}
+.lanes{display:grid;grid-template-columns:1fr .83fr 1fr;gap:16px}
+section,.inspector{border-radius:15px;background:var(--panel);border:1px solid var(--line);min-width:0}
+.title{padding:18px 22px;border-bottom:1px solid var(--line)}
+.eyebrow,.stage{font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:var(--soft)}
+.stage{display:flex;align-items:center;gap:9px}
+.stage b{font-weight:500;color:var(--a)}
+.meters{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:26px 18px 18px}
+.meter{text-align:center;min-width:0;--ink:var(--a)}
+.meter + .meter{--ink:var(--b)}
+.meter svg{display:block;width:100%;margin:0 auto 2px;max-width:202px;overflow:visible}
+.arc{fill:none;stroke-width:9;stroke-linecap:round}
+.fill{stroke:var(--ink);transition:stroke-dasharray .45s}
+.digit{font-weight:600;font-size:30px;fill:#f4fafb;font-variant-numeric:tabular-nums;letter-spacing:-1.5px}
+.meter .mono{font-size:14px;color:var(--ink)}
+.scale{font:11px var(--mono);fill:#90a4ae}
+input[type=range]{accent-color:var(--ink);width:84%;height:20px;margin-top:12px}
+.delta{color:var(--soft);font-size:13px;margin:13px 0}
+.note{font-size:13px;color:var(--soft);padding:4px 18px 20px;text-align:center}
+.flow{background:#0f181e;position:relative}
+.flow:before,.flow:after{content:"→";position:absolute;top:44%;border-radius:50%;border:1px solid #344850;background:#15252c;color:var(--a);width:33px;height:33px;text-align:center;font-size:21px}
+.flow:before{left:-26px}.flow:after{right:-26px}
+.ops{margin:15px 20px 12px}
+.op{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;background:#152129}
+.op .row{font-size:12px;margin-bottom:7px;color:var(--soft)}
+.op b{color:var(--b);font:600 13px var(--mono)}
+.op + .op b{color:var(--a)}
+.op code{color:#f0f8ff;font-size:14px;overflow-wrap:anywhere}
+.op .detail{font-size:13px;color:var(--soft);margin-top:3px}
+.flow .note{font:13px var(--mono);padding-top:2px}
+.status{background:#102822;color:#9bead4;border:1px solid #245548;gap:12px;padding:14px 20px;margin:14px auto 20px;border-radius:11px}
+.readers{display:flex;align-items:center;gap:24px;flex-wrap:wrap;margin-top:14px;border:1px solid var(--line);border-radius:11px;padding:15px 20px;background:#111b21}
+.readers .stage{margin-right:auto}.readers .mono{color:var(--a)}
+.readers div+div{color:var(--soft)}.readers strong{color:#eaf4f8;margin-right:8px}
+.status strong{font-size:16px;white-space:nowrap}.status span{flex:1}.status small{font:13px var(--mono)}
+[data-state=conflict] .status,[data-state=error] .status{color:var(--warn);border-color:#66503a;background:#2c231b}
+[data-state=busy] .status,[data-state=dirty] .status{color:#aecbdf;border-color:#344954;background:#152129}
+[data-state=busy] .flow:after,[data-state=busy] .flow:before{animation:pulse .65s infinite alternate}
+@keyframes pulse{to{background:#3a7768;color:white;transform:translateX(3px)}}
+.inspector{overflow:hidden;margin-bottom:30px}
+nav{flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--line);padding:11px 16px}
+nav .eyebrow{margin-right:12px}
+#save{margin-left:auto;color:var(--a)}
+pre{margin:0;color:#d4e5e9;white-space:pre-wrap;overflow-wrap:anywhere;background:#0e161c;padding:18px 24px;font-size:13px;line-height:1.55;max-height:300px;overflow:auto;tab-size:2}
+pre mark{color:var(--a);background:#17362f;border-radius:3px}
+@media(min-width:1021px) and (max-height:840px){
+  header{height:46px}.top{margin:10px auto 14px}h1{font-size:30px}.top p{font-size:14px}
+  .toolbar{margin-bottom:13px}.meters{padding:10px 20px 2px}.meter svg{max-width:164px}
+  .title{padding:10px 18px}.note{padding-bottom:10px}.op{padding:8px 14px}.ops{margin:12px 20px 6px}
+  .status,.readers{padding:10px 16px;margin:10px auto}
+}
+@media(max-width:1030px){.readers{gap:12px;font-size:14px}}
+@media(max-width:1020px){.lanes{grid-template-columns:1fr 1fr}.flow{grid-column:span 2;grid-row:2}.ops{display:grid;grid-template-columns:1fr 1fr;gap:12px}.flow:before,.flow:after{display:none}.spacer{display:none}.status{flex-wrap:wrap}.status span{flex-basis:60%}}
+@media(max-width:660px){header .label,nav .eyebrow{display:none}.lanes{display:flex;flex-direction:column}.top{margin:16px 0}.toolbar{display:grid;grid-template-columns:1fr 1fr;gap:8px}.segment{grid-column:span 2}.segment button{flex:1}.toolbar button{font-size:13px;padding:9px}.title{padding:12px 16px}.ops{display:block}.meters{padding:14px 12px}.status{align-items:flex-start;flex-direction:column}.status strong{white-space:normal}nav button{padding:7px;font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-state="busy">
+<header>
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 6L16 26L27 6M5 6H27" stroke="#61e4bb" stroke-width="2.7" fill="none"/><g fill="#61e4bb"><circle cx="5" cy="6" r="4"/><circle cx="16" cy="26" r="4"/><circle cx="27" cy="6" r="4"/></g></svg><strong>VMF</strong><span class="label">Visual Modeling Framework</span></div>
+  <div class="version" id="version">Local runtime</div>
+</header>
+<main>
+  <div class="top"><div><h1>Journal exchange</h1>
+    <p>One model, four runtimes. Replay two edits in a fresh process and verify the resulting snapshot.</p>
+  </div></div>
+  <div class="toolbar">
+    <div class="segment" role="group" aria-label="Direction">
+      <button data-writer="java" aria-pressed="true">Java → C#</button><button data-writer="csharp" aria-pressed="false">C# → Java</button>
+    </div>
+    <div class="segment" role="group" aria-label="Journal property names">
+      <button data-mode="model" aria-pressed="false">Model names</button><button data-mode="wire" aria-pressed="true">Wire names</button>
+    </div>
+    <div class="spacer"></div>
+    <button id="conflict" title="Start the receiver at 1.50 mm. The journal expects 0.75 mm.">Test conflict</button>
+    <button class="primary" id="run">Record &amp; replay</button>
+  </div>
+  <div class="lanes">
+    <section>
+      <div class="title"><div class="stage"><b>01</b> Record</div><h2 id="source">Java</h2></div>
+      <div class="meters" id="inputs"></div>
+      <div class="note">Adjust either level, then record a new frame.</div>
+    </section>
+    <section class="flow">
+      <div class="title"><div class="stage"><b>02</b> Journal</div><h2>V1</h2></div>
+      <div class="ops">
+        <div class="op"><div class="row"><b>LIST_ADD</b><span>gauge-1</span></div><code id="created">—</code><div class="detail" id="type">New child</div></div>
+        <div class="op"><div class="row"><b>SET</b><span>gauge-0</span></div><code id="updated">—</code><div class="detail">Existing gauge</div></div>
+      </div>
+      <div class="note" id="size">Awaiting frame</div>
+    </section>
+    <section>
+      <div class="title"><div class="stage"><b>03</b> Replay</div><h2 id="target">C#</h2></div>
+      <div class="meters" id="outputs"></div>
+      <div class="note" id="summary">Independent checkpoint</div>
+    </section>
+  </div>
+  <div class="readers">
+    <div class="stage"><b>04</b> Snapshot readers</div>
+    <div><strong>Python</strong><span id="peak">—</span></div>
+    <div><strong>TypeScript</strong><span id="rendered">—</span></div>
+    <div>JSON key <span class="mono" id="jsonName">—</span></div>
+  </div>
+  <div class="status" role="status" aria-live="polite">
+    <strong id="verdict">Connecting</strong><span id="explain">Starting the local runtimes…</span><small id="elapsed"></small>
+  </div>
+  <div class="inspector">
+    <nav aria-label="Inspect exchange"><span class="eyebrow">Inspect</span>
+      <button data-file="snapshot" aria-pressed="true">Snapshot JSON</button>
+      <button data-file="journal" aria-pressed="false">Journal JSON</button>
+      <button data-file="model" aria-pressed="false">Shared model</button>
+      <button data-file="binding" aria-pressed="false">Bindings</button>
+      <button id="save" hidden>Save original JSON ↓</button>
+    </nav>
+    <pre id="code"></pre>
+  </div>
+</main>
+<script type="importmap">{"imports":{"@mihosoft/vmf-runtime":"/runtime/index.js"}}</script>
+<script type="module">
+import { ModelSnapshot, Panel } from './model.g.js';
+const el = id => document.getElementById(id);
+let writer = 'java', mode = 'wire', file = 'snapshot', model = '', last, busy = false;
+
+function meter(container, i, editable) {
+  const meter = document.createElement('div');
+  meter.className = 'meter';
+  const ticks = Array.from({length: 21}, (_, n) =>
+    '<path transform="rotate(' + (n*12-120) + ' 90 91)" d="M90 29v' +
+    (n%4 ? 4 : 8) + '" stroke="#627981" stroke-width="1.5"/>').join('');
+  meter.innerHTML = '<div class="mono">gauge-' + i + '</div>' +
+    '<svg viewBox="0 0 180 147" aria-hidden="true">' +
+    '<path class="arc" stroke="#273740" d="M28.51 126.5A71 71 0 1 1 151.49 126.5"/>' +
+    '<path class="arc fill" pathLength="100" stroke-dasharray="0 100" d="M28.51 126.5A71 71 0 1 1 151.49 126.5"/>' +
+    ticks + '<g text-anchor="middle"><text class="digit" x="90" y="98">—</text>' +
+    '<text class="scale" x="90" y="116">mm</text><text class="scale" x="46" y="129">0</text>' +
+    '<text class="scale" x="134" y="129">5</text></g></svg>' +
+    (editable ? '<input type="range" min="0" max="5" step="0.05" value="' + (i ? 1.25 : 2.50) +
+      '" aria-label="Gauge ' + i + ' level in millimeters">' : '<div class="delta">—</div>');
+  container.append(meter);
+  const input = meter.querySelector('input');
+  function set(value, label) {
+    meter.querySelector('.fill').setAttribute('stroke-dasharray', (value || 0)*20+' 100');
+    const text = value == null ? '—' : value.toFixed(2);
+    meter.querySelector('.digit').textContent = text;
+    if (input) input.setAttribute('aria-valuetext',text + ' mm');
+    else meter.querySelector('.delta').textContent = label;
+  }
+  if (input) {
+    set(input.valueAsNumber);
+    input.oninput = () => {
+      set(input.valueAsNumber);
+      clear();
+      status('dirty','Ready to record','The receiver will load a fresh checkpoint.');
+    };
+  }
+  return {input, set};
+}
+const inputs = [0,1].map(i=>meter(el('inputs'),i,true));
+const outputs = [0,1].map(i=>meter(el('outputs'),i,false));
+function status(state, verdict, detail, elapsed='') {
+  document.body.dataset.state = state;
+  el('verdict').textContent = verdict;
+  el('explain').textContent = detail;
+  el('elapsed').textContent = elapsed;
+}
+function clear() {
+  last = null;
+  outputs.forEach(m=>m.set(null,'—'));
+  for (const id of ['created','updated','type','size','summary','peak','rendered','jsonName']) el(id).textContent = '—';
+  inspect();
+}
+function inspect() {
+  el('save').hidden = !last || (file !== 'snapshot' && file !== 'journal');
+  const suffix = mode === 'wire' ? '.withWirePropertyNames()' : '';
+  const text = file === 'model' ? model : file === 'binding' ?
+    '// Java\nvar binding = JournalBinding.forModel("Panel", 1, Panel.class)' + suffix +
+    ';\n\n// C#\nvar binding = ModelSnapshot.CreateJournalBinding("Panel")' +
+    (mode === 'wire' ? '.WithWirePropertyNames()' : '') + ';' :
+    last ? JSON.stringify(last[file], null, 2) : 'Run the exchange to inspect the document.';
+  const pre = el('code');
+  pre.replaceChildren();
+  text.split(/("reading"|"levelMm"|"level_mm"|"gauge-record")/).forEach((part,i) => {
+    if (i%2) {
+      const mark = document.createElement('mark');
+      mark.textContent = part;
+      pre.append(mark);
+    } else pre.append(part);
+  });
+  pre.scrollTop = 0;
+}
+function group(attr, choose) {
+  const buttons = document.querySelectorAll('[data-'+attr+']');
+  buttons.forEach(b => b.onclick = () => {
+    buttons.forEach(other=>other.setAttribute('aria-pressed', other === b));
+    choose(b.dataset[attr]);
+  });
+}
+group('file', value=>{file=value;inspect()});
+el('save').onclick = () => {
+  const link = document.createElement('a');
+  const blob = new Blob([last[file+'Text']], {type:'application/json'});
+  link.href = URL.createObjectURL(blob);
+  link.download = 'panel-'+last.writer+'-writer-'+last.mode+'-'+file+'.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href), 5000);
+};
+group('writer', value=>{writer=value;replay(false)});
+group('mode', value=>{mode=value;replay(false)});
+el('run').onclick=()=>replay(false);
+el('conflict').onclick=()=>replay(true);
+
+async function replay(conflict) {
+  if (busy) return;
+  const [existing,added] = inputs.map(m=>m.input.valueAsNumber);
+  const [source,target] = writer==='java' ? ['Java','C#'] : ['C#','Java'];
+  el('source').textContent = source;
+  el('target').textContent = target;
+  clear();
+  if (existing === .75) {
+    status('dirty','Choose a different reading','Gauge-0 already starts at 0.75 mm. Move its slider to record a change.');
+    return;
+  }
+  busy=true;
+  const controls = document.querySelectorAll('.toolbar button, input');
+  controls.forEach(b=>b.disabled=true);
+  status('busy','Running…',source+' is recording a frame for '+target+'.');
+  try {
+    const response = await fetch('/exchange',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({writer,mode,existing,added,conflict})});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    const panel = ModelSnapshot.read(result.snapshotText,Panel);
+    const gauges = Array.from(panel.gauges);
+    if (panel.id !== result.snapshot.id || gauges.length !== result.snapshot.gauges.length ||
+        gauges.some((g,i)=>g.id !== result.snapshot.gauges[i].id || g.levelMm !== result.snapshot.gauges[i].level_mm) ||
+        Math.max(...gauges.map(g=>g.levelMm)) !== result.peak)
+      throw new Error('The TypeScript and Python snapshot readers disagree.');
+    last = result;
+    const [attach,edit] = result.journal.transactions[0].operations;
+    const child = attach.created[0];
+    el('created').textContent = edit.property+' = '+result.createdReading.toFixed(2);
+    el('updated').textContent = edit.property+' = '+result.editedReading.toFixed(2);
+    el('type').textContent = child.type;
+    el('size').textContent = '1 frame · 2 operations · '+result.bytes+' B';
+    el('version').textContent = 'NuGet · '+result.version;
+    outputs[0].set(gauges[0].levelMm,conflict?'Unchanged':'From 0.75 mm');
+    outputs[1].set(gauges[1]?.levelMm,conflict?'Absent':'Added by replay');
+    el('peak').textContent = 'Peak reading '+result.peak.toFixed(2)+' mm';
+    el('rendered').textContent = gauges.length === 1 ? 'Rendered 1 gauge' : 'Rendered 2 gauges';
+    el('jsonName').textContent = 'level_mm';
+    el('summary').textContent = conflict ? 'Original checkpoint · 1 gauge' : 'Replayed snapshot · 2 gauges';
+    if (conflict) status('conflict','Conflict rejected','Expected 0.75 mm, found 1.50 mm. The original checkpoint still holds one gauge.',result.elapsed+' ms');
+    else status('ok','Replay verified','Both readings and IDs match. The original checkpoint is unchanged.',result.elapsed+' ms');
+    inspect();
+  } catch (error) {
+    status('error','Exchange failed',error.message);
+  } finally {
+    busy=false;
+    controls.forEach(b=>b.disabled=false);
+  }
+}
+fetch('/model').then(r=>r.text()).then(text=>{model=text;inspect()});
+replay(false);
+</script>
+</body>
+</html>
