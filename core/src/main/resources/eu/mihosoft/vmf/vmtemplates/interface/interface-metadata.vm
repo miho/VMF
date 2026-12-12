@@ -1,0 +1,51 @@
+## Interface-only declarations have no implementation or snapshot builder.
+## Keep the existing non-constructible Builder type for generated builder signatures.
+  public static final class Builder implements ${VMFPKG}.Builder {
+    private Builder() {
+      throw new AssertionError("Don't instantiate me!");
+    }
+
+    private static final ${VMFPKG}.Type TYPE = ${VMFPKG}.Type.newInstance(
+        true, false, true, "${type.fullTypeName}", ${type.fullTypeName}.class);
+
+    /** Internal declaration in the same property order as implementation reflection. */
+    public static final class __VMF_${type.typeName}_Metadata extends ${VMFPKG_INT}.InterfaceMetadata {
+      public __VMF_${type.typeName}_Metadata() {
+        super(
+          ${type.packageName}.${modelName}Model__VMF_API::getTypes,
+          java.util.List.of(
+#foreach($annotation in $type.reflectionAnnotations)
+            new ${VMFPKG_INT}.AnnotationImpl("$StringUtil.escapeJavaStyleString($annotation.key, false)", "$StringUtil.escapeJavaStyleString($annotation.value, false)")#if($foreach.hasNext),#end
+
+#end
+          ),
+          java.util.List.of(
+#foreach($prop in $type.implementation.properties)
+            new ${VMFPKG_INT}.InterfaceMetadata.Entry(
+              "$prop.name", "$prop.metadataTypeName", $prop.typeId,#if($prop.genericType) true#else false#end,
+              ${VMFPKG}.Multiplicity.of(${prop.lowerBound}, ${prop.upperBound}, ${prop.ordered}, ${prop.unique}),
+              java.util.List.of(
+#foreach($annotation in $prop.reflectionAnnotations)
+                new ${VMFPKG_INT}.AnnotationImpl("$StringUtil.escapeJavaStyleString($annotation.key, false)", "$StringUtil.escapeJavaStyleString($annotation.value, false)")#if($foreach.hasNext),#end
+
+#end
+              ),
+              java.util.List.of(
+#foreach($expression in $prop.constraintExpressions)
+                new ${VMFPKG}.${expression}#if($foreach.hasNext),#end
+
+#end
+              )
+            )#if($foreach.hasNext),#end
+
+#end
+          )
+        );
+      }
+    }
+  }
+
+  /** Returns the type of this interface-only declaration. */
+  static ${VMFPKG}.Type type() {
+    return Builder.TYPE;
+  }

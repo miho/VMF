@@ -23,6 +23,7 @@
  */
 package eu.mihosoft.vmf.runtime.core;
 
+import eu.mihosoft.vmf.runtime.core.internal.InterfaceMetadata;
 import eu.mihosoft.vmf.runtime.core.internal.ReflectImpl;
 
 import java.lang.reflect.InvocationTargetException;
@@ -132,10 +133,18 @@ public final class Type {
         return (modelClass == RefSet.class || modelClass == OrderedRefSet.class) && descriptor.getArguments().size() == 1;
     }
 
-    static Type propertyType(boolean model, boolean list, boolean interfaceOnly, String name,
+    static Type propertyType(boolean model, boolean list, String name,
                              Class<?> javaClass, TypeDescriptor descriptor) {
+        boolean interfaceOnly = model && !list && isInterfaceDeclaration(javaClass);
         boolean publicList = list && javaClass != RefSet.class && javaClass != OrderedRefSet.class;
         return new Type(model, publicList, interfaceOnly, name, javaClass, descriptor);
+    }
+
+    private static boolean isInterfaceDeclaration(Class<?> raw) {
+        // Legacy interfaces have no marker. Current declarations can also inherit
+        // Mutable or Immutable from a concrete supertype.
+        return (!Mutable.class.isAssignableFrom(raw) && !Immutable.class.isAssignableFrom(raw))
+                || raw.isAnnotationPresent(InterfaceMetadata.Declaration.class);
     }
 
     /**
@@ -208,17 +217,17 @@ public final class Type {
 
     /**
      * Returns the reflection API of this type (static reflection only).
+     * For generated interface-only types this exposes the effective declarations,
+     * including inherited properties, without instantiating a concrete subtype.
+     * Type arguments are resolved in the context of this type.
      * @return the reflection API of this type (static reflection only)
+     * @throws IllegalStateException if an interface-only model was generated without static metadata
      */
     @SuppressWarnings("deprecation")
     public Reflect reflect() {
 
-        if(interfaceOnly) {
-            throw new RuntimeException(
-                    "Cannot initialize reflection API of interface-only type '"
-                            + modelClass.getTypeName()
-                            + "'. Reflection failed."
-            );
+        if (interfaceOnly) {
+            return new InterfaceReflection(this);
         }
 
         ReflectImpl reflect = (ReflectImpl) getPrototype().vmf().reflect();
@@ -309,6 +318,35 @@ public final class Type {
         return superTypes;
     }
 
+    // Generated property names are relative to the declaring interface. Substitute once
+    // per variable, even when a forwarded argument has the same name in a different scope.
+    TypeDescriptor bindPropertyType(TypeDescriptor declared) {
+        if (modelClass.getTypeParameters().length == 0) return declared;
+        if (declared.getArguments().isEmpty()) {
+            for (TypeVariable<?> variable : modelClass.getTypeParameters()) {
+                if (variable.getName().equals(declared.getName())) return resolveArgument(variable);
+            }
+            return declared;
+        }
+        return TypeDescriptor.of(declared.getName(), declared.getArguments().stream()
+                .map(this::bindPropertyType).toArray(TypeDescriptor[]::new));
+    }
+
+    // A type variable has no loadable class name. Retain the actual argument's loader
+    // when bound, and use the Java erasure for an open parameter.
+    Class<?> propertyArgumentClass(String name) {
+        for (TypeVariable<?> variable : modelClass.getTypeParameters()) {
+            if (!variable.getName().equals(name)) continue;
+            java.lang.reflect.Type argument = boundArgument(variable);
+            while (argument instanceof TypeVariable<?>) {
+                argument = ((TypeVariable<?>) argument).getBounds()[0];
+            }
+            return argument instanceof ParameterizedType
+                    ? (Class<?>) ((ParameterizedType) argument).getRawType() : (Class<?>) argument;
+        }
+        return null;
+    }
+
     private TypeDescriptor resolveArgument(java.lang.reflect.Type argument) {
         if (argument instanceof Class<?>) return TypeDescriptor.of(((Class<?>) argument).getName());
         if (argument instanceof ParameterizedType) {
@@ -346,7 +384,7 @@ public final class Type {
                 ? java.util.Arrays.stream(((ParameterizedType) application).getActualTypeArguments())
                         .map(this::boundArgument).collect(java.util.stream.Collectors.toUnmodifiableList())
                 : List.of();
-        boolean interfaceOnly = !Mutable.class.isAssignableFrom(raw) && !Immutable.class.isAssignableFrom(raw);
+        boolean interfaceOnly = isInterfaceDeclaration(raw);
         return new Type(true, false, interfaceOnly, descriptor.getName(), raw, descriptor, arguments);
     }
 }

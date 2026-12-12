@@ -49,6 +49,9 @@ import $import;
  * <!-- vmf-end-model-doc -->
  *
  */
+#if($type.interfaceOnly)
+@${VMFPKG_INT}.InterfaceMetadata.Declaration(${type.typeName}.Builder.__VMF_${type.typeName}_Metadata.class)
+#end
 public interface $type.typeName extends ${VMFPKG}.VObject$type.immutableImplementsString, Cloneable, ${VMFPKG}.Immutable {
 #foreach( $prop in ${type.interface.properties} )
 
@@ -67,6 +70,8 @@ public interface $type.typeName extends ${VMFPKG}.VObject$type.immutableImplemen
   }
 
 #parse("${VMF_TEMPLATE_PATH}interface/builder.vm")
+#else
+#parse("${VMF_TEMPLATE_PATH}interface/interface-metadata.vm")
 #end##if type interface only
 
   /**

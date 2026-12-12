@@ -25,6 +25,7 @@ package eu.mihosoft.vmf.runtime.core;
 
 import eu.mihosoft.vmf.runtime.core.internal.VObjectInternal;
 import eu.mihosoft.vmf.runtime.core.internal.DeclaredClassNames;
+import eu.mihosoft.vmf.runtime.core.internal.InterfaceMetadata;
 import eu.mihosoft.vmf.runtime.core.internal.TypeMetadataProvider;
 import eu.mihosoft.vmf.runtime.core.internal.VObjectInternalModifiable;
 import vjavax.observer.Subscription;
@@ -45,8 +46,9 @@ public final class Property {
     private final VObjectInternal parent;
     private final int propertyId;
     private final String name;
-    private Type type;
-    private boolean staticOnly;
+    private final Type type;
+    private final boolean staticOnly;
+    private final InterfaceMetadata.Entry declaration;
 
     private static final int CLASS_CACHE_LIMIT = 64;
     private static final ClassValue<Map<String, Class<?>>> LOADED_PROPERTY_CLASSES = new ClassValue<>() {
@@ -66,8 +68,8 @@ public final class Property {
     }
 
     @SuppressWarnings("removal")
-    private Class<?> loadPropertyClass(String name) throws ClassNotFoundException {
-        Class<?> modelClass = parent.getClass();
+    private static Class<?> loadPropertyClass(Class<?> modelClass, String name) throws ClassNotFoundException {
+        if (isPrimitiveType(name)) return PRIMITIVES.get(name);
         ClassLoader loader = modelClass.getClassLoader();
         // An application-provided loader may attach behavior to loadClass().
         // Leave those lookups uncached, including when a security manager is installed.
@@ -94,22 +96,31 @@ public final class Property {
         return resolved;
     }
 
-    private Class<?> getClassObjectByName(String clsName) {
-        Class<?> result = clsName == null ? null : PRIMITIVES.get(clsName);
+    Property(Type owner, InterfaceMetadata.Entry declaration) {
+        this.parent = null;
+        this.propertyId = -1;
+        this.staticOnly = true;
+        this.declaration = declaration;
+        this.name = declaration.name;
 
-        if (result == null) {
-            try {
-                result = loadPropertyClass(clsName);
-            } catch (ClassNotFoundException e) {
-                e.printStackTrace();
-            }
+        TypeDescriptor declared = declaration.descriptor;
+        TypeDescriptor resolved = owner.bindPropertyType(declared);
+        Class<?> argument = owner.propertyArgumentClass(declaration.list
+                ? declared.getArguments().get(0).getName() : declared.getName());
+        boolean model = declaration.model || (argument != null && VObject.class.isAssignableFrom(argument));
+        try {
+            Class<?> javaClass = !declaration.list && argument != null ? argument
+                    : loadPropertyClass(owner.javaClass(), resolved.getName());
+            this.type = Type.propertyType(model, declaration.list, resolved.toString(), javaClass, resolved);
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException("Cannot resolve property type '" + resolved + "' for "
+                    + owner.getName() + "." + name, e);
         }
-
-        return result;
     }
 
     private Property(VObjectInternal parent, String name, boolean staticOnly) {
         this.parent = parent;
+        this.declaration = null;
         this.name = name;
         this.staticOnly = staticOnly;
         this.propertyId = parent._vmf_getPropertyIdByName(name);
@@ -136,11 +147,8 @@ public final class Property {
             TypeDescriptor descriptor = parent instanceof TypeMetadataProvider
                     ? ((TypeMetadataProvider) parent)._vmf_getPropertyTypeDescriptor(propertyId)
                     : TypeDescriptor.fromTypeName(typeName);
-            Class<?> javaClass = isPrimitiveType(typeName) ? getClassObjectByName(typeName)
-                    : loadPropertyClass(descriptor.getName());
-            boolean interfaceOnly = isModelType && !isListType && !Mutable.class.isAssignableFrom(javaClass)
-                    && !Immutable.class.isAssignableFrom(javaClass);
-            this.type = Type.propertyType(isModelType, isListType, interfaceOnly, typeName, javaClass, descriptor);
+            Class<?> javaClass = loadPropertyClass(parent.getClass(), descriptor.getName());
+            this.type = Type.propertyType(isModelType, isListType, typeName, javaClass, descriptor);
         } catch (ClassNotFoundException e) {
             throw new RuntimeException(
                     "Cannot load property type class of type '"
@@ -153,6 +161,7 @@ public final class Property {
 
     /** Cardinality and many-valued collection semantics declared by the model. */
     public Multiplicity getMultiplicity() {
+        if (declaration != null) return declaration.multiplicity;
         if (parent instanceof TypeMetadataProvider)
             return ((TypeMetadataProvider) parent)._vmf_getMultiplicity(propertyId);
         return TypeMetadataProvider.legacyMultiplicity(parent, propertyId);
@@ -160,6 +169,7 @@ public final class Property {
 
     /** Returns the immutable value constraints declared on this property, including inherited declarations. */
     public List<ValueConstraint> getConstraints() {
+        if (declaration != null) return declaration.constraints;
         if (parent instanceof TypeMetadataProvider)
             return ((TypeMetadataProvider) parent)._vmf_getValueConstraints(propertyId);
         return List.of();
@@ -283,6 +293,7 @@ public final class Property {
      * @return the list of annotations of this object
      */
     public List<Annotation> annotations() {
+        if (declaration != null) return declaration.annotations;
         return parent._vmf_getPropertyAnnotationsById(propertyId);
     }
 

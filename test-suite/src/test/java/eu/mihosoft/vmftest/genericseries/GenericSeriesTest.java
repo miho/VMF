@@ -25,6 +25,8 @@
 package eu.mihosoft.vmftest.genericseries;
 
 import eu.mihosoft.vcollections.VList;
+import eu.mihosoft.vmf.runtime.core.Type;
+import eu.mihosoft.vmf.runtime.core.TypeDescriptor;
 import eu.mihosoft.vmf.runtime.core.VObject;
 import org.junit.Rule;
 import org.junit.Test;
@@ -47,6 +49,57 @@ import static org.junit.Assert.*;
 
 public class GenericSeriesTest {
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
+
+    @Test
+    public void staticPropertiesResolveOpenForwardedAndIndependentApplications() {
+        var open = TypeDescriptor.parameter(SampleSeries.class.getName(), "T");
+        assertEquals(open, propertyType(SampleSeries.type(), "latest").getDescriptor());
+        var forwarded = NumericSeries.type().superTypes().get(0);
+        var number = TypeDescriptor.parameter(NumericSeries.class.getName(), "N");
+        assertEquals(number, propertyType(forwarded, "latest").getDescriptor());
+        assertEquals(List.of(number), propertyType(forwarded, "samples").getDescriptor().getArguments());
+
+        var doubles = TemperatureSeries.type().superTypes().get(0).superTypes().get(0);
+        var strings = StatusSeries.type().superTypes().get(0);
+        assertSame(doubles, doubles.reflect().type());
+        assertEquals(Double.class.getName(), propertyType(doubles, "latest").getName());
+        assertEquals(String.class.getName(), propertyType(strings, "latest").getName());
+        assertEquals(Double.class.getName(), propertyType(doubles, "samples").getElementTypeName().orElseThrow());
+        assertEquals(open, propertyType(SampleSeries.type(), "latest").getDescriptor());
+        var state = propertyType(StateSeries.type().superTypes().get(0), "latest");
+        assertTrue(state.isEnumType());
+        assertArrayEquals(Thread.State.values(), state.getEnumConstants());
+
+        var reversed = NamedPair.type().superTypes().get(0);
+        assertEquals(String.class.getName(), propertyType(reversed, "left").getName());
+        assertEquals(Integer.class.getName(), propertyType(reversed.superTypes().get(0), "right").getName());
+        var values = propertyType(NumericLookup.type().superTypes().get(0), "values");
+        assertTrue(values.isMapType());
+        assertEquals(propertyType(NumericLookup.type(), "values"), values);
+    }
+
+    @Test
+    public void staticModelBoundsAndCollectionFacadesMatchConcreteProperties() {
+        assertTrue(propertyType(Selection.type(), "current").isInterfaceOnly());
+        assertTrue(propertyType(Selection.type(), "owned").isModelType());
+        assertTrue(propertyType(Related.type(), "specific").isInterfaceOnly());
+        var selection = StationSelection.type().superTypes().get(0).superTypes().get(0);
+        for (String name : List.of("current", "owned", "queue", "favorites")) {
+            Type expected = propertyType(StationSelection.type(), name);
+            assertEquals(expected, propertyType(selection, name));
+            assertEquals(expected, propertyType(LocalSelection.type(), name));
+        }
+        assertEquals("name", selection.reflect().propertyByName("owned").orElseThrow()
+                .getKeyPropertyName().orElseThrow());
+        assertFalse(propertyType(selection, "current").isInterfaceOnly());
+        assertTrue(propertyType(selection, "queue").isReferenceSetType());
+        assertFalse(propertyType(selection, "queue").isListType());
+        assertTrue(propertyType(selection, "favorites").isModelType());
+    }
+
+    private static Type propertyType(Type owner, String name) {
+        return owner.reflect().propertyByName(name).orElseThrow().getType();
+    }
 
     @Test
     public void concreteTypesRetainIndependentScalarAndListBindings() {

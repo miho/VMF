@@ -230,6 +230,35 @@ interface Plant {
 
 ---
 
+## Inspecting an interface-only declaration in Java
+
+The `Identified` interface in the example above can describe its properties even
+when no concrete implementation exists. The same API works on a `Type` obtained
+from `reflect().allTypes()`.
+
+```java
+var declaration = Identified.type().reflect();
+var id = declaration.propertyMetadata().stream()
+        .filter(p -> p.getName().equals("id"))
+        .findFirst().orElseThrow();
+System.out.println(id.getTypeName());  // java.lang.String
+System.out.println(declaration.annotationByKey("vmf:type:id-property")
+        .orElseThrow().getValue());    // id
+```
+
+The result includes inherited properties in reflection order. Properties added
+by subtypes, such as `Plant.getVessels()`, stay on those subtypes. For a generic
+interface, the declaration retains its type parameters. A type reached through
+`superTypes()` resolves them using the supplied arguments.
+
+Use `propertyByName()` to inspect annotations, multiplicity and constraints.
+Reading or changing a value and registering a listener require an instance.
+`@InterfaceOnly` types still have no construction factory.
+
+Regenerate existing Java models with the updated VMF generator and use the matching
+runtime. Earlier generated interfaces lack the declaration table. Reflecting on
+one reports which type needs regeneration.
+
 ## Reserved `vmf:*` Reflection Annotations (`F3`)
 
 Every VMF target exposes annotations via one unified key/value model (`Annotation` in Java, `ModelAnnotation` in C#, `{ key, value }` in TypeScript, `ModelAnnotation(key, value)` in Python). User `@Annotation(key = ..., value = ...)` entries appear first; built-in VMF semantics are projected under the reserved `vmf:` prefix so tools, UI generators, serializers, and validators can inspect model metadata uniformly across languages without target-specific reflection hacks.
