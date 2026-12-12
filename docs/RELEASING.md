@@ -265,14 +265,16 @@ Once NuGet indexes the release, verify the indexed version against the same gene
 Replace the version below with the release being checked. The public check uses nuget.org alone.
 
 ```sh
-./gradlew :vmf:verifyPublishedCSharpRuntime '-PvmfPublishedVersion=0.5.0-preview.3'
+./gradlew :vmf:verifyPublishedCSharpRuntime '-PvmfPublishedVersion=0.5.0-preview.4'
 ```
 
 Generator [`72a71381`](https://github.com/miho/VMF/tree/72a71381) pairs with `0.5.0-preview.2`
 for per-format snapshot names, journal type aliases and default property keys. The
 [preview.3 generator](https://github.com/miho/VMF/tree/journal-demo-v0.5.0-preview.3) pairs with
-`0.5.0-preview.3` for opt-in journal wire property names in both directions. Include the generator revision
-with each runtime version in release notes.
+`0.5.0-preview.3` for opt-in journal wire property names in both directions.
+Generator [`62941ed0`](https://github.com/miho/VMF/tree/62941ed03fd4eb42bd1002a7c9272095e2c4a1a9) pairs with
+`0.5.0-preview.4` for [adjacent journal composition](change-journal.md#export-adjacent-segments).
+Include the generator revision with each runtime version in release notes.
 
 ### First-time registration on NuGet.org
 1. **NuGet.org account & organization:** Sign in at <https://www.nuget.org> as `miho` (Microsoft account with 2FA enabled); packages are owned by the `mihosoft` organization.

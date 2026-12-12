@@ -22,14 +22,14 @@ namespace has a static `ModelSnapshot` class for documents, reflection and copie
 
 ### Install the published preview
 
-Use the .NET 10 SDK. The tested pair is the [preview.3 generator](https://github.com/miho/VMF/tree/journal-demo-v0.5.0-preview.3)
-and [Mihosoft.Vmf.Runtime 0.5.0-preview.3](https://www.nuget.org/packages/Mihosoft.Vmf.Runtime/0.5.0-preview.3).
+Use the .NET 10 SDK. The tested pair is the [preview.4 generator](https://github.com/miho/VMF/tree/62941ed03fd4eb42bd1002a7c9272095e2c4a1a9)
+and [Mihosoft.Vmf.Runtime 0.5.0-preview.4](https://www.nuget.org/packages/Mihosoft.Vmf.Runtime/0.5.0-preview.4).
 The earlier preview.1 lacks the metadata API used by per-format `@WireName`.
 
 ```sh
 dotnet new console -n PanelDemo --no-restore --framework net10.0
 cd PanelDemo
-dotnet add package Mihosoft.Vmf.Runtime --version 0.5.0-preview.3
+dotnet add package Mihosoft.Vmf.Runtime --version 0.5.0-preview.4
 ```
 
 To discover the newest available preview, use `dotnet add package Mihosoft.Vmf.Runtime --prerelease`
@@ -158,6 +158,9 @@ model property names. To exchange Java journals recorded with `.withWireProperty
 This opt-in is available from `0.5.0-preview.3`. It resolves a journal override first, followed
 by the default wire name, legacy rename and model name. A JSON-only override has no effect on a journal.
 See the [binding example](../stable-ids-and-reflection.md#choosing-journal-keys).
+
+From `0.5.0-preview.4`, [export adjacent segments](../change-journal.md#export-adjacent-segments)
+with `JournalHistory<T>.Compose`. Supply the stable IDs that denote the same object across segments.
 
 ## Validation (L)
 
