@@ -20,20 +20,20 @@ sourceFiles...)` does the same. Each model namespace becomes one `Model.g.cs`: `
 becomes the namespace `Eu.Mihosoft.Vmf.Portable.Tree` in `Eu/Mihosoft/Vmf/Portable/Tree/Model.g.cs`. Each
 namespace has a static `ModelSnapshot` class for documents, reflection and copies.
 
-### Install the published preview
+<a id="install-the-published-preview"></a>
 
-Use the .NET 10 SDK. The tested pair is the [preview.4 generator](https://github.com/miho/VMF/tree/62941ed03fd4eb42bd1002a7c9272095e2c4a1a9)
-and [Mihosoft.Vmf.Runtime 0.5.0-preview.4](https://www.nuget.org/packages/Mihosoft.Vmf.Runtime/0.5.0-preview.4).
-The earlier preview.1 lacks the metadata API used by per-format `@WireName`.
+### Install the published runtime
+
+Use the .NET 10 SDK with the [VMF 0.5.0 generator](https://github.com/miho/VMF/tree/v0.5.0)
+and [Mihosoft.Vmf.Runtime 0.5.0](https://www.nuget.org/packages/Mihosoft.Vmf.Runtime/0.5.0).
 
 ```sh
 dotnet new console -n PanelDemo --no-restore --framework net10.0
 cd PanelDemo
-dotnet add package Mihosoft.Vmf.Runtime --version 0.5.0-preview.4
+dotnet add package Mihosoft.Vmf.Runtime --version 0.5.0
 ```
 
-To discover the newest available preview, use `dotnet add package Mihosoft.Vmf.Runtime --prerelease`
-instead of the pinned command. Copy the generated `Model.g.cs` into the project. With the
+Copy the generated `Model.g.cs` into the project. With the
 [Panel declarations](../../examples/journal-interop/src/main/vmf/probe/plant/vmfmodel/Panel.java),
 replace `Program.cs` with the following and run `dotnet run`.
 

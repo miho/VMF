@@ -18,8 +18,8 @@ documents.
 
 Generated code is an ES2022 module that imports the runtime as `@mihosoft/vmf-runtime` (`typescript-runtime/`).
 `./gradlew :vmf:packTypeScriptRuntime` packs it as `core/build/target-runtimes/mihosoft-vmf-runtime-<version>.tgz`, which
-`npm install` accepts. The [npm preview](https://www.npmjs.com/package/@mihosoft/vmf-runtime) predates the
-shared immutable reference fixes in this source tree. Use the local package with this generator.
+`npm install` accepts. With VMF 0.5.0, use `npm install --save-exact @mihosoft/vmf-runtime@0.5.0`.
+This version preserves shared immutable references across all four targets.
 
 Generated code and runtime belong to one VMF version. The generated classes call functions of the runtime that
 exist for them alone and change between versions: after updating VMF, generate the models again and use the

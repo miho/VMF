@@ -36,8 +36,8 @@ The model is in `examples/journal-interop/src/main/vmf/probe/plant/vmfmodel/Pane
 
 ```sh
 ./gradlew :vmf:verifyPackedCSharpRuntime
-./gradlew :vmf:verifyPublishedCSharpRuntime '-PvmfPublishedVersion=0.5.0-preview.3'
-./gradlew :vmf:journalDemoZip '-PvmfPublishedVersion=0.5.0-preview.3'
+./gradlew :vmf:verifyPublishedCSharpRuntime '-PvmfPublishedVersion=0.5.0'
+./gradlew :vmf:journalDemoZip '-PvmfPublishedVersion=0.5.0'
 ```
 
 The packed check restores a fresh .NET consumer with a byte-verified local VMF package and dependencies from nuget.org. The published check uses nuget.org alone. Both generate the same model from the current checkout. Both assert the journal type, existing edit, creation key, stable IDs, JSON names, replayed readings and checkpoint preservation in each direction.

@@ -8,7 +8,7 @@ plugins {
 
 ext.commonProps = new Properties()
 file(new File(projectDir.parentFile,"config/common.properties")).withInputStream { commonProps.load(it) }
-def vcollectionsVersion = '0.3.7-SNAPSHOT'
+def vcollectionsVersion = '0.3.7'
 
 apply plugin: 'java-library'
 apply from: 'gradle/publishing.gradle'

@@ -67,11 +67,18 @@ Checkout the tutorial projects: https://github.com/miho/VMF-Tutorials
 
 For Maven projects, see the [VMF Maven plugin guide](maven-plugin/README.md).
 
+VMF 0.5.0 generates Java, C#, TypeScript and Python models from the same declarations.
+Regenerate your models when upgrading and use the matching 0.5.0 runtime from
+[Maven Central](https://central.sonatype.com/artifact/eu.mihosoft.vmf/vmf-runtime/0.5.0),
+[NuGet](https://www.nuget.org/packages/Mihosoft.Vmf.Runtime/0.5.0),
+[npm](https://www.npmjs.com/package/@mihosoft/vmf-runtime/v/0.5.0) or
+[PyPI](https://pypi.org/project/mihosoft-vmf-runtime/0.5.0/).
+
 VMF comes with excellent Gradle support. Just add the plugin like so (get the latest version [here](https://plugins.gradle.org/plugin/eu.mihosoft.vmf)):
 
 ```gradle
 plugins {
-  id "eu.mihosoft.vmf" version "0.4.0"
+  id "eu.mihosoft.vmf" version "0.5.0"
 }
 ```
 

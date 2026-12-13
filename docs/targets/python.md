@@ -230,7 +230,7 @@ Mutable types declaring `@Id` (`str` or canonical UUID) serialize their declared
 target ID and omit synthetic `@vmf-id` (J7). `@WireName` JSON overrides (`format = WireName.JSON`) and default `@WireName` names are applied automatically. Strict JSON parsing rejects duplicate keys, trailing garbage,
 and non-canonical numbers, and round-trips full 64-bit signed integers exactly. Reference-aware snapshots
 preserve shared immutable instances and identify members of immutable reference sets (J2). Plain snapshots
-write every occurrence inline. With this source tree, pack the matching wheel as described above.
+write every occurrence inline. With VMF 0.5.0, use `pip install mihosoft-vmf-runtime==0.5.0`.
 The [0.5.0a1 preview](https://pypi.org/project/mihosoft-vmf-runtime/0.5.0a1/) predates this identity fix.
 
 ## Validation (L)

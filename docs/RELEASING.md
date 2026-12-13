@@ -290,9 +290,10 @@ Once NuGet indexes the release, verify the indexed version against the same gene
 Replace the version below with the release being checked. The public check uses nuget.org alone.
 
 ```sh
-./gradlew :vmf:verifyPublishedCSharpRuntime '-PvmfPublishedVersion=0.5.0-preview.4'
+./gradlew :vmf:verifyPublishedCSharpRuntime '-PvmfPublishedVersion=0.5.0'
 ```
 
+The [0.5.0 generator](https://github.com/miho/VMF/tree/v0.5.0) pairs with the 0.5.0 runtime in each registry.
 Generator [`72a71381`](https://github.com/miho/VMF/tree/72a71381) pairs with `0.5.0-preview.2`
 for per-format snapshot names, journal type aliases and default property keys. The
 [preview.3 generator](https://github.com/miho/VMF/tree/journal-demo-v0.5.0-preview.3) pairs with

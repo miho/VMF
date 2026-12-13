@@ -4,17 +4,15 @@ Official runtime library from [VMF (`github.com/miho/VMF`)](https://github.com/m
 
 ## Installation
 
-Use the .NET 10 SDK. This example pins the public preview paired with
-[VMF generator for preview.4](https://github.com/miho/VMF/tree/62941ed03fd4eb42bd1002a7c9272095e2c4a1a9).
+Use the .NET 10 SDK and the [VMF 0.5.0 generator](https://github.com/miho/VMF/tree/v0.5.0).
 
 ```sh
 dotnet new console -n PanelDemo --no-restore --framework net10.0
 cd PanelDemo
-dotnet add package Mihosoft.Vmf.Runtime --version 0.5.0-preview.4
+dotnet add package Mihosoft.Vmf.Runtime --version 0.5.0
 ```
 
-Use `dotnet add package Mihosoft.Vmf.Runtime --prerelease` to discover the latest preview. Copy your
-generated `Model.g.cs` into the project. The [C# quickstart](https://github.com/miho/VMF/blob/main/docs/targets/csharp.md#install-the-published-preview)
+Copy your generated `Model.g.cs` into the project. The [C# quickstart](https://github.com/miho/VMF/blob/v0.5.0/docs/targets/csharp.md#install-the-published-runtime)
 includes a runnable example. Regenerate the model when declarations or the generator change and match the
 runtime to the generator revision.
 
