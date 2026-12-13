@@ -141,7 +141,7 @@ plugin required by the file is missing, loading reports its type name.
 
 ### Snapshots
 
-Between releases, `main` is published as `-SNAPSHOT` (e.g. `0.5.0-SNAPSHOT`) to the Maven Central snapshot repository. To use it, add the repository for plugins (`settings.gradle`) and, for other VMF artifacts such as `vmf-jackson`, for dependencies:
+Development builds of `main` use the `-SNAPSHOT` suffix. Once a build is published, add the Maven Central snapshot repository for plugins in `settings.gradle` and for dependencies such as `vmf-jackson` in `build.gradle`. The examples below use `0.5.1-SNAPSHOT`.
 
 ```gradle
 // settings.gradle
@@ -160,7 +160,7 @@ pluginManagement {
 ```gradle
 // build.gradle
 plugins {
-  id "eu.mihosoft.vmf" version "0.5.0-SNAPSHOT"
+  id "eu.mihosoft.vmf" version "0.5.1-SNAPSHOT"
 }
 
 repositories {
