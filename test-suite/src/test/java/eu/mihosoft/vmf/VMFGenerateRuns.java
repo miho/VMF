@@ -138,6 +138,9 @@ public class VMFGenerateRuns extends VMFTestShell {
                 "    public boolean constructorCalled() {\n" +
                 "        return this.constructorCalled;\n" +
                 "    }\n" +
+                "    public int[] combine(java.util.UUID[] keys, int[]... rows) {\n" +
+                "        return new int[] {keys.length, rows.length, rows[1][0]};\n" +
+                "    }\n" +
                 "}\n");
         try {
             setUp(DelegationTestClass.class);
@@ -148,6 +151,8 @@ public class VMFGenerateRuns extends VMFTestShell {
         }
 
         assertResult("aDelegationTestClass.constructorCalled()", true);
+        assertResult("aDelegationTestClass.combine([java.util.UUID.randomUUID()] as java.util.UUID[], "
+                + "[7] as int[], [9] as int[]).toList()", java.util.List.of(1, 2, 9));
         runScript("aDelegationTestClass.setName(\"Father\")");
         assertResult("aDelegationTestClass.nameStartsWith(\"F\")", true);
         assertResult("aDelegationTestClass.nameStartsWith(\"G\")", false);

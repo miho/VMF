@@ -257,6 +257,7 @@ public class ModelType {
                 if (m.getName().startsWith("get")
                     || (m.getName().startsWith("is")
                     && Objects.equals(m.getReturnType(), boolean.class))) {
+                    checkGetterName(m);
                     list.add(m);
                 }
             }
@@ -405,6 +406,22 @@ public class ModelType {
             Collections.sort(properties, (p1, p2) -> p1.getCustomOrderIndex().compareTo(p2.getCustomOrderIndex()));
         } else {
             Collections.sort(properties, (p1, p2) -> p1.getName().compareTo(p2.getName()));
+        }
+    }
+
+    // Older declarations such as getchildren() already generate getChildren(). Keep them usable.
+    private static void checkGetterName(Method method) {
+        String name = method.getName();
+        int prefix = name.startsWith("is") ? 2 : 3;
+        if (name.length() == prefix) {
+            throw new IllegalArgumentException("Missing property name in " + method);
+        }
+        if (Character.isLowerCase(name.codePointAt(prefix))) {
+            String expected = name.substring(0, prefix) + name.substring(prefix, prefix + 1).toUpperCase(Locale.ROOT)
+                    + name.substring(prefix + 1);
+            java.util.logging.Logger.getLogger(ModelType.class.getName()).warning(
+                    "Property getter " + method.getDeclaringClass().getName() + "." + name
+                            + "() should be named " + expected + "()");
         }
     }
 

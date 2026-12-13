@@ -36,4 +36,7 @@ public interface DelegationTestClass {
 
     @DelegateTo(className = "eu.mihosoft.vmftests.delegationtest.MyBehavior")
     boolean constructorCalled();
+
+    @DelegateTo(className = "eu.mihosoft.vmftests.delegationtest.MyBehavior")
+    int[] combine(java.util.UUID[] keys, int[]... rows);
 }

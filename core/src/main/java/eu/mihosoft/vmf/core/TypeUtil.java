@@ -68,18 +68,7 @@ public final class TypeUtil {
             }
         } else if (cls.isArray()) {
             if(delegated) {
-                Class<?> containedClazz = cls.getComponentType();
-                typeName = containedClazz.getSimpleName();
-
-                packageName = model.
-                        convertModelPackageToDestination(containedClazz.getSimpleName(),
-                                TypeUtil.getPackageName(containedClazz));
-                if(vararg) {
-                    typeName +="...";
-                } else {
-                    typeName +="[]";
-                }
-                packageName = "";
+                return getTypeAsString(model, cls.getComponentType(), true, false) + (vararg ? "..." : "[]");
             } else {
                 Class<?> containedClazz = cls.getComponentType();
                 typeName = "VList<" + ModelType.primitiveToBoxedType(
@@ -173,13 +162,7 @@ public final class TypeUtil {
 
                 genericTypeName = containedClazz.getSimpleName();
             } else {
-                Class<?> containedClazz = propClass.getComponentType();
-                typeName =
-                        model.convertModelTypeToDestination(containedClazz) + "[]";
-                packageName = "";
-                genericPackageName = model.
-                        convertModelPackageToDestination(containedClazz.getSimpleName(),
-                                TypeUtil.getPackageName(containedClazz));
+                return getTypeAsString(model, propClass, true, false);
             }
         } else {
             typeName = propClass.getSimpleName();

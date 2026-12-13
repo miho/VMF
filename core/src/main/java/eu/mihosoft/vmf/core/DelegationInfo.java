@@ -110,10 +110,11 @@ public class DelegationInfo {
         List<String> paramNames = new ArrayList<>(m.getParameters().length);
 
         boolean delegated = !m.getName().startsWith("get") && !m.getName().startsWith("is");
-        boolean varargs   = m.isVarArgs();
-
-        for(Parameter p : m.getParameters()) {
-            paramTypes.add(TypeUtil.getTypeAsString(model,p.getType(),delegated,varargs));
+        Parameter[] parameters = m.getParameters();
+        for (int i = 0; i < parameters.length; i++) {
+            Parameter p = parameters[i];
+            boolean vararg = m.isVarArgs() && i == parameters.length - 1;
+            paramTypes.add(TypeUtil.getTypeAsString(model, p.getType(), delegated, vararg));
             paramNames.add(p.getName());
         }
 

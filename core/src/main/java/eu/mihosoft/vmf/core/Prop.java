@@ -975,6 +975,18 @@ public class Prop {
         // containment
         Container container = relationshipAnnotation(Container.class);
         Contains contained = isKeyed() ? keyedContainment : referenceSet ? uniqueContainment : relationshipAnnotation(Contains.class);
+        if (container != null && contained != null) {
+            throw GenericModelTypes.unsupportedProperty(getterMethod, "cannot declare both @Container and @Contains");
+        }
+        if (container != null && isCollectionType()) {
+            throw GenericModelTypes.unsupportedProperty(getterMethod, "@Container must refer to a single parent");
+        }
+        // A legacy interface-only declaration can be replaced on every concrete path.
+        // Target validation checks whether any such property actually becomes storage.
+        if ((container != null || contained != null) && !parent.isInterfaceOnly() && getRelationshipTarget() == null) {
+            throw GenericModelTypes.unsupportedProperty(getterMethod,
+                    (container != null ? "@Container" : "@Contains") + " requires a model type");
+        }
 
         if (container != null) {
 
@@ -1254,6 +1266,11 @@ public class Prop {
         ModelType target = getRelationshipTarget();
         if (target == null) return;
         Prop inverse = isCrossRefProperty() ? getReferenceInfo().getOpposite() : getContainmentInfo().getOpposite();
+        if (isContainmentProperty() && inverse != null
+                && !(isContainer() ? inverse.isContained() : inverse.isContainer())) {
+            throw GenericModelTypes.unsupportedProperty(getterMethod, "opposite " + inverse.getterMethod
+                    + " must declare " + (isContainer() ? "@Contains" : "@Container"));
+        }
         if (genericParameter == null && (inverse == null || inverse.genericParameter == null)) return;
         if (target.isImmutable() && (isContainmentProperty() || inverse != null)) {
             throw GenericModelTypes.unsupportedProperty(getterMethod, "immutable target " + target.getFullTypeName()
