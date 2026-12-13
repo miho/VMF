@@ -79,6 +79,7 @@ final class ExternalValueConformance {
             }
             checkRejectedValues(start);
             verifyBoundedIds(directory, "java", true);
+            verifyReleasedJournals(Path.of(args[2]), directory.resolve("java-bounded-checkpoint.json"));
             verifyGenericIds(directory, true);
             System.out.println("Java recorded and replayed UUID values in JSON, XML, and YAML journals.");
         } else if (args[0].equals("read")) {
@@ -92,6 +93,26 @@ final class ExternalValueConformance {
         } else {
             throw new IllegalArgumentException("Expected write or read");
         }
+    }
+
+    private static void verifyReleasedJournals(Path fixtures, Path baseline) throws Exception {
+        var validator = ModelValidator.builder().build();
+        for (var format : FORMATS) {
+            var file = fixtures.resolve("uuid-list." + format.name().toLowerCase(Locale.ROOT));
+            var wire = Files.readString(file);
+            try {
+                VMFJournalCodec.read(wire, format);
+                throw new AssertionError("Normal reads must reject the old V2 envelope");
+            } catch (java.io.IOException expected) {
+                check(expected.getMessage().contains("version 2"), "Only the version should prevent ordinary loading");
+            }
+            var migrated = VMFJournalCodec.importV04(wire, format);
+            var current = VMFJournalCodec.read(VMFJournalCodec.write(migrated, format), format);
+            var checkpoint = plainMapper(VMFDocumentFormat.JSON).readValue(baseline.toFile(), BoundedExternalIds.class);
+            checkBoundedIds(JournalReplayer.replay(checkpoint, BOUNDED_BINDING, BOUNDED_CHECKPOINT, current), validator);
+            check(checkpoint.getIds().size() == 1, "Migrated replay preserves checkpoint");
+        }
+        System.out.println("Java migrated and replayed released 0.4.0 UUID journals in JSON, XML and YAML.");
     }
 
     private static void verifyBoundedIds(Path directory, String author, boolean write) throws Exception {

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<vmf-journal>
+  <version>2</version>
+  <model>
+    <id>conformance.bounded-external-ids</id>
+    <version>1</version>
+  </model>
+  <root>root</root>
+  <base>
+    <checkpoint>ids-start</checkpoint>
+    <sequence>0</sequence>
+  </base>
+  <transactions>
+    <transaction>
+      <sequence>1</sequence>
+      <operations>
+        <operation>
+          <kind>LIST_ADD</kind>
+          <target>root</target>
+          <property>ids</property>
+          <indices>
+            <index>1</index>
+            <index>2</index>
+          </indices>
+          <before></before>
+          <after>
+            <value>
+              <kind>EXTERNAL</kind>
+              <text>980e13c6-84a0-49d6-821d-737269635aef</text>
+              <codec>java.uuid/v1</codec>
+            </value>
+            <value>
+              <kind>EXTERNAL</kind>
+              <text>980e13c6-84a0-49d6-821d-737269635aef</text>
+              <codec>java.uuid/v1</codec>
+            </value>
+          </after>
+          <created></created>
+        </operation>
+      </operations>
+    </transaction>
+  </transactions>
+</vmf-journal>

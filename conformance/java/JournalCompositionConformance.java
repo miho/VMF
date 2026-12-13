@@ -39,6 +39,11 @@ final class JournalCompositionConformance {
                     Path file = directory.resolve(name + "." + format.name().toLowerCase(Locale.ROOT));
                     if (write) Files.writeString(file, VMFJournalCodec.write(journal, format));
                     verify(VMFJournalCodec.read(Files.readString(file), format), binding, wire, base);
+                    // Fixed outputs from the published clients catch coordinated writer/reader drift.
+                    if (write && base == 0 && args.length > 2) {
+                        String fixture = (wire ? "java-wire-0." : "csharp-model-0.") + format.name().toLowerCase(Locale.ROOT);
+                        verify(VMFJournalCodec.read(Files.readString(Path.of(args[2], fixture)), format), binding, wire, 0);
+                    }
                 }
             }
         }

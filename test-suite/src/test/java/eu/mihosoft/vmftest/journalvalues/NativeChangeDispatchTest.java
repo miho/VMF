@@ -40,6 +40,36 @@ public class NativeChangeDispatchTest {
     private static final UUID SECOND = UUID.fromString("00000000-0000-0000-0000-000000000002");
 
     @Test
+    public void stoppingInsideDeliveryPublishesOnlyPreviouslyRecordedEdits() {
+        var entry = ArchiveEntry.newInstance();
+        var changes = entry.vmf().changes();
+        var local = changes.addListener(change -> {
+            if (SECOND.equals(change.propertyChange().orElseThrow().newValue())) {
+                changes.stop();
+                entry.setSourceId(null);
+            }
+        }, false);
+        List<Object> recursive = new ArrayList<>();
+        var subscription = changes.addListener(change ->
+                recursive.add(change.propertyChange().orElseThrow().newValue()));
+        try {
+            changes.start();
+            entry.setSourceId(FIRST);
+            entry.setSourceId(SECOND);
+            assertEquals(java.util.Arrays.asList(FIRST, null, SECOND), recursive);
+            assertEquals(1, changes.all().size());
+            assertEquals(1, changes.transactions().size());
+            var replay = ArchiveEntry.newInstance();
+            changes.transactions().get(0).changes().forEach(change -> change.apply(replay));
+            assertEquals(FIRST, replay.getSourceId());
+        } finally {
+            local.unsubscribe();
+            subscription.unsubscribe();
+            changes.stop();
+        }
+    }
+
+    @Test
     public void mixedScopesRecordEachMutationOnceWhenTheLocalObserversReenterAndThrow() {
         var entry = ArchiveEntry.newInstance();
         entry.setSourceId(FIRST);

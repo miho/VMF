@@ -1,0 +1,80 @@
+---
+format: "vmf-journal"
+version: 1
+model:
+  id: "Rack"
+  version: 1
+root: "station"
+base:
+  checkpoint: "c0"
+  sequence: 0
+transactions:
+- sequence: 1
+  operations:
+  - kind: "LIST_ADD"
+    target: "station"
+    property: "channels"
+    indices:
+    - 0
+    before: []
+    after:
+    - kind: "REFERENCE"
+      text: "b"
+    created:
+    - id: "b"
+      type: "meter-v1"
+      properties:
+        reading:
+        - kind: "DOUBLE"
+          text: "0x1.4p1"
+        serial:
+        - kind: "STRING"
+          text: "b"
+- sequence: 2
+  operations:
+  - kind: "SET"
+    target: "b"
+    property: "reading"
+    indices: []
+    before:
+    - kind: "DOUBLE"
+      text: "0x1.4p1"
+    after:
+    - kind: "DOUBLE"
+      text: "0x1.ep1"
+    created: []
+- sequence: 3
+  operations:
+  - kind: "LIST_REMOVE"
+    target: "station"
+    property: "channels"
+    indices:
+    - 0
+    before:
+    - kind: "REFERENCE"
+      text: "b"
+    after: []
+    created: []
+- sequence: 4
+  operations:
+  - kind: "SET"
+    target: "b"
+    property: "reading"
+    indices: []
+    before:
+    - kind: "DOUBLE"
+      text: "0x1.ep1"
+    after:
+    - kind: "DOUBLE"
+      text: "0x1.7p2"
+    created: []
+  - kind: "LIST_ADD"
+    target: "station"
+    property: "channels"
+    indices:
+    - 0
+    before: []
+    after:
+    - kind: "REFERENCE"
+      text: "b"
+    created: []

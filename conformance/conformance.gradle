@@ -526,7 +526,7 @@ verifyExchange('Collections', 'CollectionConformance', 'collections', 'VMF_CONFO
         'fixtures/scalar-collections.json')
 verifyExchange('Journal', 'JournalConformance', 'journal', 'VMF_CONFORMANCE_JOURNAL', null)
 verifyExchange('JournalComposition', 'JournalCompositionConformance', 'journal-composition',
-        'VMF_CONFORMANCE_JOURNAL_COMPOSITION', null)
+        'VMF_CONFORMANCE_JOURNAL_COMPOSITION', 'fixtures/journal-preview4')
 verifyExchange('Defaults', 'DefaultConformance', 'defaults', 'VMF_CONFORMANCE_DEFAULTS', null)
 verifyExchange('CollectionDefaults', 'collectiondefaults.CollectionDefaultConformance', 'collection-defaults',
         'VMF_CONFORMANCE_COLLECTION_DEFAULTS', null)
@@ -566,7 +566,7 @@ verifyExchange('ModelSummaries', 'modelsummaries.ModelSummaryConformance', 'mode
         'VMF_CONFORMANCE_MODEL_SUMMARIES', null)
 verifyExchange('Traits', 'TraitConformance', 'getter-only-traits', 'VMF_CONFORMANCE_TRAITS', null)
 verifyExchange('ExternalJournal', 'externalcheck.ExternalValueConformance', 'external-journal',
-        'VMF_CONFORMANCE_EXTERNAL_JOURNAL', null)
+        'VMF_CONFORMANCE_EXTERNAL_JOURNAL', 'fixtures/journal-0.4.0')
 verifyExchange('ExternalBinding', 'ExternalBindingConformance', 'external-binding',
         'VMF_CONFORMANCE_EXTERNAL_TYPE', null)
 verifyExchange('Opposites', 'ReciprocalConformance', 'reciprocal', 'VMF_CONFORMANCE_RECIPROCAL', null)

@@ -1,0 +1,43 @@
+{
+  "format" : "vmf-journal",
+  "version" : 2,
+  "model" : {
+    "id" : "conformance.bounded-external-ids",
+    "version" : 1
+  },
+  "root" : "root",
+  "base" : {
+    "checkpoint" : "ids-start",
+    "sequence" : 0
+  },
+  "transactions" : [
+    {
+      "sequence" : 1,
+      "operations" : [
+        {
+          "kind" : "LIST_ADD",
+          "target" : "root",
+          "property" : "ids",
+          "indices" : [
+            1,
+            2
+          ],
+          "before" : [ ],
+          "after" : [
+            {
+              "kind" : "EXTERNAL",
+              "text" : "980e13c6-84a0-49d6-821d-737269635aef",
+              "codec" : "java.uuid/v1"
+            },
+            {
+              "kind" : "EXTERNAL",
+              "text" : "980e13c6-84a0-49d6-821d-737269635aef",
+              "codec" : "java.uuid/v1"
+            }
+          ],
+          "created" : [ ]
+        }
+      ]
+    }
+  ]
+}

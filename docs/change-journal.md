@@ -7,6 +7,14 @@ version. Readers reject other envelope versions, including `2` through `6`
 from earlier previews. Once the format is stable, each supported version
 will keep its own reader and writer so newer releases can read old journals.
 
+For JSON, YAML or XML written by **VMF 0.4.0**, Java provides an explicit migration path.
+Call `VMFJournalCodec.importV04(document, format)` on a copy. The importer accepts the scalar and list
+records emitted by that release, including version 2 for registered external values such as UUIDs.
+Replay the result against the original checkpoint with the same model binding and codecs. Verify the
+result before persisting a new document with `VMFJournalCodec.write`. Keep the original until the migrated
+copy has replayed successfully. Ordinary reads remain strict, and editing a version number alone bypasses
+the compatibility checks.
+
 `JournalRecorder` captures native VMF changes as immutable records. `VMFJournalCodec` writes and reads those records in JSON, YAML, and XML (and `VMFJacksonModule` also serializes/deserializes `ChangeJournal` directly via `ObjectMapper`, `YAMLMapper`, and `XmlMapper`). `JournalReplayer` resolves IDs in a copy of a checkpoint and returns the replayed root.
 
 ### Zero-boilerplate binding with `@Id`
@@ -124,6 +132,12 @@ target-specific detail; see [Collection callback order](observing-models.md#coll
 For a modeled or direct callback that opens a recorder during delivery: an already registered recorder relay sees
 subsequent edits; a portable recorder opened inside a callback takes its checkpoint from the committed state visible in
 that callback and records only later commits.
+
+In Java and C#, stopping native recording inside its own scalar callback publishes only the history
+already recorded. The triggering edit is still pending and stays outside that transaction. Live listeners
+can still see it. Stop after the setter returns to include it. During a portable recording, let the
+recorder own the lifecycle. If a callback stops native recording and leaves history incomplete,
+`finish()` or `Finish()` rejects the journal.
 
 For a reciprocal list edit, a recorder opened inside a source or inverse
 callback starts from the graph visible in that callback. When both ends

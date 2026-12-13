@@ -468,6 +468,25 @@ class JournalTest {
     }
 
     @Test
+    void migrationOnlyAcceptsReleasedScalarAndListRecords() throws IOException {
+        var old = new ChangeJournal("document", 1, "root", CHECKPOINT, 0, List.of());
+        var current = new ChangeJournal("document", 1, "root", CHECKPOINT, 0,
+                List.of(new ChangeJournal.Frame(1, List.of(ChangeJournal.Operation.mapEdit(
+                        "root", "counts", Map.of(), Map.of("a", new Value(ValueKind.INT, "1")))))));
+        for (var format : VMFDocumentFormat.values()) {
+            String wire = VMFJournalCodec.write(old, format);
+            assertEquals(wire, VMFJournalCodec.write(VMFJournalCodec.importV04(wire, format), format));
+            String unsupported = VMFJournalCodec.write(current, format);
+            assertThrows(IOException.class, () -> VMFJournalCodec.importV04(unsupported, format));
+        }
+        var envelope = (ObjectNode) new ObjectMapper().readTree(VMFJournalCodec.write(old));
+        for (int version : List.of(0, 2, 3, 4, 5, 6, 7)) {
+            envelope.put("version", version);
+            assertThrows(IOException.class, () -> VMFJournalCodec.importV04(envelope.toString(), VMFDocumentFormat.JSON));
+        }
+    }
+
+    @Test
     void preservesOpaqueExternalValuesAndValidatesTheirWireShape() throws Exception {
         Value external = Value.external("example.quantity.v1", "5\u00a0mm\nlength");
         var operation = new ChangeJournal.Operation(Kind.SET, "document", "length", List.of(),
@@ -478,6 +497,7 @@ class JournalTest {
 
         var decoded = VMFJournalCodec.read(json);
         assertEquals(external, decoded.transactions().get(0).operations().get(0).after().get(0));
+        assertThrows(IOException.class, () -> VMFJournalCodec.importV04(json, VMFDocumentFormat.JSON));
         assertEquals(json, VMFJournalCodec.write(decoded));
 
         var envelope = (ObjectNode) new ObjectMapper().readTree(json);

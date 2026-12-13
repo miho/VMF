@@ -146,6 +146,29 @@ VMF pins the released VCollections version in `runtime/build.gradle`. When VMF
 requires a new VCollections fix, release VCollections first and update
 `vcollectionsVersion` before releasing VMF.
 
+### Verifying a 0.5 release candidate
+
+Use the [portable contract](../conformance/portable/CONTRACT.md#modules) to decide which results must agree.
+One set of model declarations generates all four targets. Compare identity, graph edits, validation,
+events and history after a peer loads JSON. Native equality follows each language's documented rules.
+The [Java and C# suite](../conformance/README.md) additionally checks XML, YAML and portable journals.
+The journal grammar remains a [feature preview](change-journal.md), including in a stable VMF build.
+
+1. Run the clean Java build using `build-and-test-all.bat` or `sh ./build-and-test-all.sh`.
+2. Resolve the proposed VCollections artifact and set `VMF_CONFORMANCE_PREPARED_MEMBERSHIP=1` for the
+   Java and C# suite. The strict check requires both map and set preparation hooks. The ordinary suite
+   alone can pass with earlier snapshots that lack these hooks.
+3. Run `./gradlew :vmf:verifyPortableContract :vmf:verifyCSharpConformance :vmf:verifyPythonWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonStockModels checkPerformanceTargets`.
+   The Python workshop includes the TypeScript workshop. Check both the per-language results and the
+   [cross-language JSON reads](../conformance/portable/README.md#running).
+4. Run the [local performance comparison](../test-suite/PERFORMANCE.md) on an idle machine with
+   the original baselines. `checkPerformanceTargets` verifies correctness only. Compare a known
+   control in the same environment before interpreting a timing failure.
+5. Test the packaged runtimes with newly generated models, including JSON documents containing
+   shared immutable values. Check the staged dependency metadata again after pinning VCollections.
+
+### Publishing a release
+
 1. **Git** (on `main`, after `sh ./build-and-test-all.sh` and multi-target verification are green):
    - set `publication.version=X` in `config/common.properties`, `"version": "X"` in `typescript-runtime/package.json`,
      and the matching PEP 440 version in `python-runtime/pyproject.toml` and `python-runtime/src/vmf_runtime/__init__.py`;

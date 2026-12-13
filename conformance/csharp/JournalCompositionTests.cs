@@ -66,6 +66,18 @@ public sealed class JournalCompositionTests
         }
     }
 
+    [Theory]
+    [InlineData("csharp-model-0", false)]
+    [InlineData("java-wire-0", true)]
+    public void ReplaysPublishedPreview4Documents(string name, bool wire)
+    {
+        string prefix = Path.Combine(AppContext.BaseDirectory, "fixtures", "journal-preview4", name);
+        var binding = wire ? Model.WithWirePropertyNames() : Model;
+        Verify(JournalJson.Read(File.ReadAllText(prefix + ".json")), binding, wire, 0);
+        Verify(JournalYaml.Read(File.ReadAllText(prefix + ".yaml")), binding, wire, 0);
+        Verify(JournalXml.Read(File.ReadAllText(prefix + ".xml")), binding, wire, 0);
+    }
+
     private static void Verify(ChangeJournal journal, JournalBinding binding, bool wire, int start)
     {
         Assert.Equal(start, journal.BaseSequence);

@@ -95,6 +95,19 @@ public class ObserverOrderTests
         recording.History.Select(change => Assert.IsType<string>(change.NewValue));
 
     [Fact]
+    public void NativeStopDuringScalarDeliveryCannotProduceAPartialPortableJournal()
+    {
+        var root = new ArchiveNode { Name = "initial" };
+        var binding = new JournalBinding("conformance.observer-order", 1, _ => "root");
+        using var local = root.VmfChanges.AddLocalListener(_ => root.VmfChanges.Stop());
+        using var recorder = JournalRecorder<ArchiveNode>.Start(root, ModelSnapshot.Registry, binding, "initial", 0);
+        root.Name = "committed";
+        Assert.Empty(root.VmfChanges.History);
+        Assert.Throws<InvalidOperationException>(() => recorder.Finish());
+        Assert.Equal("committed", root.Name);
+    }
+
+    [Fact]
     public void APortableFrameCannotPublishWhileAScalarEditAwaitsItsRecordingRelay()
     {
         var root = new ArchiveNode { Name = "root" };

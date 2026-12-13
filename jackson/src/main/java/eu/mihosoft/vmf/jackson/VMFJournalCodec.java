@@ -216,6 +216,62 @@ public final class VMFJournalCodec {
      * @throws IOException when the document or journal contents are invalid or unsupported
      */
     public static ChangeJournal read(String document, VMFDocumentFormat format) throws IOException {
+        return readEnvelope(parse(document, format));
+    }
+
+    /**
+     * Imports a journal produced by VMF 0.4.0. That release used envelope version 2
+     * for external values and version 1 otherwise. Only its scalar and list grammar
+     * is accepted. Replay against the original checkpoint before saving a migrated copy.
+     * The ordinary reader continues to require the current envelope version.
+     * @param document the complete 0.4.0 journal
+     * @param format the document format
+     * @return the journal in the current record representation
+     * @throws IOException if the input is outside the 0.4.0 wire grammar
+     */
+    public static ChangeJournal importV04(String document, VMFDocumentFormat format) throws IOException {
+        ObjectNode envelope = parse(document, format);
+        int version = integer(envelope.get("version"), "$.version");
+        if (version != 1 && version != 2) throw invalid("$.version", "unsupported 0.4.0 journal version " + version);
+        ChangeJournal journal = readEnvelope(envelope, version);
+        boolean external = false;
+        for (Frame frame : journal.transactions()) {
+            for (Operation op : frame.operations()) {
+                switch (op.kind()) {
+                    case SET: case LIST_ADD: case LIST_REMOVE: case LIST_SET: break;
+                    default: throw invalid("$.transactions", "unsupported 0.4.0 operation " + op.kind());
+                }
+                external |= checkV04Values(op.before());
+                external |= checkV04Values(op.after());
+                for (Creation creation : op.created()) {
+                    if (!creation.mapProperties().isEmpty() || !creation.typedMapProperties().isEmpty()
+                            || !creation.setProperties().isEmpty()) {
+                        throw invalid("$.transactions", "0.4.0 creations cannot contain maps or sets");
+                    }
+                    for (List<Value> values : creation.properties().values()) external |= checkV04Values(values);
+                }
+            }
+        }
+        if (external != (version == 2)) {
+            throw invalid("$.version", "0.4.0 writes version 2 exactly when external values occur");
+        }
+        return journal;
+    }
+
+    private static boolean checkV04Values(List<Value> values) throws IOException {
+        boolean external = false;
+        for (Value value : values) {
+            switch (value.kind()) {
+                case NULL: case REFERENCE: case STRING: case BOOLEAN: case BYTE: case SHORT:
+                case INT: case LONG: case FLOAT: case DOUBLE: case CHAR: break;
+                case EXTERNAL: external = true; break;
+                default: throw invalid("$.transactions", "unsupported 0.4.0 value " + value.kind());
+            }
+        }
+        return external;
+    }
+
+    private static ObjectNode parse(String document, VMFDocumentFormat format) throws IOException {
         Objects.requireNonNull(format, "format");
         if (document == null) throw invalid("$", "expected journal " + format);
         JsonNode tree;
@@ -225,14 +281,18 @@ public final class VMFJournalCodec {
             case XML: tree = VMFJournalXml.read(document); break;
             default: throw new AssertionError(format);
         }
-        return readEnvelope(object(tree, "$"));
+        return object(tree, "$");
     }
 
     private static ChangeJournal readEnvelope(ObjectNode envelope) throws IOException {
+        return readEnvelope(envelope, ChangeJournal.VERSION);
+    }
+
+    private static ChangeJournal readEnvelope(ObjectNode envelope, int expectedVersion) throws IOException {
         String format = text(envelope.get("format"), "$.format");
         if (!ChangeJournal.FORMAT.equals(format)) throw invalid("$.format", "unsupported journal format " + format);
         int version = integer(envelope.get("version"), "$.version");
-        if (version != ChangeJournal.VERSION) {
+        if (version != expectedVersion) {
             throw invalid("$.version", "unsupported journal version " + version);
         }
         fields(envelope, "$", ENVELOPE_FIELDS);

@@ -79,5 +79,6 @@
     <Compile Include="../covariance-csharp/*.cs" />
     <Compile Include="../build/generated/stock-csharp/**/*.cs" />
     <None Include="../fixtures/*" Link="fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/journal-preview4/*" Link="fixtures/journal-preview4/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

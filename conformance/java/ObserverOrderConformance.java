@@ -44,6 +44,7 @@ final class ObserverOrderConformance {
         checkSubscriptionDuringInverse(false);
         checkSubscriptionDuringInverse(true);
         checkReentrantRecording();
+        checkStopDuringPortableRecording();
         checkPublicationWhileScalarRelayIsPending();
         for (var action : RecordingAction.values()) {
             checkRecordingLifecycle(action, false, false);
@@ -208,6 +209,31 @@ final class ObserverOrderConformance {
             for (var item : added) {
                 if (item != null) item.unsubscribe();
             }
+        }
+    }
+
+    private static void checkStopDuringPortableRecording() {
+        var root = namedNode("initial");
+        var binding = new JournalBinding() {
+            @Override public String modelId() { return "conformance.observer-order"; }
+            @Override public int modelVersion() { return 1; }
+            @Override public String id(VObject value) { return "root"; }
+            @Override public String type(VObject value) { return value.vmf().reflect().type().getName(); }
+            @Override public VObject create(String type, String id) { throw new AssertionError("No nodes are created"); }
+        };
+        var changes = root.vmf().changes();
+        var local = changes.addLocalListener(change -> changes.stop());
+        try (var recorder = JournalRecorder.start(root, binding, "initial", 0)) {
+            root.setName("committed");
+            same(List.of(), recordedNames(changes.all()), "native stop excludes a pending scalar");
+            try {
+                recorder.finish();
+                throw new AssertionError("A partial history cannot be returned as a portable journal");
+            } catch (IllegalStateException expected) {
+                if (!"committed".equals(root.getName())) throw new AssertionError("The live edit must remain applied");
+            }
+        } finally {
+            local.unsubscribe();
         }
     }
 
