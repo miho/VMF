@@ -223,10 +223,17 @@ def readTypeScriptInCSharp = tasks.register('readTypeScriptWorkshopSnapshotsInCS
             '--no-build', '--', 'snapshot-read', typescriptSnapshots, fixtures
 }
 
+def verifyTypeScriptWatchLifetime = tasks.register('verifyTypeScriptWatchLifetime', Exec) {
+    dependsOn buildTypeScriptRuntime
+    workingDir typescriptRuntime.asFile
+    commandLine 'node', 'test/watch-lifetime.mjs'
+}
+
 tasks.register('verifyTypeScriptWorkshop') {
     group = 'verification'
     description = 'Verifies TypeScript graph behavior and three-way JSON interchange.'
-    dependsOn tasks.named('verifyCSharpSnapshots'), readInTypeScript, readTypeScriptInJava, readTypeScriptInCSharp
+    dependsOn tasks.named('verifyCSharpSnapshots'), readInTypeScript, readTypeScriptInJava, readTypeScriptInCSharp,
+            verifyTypeScriptWatchLifetime
     doLast {
         println 'Java, C#, and TypeScript exchanged reference-aware snapshots and plain external JSON.'
     }

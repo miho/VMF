@@ -92,15 +92,10 @@ const watchFinalizer = typeof FinalizationRegistry === "function"
 
 function trackWatch(model: object, counts: WatchCounts): void {
     if (watchFinalizer !== undefined && !counts.registered && !counts.collected) {
+        // Register once on first use. Only the numeric counters and flags survive an abandoned
+        // model. Explicit stop/unsubscribe already subtract their shares, even when reused.
         counts.registered = true;
-        watchFinalizer.register(model, counts, counts);
-    }
-}
-
-function untrackWatchIfIdle(counts: WatchCounts): void {
-    if (watchFinalizer !== undefined && counts.registered && counts.listeners === 0 && counts.recording === 0) {
-        counts.registered = false;
-        watchFinalizer.unregister(counts);
+        watchFinalizer.register(model, counts);
     }
 }
 
@@ -247,7 +242,6 @@ export class ModelChanges {
             if (!counts.collected) {
                 listening--;
                 counts.listeners--;
-                untrackWatchIfIdle(counts);
             }
             watch.listeners = watch.listeners.filter(candidate => candidate !== registration);
         };
@@ -270,7 +264,6 @@ export class ModelChanges {
             if (!counts.collected) {
                 recording--;
                 counts.recording--;
-                untrackWatchIfIdle(counts);
             }
             this.#watch.recorder = undefined;
         }
