@@ -18,6 +18,7 @@ conformance/portable/
   python/                     the Python runner (runner.py); hosts/<model>.py holds the bindings the runner installs
                               and named replacement behaviors
   portable.gradle             generation and run tasks
+  exchange.py                 creates peer scenarios and verifies coverage for each writer and reader
 ```
 
 ## Running
@@ -36,6 +37,13 @@ listed in `build/generated/<target>-unsupported.txt`, and its scenarios fail for
 prints failures, a summary by module and writes `build/results/<target>.json`. It exits non-zero on a
 failure that is not in its expected-failures file, and also when a listed scenario passes again, so the
 lists stay accurate.
+
+`verifyPortableContract` also tests all 12 directed pairs of writers and readers. Each runner saves the
+exact text of each named JSON document. The other three runners load that text into the same generated
+model and execute the same checks, including identity, mutation, notifications, validation and undo/redo.
+The exchange preserves the original number tokens. Results are in `build/exchange/results/`.
+The combined task fails on missing, duplicate, skipped or failing cases, except for the mutually exclusive
+native equality rules in the table below. Use distinct labels for each write in a scenario.
 
 ## Scenario format
 
@@ -176,10 +184,12 @@ installed codecs, and takes replacement behaviors from its `replacements`.
 
 | Target | Models generated | Scenarios passed | Known failures |
 |---|---|---|---|
-| Java | 25 of 25 | 259 of 259 (the 2 identity-equality scenarios do not apply) | none |
-| C# | 25 of 25 | 259 of 259 (the 2 identity-equality scenarios do not apply) | none |
-| TypeScript | 25 of 25 | 257 of 257 (identity-equality; the 4 equality-mode scenarios do not apply) | none |
-| Python | 25 of 25 | 259 of 259 (the 2 identity-equality scenarios do not apply) | none |
+| Java | 25 of 25 | 262 of 262 (the 2 identity-equality scenarios do not apply) | none |
+| C# | 25 of 25 | 262 of 262 (the 2 identity-equality scenarios do not apply) | none |
+| TypeScript | 25 of 25 | 260 of 260 (the 4 equality-mode scenarios do not apply) | none |
+| Python | 25 of 25 | 262 of 262 (the 2 identity-equality scenarios do not apply) | none |
+
+Each reader also runs 99 scenarios from its three peers, for 468 cross-language JSON reads in total.
 
 Every one of the 87 portable rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all
 applicable targets. The 28 rules of the extended modules (`xml`, `yaml`, `journal`) have no scenarios yet: the paired

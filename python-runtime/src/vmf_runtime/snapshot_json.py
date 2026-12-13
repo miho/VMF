@@ -71,6 +71,7 @@ class _Definition:
     type: SnapshotType
     expected_type: type
     fields: list[tuple[str, str, Any]]
+    alias: bool = False
 
 
 class _ImmutableValue:
@@ -78,6 +79,13 @@ class _ImmutableValue:
 
     def __init__(self, definition: _Definition) -> None:
         self.definition = definition
+
+
+class _Capture:
+    def __init__(self) -> None:
+        self.contained: IdentitySet[object] = IdentitySet()
+        self.uses: list[_ReferenceUse] = []
+        self.immutable: IdentityDict[object, str] = IdentityDict()
 
 
 @dataclass
@@ -131,9 +139,9 @@ def _write(
     references: bool,
     omit: bool = False,
 ) -> str:
-    contained: IdentitySet[object] = IdentitySet()
-    uses: list[_ReferenceUse] = []
-    definition = _capture(root, root_type, "$", registry, references, contained, uses, omit)
+    state = _Capture()
+    definition = _capture(root, root_type, "$", registry, references, state, omit)
+    contained, uses = state.contained, state.uses
     targets: IdentitySet[object] = IdentitySet()
     for use in uses:
         if use.target not in contained:
@@ -172,8 +180,11 @@ def _write(
             ids.set(node, id_text)
 
         next_id = 1
-        for node in contained:
-            if node in targets and node not in ids:
+        # Allocate immutable ids after mutable targets so existing reference numbers stay stable.
+        identified = [node for node in contained if node in targets]
+        identified.extend(node for node, mode in state.immutable.items() if mode == "identified")
+        for node in identified:
+            if node not in ids:
                 synthetic = str(next_id)
                 next_id += 1
                 while synthetic in used_ids:
@@ -192,10 +203,11 @@ def _capture(
     path: str,
     registry: SnapshotRegistry,
     references: bool,
-    contained: IdentitySet[object],
-    uses: list[_ReferenceUse],
+    state: _Capture,
     omit: bool,
+    in_set: bool = False,
 ) -> _Definition:
+    contained, uses = state.contained, state.uses
     actual_type = _native_type(instance, path)
     snap_type = registry.type_for_class(actual_type, path)
     _require_model(instance, expected_type, path)
@@ -208,6 +220,14 @@ def _capture(
         if instance in contained:
             raise _invalid(path, "Object occurs more than once in the containment tree")
         contained.add(instance)
+    else:
+        previous = state.immutable.get(instance)
+        if previous == "visiting":
+            raise _invalid(path, "Cyclic immutable definition")
+        if references and previous is not None:
+            state.immutable[instance] = "identified"
+            return _Definition(instance, snap_type, expected_type, [], alias=True)
+        state.immutable[instance] = "visiting"
 
     fields: list[tuple[str, str, Any]] = []
     for prop in snap_type.properties:
@@ -259,7 +279,7 @@ def _capture(
                         encoded_members.append(
                             _ImmutableValue(
                                 _capture(
-                                    member, model_type, member_path, registry, references, contained, uses, omit
+                                    member, model_type, member_path, registry, references, state, omit
                                 )
                             )
                         )
@@ -289,8 +309,7 @@ def _capture(
                             field_path,
                             registry,
                             references,
-                            contained,
-                            uses,
+                            state,
                             omit,
                         ),
                     )
@@ -298,7 +317,7 @@ def _capture(
         elif kind in ("containmentList", "containmentSet"):
             model_type = prop.model_type()  # type: ignore[misc]
             children = [
-                _capture(member, model_type, child_path(field_path, idx), registry, references, contained, uses, omit)
+                _capture(member, model_type, child_path(field_path, idx), registry, references, state, omit)
                 for idx, member in enumerate(_read_members(value, model_type, field_path))
             ]
             fields.append((name, "containmentList", children))
@@ -311,7 +330,7 @@ def _capture(
                         (
                             name,
                             "value",
-                            _capture(target, model_type, field_path, registry, references, contained, uses, omit),
+                            _capture(target, model_type, field_path, registry, references, state, omit),
                         )
                     )
                 elif not (not references and omit):
@@ -332,7 +351,7 @@ def _capture(
                         encoded_members.append(
                             _ImmutableValue(
                                 _capture(
-                                    member, model_type, member_path, registry, references, contained, uses, omit
+                                    member, model_type, member_path, registry, references, state, omit, in_set=True
                                 )
                             )
                         )
@@ -341,6 +360,8 @@ def _capture(
                         encoded_members.append(member)
                 fields.append((name, "referenceSet", encoded_members))
 
+    if snap_type.immutable:
+        state.immutable[instance] = "identified" if in_set else "inline"
     return _Definition(instance=instance, type=snap_type, expected_type=expected_type, fields=fields)
 
 
@@ -366,7 +387,9 @@ def _encode(
     ids: IdentityDict[object, str],
     synthetic_ids: IdentitySet[object],
     order_index: IdentityDict[object, int],
-) -> _EncodedFields:
+) -> _EncodedFields | str:
+    if node.alias:
+        return ids[node.instance]
     out: list[tuple[str, Any]] = []
     if references and (node.type.write_type or node.expected_type is not node.type.runtime_type):
         out.append((TYPE_FIELD, registry.output_name(node.type)))
@@ -423,12 +446,58 @@ def _encode(
     return _EncodedFields(out)
 
 
+class _DocumentIds(dict[str, object]):
+    def __init__(self, root: JsonValue, root_type: type) -> None:
+        super().__init__()
+        self.root = root
+        self.root_type = root_type
+        self.origins: dict[str, dict[str, JsonValue]] = {}
+        self.forward: dict[str, tuple[dict[str, JsonValue], SnapshotType, str]] | None = None
+
+    def definition(
+        self, key: str, registry: SnapshotRegistry
+    ) -> tuple[dict[str, JsonValue], SnapshotType, str] | None:
+        # Only immutable constructors need forward references before pending references are assigned.
+        # Index model fields only. Application maps and external values may contain arbitrary keys.
+        if self.forward is None:
+            index: dict[str, tuple[dict[str, JsonValue], SnapshotType, str]] = {}
+
+            def visit(node: JsonValue, expected: type, path: str) -> None:
+                if not isinstance(node, dict):
+                    return
+                name = node.get(TYPE_FIELD)
+                snap_type = (
+                    registry.type_for_name(name, expected, path)
+                    if isinstance(name, str)
+                    else registry.type_for_class(expected, path)
+                )
+                if snap_type.immutable and ID_FIELD in node:
+                    rid = _read_id(node[ID_FIELD], child_path(path, ID_FIELD))
+                    if rid in index:
+                        raise _invalid(path, f"Duplicate {ID_FIELD} '{rid}'")
+                    index[rid] = (node, snap_type, path)
+                for prop in snap_type.properties:
+                    if prop.model_type is None:
+                        continue
+                    value = node.get(prop.wire_name)
+                    field_path = child_path(path, prop.wire_name)
+                    if isinstance(value, list):
+                        for i, member in enumerate(value):
+                            visit(member, prop.model_type(), child_path(field_path, i))
+                    elif isinstance(value, dict):
+                        visit(value, prop.model_type(), field_path)
+
+            visit(self.root, self.root_type, "$")
+            self.forward = index
+        return self.forward.get(key)
+
+
 def _read(json_text: str, root_type: type[T], registry: SnapshotRegistry, *, references: bool) -> T:
     if not isinstance(json_text, str):
         raise TypeError("Expected a JSON string.")
-    ids: dict[str, object] = {}
     pending: list[_PendingReference] = []
     parsed = parse_json(json_text, None if references else _SNAPSHOT_FIELDS)
+    ids = _DocumentIds(parsed, root_type)
     root = _decode(parsed, root_type, "$", registry, references, ids, pending)
     resolved = [_resolve_reference(ref, ids) for ref in pending]
     keyed = [ref for ref in pending if ref.attach]
@@ -446,7 +515,7 @@ def _decode(
     path: str,
     registry: SnapshotRegistry,
     references: bool,
-    ids: dict[str, object],
+    ids: _DocumentIds,
     pending: list[_PendingReference],
 ) -> object:
     if not isinstance(node, dict):
@@ -555,6 +624,11 @@ def _decode(
                 member_path = child_path(field_path, idx)
                 assign = lambda target, _add=add_fn, _owner=result: _add(_owner, target)  # noqa: E731
                 if isinstance(member, dict):
+                    if ID_FIELD in member:
+                        rid = _read_id(member[ID_FIELD], child_path(member_path, ID_FIELD))
+                        if rid in seen_ids:
+                            raise _invalid(member_path, f"Duplicate reference identity '{rid}'")
+                        seen_ids.add(rid)
                     imm = _read_immutable(member, model_type, member_path, registry, references, ids, pending)
                     pending.append(_PendingReference(path=member_path, expected_type=model_type, assign=assign, value=imm))
                 else:
@@ -597,11 +671,18 @@ def _decode_immutable(
     path: str,
     registry: SnapshotRegistry,
     references: bool,
-    ids: dict[str, object],
+    ids: _DocumentIds,
     pending: list[_PendingReference],
 ) -> object:
-    if ID_FIELD in node:
-        raise _invalid(child_path(path, ID_FIELD), "An immutable value has no identity")
+    rid = _read_id(node[ID_FIELD], child_path(path, ID_FIELD)) if ID_FIELD in node else None
+    if rid is not None:
+        if ids.origins.get(rid) is node:
+            if rid not in ids:
+                raise _invalid(path, "Cyclic immutable definition")
+            return ids[rid]
+        if rid in ids or rid in ids.origins:
+            raise _invalid(path, f"Duplicate {ID_FIELD} '{rid}'")
+        ids.origins[rid] = node
     if snap_type.create_with is None:
         raise _invalid(path, f"No factory for the immutable type '{snap_type.wire_name}'")
     values: dict[str, Any] = {}
@@ -642,6 +723,8 @@ def _decode_immutable(
     result = snap_type.create_with(values)
     if _native_type(result, path) is not snap_type.runtime_type:
         raise _invalid(path, f"Factory for '{snap_type.wire_name}' did not create the registered concrete type")
+    if rid is not None:
+        ids[rid] = result
     return result
 
 
@@ -651,10 +734,19 @@ def _read_immutable(
     path: str,
     registry: SnapshotRegistry,
     references: bool,
-    ids: dict[str, object],
+    ids: _DocumentIds,
     pending: list[_PendingReference],
 ) -> object:
-    value = _decode(node, expected_type, path, registry, references, ids, pending)
+    if references and isinstance(node, str):
+        rid = _read_id(node, path)
+        if rid not in ids:
+            definition = ids.definition(rid, registry)
+            if definition is None:
+                raise _invalid(path, f"Unresolved immutable reference '{rid}'")
+            _decode_immutable(*definition, registry, references, ids, pending)
+        value = _require_model(ids[rid], expected_type, path)
+    else:
+        value = _decode(node, expected_type, path, registry, references, ids, pending)
     if not _is_immutable(value, registry, path):
         raise _invalid(path, "Expected a reference id or an immutable value")
     return value

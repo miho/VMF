@@ -59,32 +59,49 @@ def compilePortableJava = tasks.register('compilePortableJava', JavaCompile) {
     options.encoding = 'UTF-8'
 }
 
-def runPortableJava = tasks.register('runPortableJava', JavaExec) {
+// After all local runs, replay the round-trip scenarios with the JSON from each other writer.
+def exchanges = portableBuild.dir('exchange')
+def exchangeScript = portable.file('exchange.py').asFile.absolutePath
+def prepareExchange = tasks.register('preparePortableExchange', Exec) {
+    commandLine resolvePythonExecutable(), exchangeScript, 'prepare', portableFilter.get()
+}
+def verifyExchange = tasks.register('verifyPortableExchange', Exec) {
     group = 'verification'
-    description = 'Runs the portable contract scenarios against generated Java code.'
+    description = 'Checks the shared contract and every directed pair of JSON writers and readers.'
+    commandLine resolvePythonExecutable(), exchangeScript, 'verify', portableFilter.get()
+}
+def registerRunner = { String language, Class taskType, Closure configureRunner ->
+    String target = language.toLowerCase(Locale.ROOT)
+    [false, true].each { exchange ->
+        def scenarios = exchange ? exchanges.dir(target) : portableScenarios
+        def results = (exchange ? exchanges : portableBuild).file("results/${target}.json")
+        def name = "runPortable${language}" + (exchange ? 'Exchange' : '')
+        def runner = tasks.register(name, taskType) {
+            group = 'verification'
+            description = "Runs the ${exchange ? 'cross-language JSON' : 'portable contract'} scenarios for ${target}."
+            if (exchange) dependsOn prepareExchange
+            configure(configureRunner)
+            argumentProviders.add({
+                [scenarios.asFile.absolutePath,
+                 portableBuild.file("generated/${target}-unsupported.txt").asFile.absolutePath,
+                 portable.file("expected-failures/${target}.txt").asFile.absolutePath,
+                 results.asFile.absolutePath, exchange ? '' : portableFilter.get()]
+            } as CommandLineArgumentProvider)
+        }
+        (exchange ? verifyExchange : prepareExchange).configure { dependsOn runner }
+    }
+}
+
+registerRunner('Java', JavaExec) {
     dependsOn compilePortableJava
     classpath = files(portableBuild.dir('classes/java')) + portableRuntime + portableJackson + portableJsonClasspath
     mainClass = 'eu.mihosoft.vmf.portable.PortableRunner'
-    argumentProviders.add({
-        [portableScenarios.asFile.absolutePath,
-         portableBuild.file('generated/java-unsupported.txt').asFile.absolutePath,
-         portable.file('expected-failures/java.txt').asFile.absolutePath,
-         portableBuild.file('results/java.json').asFile.absolutePath,
-         portableFilter.get()]
-    } as CommandLineArgumentProvider)
 }
 
-def runPortableCSharp = tasks.register('runPortableCSharp', Exec) {
-    group = 'verification'
-    description = 'Runs the portable contract scenarios against generated C# code.'
+registerRunner('CSharp', Exec) {
     dependsOn portableGeneration['csharp']
     workingDir portable.dir('csharp').asFile
-    commandLine 'dotnet', 'run', '--project', 'PortableRunner.csproj', '--configuration', 'Release', '--',
-            portableScenarios.asFile.absolutePath,
-            portableBuild.file('generated/csharp-unsupported.txt').asFile.absolutePath,
-            portable.file('expected-failures/csharp.txt').asFile.absolutePath,
-            portableBuild.file('results/csharp.json').asFile.absolutePath
-    argumentProviders.add({ [portableFilter.get()] } as CommandLineArgumentProvider)
+    commandLine 'dotnet', 'run', '--project', 'PortableRunner.csproj', '--configuration', 'Release', '--'
 }
 
 def portableTsc = portableTypeScript.file('node_modules/typescript/bin/tsc').asFile.absolutePath
@@ -106,25 +123,16 @@ def compilePortableTypeScript = tasks.register('compilePortableTypeScript', Exec
     commandLine 'node', portableTsc, '-p', portableTypeScript.file('tsconfig.json').asFile.absolutePath
 }
 
-def runPortableTypeScript = tasks.register('runPortableTypeScript', Exec) {
-    group = 'verification'
-    description = 'Runs the portable contract scenarios against generated TypeScript code.'
+registerRunner('TypeScript', Exec) {
     dependsOn compilePortableTypeScript
     workingDir portableTypeScript.asFile
-    commandLine 'node', 'runner.mjs',
-            portableScenarios.asFile.absolutePath,
-            portableBuild.file('generated/typescript-unsupported.txt').asFile.absolutePath,
-            portable.file('expected-failures/typescript.txt').asFile.absolutePath,
-            portableBuild.file('results/typescript.json').asFile.absolutePath
-    argumentProviders.add({ [portableFilter.get()] } as CommandLineArgumentProvider)
+    commandLine 'node', 'runner.mjs'
 }
 
 def portablePython = portable.dir('python')
 def pythonRuntimeSrc = rootProject.layout.projectDirectory.dir('python-runtime/src')
 
-def runPortablePython = tasks.register('runPortablePython', Exec) {
-    group = 'verification'
-    description = 'Runs the portable contract scenarios against generated Python code.'
+registerRunner('Python', Exec) {
     dependsOn portableGeneration['python']
     workingDir portablePython.asFile
     environment 'PYTHONPATH', [
@@ -133,16 +141,11 @@ def runPortablePython = tasks.register('runPortablePython', Exec) {
             portablePython.asFile.absolutePath,
     ].join(File.pathSeparator)
     environment 'PYTHONDONTWRITEBYTECODE', '1'
-    commandLine resolvePythonExecutable(), 'runner.py',
-            portableScenarios.asFile.absolutePath,
-            portableBuild.file('generated/python-unsupported.txt').asFile.absolutePath,
-            portable.file('expected-failures/python.txt').asFile.absolutePath,
-            portableBuild.file('results/python.json').asFile.absolutePath
-    argumentProviders.add({ [portableFilter.get()] } as CommandLineArgumentProvider)
+    commandLine resolvePythonExecutable(), 'runner.py'
 }
 
 tasks.register('verifyPortableContract') {
     group = 'verification'
     description = 'Runs the portable contract scenarios for every target and fails on unexpected results.'
-    dependsOn runPortableJava, runPortableCSharp, runPortableTypeScript, runPortablePython
+    dependsOn verifyExchange
 }

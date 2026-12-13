@@ -311,6 +311,7 @@
         {"write": "s", "as": "sd"},
         {"read": "sd", "type": "CodeSlot", "as": "s2"},
         {"equal": ["s", "s2"]},
+        {"same": ["s2.value", "s2.history[0]"]},
         {"check": "s2.value.name", "value": "k"},
         {"check": "s2.history[0].name", "value": "k"}
       ]

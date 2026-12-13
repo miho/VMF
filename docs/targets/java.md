@@ -116,8 +116,9 @@ Catalog copy = mapper.readValue(json, Catalog.class);
 Mutable types declaring `@Id` (`String` or `UUID`) use their declared `@Id` value directly as the reference target ID
 and omit synthetic `@vmf-id` (`J7`); types without `@Id` fall back to synthetic `@vmf-id`. Without
 `withReferences(true)` the documents are plain (`J5`): references to mutable objects are rejected, or left out with
-`withReferences(VMFJacksonModule.ReferenceMode.OMIT)`. References to immutable values are written by value in every
-mode. `VMFJacksonModule` also serializes and deserializes `ChangeJournal` directly in JSON, YAML, and XML, and
+`withReferences(VMFJacksonModule.ReferenceMode.OMIT)`. Reference-aware snapshots preserve shared immutable instances
+and identify members of immutable reference sets (J2). Plain snapshots write every occurrence inline.
+`VMFJacksonModule` also serializes and deserializes `ChangeJournal` directly in JSON, YAML, and XML, and
 `JournalBinding.forModel(modelId, version, Root.class)` builds a zero-boilerplate binding from `@Id` and `@WireName` metadata. `@WireName` supports per-format overrides (e.g. `WireName.JSON`, `WireName.XML`, `WireName.YAML`, `WireName.JOURNAL`, or custom formats selected via `VMFJacksonModule.withFormat(...)`).
 
 ## Validation (L)

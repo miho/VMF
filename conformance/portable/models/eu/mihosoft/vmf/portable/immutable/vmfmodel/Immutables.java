@@ -48,3 +48,16 @@ interface Palette {
 
     ImmutableType getPrimary();
 }
+
+@Immutable
+interface Tint {
+    ImmutableType getBase();
+}
+
+interface Swatches {
+    Tint getAccent();
+
+    ImmutableType getBase();
+
+    java.util.Set<ImmutableType> getChoices();
+}

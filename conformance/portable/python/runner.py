@@ -604,6 +604,8 @@ class Execution:
             if source not in self.documents:
                 raise ScenarioFailure(f"unknown document '{source}'")
             return self.documents[source]
+        if "text" in source:
+            return source["text"]
         return json.dumps(source["json"], separators=(",", ":"), ensure_ascii=False)
 
     # --------------------------------------------------------------------------------------------- validation
@@ -1211,6 +1213,7 @@ def report(results: list[dict[str, Any]], expected_failures: dict[str, str], out
                     "status": r["status"],
                     "expectedFailure": r["id"] in expected_failures,
                     "message": r["message"],
+                    **({"documents": r["documents"]} if "documents" in r else {}),
                 }
                 for r in results
             ],
@@ -1273,7 +1276,10 @@ def main(argv: list[str]) -> int:
             else:
                 try:
                     mod, host = load_model(model)
-                    Execution(mod, host).run(scenario["steps"])
+                    execution = Execution(mod, host)
+                    execution.run(scenario["steps"])
+                    if execution.documents:
+                        res["documents"] = execution.documents
                     res["status"] = "passed"
                 except Exception as err:
                     res["status"] = "failed"

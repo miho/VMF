@@ -79,7 +79,9 @@ async function main() {
                 result.message = `model '${model}' was not generated: ${unsupported.get(model)}`;
             } else {
                 try {
-                    new Execution(await loadModel(model), hosts.get(model)).run(scenario.steps);
+                    const execution = new Execution(await loadModel(model), hosts.get(model));
+                    execution.run(scenario.steps);
+                    if (execution.documents.size) result.documents = Object.fromEntries(execution.documents);
                     result.status = "passed";
                 } catch (error) {
                     result.status = "failed";
@@ -129,6 +131,7 @@ function report(results, expectedFailures, file) {
     writeFileSync(file, JSON.stringify(results.map(result => ({
         id: result.id, module: result.module, status: result.status,
         expectedFailure: expectedFailures.has(result.id), message: result.message,
+        documents: result.documents,
     })), null, 2));
 
     for (const result of results) {
@@ -841,7 +844,7 @@ class Execution {
         }
     }
 
-    /** A written document by name, or a literal {"json": ...} document from the scenario. */
+    /** A local document, a peer's original JSON text, or a literal JSON value. */
     document(source) {
         if (typeof source === "string") {
             if (!this.documents.has(source)) {
@@ -849,7 +852,7 @@ class Execution {
             }
             return this.documents.get(source);
         }
-        return stringifyJson(source.json);
+        return source.text ?? stringifyJson(source.json);
     }
 
     // ------------------------------------------------------------------------------------------------ validation

@@ -109,7 +109,9 @@ public final class PortableRunner {
                     result.message = "model '" + model + "' was not generated: " + unsupported.get(model);
                 } else {
                     try {
-                        new Execution(model).run(scenario.path("steps"));
+                        Execution execution = new Execution(model);
+                        execution.run(scenario.path("steps"));
+                        result.documents = execution.documents;
                         result.status = "passed";
                     } catch (Throwable error) {
                         result.status = "failed";
@@ -129,6 +131,7 @@ public final class PortableRunner {
         final String module;
         String status;
         String message = "";
+        Map<String, String> documents = Map.of();
 
         Result(String id, String module) {
             this.id = id;
@@ -176,6 +179,7 @@ public final class PortableRunner {
             node.put("status", result.status);
             node.put("expectedFailure", known);
             node.put("message", result.message);
+            if (!result.documents.isEmpty()) node.set("documents", mapper.valueToTree(result.documents));
         }
         Files.createDirectories(file.toAbsolutePath().getParent());
         mapper.enable(SerializationFeature.INDENT_OUTPUT).writeValue(file.toFile(), json);
@@ -697,7 +701,7 @@ public final class PortableRunner {
 
         // ---------------------------------------------------------------------------------------- JSON
 
-        /** A written document by name, or a literal {"json": ...} document from the scenario. */
+        /** A local document, a peer's original JSON text, or a literal JSON value. */
         String document(JsonNode source) throws IOException {
             if (source.isTextual()) {
                 String text = documents.get(source.asText());
@@ -706,6 +710,7 @@ public final class PortableRunner {
                 }
                 return text;
             }
+            if (source.has("text")) return source.get("text").textValue();
             return new ObjectMapper().writeValueAsString(source.get("json"));
         }
 

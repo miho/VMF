@@ -2,6 +2,42 @@
   "model": "documents",
   "scenarios": [
     {
+      "id": "edit-validate-and-undo-after-loading-a-shared-reference",
+      "model": "stableid",
+      "requires": ["json", "events", "history", "validation", "externals"],
+      "rules": ["J7", "E4", "H1", "H2", "H3", "L3", "L7"],
+      "steps": [
+        {"new": "slot", "type": "Slot", "with": {"code": "s1", "label": "before"}},
+        {"new": "board", "type": "Board", "with": {"id": "b1", "priority": 5, "tag": "AB-1",
+          "slots": [{"obj": "slot"}], "activeSlot": {"obj": "slot"}}},
+        {"write": "board", "as": "saved"},
+        {"read": "saved", "type": "Board", "as": "loaded"},
+        {"let": "active", "path": "loaded.activeSlot"},
+        {"same": ["active", "loaded.slots[0]"]},
+        {"same": ["active.board", "loaded"]},
+        {"same": ["active.activeOn", "loaded"]},
+        {"validate": "loaded", "issues": []},
+        {"listen": "loaded", "as": "changes", "scope": "recursive"},
+        {"record": "loaded"},
+        {"set": "active.label", "value": "after"},
+        {"set": "loaded.priority", "value": 101},
+        {"events": "changes", "are": [
+          {"on": "active", "prop": "label", "kind": "set", "old": "before", "new": "after"},
+          {"on": "loaded", "prop": "priority", "kind": "set", "old": 5, "new": 101}
+        ]},
+        {"recorded": "loaded", "count": 2},
+        {"validate": "loaded", "issues": [{"code": "vmf.range", "path": "/priority"}]},
+        {"undoAll": "loaded"},
+        {"equal": ["loaded", "board"]},
+        {"validate": "loaded", "issues": []},
+        {"redoAll": "loaded"},
+        {"same": ["active", "loaded.slots[0]"]},
+        {"check": "loaded.slots[0].label", "value": "after"},
+        {"check": "loaded.priority", "value": 101},
+        {"check": "slot.label", "value": "before"}
+      ]
+    },
+    {
       "id": "defaults-and-empty-lists",
       "requires": ["json"],
       "rules": ["J1"],
@@ -161,6 +197,57 @@
         {"check": "copy.reference", "obj": null},
         {"check": "copy.child.name", "value": "c"},
         {"check": "m.reference", "obj": "r"}
+      ]
+    },
+    {
+      "id": "shared-and-equal-immutable-values",
+      "model": "generics",
+      "requires": ["json", "views"],
+      "rules": ["T8", "J2", "J4", "J5"],
+      "steps": [
+        {"new": "a", "type": "Code", "with": {"name": "red"}},
+        {"new": "b", "type": "Code", "with": {"name": "red"}},
+        {"new": "s", "type": "CodeSlot"},
+        {"set": "s.value", "obj": "a"},
+        {"add": "s.history", "objs": ["a", "b", "a"]},
+        {"write": "s", "as": "doc"},
+        {"read": "doc", "type": "CodeSlot", "as": "copy"},
+        {"same": ["copy.value", "copy.history[0]"]},
+        {"same": ["copy.value", "copy.history[2]"]},
+        {"equal": ["copy.value", "copy.history[1]"]},
+        {"notSame": ["copy.value", "copy.history[1]"]},
+        {"write": "s", "as": "plain", "plain": true},
+        {"document": "plain", "is": {"history": [{"name": "red"}, {"name": "red"}, {"name": "red"}], "value": {"name": "red"}}},
+        {"read": "plain", "type": "CodeSlot", "as": "plainCopy", "plain": true},
+        {"equal": ["s", "plainCopy"]},
+        {"read": {"json": {"history": ["k"], "value": {"@vmf-id": "k", "name": "red"}}}, "type": "CodeSlot", "as": "forward"},
+        {"same": ["forward.value", "forward.history[0]"]},
+        {"read": {"json": {"history": [{"@vmf-id": "k"}], "value": {"@vmf-id": "k"}}}, "type": "CodeSlot", "as": "duplicate", "fails": true},
+        {"read": {"json": {"value": "missing"}}, "type": "CodeSlot", "as": "missing", "fails": true}
+      ]
+    },
+    {
+      "id": "immutable-dependencies-and-identity-sets",
+      "model": "immutable",
+      "requires": ["json", "views", "collections"],
+      "rules": ["J2", "J4", "K11"],
+      "steps": [
+        {"new": "red", "type": "ImmutableType", "with": {"name": "red"}},
+        {"new": "blue", "type": "ImmutableType", "with": {"name": "blue"}},
+        {"new": "tint", "type": "Tint", "with": {"base": {"obj": "red"}}},
+        {"new": "s", "type": "Swatches", "with": {"accent": {"obj": "tint"}, "base": {"obj": "red"}}},
+        {"add": "s.choices", "obj": "blue"},
+        {"write": "s", "as": "doc"},
+        {"document": "doc", "is": {"accent": {"base": {"@vmf-id": "1", "name": "red"}},
+          "base": "1", "choices": [{"@vmf-id": "2", "name": "blue"}]}},
+        {"read": "doc", "type": "Swatches", "as": "copy"},
+        {"same": ["copy.base", "copy.accent.base"]},
+        {"check": "copy.choices", "size": 1},
+        {"read": {"json": {"accent": {"base": "k"}, "base": {"@vmf-id": "k", "name": "red"}}}, "type": "Swatches", "as": "forward"},
+        {"same": ["forward.base", "forward.accent.base"]},
+        {"check": "forward.accent.base.name", "value": "red"},
+        {"read": {"json": {"accent": {"base": "k"}}}, "type": "Swatches", "as": "missing", "fails": true},
+        {"read": {"json": {"accent": {"@vmf-id": "a"}, "base": "a"}}, "type": "Swatches", "as": "wrong", "fails": true}
       ]
     },
     {

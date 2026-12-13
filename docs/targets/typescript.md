@@ -18,7 +18,8 @@ documents.
 
 Generated code is an ES2022 module that imports the runtime as `@mihosoft/vmf-runtime` (`typescript-runtime/`).
 `./gradlew :vmf:packTypeScriptRuntime` packs it as `core/build/target-runtimes/mihosoft-vmf-runtime-<version>.tgz`, which
-`npm install` accepts; it is not published to the npm registry yet.
+`npm install` accepts. The [npm preview](https://www.npmjs.com/package/@mihosoft/vmf-runtime) predates the
+shared immutable reference fixes in this source tree. Use the local package with this generator.
 
 Generated code and runtime belong to one VMF version. The generated classes call functions of the runtime that
 exist for them alone and change between versions: after updating VMF, generate the models again and use the
@@ -241,7 +242,8 @@ and reserved `vmf:*` metadata `F3`, such as `vmf:type:id-property`, `vmf:propert
 
 Mutable types declaring `@Id` (`string` or canonical `UUID` string) use their declared `@Id` value directly as the
 reference target ID and omit synthetic `@vmf-id` (`J7`); types without `@Id` fall back to synthetic `@vmf-id`. `@WireName` JSON overrides (`format = WireName.JSON`) and default `@WireName` names are applied automatically. Large
-integers are read and written exactly (`bigint`). References to immutable values are written by value in every mode.
+integers are read and written exactly (`bigint`). Reference-aware snapshots preserve shared immutable instances
+and identify members of immutable reference sets (J2). Plain snapshots write every occurrence inline.
 
 ## Validation (L)
 

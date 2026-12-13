@@ -84,7 +84,9 @@ public static class PortableRunner
                 {
                     try
                     {
-                        new Execution(model).Run(scenario["steps"]?.AsArray() ?? new JsonArray());
+                        var execution = new Execution(model);
+                        execution.Run(scenario["steps"]?.AsArray() ?? new JsonArray());
+                        if (execution.Documents.Count > 0) result.Documents = JsonSerializer.SerializeToNode(execution.Documents);
                         result.Status = "passed";
                     }
                     catch (Exception error)
@@ -107,6 +109,7 @@ public static class PortableRunner
         public string Module { get; } = module;
         public string Status { get; set; } = "";
         public string Message { get; set; } = "";
+        public JsonNode? Documents { get; set; }
     }
 
     private static bool Report(List<Result> results, Dictionary<string, string> expectedFailures, string file)
@@ -141,14 +144,16 @@ public static class PortableRunner
                     counts[2]++;
                     break;
             }
-            json.Add(new JsonObject
+            var entry = new JsonObject
             {
                 ["id"] = result.Id,
                 ["module"] = result.Module,
                 ["status"] = result.Status,
                 ["expectedFailure"] = known,
                 ["message"] = result.Message,
-            });
+            };
+            if (result.Documents is not null) entry["documents"] = result.Documents;
+            json.Add(entry);
         }
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
         File.WriteAllText(file, json.ToJsonString(new JsonSerializerOptions
@@ -286,6 +291,7 @@ internal sealed class Execution(string model)
     private readonly Dictionary<string, IDisposable> subscriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<ModelChange>> undone = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> documents = new(StringComparer.Ordinal);
+    internal IReadOnlyDictionary<string, string> Documents => documents;
     private readonly Dictionary<string, ModelGraphCursor> cursors = new(StringComparer.Ordinal);
     private int step;
 
@@ -741,7 +747,7 @@ internal sealed class Execution(string model)
         }
     }
 
-    /// <summary>A written document by name, or a literal {"json": ...} document from the scenario.</summary>
+    /// <summary>A local document, a peer's original JSON text, or a literal JSON value.</summary>
     private string Document(JsonNode? source)
     {
         if (source is JsonValue)
@@ -750,7 +756,7 @@ internal sealed class Execution(string model)
             return documents.TryGetValue(name, out var text) ? text
                 : throw new ScenarioFailure("unknown document '" + name + "'");
         }
-        return source?["json"]?.ToJsonString() ?? throw new ScenarioFailure("missing document");
+        return source?["text"]?.GetValue<string>() ?? source?["json"]?.ToJsonString() ?? throw new ScenarioFailure("missing document");
     }
 
     private MethodInfo SnapshotMethod(string name, int parameters)

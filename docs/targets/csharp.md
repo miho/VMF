@@ -150,7 +150,8 @@ reserved `vmf:*` metadata (`F3`, such as `vmf:type:id-property`, `vmf:property:i
 Mutable types declaring `@Id` (`string` or `Guid`) use their declared `@Id` value directly as the reference target ID
 and omit synthetic `@vmf-id` (`J7`, also in XML/YAML and Draft-07 schema); types without `@Id` fall back to synthetic
 `@vmf-id`. `Mihosoft.Vmf.Runtime.ReferenceMode` is `Ids`, `Reject` or `Omit`; documents without ids reject references
-to mutable objects unless `Omit` is given. References to immutable values are written by value in every mode. For
+to mutable objects unless `Omit` is given. Reference-aware snapshots preserve shared immutable instances
+and identify members of immutable reference sets (J2). Plain snapshots write every occurrence inline. For
 change journals on `@Id` models, `ModelSnapshot.CreateJournalBinding(modelId, version)` (or
 `JournalBinding.ForModel(...)`) creates an automatic binding. The default uses journal type aliases and
 model property names. To exchange Java journals recorded with `.withWirePropertyNames()`, use

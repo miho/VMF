@@ -250,10 +250,12 @@ are read by every other target.
   `null` is written, so that readers keep `null` instead of restoring the default. Integers are exact,
   including all 64 bits of `long`; doubles are JSON numbers, and readers accept `2` as well as `2.0`. Field
   order carries no meaning.
-- **J2** Contained objects are nested where they are contained. A reference is written as the `@vmf-id` of its
-  target, a string. Writers number the referenced objects `"1"`, `"2"`, ... in the order in which they occur in
-  the document; reference lists keep their order and repeats. A reference to an immutable value is written by
-  value, as a nested object without `@vmf-id`, in plain documents too: immutable values have no identity.
+- **J2** Contained objects are nested where they are contained. A reference to a mutable target uses its
+  string id (J7). Reference lists keep their order and repeats. A single ordinary use of an immutable value
+  is an inline object. A shared immutable instance or a member of an identity reference set has one inline
+  definition with a document-local `@vmf-id`. Other occurrences use the id string, including forward references.
+  Distinct instances remain distinct even when equal. Writers allocate synthetic ids for mutable targets in
+  containment order first, then for immutable targets. Plain JSON always writes immutable values inline.
 - **J3** An object whose declared type has subtypes carries `@vmf-type`: the type's JSON wire alias
   (`@WireName(value = "...", format = "json")`, default `@WireName("...")`, or legacy `vmf:wire:type`) or its
   qualified name.
@@ -262,7 +264,7 @@ are read by every other target.
 - **J5** A plain document is the same without `@vmf-id` and `@vmf-type`. A model with a non-empty reference to
   a mutable object cannot be written as a plain document: by default the writer rejects it. Every target offers
   an explicit option to leave such references out instead; the document then holds the containment tree only.
-- **J6** Writers reject a reference to an object outside the written containment tree.
+- **J6** Writers reject a reference to a mutable object outside the written containment tree.
 - **J7** A mutable model type may declare (or inherit) at most one `@Id` property of type `String` or
   `java.util.UUID`. In reference-aware documents, a mutable object with a declared `@Id` property uses that
   property's value directly as its reference target id (canonical lower-case form for `UUID`) and omits
@@ -270,8 +272,8 @@ are read by every other target.
   (`"1"`, `"2"`, …), skipping any values already occupied by declared `@Id` values in the document. Empty
   `""` `@Id` values, duplicate non-null `@Id` values across the document (or collisions with `@vmf-id`), and
   a `null` `@Id` on a referenced target are rejected; an unreferenced `null` `@Id` is allowed. Readers accept
-  a redundant matching `@vmf-id` alongside a declared `@Id` and reject a conflicting one. `@Immutable` values
-  stay by-value (J2). See [Stable IDs and reflection](../../docs/stable-ids-and-reflection.md).
+  a redundant matching `@vmf-id` alongside a declared `@Id` and reject a conflicting one. Immutable instances
+  use the document-local rules in J2. See [Stable IDs and reflection](../../docs/stable-ids-and-reflection.md).
 
 ## Validation (optional)
 

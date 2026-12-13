@@ -35,9 +35,10 @@ interface Definition {
     readonly type: SnapshotType;
     readonly expectedType: ModelConstructor<object>;
     readonly fields: readonly Field[];
+    readonly alias?: true;
 }
 
-/** An immutable value in a reference position: written by value, without an id. */
+/** An immutable definition or a repeated use of that definition. */
 class ImmutableValue {
     constructor(readonly definition: Definition) {
     }
@@ -60,6 +61,12 @@ const maxInt64 = 2n ** 63n - 1n;
 interface ReferenceUse {
     readonly target: object;
     readonly path: string;
+}
+
+class Capture {
+    readonly contained = new Set<object>();
+    readonly uses: ReferenceUse[] = [];
+    readonly immutable = new Map<object, "visiting" | "inline" | "identified">();
 }
 
 interface PendingReference {
@@ -108,9 +115,9 @@ export class SnapshotJson {
 
 function write(root: object, rootType: ModelConstructor<object>, registry: SnapshotRegistry, references: boolean,
                omit = false): string {
-    const contained = new Set<object>();
-    const uses: ReferenceUse[] = [];
-    const definition = capture(root, rootType, "$", registry, references, contained, uses, omit);
+    const state = new Capture();
+    const definition = capture(root, rootType, "$", registry, references, state, omit);
+    const { contained, uses } = state;
     const targets = new Set<object>();
     for (const use of uses) {
         if (!contained.has(use.target)) {
@@ -154,8 +161,9 @@ function write(root: object, rootType: ModelConstructor<object>, registry: Snaps
 
         // Pass 2: assign synthetic @vmf-id counters for referenced objects without @Id (skipping collisions).
         let nextId = 1;
-        for (const node of contained) {
-            if (targets.has(node) && !ids.has(node)) {
+        // Allocate immutable ids last so existing mutable reference numbers stay stable.
+        const allocate = (node: object): void => {
+            if (!ids.has(node)) {
                 let synthetic = String(nextId++);
                 while (usedIds.has(synthetic)) {
                     synthetic = String(nextId++);
@@ -164,13 +172,20 @@ function write(root: object, rootType: ModelConstructor<object>, registry: Snaps
                 ids.set(node, synthetic);
                 syntheticIds.add(node);
             }
+        };
+        for (const node of contained) {
+            if (targets.has(node)) allocate(node);
+        }
+        for (const [node, mode] of state.immutable) {
+            if (mode === "identified") allocate(node);
         }
     }
     return stringify(encode(definition, registry, references, ids, syntheticIds, orderIndex));
 }
 
 function capture(instance: object, expectedType: ModelConstructor<object>, path: string, registry: SnapshotRegistry,
-                 references: boolean, contained: Set<object>, uses: ReferenceUse[], omit: boolean): Definition {
+                 references: boolean, state: Capture, omit: boolean, inSet = false): Definition {
+    const { contained, uses } = state;
     const actualType = nativeType(instance, path);
     const type = registry.typeForClass(actualType, path);
     requireModel(instance, expectedType, path);
@@ -183,6 +198,14 @@ function capture(instance: object, expectedType: ModelConstructor<object>, path:
             throw invalid(path, "Object occurs more than once in the containment tree");
         }
         contained.add(instance);
+    } else {
+        const previous = state.immutable.get(instance);
+        if (previous === "visiting") throw invalid(path, "Cyclic immutable definition");
+        if (references && previous !== undefined) {
+            state.immutable.set(instance, "identified");
+            return { instance, type, expectedType, fields: [], alias: true };
+        }
+        state.immutable.set(instance, "visiting");
     }
 
     const fields: Field[] = [];
@@ -231,7 +254,7 @@ function capture(instance: object, expectedType: ModelConstructor<object>, path:
                         const memberPath = childPath(fieldPath, index);
                         if (isImmutable(member, registry, memberPath)) {
                             return new ImmutableValue(capture(member, modelType, memberPath, registry, references,
-                                contained, uses, omit));
+                                state, omit));
                         }
                         uses.push({ target: member, path: memberPath });
                         return member;
@@ -255,14 +278,14 @@ function capture(instance: object, expectedType: ModelConstructor<object>, path:
                 if (value !== null && value !== undefined) {
                     const modelType = property.modelType();
                     fields.push({ name, kind: property.kind, value: capture(requireModel(value, modelType, fieldPath),
-                        modelType, fieldPath, registry, references, contained, uses, omit) });
+                        modelType, fieldPath, registry, references, state, omit) });
                 }
                 break;
             case "containmentList":
             case "containmentSet": {
                 const modelType = property.modelType();
                 const children = readMembers(value, modelType, fieldPath).map((member, index) =>
-                    capture(member, modelType, childPath(fieldPath, index), registry, references, contained, uses, omit));
+                    capture(member, modelType, childPath(fieldPath, index), registry, references, state, omit));
                 fields.push({ name, kind: "containmentList", value: children });
                 break;
             }
@@ -271,7 +294,7 @@ function capture(instance: object, expectedType: ModelConstructor<object>, path:
                     const target = requireModel(value, property.modelType(), fieldPath);
                     if (isImmutable(target, registry, fieldPath)) {
                         fields.push({ name, kind: "value", value: capture(target, property.modelType(), fieldPath,
-                            registry, references, contained, uses, omit) });
+                            registry, references, state, omit) });
                         break;
                     }
                     if (!references && omit) {
@@ -283,7 +306,7 @@ function capture(instance: object, expectedType: ModelConstructor<object>, path:
                 }
                 break;
             case "referenceSet": {
-                // Immutable members are values, written in place in every mode; mutable members need ids.
+                // Reference sets identify their members even when an immutable occurs only once.
                 const modelType = property.modelType();
                 const members = readMembers(value, modelType, fieldPath);
                 const mutable = members.some(member => !isImmutable(member, registry, fieldPath));
@@ -296,7 +319,7 @@ function capture(instance: object, expectedType: ModelConstructor<object>, path:
                         const memberPath = childPath(fieldPath, index);
                         if (isImmutable(member, registry, memberPath)) {
                             return new ImmutableValue(capture(member, modelType, memberPath, registry, references,
-                                contained, uses, omit));
+                                state, omit, true));
                         }
                         uses.push({ target: member, path: memberPath });
                         return member;
@@ -306,6 +329,7 @@ function capture(instance: object, expectedType: ModelConstructor<object>, path:
             }
         }
     }
+    if (type.immutable === true) state.immutable.set(instance, inSet ? "identified" : "inline");
     return { instance, type, expectedType, fields };
 }
 
@@ -329,6 +353,7 @@ function readMembers(value: unknown, type: ModelConstructor<object>, path: strin
 
 function encode(node: Definition, registry: SnapshotRegistry, references: boolean,
                 ids: Map<object, string>, syntheticIds: Set<object>, orderIndex: Map<object, number>): Encoded {
+    if (node.alias) return ids.get(node.instance)!;
     const result: Record<string, Encoded> = Object.create(null);
     if (references && (node.type.writeType === true || node.expectedType !== node.type.runtimeType)) {
         result[typeField] = registry.outputName(node.type);
@@ -380,15 +405,55 @@ function encode(node: Definition, registry: SnapshotRegistry, references: boolea
     return result;
 }
 
+class DocumentIds extends Map<string, object> {
+    readonly origins = new Map<string, Map<string, JsonValue>>();
+    private forward?: Map<string, { node: Map<string, JsonValue>; type: SnapshotType; path: string }>;
+
+    constructor(private readonly root: JsonValue, private readonly rootType: ModelConstructor<object>) {
+        super();
+    }
+
+    // Only an immutable constructor needs a forward reference before the normal pending-reference pass.
+    // Index model fields, never strings or objects inside application maps and external values.
+    definition(id: string, registry: SnapshotRegistry) {
+        if (!this.forward) {
+            const index = this.forward = new Map<string, { node: Map<string, JsonValue>; type: SnapshotType; path: string }>();
+            const visit = (node: JsonValue, expected: ModelConstructor<object>, path: string): void => {
+                if (!(node instanceof Map)) return;
+                const name = node.get(typeField);
+                const type = typeof name === "string" ? registry.typeForName(name, expected, path)
+                    : registry.typeForClass(expected, path);
+                if (type.immutable && node.has(idField)) {
+                    const key = readId(node.get(idField)!, childPath(path, idField));
+                    if (index.has(key)) throw invalid(path, `Duplicate ${idField} '${key}'`);
+                    index.set(key, { node, type, path });
+                }
+                for (const property of type.properties) {
+                    if (!("modelType" in property)) continue;
+                    const value = node.get(property.wireName);
+                    const fieldPath = childPath(path, property.wireName);
+                    if (Array.isArray(value)) {
+                        value.forEach((v, i) => visit(v, property.modelType(), childPath(fieldPath, i)));
+                    } else if (value instanceof Map) {
+                        visit(value, property.modelType(), fieldPath);
+                    }
+                }
+            };
+            visit(this.root, this.rootType, "$");
+        }
+        return this.forward.get(id);
+    }
+}
+
 function read<T extends object>(json: string, rootType: ModelConstructor<T>, registry: SnapshotRegistry,
                                 references: boolean): T {
     if (typeof json !== "string") {
         throw new TypeError("Expected a JSON string.");
     }
-    const ids = new Map<string, object>();
+    const parsed = parseJson(json, references ? undefined : snapshotFields);
+    const ids = new DocumentIds(parsed, rootType);
     const pending: PendingReference[] = [];
-    const root = decode(parseJson(json, references ? undefined : snapshotFields),
-        rootType, "$", registry, references, ids, pending) as T;
+    const root = decode(parsed, rootType, "$", registry, references, ids, pending) as T;
     const resolved = pending.map(reference => resolveReference(reference, ids));
     // Entries keyed by a model reference are attached once their keys are resolved.
     const keyed = pending.filter(reference => reference.attach !== undefined);
@@ -402,7 +467,7 @@ function read<T extends object>(json: string, rootType: ModelConstructor<T>, reg
 }
 
 function decode(node: JsonValue, expectedType: ModelConstructor<object>, path: string, registry: SnapshotRegistry,
-                references: boolean, ids: Map<string, object>, pending: PendingReference[]): object {
+                references: boolean, ids: DocumentIds, pending: PendingReference[]): object {
     if (!(node instanceof Map)) {
         throw invalid(path, "Expected a VMF model object");
     }
@@ -503,6 +568,11 @@ function decode(node: JsonValue, expectedType: ModelConstructor<object>, path: s
                     const memberPath = childPath(fieldPath, index);
                     const assign = (target: object): void => property.add(result, target);
                     if (member instanceof Map) {
+                        if (member.has(idField)) {
+                            const id = readId(member.get(idField)!, childPath(memberPath, idField));
+                            if (seen.has(id)) throw invalid(memberPath, `Duplicate reference identity '${id}'`);
+                            seen.add(id);
+                        }
                         pending.push({ value: readImmutable(member, modelType, memberPath, registry, references, ids,
                             pending), path: memberPath, type: modelType, assign });
                         return;
@@ -555,11 +625,17 @@ function clearDefault(property: SnapshotProperty, owner: object): void {
     (property.get(owner) as { clear(): void }).clear();
 }
 
-/** Reads an immutable object from its values; it has no identity and holds no containment. */
+/** Construct an immutable definition once, including when a nested reference needs it ahead of its field. */
 function decodeImmutable(node: Map<string, JsonValue>, type: SnapshotType, path: string, registry: SnapshotRegistry,
-                         references: boolean, ids: Map<string, object>, pending: PendingReference[]): object {
-    if (node.has(idField)) {
-        throw invalid(childPath(path, idField), "An immutable value has no identity");
+                         references: boolean, ids: DocumentIds, pending: PendingReference[]): object {
+    const id = node.has(idField) ? readId(node.get(idField)!, childPath(path, idField)) : undefined;
+    if (id !== undefined) {
+        if (ids.origins.get(id) === node) {
+            if (!ids.has(id)) throw invalid(path, "Cyclic immutable definition");
+            return ids.get(id)!;
+        }
+        if (ids.has(id) || ids.origins.has(id)) throw invalid(path, `Duplicate ${idField} '${id}'`);
+        ids.origins.set(id, node);
     }
     if (type.createWith === undefined) {
         throw invalid(path, `No factory for the immutable type '${type.wireName}'`);
@@ -603,13 +679,25 @@ function decodeImmutable(node: Map<string, JsonValue>, type: SnapshotType, path:
     if (nativeType(result, path) !== type.runtimeType) {
         throw invalid(path, `Factory for '${type.wireName}' did not create the registered concrete type`);
     }
+    if (id !== undefined) ids.set(id, result);
     return result;
 }
 
 /** A value written in a reference position, which must be an immutable object. */
 function readImmutable(node: JsonValue, expectedType: ModelConstructor<object>, path: string, registry: SnapshotRegistry,
-                       references: boolean, ids: Map<string, object>, pending: PendingReference[]): object {
-    const value = decode(node, expectedType, path, registry, references, ids, pending);
+                       references: boolean, ids: DocumentIds, pending: PendingReference[]): object {
+    let value: object;
+    if (references && typeof node === "string") {
+        const id = readId(node, path);
+        if (!ids.has(id)) {
+            const definition = ids.definition(id, registry);
+            if (!definition) throw invalid(path, `Unresolved immutable reference '${id}'`);
+            decodeImmutable(definition.node, definition.type, definition.path, registry, references, ids, pending);
+        }
+        value = requireModel(ids.get(id), expectedType, path);
+    } else {
+        value = decode(node, expectedType, path, registry, references, ids, pending);
+    }
     if (!isImmutable(value, registry, path)) {
         throw invalid(path, "Expected a reference id or an immutable value");
     }
