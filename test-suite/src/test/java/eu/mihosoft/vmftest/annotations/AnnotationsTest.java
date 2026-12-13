@@ -64,6 +64,13 @@ public class AnnotationsTest {
     }
 
     @Test
+    public void propertyLookupReturnsFirstMatch() {
+        var property = MultipleAnnotationsPerKey.newInstance().vmf().reflect().propertyByName("name").orElseThrow();
+        Assert.assertEquals("first", property.annotationByKey("label").orElseThrow().getValue());
+        Assert.assertFalse(property.annotationByKey("absent").isPresent());
+    }
+
+    @Test
     public void multipleAnnotationsPerKeyTest() {
         MultipleAnnotationsPerKey annotatedObject = MultipleAnnotationsPerKey.newInstance();
 

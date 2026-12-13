@@ -161,9 +161,11 @@ The journal grammar remains a [feature preview](change-journal.md), including in
 3. Run `./gradlew :vmf:verifyPortableContract :vmf:verifyCSharpConformance :vmf:verifyPythonWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonStockModels checkPerformanceTargets`.
    The Python workshop includes the TypeScript workshop. Check both the per-language results and the
    [cross-language JSON reads](../conformance/portable/README.md#running).
-4. Run the [local performance comparison](../test-suite/PERFORMANCE.md) on an idle machine with
-   the original baselines. `checkPerformanceTargets` verifies correctness only. Compare a known
-   control in the same environment before interpreting a timing failure.
+4. `checkPerformanceTargets` verifies correctness locally. For timing, use the
+   [local performance comparison](../test-suite/PERFORMANCE.md) with the original baselines and a
+   known control in the same environment. Keep the results and failure status. When other work
+   affects both builds, shared timing misses alone do not block a release. Investigate repeatable
+   slowdowns specific to the candidate. A correctness failure still blocks the release.
 5. Test the packaged runtimes with newly generated models, including JSON documents containing
    shared immutable values. Check the staged dependency metadata again after pinning VCollections.
 

@@ -309,7 +309,10 @@ public final class Property {
      * @return the annotation specified by key
      */
     public Optional<Annotation> annotationByKey(String key) {
-        return annotations().stream().filter(a -> key.equals(a.getKey())).findFirst();
+        for (Annotation annotation : annotations()) {
+            if (key.equals(annotation.getKey())) return Optional.of(annotation);
+        }
+        return Optional.empty();
     }
 
     /**

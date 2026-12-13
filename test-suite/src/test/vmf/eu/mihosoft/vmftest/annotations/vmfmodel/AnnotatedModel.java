@@ -40,7 +40,9 @@ interface AnnotatedModel {
 @Annotation(key = "key 2", value = "my value 2")
 @Annotation(key = "key 2", value = "my value 3")
 interface MultipleAnnotationsPerKey {
-
+    @Annotation(key = "label", value = "first")
+    @Annotation(key = "label", value = "second")
+    String getName();
 }
 
 
