@@ -17,6 +17,43 @@ import static org.junit.Assert.assertTrue;
 
 public class ContainmentSequenceTest {
     @Test
+    public void swappingSoleContainmentDetachesOnlyTheChildWhoseLastOccurrenceWasRemoved() {
+        var parent = Node.newInstance();
+        var first = Node.newInstance();
+        var second = Node.newInstance();
+        parent.getChildren().addAll(List.of(first, second));
+        List<Object> owners = new ArrayList<>();
+        var subscription = second.vmf().changes().addListener(change -> {
+            assertEquals("parent", change.propertyName());
+            owners.add(change.propertyChange().orElseThrow().newValue());
+        }, false);
+        var history = parent.vmf().changes();
+        try {
+            history.start();
+            java.util.Collections.swap(parent.getChildren(), 0, 1);
+            history.stop();
+            assertEquals(Arrays.asList(null, parent), owners);
+            assertSame(second, parent.getChildren().get(0));
+            assertSame(first, parent.getChildren().get(1));
+            assertSame(parent, first.getParent());
+            assertSame(parent, second.getParent());
+            var group = history.transactions().get(0);
+            assertEquals(2, group.changes().size());
+            group.undo();
+            assertSame(first, parent.getChildren().get(0));
+            assertSame(second, parent.getChildren().get(1));
+            group.changes().forEach(change -> change.apply(change.object()));
+            assertSame(second, parent.getChildren().get(0));
+            assertSame(first, parent.getChildren().get(1));
+            assertSame(parent, first.getParent());
+            assertSame(parent, second.getParent());
+        } finally {
+            subscription.unsubscribe();
+            history.stop();
+        }
+    }
+
+    @Test
     public void containmentAndRecursiveDeliveryAgreeAfterEveryEdit() {
         for (long seed : new long[]{19, 43, 97, 211}) runSequence(seed);
     }

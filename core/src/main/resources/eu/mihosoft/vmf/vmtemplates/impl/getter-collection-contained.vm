@@ -83,7 +83,21 @@
                         continue;
                     }
                     ${VMFPKG_INT}.VObjectInternalModifiable valueInternal = (${VMFPKG_INT}.VObjectInternalModifiable)child;
-                    if (valueInternal._vmf_getContainer() == this) valueInternal._vmf_unregisterFromContainers();
+                    if (valueInternal._vmf_getContainer() != this) continue;
+                    // A single removal just checked the live list by identity. With no other
+                    // containment on this owner, unregistering would search the same list again.
+                    // Bulk removals use a snapshot that callbacks may have changed since.
+                    if (remainingChildren == null && this._vmf_getChildrenIndices().length == 1) {
+                        valueInternal._vmf_setContainer(null);
+                        valueInternal._vmf_setContainerPropertyId(-1);
+#if(${prop.containmentInfo.opposite})
+                        ((__VMF_TYPE_${prop.genericTypeName}Impl)valueInternal)._vmf_fireContainmentPropertyChange("${prop.containmentInfo.opposite.name}", this, null, ${VMFPKG_INT}.ChangeInternal.CHANGE_TYPE_CONTAINMENT);
+#else
+                        ((__VMF_TYPE_${prop.genericTypeName}Impl)valueInternal)._vmf_fireContainmentPropertyChange("__vmf_prop_unnamed_container", this, null, ${VMFPKG_INT}.ChangeInternal.CHANGE_TYPE_CONTAINMENT);
+#end
+                    } else {
+                        valueInternal._vmf_unregisterFromContainers();
+                    }
                 }
             }
         }); // end of containment listener
