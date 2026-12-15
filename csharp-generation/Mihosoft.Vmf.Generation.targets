@@ -1,0 +1,69 @@
+<Project>
+  <!-- Resolve paths at build time, after the SDK has set the final intermediate directory. -->
+  <Target Name="_VmfInputs" DependsOnTargets="ResolveReferences">
+    <Error Condition="'$(VmfModelProject)' == ''" Text="Set VmfModelProject to the separate Java project containing src/main/vmf." />
+    <PropertyGroup>
+      <_VmfDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'vmf'))</_VmfDir>
+      <_VmfModel>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(VmfModelProject)'))</_VmfModel>
+      <VmfGradleWrapper Condition="'$(VmfGradleWrapper)' == ''">$(_VmfModel)gradlew</VmfGradleWrapper>
+      <VmfGradleWrapper Condition="'$(OS)' == 'Windows_NT' and '$([System.IO.Path]::GetExtension($(VmfGradleWrapper)))' == ''">$(VmfGradleWrapper).bat</VmfGradleWrapper>
+      <_VmfWrapper>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(VmfGradleWrapper)'))</_VmfWrapper>
+      <_VmfRuntime>@(ReferencePath->WithMetadataValue('NuGetPackageId','Mihosoft.Vmf.Runtime')->'%(NuGetPackageVersion)')</_VmfRuntime>
+    </PropertyGroup>
+    <Error Condition="'$(VmfGeneratorVersion)' == '' or '$(VmfGeneratorVersion)' != '$(_VmfRuntime)'"
+           Text="Pin VmfGeneratorVersion ($(VmfGeneratorVersion)) and the Mihosoft.Vmf.Runtime NuGet package ($(_VmfRuntime)) to the same VMF version." />
+    <Error Condition="!Exists('$(_VmfWrapper)')" Text="Missing Gradle wrapper '$(_VmfWrapper)'. Set VmfGradleWrapper to the wrapper script and install a JDK compatible with it." />
+    <ItemGroup>
+      <_VmfSource Include="$(_VmfModel)src/main/vmf/**/*.java" Exclude="$(VmfModelExclude)" />
+      <_VmfTools Include="$(MSBuildThisFileDirectory)../tools/*.gradle" />
+      <_VmfPrevious Include="$(_VmfDir)generated/**/*.cs" />
+      <_VmfExpected Include="$(_VmfDir)generated/**/Model.g.cs" />
+      <_VmfWrapperFiles Include="$([System.IO.Path]::GetDirectoryName('$(_VmfWrapper)'))/gradle/wrapper/gradle-wrapper.*" />
+    </ItemGroup>
+    <Error Condition="'@(_VmfSource)' == ''" Text="No Java declarations under '$(_VmfModel)src/main/vmf'. Select one VMF model package." />
+    <!-- A timestamp-only Inputs list misses removed and backdated files. Hash names and contents. -->
+    <MakeDir Directories="$(_VmfDir)" />
+    <GetFileHash Files="@(_VmfSource);@(_VmfTools);$(MSBuildThisFileFullPath);$(_VmfWrapper);@(_VmfWrapperFiles)">
+      <Output TaskParameter="Items" ItemName="_VmfHashed" />
+    </GetFileHash>
+    <WriteLinesToFile File="$(_VmfDir)inputs.txt" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="$(VmfGeneratorVersion);$(VmfGeneratorRevision);$(VmfModelExclude);@(_VmfHashed->'%(FullPath) %(FileHash)')" />
+    <GetFileHash Files="$(_VmfDir)inputs.txt">
+      <Output TaskParameter="Hash" PropertyName="_VmfHash" />
+    </GetFileHash>
+    <ReadLinesFromFile File="$(_VmfDir)success" Condition="Exists('$(_VmfDir)success')">
+      <Output TaskParameter="Lines" PropertyName="_VmfLastHash" />
+    </ReadLinesFromFile>
+  </Target>
+
+  <Target Name="_VmfGenerate" DependsOnTargets="_VmfInputs">
+    <!-- A single stale .cs file can otherwise satisfy the count while CoreCompile gets no model. -->
+    <CallTarget Targets="_VmfRunGenerator" Condition="'$(_VmfHash)' != '$(_VmfLastHash)'
+        or '@(_VmfPrevious->Count())' != '1' or '@(_VmfExpected->Count())' != '1'" />
+  </Target>
+
+  <Target Name="_VmfRunGenerator">
+    <Message Importance="high" Text="Generating VMF C# model from $(_VmfModel) with VMF $(VmfGeneratorVersion)" />
+    <Delete Files="$(_VmfDir)success;@(_VmfPrevious)" />
+    <Copy SourceFiles="@(_VmfTools)" DestinationFolder="$(_VmfDir)" SkipUnchangedFiles="true" />
+    <WriteLinesToFile File="$(_VmfDir)sources.txt" Lines="$(VmfGeneratorVersion);@(_VmfSource->'%(FullPath)')" Overwrite="true" Encoding="UTF-8" />
+    <Exec Command="&quot;$(_VmfWrapper)&quot; --console=plain --quiet generateVmf" WorkingDirectory="$(_VmfDir)" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="_VmfExit" />
+    </Exec>
+    <Error Condition="'$(_VmfExit)' != '0'" Text="VMF generation failed. Check the Gradle diagnostic above, JAVA_HOME, generator version and Java model declarations." />
+    <ItemGroup>
+      <_VmfOutput Include="$(_VmfDir)generated/**/Model.g.cs" />
+    </ItemGroup>
+    <Error Condition="'@(_VmfOutput->Count())' != '1'" Text="VMF expected one generated Model.g.cs. Select declarations from a single .vmfmodel package." />
+    <WriteLinesToFile File="$(_VmfDir)success" Lines="$(_VmfHash)" Overwrite="true" />
+  </Target>
+
+  <Target Name="VmfCompileModel" BeforeTargets="CoreCompile">
+    <CallTarget Targets="_VmfGenerate" Condition="'$(DesignTimeBuild)' != 'true'" />
+    <ItemGroup>
+      <_VmfGenerated Include="$(IntermediateOutputPath)vmf/generated/**/Model.g.cs" />
+      <Compile Include="@(_VmfGenerated)" />
+      <FileWrites Include="@(_VmfGenerated);$(IntermediateOutputPath)vmf/success" />
+    </ItemGroup>
+  </Target>
+</Project>

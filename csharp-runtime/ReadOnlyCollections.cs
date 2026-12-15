@@ -3,7 +3,7 @@ using System.Collections;
 namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>A live, read-only projection of an ordered model collection.</summary>
-public sealed class ReadOnlyList<TSource, TView> : IReadOnlyList<TView>, IModelListObservation<TView>, IModelListProjection
+public sealed class ReadOnlyList<TSource, TView> : ObservableModelList<TView>, IReadOnlyList<TView>, IModelListObservation<TView>, IModelListProjection
 {
     private readonly IReadOnlyList<TSource> source;
     private readonly Func<TSource, TView> view;
@@ -27,13 +27,16 @@ public sealed class ReadOnlyList<TSource, TView> : IReadOnlyList<TView>, IModelL
 
     public TView this[int index] => view(source[index]);
 
+    internal override IDisposable SubscribeBinding(Action<ModelListListeners<TView>.ListEdit> publish) =>
+        SubscribeProjection(source, view, publish);
+
     public IEnumerator<TView> GetEnumerator() => source.Select(view).GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
     IDisposable IModelListObservation<TView>.AddListener(Action<ModelListChange<TView>> listener) =>
         sourceRelay is { } relay ? relay.Retain(this, observers.Add(this, listener))
-            : source.AddListener(edit => listener(new(this, Project(edit.Removed), Project(edit.Added))));
+            : source.AddListener(edit => listener(edit.Project(this, view)));
 
     bool IModelListProjection.SupportsRelay => sourceRelay is not null;
 
@@ -86,13 +89,9 @@ public sealed class ReadOnlyList<TSource, TView> : IReadOnlyList<TView>, IModelL
         var snapshot = observers.Capture();
         if (snapshot.HasObservers)
         {
-            ModelObserverFailures.Rethrow(snapshot.Notify(new(Project(edit.Removed), Project(edit.Added), edit.Context), null));
+            ModelObserverFailures.Rethrow(snapshot.Notify(edit.Project(view), null));
         }
     }
-
-    private IReadOnlyList<ModelListEntry<TView>> Project(IReadOnlyList<ModelListEntry<TSource>> entries) =>
-        entries.Count == 0 ? Array.Empty<ModelListEntry<TView>>()
-            : Array.AsReadOnly(entries.Select(entry => new ModelListEntry<TView>(entry.Index, view(entry.Value))).ToArray());
 }
 
 /// <summary>A covariant read-only collection with identity-based membership.</summary>
@@ -135,7 +134,8 @@ public sealed class ReadOnlyReferenceSet<TSource, TView> : IReadOnlyReferenceSet
 }
 
 /// <summary>A live, ordered projection with identity lookup for native objects and their views.</summary>
-public sealed class ReadOnlyOrderedReferenceSet<TSource, TView> : IReadOnlyOrderedReferenceSet<TView> where TView : class
+public sealed class ReadOnlyOrderedReferenceSet<TSource, TView> : ObservableModelList<TView>,
+    IReadOnlyOrderedReferenceSet<TView>, IModelListObservation<TView> where TView : class
 {
     private readonly IReadOnlyList<TSource> source;
     private readonly Func<TSource, TView> view;
@@ -151,6 +151,12 @@ public sealed class ReadOnlyOrderedReferenceSet<TSource, TView> : IReadOnlyOrder
     public int Count => source.Count;
 
     public TView this[int index] => view(source[index]);
+
+    internal override IDisposable SubscribeBinding(Action<ModelListListeners<TView>.ListEdit> publish) =>
+        SubscribeProjection(source, view, publish);
+
+    IDisposable IModelListObservation<TView>.AddListener(Action<ModelListChange<TView>> listener) =>
+        source.AddListener(edit => listener(edit.Project(this, view)));
 
     public bool Contains(object? member) => IndexOf(member) >= 0;
 

@@ -185,7 +185,11 @@ final class GenericModelTypes {
     }
 
     String typeArguments() {
-        return angle(Arrays.stream(owner.getTypeParameters()).map(TypeVariable::getName).collect(Collectors.toList()));
+        return angle(parameterNames());
+    }
+
+    List<String> parameterNames() {
+        return Arrays.stream(owner.getTypeParameters()).map(TypeVariable::getName).collect(Collectors.toList());
     }
 
     String parameters(boolean readOnly) {

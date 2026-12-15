@@ -25,12 +25,12 @@
   // ----------------------------------------
   // return early if identical value has been set
   // ----------------------------------------
-  if (this.__vmf_prop_$prop.name == $prop.name) {
+  if (this.__vmf_prop_$prop.name == $prop.javaVariableName) {
     return;
   }
   // ----------------------------------------
 
-  try (${VMFPKG_INT}.ContainmentList.Attachment attachment = ${VMFPKG_INT}.ContainmentList.attaching(this, ${prop.name}, ${foreach.index});
+  try (${VMFPKG_INT}.ContainmentList.Attachment attachment = ${VMFPKG_INT}.ContainmentList.attaching(this, ${prop.javaVariableName}, ${foreach.index});
        ${VMFPKG_INT}.ContainmentMutation mutation = ${VMFPKG_INT}.ContainmentMutation.open()) {
 
   // ----------------------------------------
@@ -43,16 +43,16 @@
   // ----------------------------------------
   // unregister new value from previous containers
   // ----------------------------------------
-  if(${prop.name} != null) {
-    ${VMFPKG_INT}.VObjectInternalModifiable value_internal = (${VMFPKG_INT}.VObjectInternalModifiable)${prop.name};
+  if(${prop.javaVariableName} != null) {
+    ${VMFPKG_INT}.VObjectInternalModifiable value_internal = (${VMFPKG_INT}.VObjectInternalModifiable)${prop.javaVariableName};
     value_internal._vmf_unregisterFromContainers();    
   }
 
   // ----------------------------------------
   // register with new container (container name: ${prop.containmentInfo.opposite.name})
   // ----------------------------------------
-  if(${prop.name} != null) {
-    ${VMFPKG_INT}.VObjectInternalModifiable value_internal = (${VMFPKG_INT}.VObjectInternalModifiable)${prop.name};
+  if(${prop.javaVariableName} != null) {
+    ${VMFPKG_INT}.VObjectInternalModifiable value_internal = (${VMFPKG_INT}.VObjectInternalModifiable)${prop.javaVariableName};
     ${VMFPKG}.VObject oldContainer = value_internal._vmf_getContainer(); 
     value_internal._vmf_setContainer(this);
 #if(${prop.containmentInfo.opposite})## opposite
@@ -69,7 +69,7 @@
   // set the new value
   // ----------------------------------------
   ${prop.typeName} oldValue = this.__vmf_prop_${prop.name};
-  this.__vmf_set_prop_${prop.name}(${prop.name});
+  this.__vmf_set_prop_${prop.name}(${prop.javaVariableName});
   attachment.completed();
   // ----------------------------------------
 

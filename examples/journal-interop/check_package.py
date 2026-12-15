@@ -30,6 +30,9 @@ def build(source, destination, version, package=None):
   <packageSourceMapping>{mapping}<packageSource key="public"><package pattern="*"/></packageSource></packageSourceMapping>
 </configuration>""", encoding="utf-8")
         props = [f"-p:RuntimeVersion={version}", f"-p:WireKeys={str(wire).lower()}"]
+        # Earlier published runtimes predate the optional descriptor types.
+        if package is None and (version == "0.5.0" or version.startswith("0.5.0-")):
+            props.append("-p:LegacyRuntime=true")
         subprocess.run(["dotnet", "restore", "--no-http-cache", "--configfile", str(config), *props],
                        cwd=app, env=env, check=True)
         if package:

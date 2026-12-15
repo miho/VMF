@@ -25,6 +25,21 @@ ${type.declaration}
     $constraint
 #end
 {
+#if(!$type.descriptorGroups.isEmpty())
+#[[#if !VMF_LEGACY_RUNTIME]]#
+#foreach($group in $type.descriptorGroups)
+    public ${group.modifier}static class ${group.name}
+    {
+        private static readonly global::Mihosoft.Vmf.Runtime.ModelTypeMetadata ${group.catalog} = global::${namespace}.ModelSnapshot.TypeCatalog.Find(typeof(${type.instanceName}))!;
+#foreach($field in $group.fields)
+        public static readonly global::Mihosoft.Vmf.Runtime.${field.descriptor} ${field.member} =
+            new(global::${namespace}.ModelSnapshot.Reflection, ${group.catalog}.FindProperty(${field.logicalName})!, static model => model.${field.member}${field.options});
+#end
+    }
+#end
+#[[#endif]]#
+
+#end
 #foreach($default in $type.executableDefaults)
 #if(!$default.binding.isEmpty())
     private static partial ${default.type} ${default.binding}();

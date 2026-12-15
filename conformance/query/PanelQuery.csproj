@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../csharp-query/Mihosoft.Vmf.Query.csproj" />
+    <Compile Include="../../examples/journal-interop/build/generated/csharp/**/*.cs" />
+    <Compile Include="../../examples/csharp-workshop/build/generated/csharp/**/*.cs" />
+  </ItemGroup>
+</Project>

@@ -429,6 +429,10 @@ def compileJavaValues = tasks.register('compileJavaConformanceValues', JavaCompi
             conformance.dir('executable-default-java'), conformance.dir('ordinary-containment-java')
     classpath = workshopClasspath
     destinationDirectory = valueClasses
+    // This task compiles thousands of generated classes in one javac invocation.
+    // On JDK 11 the default 512 MiB worker spends the final batches repeatedly collecting a full heap.
+    options.fork = true
+    options.forkOptions.memoryMaximumSize = '1536m'
     javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
     options.release = 11
     options.encoding = 'UTF-8'
@@ -600,7 +604,7 @@ verifyExchange('Schema', 'SnapshotSchemaConformance', 'schema', 'VMF_CONFORMANCE
 
 ['Observation', 'ObserverOrder', 'CollectionObservation', 'ContainmentObservation', 'Reflection', 'DeepCopy',
  'ContentEquality', 'JournalHistory', 'ConfiguredValidation', 'ModelPatch', 'ReflectionDefaults', 'ModelVersion',
- 'ShallowCopy', 'DynamicDefaults'].each { String cases ->
+ 'ShallowCopy', 'DynamicDefaults', 'Edit', 'ReferenceUsage', 'PropertyDescriptor'].each { String cases ->
     def verifyCases = tasks.register('verifyJava' + cases + 'Conformance', JavaExec) {
         dependsOn compileJavaValues
         classpath = valueClasspath

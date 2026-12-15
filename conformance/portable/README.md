@@ -6,7 +6,7 @@ One set of scenario files, one small runner per target language. The rules are i
 ```
 conformance/portable/
   CONTRACT.md                 the rules (T, C, R, Q core; V, E, H, F, N, J, L, K, X, B, G optional portable modules;
-                              M, Y, D extended modules, which paired Java and C# tests check instead of scenarios)
+                              U, I, M, Y, D extended modules, which paired Java and C# tests check instead of scenarios)
   models/                     model declarations, one small package per topic (eu.mihosoft.vmf.portable.<model>);
                               Java host code (enums, value types, delegation classes) next to the vmfmodel package
   scenarios/*.json            the scenarios, each citing the rules it checks and, where one exists, the Java test it came from
@@ -192,8 +192,8 @@ installed codecs, and takes replacement behaviors from its `replacements`.
 Each reader also runs 99 scenarios from its three peers, for 468 cross-language JSON reads in total.
 
 Every one of the 87 portable rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all
-applicable targets. The 28 rules of the extended modules (`xml`, `yaml`, `journal`) have no scenarios yet: the paired
-Java and C# tests that the contract names for each rule check them (`./gradlew :vmf:verifyCSharpConformance`).
+applicable targets. Paired Java and C# tests check the extended modules (`edits`, `reference-usages`, `typed-properties`, `incremental-queries`, `sync`, `xml`, `yaml`, `journal`).
+The contract lists the tests for each rule (`./gradlew :vmf:verifyCSharpConformance`).
 
 The first runs found three bugs that are fixed now: clearing a many-to-one reference notified the owner twice
 (Java and C#), and content equality of `@Immutable` types was identity (Java). The JSON module led to one
@@ -212,7 +212,7 @@ lines of generator code.
 
 ## Moving an extended module to scenarios
 
-The extended modules (`xml`, `yaml`, `journal`) are checked by paired Java and C# tests today. A module moves to
+The extended modules are checked by paired Java and C# tests today. A module moves to
 scenarios in three steps:
 
 1. Add the steps it needs to the [scenario format](#scenario-format): for a document format, `write` and `read` with

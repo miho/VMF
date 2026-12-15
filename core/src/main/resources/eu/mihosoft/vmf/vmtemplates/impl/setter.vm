@@ -30,7 +30,7 @@ public $prop.setterDeclaration { throw new RuntimeException("Cannot set read-onl
 @Override
 public $prop.setterDeclaration {
 #if($prop.keyField)
-  ${VMFPKG_INT}.KeyedEntries.requireKeyChange(this, "${prop.name}", ${prop.name});
+  ${VMFPKG_INT}.KeyedEntries.requireKeyChange(this, "${prop.name}", ${prop.javaVariableName});
 #end
 
 #parse("${VMF_TEMPLATE_PATH}impl/setter-no-collection-simple.vm")

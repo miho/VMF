@@ -1,7 +1,9 @@
 rootProject.name = 'VMF'
 
-include ':core', ':runtime', ':gradle-plugin'
+include ':core', ':runtime', ':gradle-plugin', ':query', ':sync'
 
 project(':core').name = 'vmf'
 project(':runtime').name = 'vmf-runtime'
+project(':query').name = 'vmf-query'
+project(':sync').name = 'vmf-sync'
 

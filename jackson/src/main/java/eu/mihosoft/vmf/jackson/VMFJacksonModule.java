@@ -39,14 +39,13 @@ import java.util.regex.Pattern;
  * <pre>{@code
  * ObjectMapper mapper = new ObjectMapper();
  *
- * mapper.registerModule(VMFJacksonModule.newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL)
+ * mapper.registerModule(VMFJacksonModule.newInstance()
  *          .withTypeAlias("person", Person.class.getName())
  *          .withTypeAlias("employee", Employee.class.getName())
  *       );
  * }</pre>
  * </p>
- * <p>The module is experimental and cannot be instantiated directly: create it via the
- * {@link #newInstance(RUNTIME_TYPE)} factory method, passing {@link RUNTIME_TYPE#EXPERIMENTAL}.
+ * <p>The 0.5.x module is experimental. Configure a fresh instance before registering it.
  * This example registers the module with the type aliases {@code person} and {@code employee}
  * that map to the classes {@code Person} and {@code Employee} respectively.</p>
  *
@@ -107,7 +106,7 @@ public class VMFJacksonModule extends SimpleModule {
                 @Override
                 public ChangeJournal deserialize(JsonParser parser, DeserializationContext context)
                         throws IOException {
-                    String format = parser.getCodec() == null ? "" : parser.getCodec().getFactory().getFormatName();
+                    String format = inputFormat(parser);
                     JsonNode tree;
                     if ("XML".equals(format)) {
                         try {
@@ -132,11 +131,11 @@ public class VMFJacksonModule extends SimpleModule {
     }
 
     /**
-     * How non-containment references to mutable model objects are written. References to immutable values are
-     * always written by value.
+     * How non-containment references to mutable model objects are written. In IDS mode,
+     * shared immutable values are defined inline once and referenced by ID thereafter.
      */
     public enum ReferenceMode {
-        /** As the {@code @vmf-id} of their targets, restored by identity when reading. */
+        /** By declared or synthetic ID, restored by identity when reading. */
         IDS,
         /** Not at all: writing a model that has such a reference fails. The default. */
         REJECT,
@@ -332,10 +331,18 @@ public class VMFJacksonModule extends SimpleModule {
         return wireFormatOverride;
     }
 
+    private static String inputFormat(JsonParser parser) {
+        if (parser.getCodec() != null) return parser.getCodec().getFactory().getFormatName();
+        // A caller can supply a parser created independently of the mapper.
+        if (isInstanceOf(parser, "com.fasterxml.jackson.dataformat.xml.deser.FromXmlParser")) return "XML";
+        if (isInstanceOf(parser, "com.fasterxml.jackson.dataformat.yaml.YAMLParser")) return "YAML";
+        return "JSON";
+    }
+
     String wireFormat(JsonParser p) {
         String override = wireFormatOverride;
         if (override != null) return override;
-        String fmt = p.getCodec() == null ? "" : p.getCodec().getFactory().getFormatName();
+        String fmt = inputFormat(p);
         return fmt == null || fmt.isBlank() ? "json" : fmt.toLowerCase(Locale.ROOT);
     }
 
@@ -388,14 +395,6 @@ public class VMFJacksonModule extends SimpleModule {
                 return serializer;
             }
 
-            private boolean hasBuilder(Class<?> clazz) {
-                try {
-                    clazz.getDeclaredMethod("newBuilder");
-                    return true;
-                } catch (NoSuchMethodException e) {
-                    return false;
-                }
-            }
         });
     }
 
@@ -488,21 +487,16 @@ public class VMFJacksonModule extends SimpleModule {
             throw new RuntimeException("Please confirm that you are using an experimental piece of software by calling" +
                     " 'newInstance(RUNTIME_TYPE.EXPERIMENTAL)'.");
         }
-        var module = new VMFJacksonModule();
-        return module;
+        return newInstance();
     }
 
     /**
-     * Always throws: the module is experimental and must be created via
-     * {@link #newInstance(RUNTIME_TYPE)} with {@link RUNTIME_TYPE#EXPERIMENTAL}.
-     * @return never returns normally
+     * Creates a fresh module with the default {@link ReferenceMode#REJECT} policy.
+     * The no-argument factory previews the registration API while 0.5.x remains experimental.
+     * @return a new module instance
      */
     public static VMFJacksonModule newInstance() {
-        throw new RuntimeException("Please confirm that you are using an experimental piece of software by calling" +
-                " 'newInstance(RUNTIME_TYPE.EXPERIMENTAL)'.");
-
-//        var module = new VMFJacksonModule();
-//        return module;
+        return new VMFJacksonModule();
     }
 
     /**
@@ -640,8 +634,12 @@ public class VMFJacksonModule extends SimpleModule {
         @SuppressWarnings("unchecked")
         public T deserialize(JsonParser p, DeserializationContext ctxt) throws IOException {
 
+            // Read tokens from p. A nested tree parser may have no codec, so use the
+            // document parser for format-specific names, type discriminators and IDs.
+            JsonParser source = p instanceof com.fasterxml.jackson.databind.node.TreeTraversingParser
+                    && p.getCodec() == null && ctxt.getParser() != null ? ctxt.getParser() : p;
             JsonNode node;
-            String format = p.getCodec() == null ? "" : p.getCodec().getFactory().getFormatName();
+            String format = inputFormat(source);
             if ("JSON".equals(format) || "YAML".equals(format)) {
                 // Read this model strictly without changing mapper or caller parser settings. Retain
                 // decimals that would underflow or overflow double until their declared type is known.
@@ -672,12 +670,12 @@ public class VMFJacksonModule extends SimpleModule {
             ModelValidator validator = module.modelValidator;
             if (!module.isReferencesEnabled()) {
                 if (validator == null || module.readingModelForValidation.get() != null) {
-                    return deserializeNode(p, ctxt, node, null);
+                    return deserializeNode(source, ctxt, node, null);
                 }
                 T result;
                 module.readingModelForValidation.set(Boolean.TRUE);
                 try {
-                    result = deserializeNode(p, ctxt, node, null);
+                    result = deserializeNode(source, ctxt, node, null);
                 } finally {
                     module.readingModelForValidation.remove();
                 }
@@ -688,14 +686,14 @@ public class VMFJacksonModule extends SimpleModule {
             // complete, i.e., after all objects of its containment tree have been read
             VMFReferences.ReadSession session = VMFReferences.currentReadSession();
             if (session != null) {
-                return deserializeNode(p, ctxt, node, session);
+                return deserializeNode(source, ctxt, node, session);
             }
 
-            ImmutableDefinitions definitions = new ImmutableDefinitions(p, ctxt, node, _valueClass);
+            ImmutableDefinitions definitions = new ImmutableDefinitions(source, ctxt, node, _valueClass);
             session = VMFReferences.startReadSession(definitions::load);
             T result;
             try {
-                result = deserializeNode(p, ctxt, node, session);
+                result = deserializeNode(source, ctxt, node, session);
                 session.resolve(p);
             } finally {
                 VMFReferences.endReadSession();
@@ -712,7 +710,7 @@ public class VMFJacksonModule extends SimpleModule {
         private T deserializeNode(JsonParser p, DeserializationContext ctxt, JsonNode node,
                                   VMFReferences.ReadSession session) throws IOException {
             Class<?> actualClass = getVMFTypeClass(p, node, _valueClass);
-            boolean xml = p.getCodec() != null && "XML".equals(p.getCodec().getFactory().getFormatName());
+            boolean xml = "XML".equals(inputFormat(p));
             if (session != null && Immutable.class.isAssignableFrom(actualClass)) {
                 String id = VMFReferences.idOf(node, xml, p);
                 if (id != null) return (T) session.immutable(id, actualClass, p);
@@ -738,7 +736,7 @@ public class VMFJacksonModule extends SimpleModule {
                 this.root = root;
                 this.rootType = rootType;
                 format = module.wireFormat(parser);
-                xml = parser.getCodec() != null && "XML".equals(parser.getCodec().getFactory().getFormatName());
+                xml = "XML".equals(inputFormat(parser));
             }
 
             Object load(String id) throws IOException {
@@ -784,9 +782,8 @@ public class VMFJacksonModule extends SimpleModule {
 
         private T buildNode(JsonParser p, DeserializationContext ctxt, JsonNode node, Class<?> actualClass,
                             VMFReferences.ReadSession session) throws IOException {
-            // Nested objects are often read from a tree parser; its codec retains the source format.
             String format = module.wireFormat(p);
-            boolean isXml = p.getCodec() != null && "XML".equals(p.getCodec().getFactory().getFormatName());
+            boolean isXml = "XML".equals(inputFormat(p));
 
             // non-containment references of this object (only if references are enabled): they are
             // not passed to the builder but assigned when the outermost object is complete
@@ -1172,7 +1169,7 @@ public class VMFJacksonModule extends SimpleModule {
                     paramValue = readInteger(value, false);
                 } else if (paramType == Float.class || paramType == float.class) {
                     requireFloatingRange(value, true);
-                    paramValue = ctxt.getParser().getCodec().treeToValue(value, paramType);
+                    paramValue = ctxt.readTreeAsValue(value, paramType);
                 } else if (paramType == Double.class|| paramType == double.class) {
                     requireFloatingRange(value, false);
                     paramValue = value.asDouble();
@@ -1182,13 +1179,12 @@ public class VMFJacksonModule extends SimpleModule {
                     paramValue = Enum.valueOf((Class<Enum>) paramType, value.asText());
                 } else {
                     // Deserialize non-scalar value
-                    paramValue = ctxt.getParser().getCodec().treeToValue(value, paramType);
+                    paramValue = ctxt.readTreeAsValue(value, paramType);
                 }
                 return paramValue;
             } else {
                 // Deserialize complex value
-                Object paramValue = ctxt.getParser().getCodec().treeToValue(value, paramType);
-                return paramValue;
+                return ctxt.readTreeAsValue(value, paramType);
             }
         }
 
@@ -1239,13 +1235,7 @@ public class VMFJacksonModule extends SimpleModule {
         }
 
         private Class<?> getVMFTypeClass(JsonParser p, JsonNode node, Class<?> actualClass) throws JsonMappingException {
-            String vmfTypeFieldName = "@vmf-type";
-
-            var clsName = "com.fasterxml.jackson.dataformat.xml.deser.FromXmlParser";
-
-            if(isInstanceOf(p, clsName) || (p.getCodec() != null && "XML".equals(p.getCodec().getFactory().getFormatName()))) {
-                vmfTypeFieldName = "vmf-type";
-            }
+            String vmfTypeFieldName = "XML".equals(inputFormat(p)) ? "vmf-type" : "@vmf-type";
 
             JsonNode discriminator = node.get(vmfTypeFieldName);
             boolean readsRole = interfaceOnly && actualClass == _valueClass;
@@ -1333,7 +1323,7 @@ public class VMFJacksonModule extends SimpleModule {
             eu.mihosoft.vmf.runtime.core.VObject obj = (eu.mihosoft.vmf.runtime.core.VObject) value;
 
             if (!module.isReferencesEnabled()) {
-                serializeObject(obj, gen, null);
+                serializeObject(obj, gen, provider, null);
                 return;
             }
 
@@ -1341,20 +1331,20 @@ public class VMFJacksonModule extends SimpleModule {
             // objects in its containment tree before anything is written
             VMFReferences.WriteSession session = VMFReferences.currentWriteSession();
             if (session != null) {
-                serializeObject(obj, gen, session);
+                serializeObject(obj, gen, provider, session);
                 return;
             }
 
             session = VMFReferences.startWriteSession(obj, gen);
             try {
-                serializeObject(obj, gen, session);
+                serializeObject(obj, gen, provider, session);
             } finally {
                 VMFReferences.endWriteSession();
             }
         }
 
         private void serializeObject(eu.mihosoft.vmf.runtime.core.VObject obj, JsonGenerator gen,
-                                     VMFReferences.WriteSession session) throws IOException {
+                                     SerializerProvider provider, VMFReferences.WriteSession session) throws IOException {
 
             if (session != null && session.alreadyWroteImmutable(obj)) {
                 gen.writeString(session.idOf(obj));
@@ -1447,7 +1437,7 @@ public class VMFJacksonModule extends SimpleModule {
                 }
                 if (session != null && VMFReferences.isReferenceProperty(p)) {
                     gen.writeFieldName(VMFTypeUtils.getFieldNameForProperty(p, format));
-                    writeModelValue(gen, p, VMFReferences.referenceValue(session, obj, p, propValue, gen));
+                    writeModelValue(gen, provider, p, VMFReferences.referenceValue(session, obj, p, propValue, gen));
                     continue;
                 }
                 // Contained targets and by-value immutable data use the ordinary object shape.
@@ -1476,9 +1466,9 @@ public class VMFJacksonModule extends SimpleModule {
                         ManagedMapXml.write((Map<?, ?>) propValue, gen);
                     } else if (p.getType().isMapType() && !String.class.getName().equals(
                             p.getType().getDescriptor().getArguments().get(0).getName())) {
-                        TypedMapEntries.write((Map<?, ?>) propValue, gen);
+                        TypedMapEntries.write((Map<?, ?>) propValue, gen, provider);
                     } else {
-                        writeModelValue(gen, p, propValue);
+                        writeModelValue(gen, provider, p, propValue);
                     }
                 } else if (session == null && VMFReferences.isReferenceProperty(p) && hasMutableTarget(propValue)
                         && module.getReferenceMode() == ReferenceMode.REJECT) {
@@ -1512,13 +1502,17 @@ public class VMFJacksonModule extends SimpleModule {
             return hasTarget;
         }
 
-        private static void writeModelValue(JsonGenerator gen, Property property, Object value) throws IOException {
-            if (property.getType().isListType() && value instanceof List<?>
-                    && isInstanceOf(gen, "com.fasterxml.jackson.dataformat.xml.ser.ToXmlGenerator")
-                    && ((List<?>) value).contains(null)) {
-                XmlNullableValues.writeList((List<?>) value, gen);
+        private static void writeModelValue(JsonGenerator gen, SerializerProvider provider, Property property,
+                                            Object value) throws IOException {
+            if (isInstanceOf(gen, "com.fasterxml.jackson.dataformat.xml.ser.ToXmlGenerator")) {
+                // XmlMapper supplies the wrapper and item names for nested model collections.
+                if (property.getType().isListType() && value instanceof List<?> && ((List<?>) value).contains(null)) {
+                    XmlNullableValues.writeList((List<?>) value, gen);
+                } else {
+                    gen.writeObject(value);
+                }
             } else {
-                gen.writeObject(value);
+                provider.defaultSerializeValue(value, gen);
             }
         }
 

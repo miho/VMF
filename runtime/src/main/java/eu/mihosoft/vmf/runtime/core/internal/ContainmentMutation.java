@@ -21,6 +21,11 @@
  */
 package eu.mihosoft.vmf.runtime.core.internal;
 
+import eu.mihosoft.vmf.runtime.core.Changes;
+
+import java.util.ArrayList;
+import java.util.List;
+
 /** Keeps containment notifications synchronous while an edit completes its structural work. */
 public final class ContainmentMutation implements AutoCloseable {
     private static final ThreadLocal<Stack> SCOPES = ThreadLocal.withInitial(Stack::new);
@@ -30,6 +35,8 @@ public final class ContainmentMutation implements AutoCloseable {
     private final ContainmentMutation previous;
     private ContainmentMutation next;
     private Throwable observerFailure;
+    Changes delivering;
+    private List<Runnable> afterObservation;
 
     private ContainmentMutation(Stack stack, ContainmentMutation previous) {
         this.stack = stack;
@@ -38,6 +45,25 @@ public final class ContainmentMutation implements AutoCloseable {
 
     public static ContainmentMutation open() {
         return open(false);
+    }
+
+    static ContainmentMutation current() {
+        return SCOPES.get().active;
+    }
+
+    static void whenObservationReady(Changes stream, Runnable action) {
+        // A nested mutation may finish while another insertion on the same
+        // stream still has a child outside recursive observation.
+        ContainmentMutation outermost = null;
+        for (var scope = current(); scope != null; scope = scope.previous) {
+            if (scope.delivering == stream) outermost = scope;
+        }
+        if (outermost == null) {
+            action.run();
+            return;
+        }
+        if (outermost.afterObservation == null) outermost.afterObservation = new ArrayList<>();
+        outermost.afterObservation.add(action);
     }
 
     static ContainmentMutation open(boolean joinExisting) {
@@ -70,6 +96,18 @@ public final class ContainmentMutation implements AutoCloseable {
         stack.active = previous;
         var failure = observerFailure;
         observerFailure = null;
+        // A callback may start another mutation that reuses this stack slot.
+        var actions = afterObservation;
+        afterObservation = null;
+        if (actions != null) {
+            for (var action : actions) {
+                try {
+                    action.run();
+                } catch (RuntimeException | Error ex) {
+                    failure = ObserverFailures.add(failure, ex);
+                }
+            }
+        }
         ObserverFailures.rethrow(failure);
     }
 

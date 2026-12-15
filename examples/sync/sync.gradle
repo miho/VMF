@@ -1,0 +1,83 @@
+def example = rootProject.layout.projectDirectory.dir('examples/sync')
+def generated = example.dir('build/generated')
+def generate = { String language ->
+    ['workflow', 'diagram'].collect { name ->
+        def model = example.file("src/main/vmf/probe/$name/vmfmodel/${name.capitalize()}.java")
+        def output = generated.dir("$language/$name")
+        tasks.register("generateSync${name.capitalize()}${language.capitalize()}", JavaExec) {
+            classpath = sourceSets.main.runtimeClasspath
+            mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
+            args language, output.asFile.absolutePath, model.asFile.absolutePath
+            inputs.file model
+            outputs.dir output
+        }
+    }
+}
+def generateJava = generate('java')
+def generateCSharp = generate('csharp')
+
+tasks.register('generateSyncModels') {
+    dependsOn generateJava, generateCSharp
+}
+
+def library = evaluationDependsOn(':vmf-sync')
+def runtime = evaluationDependsOn(':vmf-runtime').sourceSets.main.runtimeClasspath
+def syncJar = library.tasks.named('jar', Jar)
+def demoClasspath = files(syncJar) + runtime
+def compileDemo = tasks.register('compileJavaSyncDemo', JavaCompile) {
+    dependsOn generateJava, syncJar
+    source generated.dir('java'), example.dir('java')
+    classpath = demoClasspath
+    destinationDirectory = example.dir('build/classes/java')
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
+    options.release = 11
+    options.encoding = 'UTF-8'
+}
+def demo = tasks.register('runJavaSyncDemo', JavaExec) {
+    group = 'vmf'
+    dependsOn compileDemo
+    classpath = files(compileDemo.flatMap { it.destinationDirectory }) + demoClasspath
+    mainClass = 'WorkflowDemo'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
+}
+def demoDotNet = tasks.register('runCSharpSyncDemo', Exec) {
+    group = 'vmf'
+    dependsOn generateCSharp
+    workingDir example.dir('csharp')
+    commandLine 'dotnet', 'run', '--configuration', 'Release', '--project', 'WorkflowDemo.csproj'
+}
+
+// Only the verification adapter needs Jackson to load fixtures and round-trip both editors.
+def tests = rootProject.layout.projectDirectory.dir('conformance/sync')
+def fixtures = tests.file('scenarios.json').asFile.absolutePath
+def jackson = tasks.named('compileWorkshopJackson', JavaCompile)
+def testClasspath = demoClasspath + files(compileDemo.flatMap { it.destinationDirectory },
+        jackson.flatMap { it.destinationDirectory }) + jackson.get().classpath
+def compileTests = tasks.register('compileJavaSyncScenarios', JavaCompile) {
+    dependsOn compileDemo, jackson
+    source tests.asFileTree.matching { include '*.java' }
+    classpath = testClasspath
+    destinationDirectory = tests.dir('../build/sync/java')
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
+    options.release = 11
+    options.encoding = 'UTF-8'
+}
+def javaChecks = tasks.register('runJavaSyncScenarios', JavaExec) {
+    dependsOn compileTests
+    classpath = files(compileTests.flatMap { it.destinationDirectory }) + testClasspath
+    mainClass = 'SyncScenarios'
+    args fixtures
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
+}
+def dotNetChecks = tasks.register('runCSharpSyncScenarios', Exec) {
+    dependsOn generateCSharp
+    workingDir tests
+    commandLine 'dotnet', 'run', '--configuration', 'Release', '--project', 'SyncScenarios.csproj', '--', fixtures
+}
+
+def verify = tasks.register('verifySync') {
+    group = 'verification'
+    description = 'Checks Java and C# workflow and diagram synchronization against the same scenarios.'
+    dependsOn demo, demoDotNet, javaChecks, dotNetChecks
+}
+tasks.named('verifyCSharpConformance') { dependsOn verify }

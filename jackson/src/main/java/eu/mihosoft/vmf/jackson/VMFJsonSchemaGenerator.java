@@ -27,13 +27,11 @@ import static eu.mihosoft.vmf.jackson.VMFTypeUtils.getBuilderClass;
  * A JSON schema generator for VMF models. This class generates a draft-07 JSON schema for a VMF
  * model class based on the model's types and properties.
  *
- * <p>The generator is experimental and cannot be instantiated directly: create it via the
- * {@link #newInstance(VMFJacksonModule.RUNTIME_TYPE)} factory method, passing
- * {@link VMFJacksonModule.RUNTIME_TYPE#EXPERIMENTAL}.</p>
+ * <p>The generator is experimental in 0.5.x. Create it via {@link #newInstance()}.</p>
  *
  * <p>Example usage:
  * <pre>{@code
- * String schema = VMFJsonSchemaGenerator.newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL)
+ * String schema = VMFJsonSchemaGenerator.newInstance()
  *          .withTypeAlias("person", Person.class.getName())
  *          .withTypeAlias("employee", Employee.class.getName())
  *          .generateSchemaAsString(MyModel.class);
@@ -240,22 +238,16 @@ public class VMFJsonSchemaGenerator {
             throw new RuntimeException("Please confirm that you are using an experimental piece of software by calling" +
                     " 'newInstance(RUNTIME_TYPE.EXPERIMENTAL)'.");
         }
-        var module = new VMFJsonSchemaGenerator();
-        return module;
+        return newInstance();
     }
 
     /**
-     * Always throws: the generator is experimental and must be created via
-     * {@link #newInstance(VMFJacksonModule.RUNTIME_TYPE)} with
-     * {@link VMFJacksonModule.RUNTIME_TYPE#EXPERIMENTAL}.
-     * @return never returns normally
+     * Creates a fresh schema generator with reference support disabled by default.
+     * This factory previews the registration API while 0.5.x remains experimental.
+     * @return a new generator
      */
     public static VMFJsonSchemaGenerator newInstance() {
-        throw new RuntimeException("Please confirm that you are using an experimental piece of software by calling" +
-                " 'newInstance(RUNTIME_TYPE.EXPERIMENTAL)'.");
-
-//        var module = new VMFJacksonModule();
-//        return module;
+        return new VMFJsonSchemaGenerator();
     }
 
 

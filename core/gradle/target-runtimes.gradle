@@ -29,6 +29,37 @@ tasks.register('packCSharpRuntime', Exec) {
     }
 }
 
+// Optional model libraries go to local feeds separate from runtime publication.
+[query: 'docs/incremental-queries.md', sync: 'examples/sync/README.md'].each { library, guide ->
+    def packageId = "Mihosoft.Vmf.${library.capitalize()}"
+    tasks.register("packCSharp${library.capitalize()}", Exec) {
+        group = 'vmf'
+        description = "Packs the optional $packageId library for local snapshot consumers."
+        def output = layout.buildDirectory.dir("${library}-packages").get().asFile
+        workingDir rootProject.file("csharp-$library")
+        commandLine 'dotnet', 'pack', '--configuration', 'Release', '--nologo',
+                '--output', output.absolutePath, "-p:Version=${project.version}"
+        inputs.files fileTree(workingDir) { exclude 'bin/**', 'obj/**' }
+        inputs.files fileTree(rootProject.file('csharp-runtime')) { exclude 'bin/**', 'obj/**' }
+        inputs.file rootProject.file(guide)
+        inputs.property 'version', project.version.toString()
+        outputs.file new File(output, "${packageId}.${project.version}.nupkg")
+    }
+}
+
+// Keep private build tooling out of the directory used for runtime publication.
+tasks.register('packCSharpGeneration', Exec) {
+    group = 'vmf'
+    description = 'Packs the optional MSBuild targets for local model authors.'
+    def output = layout.buildDirectory.dir('generation-tools').get().asFile
+    workingDir rootProject.file('csharp-generation')
+    commandLine 'dotnet', 'pack', '--configuration', 'Release', '--nologo',
+            '--output', output.absolutePath, "-p:Version=${project.version}"
+    inputs.files fileTree(workingDir) { exclude 'bin/**', 'obj/**' }
+    inputs.property 'version', project.version.toString()
+    outputs.file new File(output, "Mihosoft.Vmf.Generation.${project.version}.nupkg")
+}
+
 def npmCommand = System.getProperty('os.name').startsWith('Windows') ? 'npm.cmd' : 'npm'
 
 tasks.register('packTypeScriptRuntime', Exec) {

@@ -43,7 +43,7 @@ internal sealed partial class ModelSequence<T>
 
     private void EditReferencePositions(int[] indices, T[] removed, T[] added)
     {
-        var deliver = source.CaptureDelivery();
+        var delivery = CaptureDelivery();
         int countBefore = Items.Count;
         Reciprocal?.PrepareCollectionEdit(removed, added, default);
         if (removed.Length != 0)
@@ -59,15 +59,16 @@ internal sealed partial class ModelSequence<T>
 
         Exception? failure = null;
         Reciprocal?.UpdateCollectionOpposites(removed, added, ref failure);
-        if (deliver is not null)
+        if (delivery.HasObservers)
         {
-            var change = source.Create(kind, isModelReference,
+            var edit = delivery.ListObservers.Count == 0 ? default :
+                ModelListListeners<T>.Delivery.CreateEdit(indices, removed, added);
+            Dispatch(delivery, edit, owner => owner.Create(kind, isModelReference,
                 removed.Select((value, offset) => new ModelCollectionEntry(value, Index: indices[offset])),
                 added.Select((value, offset) => new ModelCollectionEntry(value, Index: indices[offset])),
                 matches: undo => undo ? MatchesSparse(added, removed, countAfter) : MatchesSparse(removed, added, countBefore),
                 replay: undo => ReplaySparse(undo ? removed : added),
-                apply: _ => ReplaySparse(added), isOrdinaryCollection: Reciprocal is null);
-            ReciprocalEndpoint.Attempt(() => deliver(change), ref failure);
+                apply: _ => ReplaySparse(added), isOrdinaryCollection: Reciprocal is null), failure);
         }
         ModelObserverFailures.Rethrow(failure);
 

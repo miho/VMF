@@ -150,6 +150,27 @@ tasks.register('verifyCSharpSnapshots') {
     }
 }
 
+def modelLibrary = rootProject.file('examples/csharp-generation')
+def generationVersion = project.version.toString()
+def coreBuild = layout.buildDirectory
+def buildLibrary = tasks.register('checkCSharpGeneration', Exec) {
+    dependsOn writeJava, 'packCSharpRuntime', 'packCSharpGeneration',
+            ':publishToMavenLocal', ':vmf-runtime:publishToMavenLocal'
+    workingDir modelLibrary
+    doFirst {
+        commandLine resolvePythonExecutable(), 'check_build.py', generationVersion, coreBuild.get().asFile.absolutePath
+    }
+}
+
+tasks.register('verifyCSharpGeneration', JavaExec) {
+    group = 'verification'
+    description = 'Builds and packs Workshop with MSBuild and checks its .NET-only consumer against Java.'
+    dependsOn buildLibrary
+    classpath = snapshotClasspath
+    mainClass = 'eu.mihosoft.vmf.example.workshops.verification.WorkshopSnapshots'
+    args 'workshop-read', new File(modelLibrary, 'build').absolutePath, fixtures
+}
+
 def typescript = workshop.dir('typescript')
 def generatedTypeScript = typescript.dir('build/generated')
 def compiledTypeScript = typescript.dir('build/js')

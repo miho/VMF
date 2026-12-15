@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AccessExample Condition="'$(AccessExample)' == ''">PanelAccess.cs</AccessExample>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../csharp-runtime/Mihosoft.Vmf.Runtime.csproj" />
+    <Compile Include="$(AccessExample)" />
+    <Compile Include="../../examples/journal-interop/build/generated/csharp/**/*.cs" />
+    <Compile Include="../build/generated/covariance-csharp/**/*.cs" />
+    <Compile Include="../build/descriptors/csharp/**/*.cs" />
+  </ItemGroup>
+</Project>

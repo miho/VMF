@@ -390,6 +390,7 @@ public final class ResolvedModel {
         private final String wireName;
         private final Map<String, String> formatWireNames;
         private final String declaringType;
+        private final String declarationId;
         private final ValueType valueType;
         private final ValueType keyType;
         private final EntryKey entryKey;
@@ -415,7 +416,8 @@ public final class ResolvedModel {
         private final List<Feature> features;
         private final List<MetadataAnnotation> annotations;
 
-        Property(String name, String wireName, Map<String, String> formatWireNames, String declaringType, ValueType valueType, ValueType keyType,
+        Property(String name, String wireName, Map<String, String> formatWireNames, String declaringType,
+                 String declarationId, ValueType valueType, ValueType keyType,
                  EntryKey entryKey, boolean usedAsEntryKey, boolean idProperty, Kind kind, boolean collection,
                  boolean allowsNullElements, int lowerBound, int upperBound,
                  boolean ordered, boolean unique,
@@ -428,6 +430,7 @@ public final class ResolvedModel {
             this.formatWireNames = formatWireNames.isEmpty()
                     ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(formatWireNames));
             this.declaringType = declaringType;
+            this.declarationId = declarationId;
             this.valueType = valueType;
             this.keyType = keyType;
             this.entryKey = entryKey;
@@ -480,6 +483,14 @@ public final class ResolvedModel {
 
         public String getDeclaringType() {
             return declaringType;
+        }
+
+        /**
+         * Qualified model type and logical property name. Unchanged by inheritance or
+         * type substitution. An explicit redeclaration identifies its own declaration.
+         */
+        public String getDeclarationId() {
+            return declarationId;
         }
 
         /** Type of the scalar, relationship target, collection element, or map value. */

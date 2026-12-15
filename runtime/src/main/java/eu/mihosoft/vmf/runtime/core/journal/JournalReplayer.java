@@ -89,12 +89,30 @@ public final class JournalReplayer {
     @SuppressWarnings("unchecked")
     public static <T extends VObject> T replay(T checkpointRoot, JournalBinding binding,
                                                String checkpoint, ChangeJournal journal) {
-        require(journal.checkpoint().equals(checkpoint), "Journal checkpoint does not match");
-        require(journal.model().equals(binding.modelId()) && journal.modelVersion() == binding.modelVersion(),
-                "Journal model version does not match");
+        String model = binding.modelId();
+        if (!journal.model().equals(model)) {
+            throw new IllegalArgumentException("Model ID mismatch. Binding expects '" + model
+                    + "', journal contains '" + journal.model() + "'.");
+        }
+        int version = binding.modelVersion();
+        if (journal.modelVersion() != version) {
+            throw new IllegalArgumentException("Model version mismatch. Binding expects " + version
+                    + ", journal contains " + journal.modelVersion() + ".");
+        }
+        if (!journal.checkpoint().equals(checkpoint)) {
+            throw new IllegalArgumentException("Checkpoint ID mismatch. Caller supplied "
+                    + (checkpoint == null ? "null" : "'" + checkpoint + "'")
+                    + ", journal contains '" + journal.checkpoint() + "'.");
+        }
         JournalSupport.Workspace workspace = new JournalSupport.Workspace();
         Map<String, VObject> original = workspace.snapshot(checkpointRoot, binding);
-        require(original.get(journal.root()) == checkpointRoot, "Journal root does not match");
+        if (original.get(journal.root()) != checkpointRoot) {
+            // Report the ID actually indexed, even if the journal ID names a different node.
+            String root = original.entrySet().stream().filter(e -> e.getValue() == checkpointRoot)
+                    .findFirst().orElseThrow().getKey();
+            throw new IllegalArgumentException("Root ID mismatch. Checkpoint contains '" + root
+                    + "', journal contains '" + journal.root() + "'.");
+        }
         T copy = (T) checkpointRoot.clone();
         JournalReplayer replay = new JournalReplayer(binding, original, workspace.snapshot(copy, binding), workspace);
         for (Frame frame : journal.transactions()) replay.applyFrame(frame, copy);

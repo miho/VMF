@@ -28,8 +28,6 @@
  */
 package eu.mihosoft.vmf.runtime.core;
 
-import eu.mihosoft.vmf.runtime.core.internal.ChangesImpl;
-
 /**
  * VMF API. Gives access to VMF related functionality.
  * 
@@ -54,6 +52,15 @@ public interface VMF {
      */
     default Changes changes() {
         throw new UnsupportedOperationException("FIXME: unsupported method invoked. This should not happen :(");
+    }
+
+    /**
+     * Runs a synchronous edit on this root. See {@link Changes#afterEdit} for
+     * completion notifications. Changes take effect immediately, even on failure.
+     * @param action the edit to run
+     */
+    default void edit(Runnable action) {
+        changes().edit(action);
     }
 
     /**

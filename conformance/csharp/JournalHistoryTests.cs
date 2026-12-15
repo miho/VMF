@@ -137,7 +137,11 @@ public class JournalHistoryTests
         checkpoint.Anchor = tail;
         checkpoint.Trail.AddRange([tail, null, tail]);
         if (depth == 499) Assert.NotEmpty(ModelSnapshot.Write(checkpoint));
-        else Assert.Throws<InvalidOperationException>(() => ModelSnapshot.Write(checkpoint));
+        else
+        {
+            var failure = Assert.Throws<InvalidOperationException>(() => ModelSnapshot.Write(checkpoint));
+            Assert.Contains("maximum document depth", failure.Message);
+        }
 
         const string id = "deep";
         const long sequence = 50;

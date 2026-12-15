@@ -86,16 +86,16 @@ public static class Builder${VMF_IMPL_CLASS_EXT} implements ${type.typeName}.Bui
 #foreach( $prop in ${type.implementation.properties} )
 #if(!$prop.containmentProperty || ${prop.containmentInfo.containmentType}!="CONTAINER")
 #if($prop.managedValues)
-    public ${type.typeName}.Builder with${prop.nameWithUpperCase}(java.util.Collection<? extends ${prop.constrainedElementType}> ${prop.name}) {
-      ${VMFPKG}.internal.ManagedValues.copy(this.__vmf_prop_${prop.name}, ${prop.name}, false);
+    public ${type.typeName}.Builder with${prop.nameWithUpperCase}(java.util.Collection<? extends ${prop.constrainedElementType}> ${prop.javaVariableName}) {
+      ${VMFPKG}.internal.ManagedValues.copy(this.__vmf_prop_${prop.name}, ${prop.javaVariableName}, false);
       return this;
     }
-    public ${type.typeName}.Builder with${prop.nameWithUpperCase}(${prop.constrainedElementType}... ${prop.name}) {
-      return with${prop.nameWithUpperCase}(java.util.Arrays.asList(${prop.name}));
+    public ${type.typeName}.Builder with${prop.nameWithUpperCase}(${prop.constrainedElementType}... ${prop.javaVariableName}) {
+      return with${prop.nameWithUpperCase}(java.util.Arrays.asList(${prop.javaVariableName}));
     }
 #elseif($prop.mapType)
-    public ${type.typeName}.Builder with${prop.nameWithUpperCase}(java.util.Map<${prop.mapKeyTypeName}, ${prop.mapValueTypeName}> ${prop.name}) {
-      ${VMFPKG}.internal.ManagedMaps.copyInto(this.__vmf_prop_${prop.name}, ${prop.name},
+    public ${type.typeName}.Builder with${prop.nameWithUpperCase}(java.util.Map<${prop.mapKeyTypeName}, ${prop.mapValueTypeName}> ${prop.javaVariableName}) {
+      ${VMFPKG}.internal.ManagedMaps.copyInto(this.__vmf_prop_${prop.name}, ${prop.javaVariableName},
           ${prop.mapKeyTypeName}.class, ${prop.mapValueTypeName}.class, ${prop.upperBound}, false);
       return this;
     }
@@ -112,19 +112,19 @@ public static class Builder${VMF_IMPL_CLASS_EXT} implements ${type.typeName}.Bui
       with${prop.nameWithUpperCase}(merged);
     }
 
-    public ${type.typeName}.Builder with${prop.nameWithUpperCase}(java.lang.Iterable<? extends ${prop.elementTypeName}> ${prop.name}) {
+    public ${type.typeName}.Builder with${prop.nameWithUpperCase}(java.lang.Iterable<? extends ${prop.elementTypeName}> ${prop.javaVariableName}) {
       this.__vmf_prop_${prop.name} = ${VCOLL_PKG}.VList.newInstance(
-          ${VMFPKG}.internal.ReferenceCollections.snapshot(${prop.name}, ${prop.elementTypeName}.class));
+          ${VMFPKG}.internal.ReferenceCollections.snapshot(${prop.javaVariableName}, ${prop.elementTypeName}.class));
 #else
-    public ${type.typeName}.Builder with${prop.nameWithUpperCase}(java.util.List<${prop.genericPackageName}.${prop.genericTypeName}> ${prop.name}) {
+    public ${type.typeName}.Builder with${prop.nameWithUpperCase}(java.util.List<${prop.genericPackageName}.${prop.genericTypeName}> ${prop.javaVariableName}) {
       // ensure that this collection property is really immutable
       this.__vmf_prop_${prop.name} = ${VCOLL_PKG}.VList.newInstance(
         java.util.Collections.
         unmodifiableList(
 #if(${prop.type} || ${prop.genericType})
-          new java.util.ArrayList<${prop.genericType.typeName}>(${prop.name})
+          new java.util.ArrayList<${prop.genericType.typeName}>(${prop.javaVariableName})
 #else## if genericType is modelType
-          new java.util.ArrayList<${prop.genericPackageName}.${prop.genericTypeName}>(${prop.name})
+          new java.util.ArrayList<${prop.genericPackageName}.${prop.genericTypeName}>(${prop.javaVariableName})
 #end## if genericType is modelType
         )
       );
@@ -138,17 +138,17 @@ public static class Builder${VMF_IMPL_CLASS_EXT} implements ${type.typeName}.Bui
 
       return this;
     }
-    public Builder with${prop.nameWithUpperCase}(${prop.genericPackageName}.${prop.genericTypeName}... ${prop.name}) {
-      return with${prop.nameWithUpperCase}(java.util.Arrays.asList(${prop.name}));
+    public Builder with${prop.nameWithUpperCase}(${prop.genericPackageName}.${prop.genericTypeName}... ${prop.javaVariableName}) {
+      return with${prop.nameWithUpperCase}(java.util.Arrays.asList(${prop.javaVariableName}));
     }
 
 #if(${prop.type} || ${prop.genericType})
-    public ${type.typeName}.Builder with${prop.nameWithUpperCase}(java.util.List<${prop.genericPackageName}.${prop.genericTypeName}.Builder> ${prop.name}, ${VMFPKG}.ErasureIsStupid... eis) {
+    public ${type.typeName}.Builder with${prop.nameWithUpperCase}(java.util.List<${prop.genericPackageName}.${prop.genericTypeName}.Builder> ${prop.javaVariableName}, ${VMFPKG}.ErasureIsStupid... eis) {
       // ensure that this collection property is really immutable
       this.__vmf_prop__builder_${prop.name} = ${VCOLL_PKG}.VList.newInstance(
         java.util.Collections.
         unmodifiableList(
-          new java.util.ArrayList<${prop.genericType.typeName}.Builder>(${prop.name})
+          new java.util.ArrayList<${prop.genericType.typeName}.Builder>(${prop.javaVariableName})
         )
       );
 
@@ -158,15 +158,15 @@ public static class Builder${VMF_IMPL_CLASS_EXT} implements ${type.typeName}.Bui
 
       return this;
     }
-    public Builder with${prop.nameWithUpperCase}(${prop.genericPackageName}.${prop.genericTypeName}.Builder... ${prop.name}) {
-      return with${prop.nameWithUpperCase}(java.util.Arrays.asList(${prop.name}));
+    public Builder with${prop.nameWithUpperCase}(${prop.genericPackageName}.${prop.genericTypeName}.Builder... ${prop.javaVariableName}) {
+      return with${prop.nameWithUpperCase}(java.util.Arrays.asList(${prop.javaVariableName}));
     }
 #end## if genericType is modelType
 
 #else## if property is collection
-    public ${type.typeName}.Builder with${prop.nameWithUpperCase}(${prop.typeName} ${prop.name}) {
+    public ${type.typeName}.Builder with${prop.nameWithUpperCase}(${prop.typeName} ${prop.javaVariableName}) {
 
-        this.__vmf_prop_${prop.name} = ${prop.name};
+        this.__vmf_prop_${prop.name} = ${prop.javaVariableName};
 #if(${prop.type} || ${prop.genericType})
 
         // we set already initialized objects
@@ -179,9 +179,9 @@ public static class Builder${VMF_IMPL_CLASS_EXT} implements ${type.typeName}.Bui
 
 
 #if(${prop.type} || ${prop.genericType})
-    public ${type.typeName}.Builder with${prop.nameWithUpperCase}(${prop.typeName}.Builder ${prop.name}) {
+    public ${type.typeName}.Builder with${prop.nameWithUpperCase}(${prop.typeName}.Builder ${prop.javaVariableName}) {
 
-        this.__vmf_prop__builder_${prop.name} = ${prop.name};
+        this.__vmf_prop__builder_${prop.name} = ${prop.javaVariableName};
 
         // we set object builders
         // -> remove already initialized objects

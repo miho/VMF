@@ -20,11 +20,11 @@ import java.nio.file.Path;
 
 final class WorkshopSnapshots {
     private static final ObjectMapper MAPPER = new ObjectMapper().registerModule(
-            VMFJacksonModule.newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL)
+            VMFJacksonModule.newInstance()
                     .withModelWireTypeAliases(Catalog.class).withReferences(true));
 
     private static final ObjectMapper PLAIN_MAPPER = new ObjectMapper().registerModule(
-            VMFJacksonModule.newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL));
+            VMFJacksonModule.newInstance());
 
     private WorkshopSnapshots() {
     }
@@ -43,6 +43,9 @@ final class WorkshopSnapshots {
                         .writeValue(snapshots.resolve("inventory.json").toFile(), inventory);
                 reject(() -> PLAIN_MAPPER.writeValueAsString(site), "live favorite in plain JSON");
                 reject(() -> MAPPER.writeValueAsString(site.getWorkshops().get(0)), "detached favorite");
+                break;
+            case "workshop-read":
+                verifySite(snapshots);
                 break;
             case "snapshot-read":
                 verifySnapshots(snapshots);
@@ -92,7 +95,7 @@ final class WorkshopSnapshots {
         MAPPER.writerWithDefaultPrettyPrinter().writeValue(path.toFile(), value);
     }
 
-    private static void verifySnapshots(Path directory) throws IOException {
+    private static void verifySite(Path directory) throws IOException {
         var site = MAPPER.readValue(directory.resolve("workshops.json").toFile(), WorkshopSite.class);
         var left = site.getWorkshops().get(0);
         var right = site.getWorkshops().get(1);
@@ -107,7 +110,10 @@ final class WorkshopSnapshots {
         shared.setWorkshop(left);
         check(left.getStations().get(1) == shared && left.getFavorites().contains(shared)
                 && right.getStations().size() == 1, "Reparenting a restored station");
+    }
 
+    private static void verifySnapshots(Path directory) throws IOException {
+        verifySite(directory);
         Path catalogFile = directory.resolve("catalog.json");
         JsonNode json = MAPPER.readTree(catalogFile.toFile());
         check(!json.has("products") && "thermometer".equals(json.path("items").path(0).path("@vmf-type").asText())
@@ -160,7 +166,7 @@ final class WorkshopSnapshots {
     }
 
     private static void verifySchema() {
-        var schema = VMFJsonSchemaGenerator.newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL)
+        var schema = VMFJsonSchemaGenerator.newInstance()
                 .withModelWireTypeAliases(Catalog.class).withReferences(true);
         JsonNode schemaJson = MAPPER.valueToTree(schema.generateSchema(Catalog.class));
         var definitions = schemaJson.path("definitions");

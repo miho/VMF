@@ -52,9 +52,7 @@ public final class ValidationContext {
 
     /** Reports an issue at a named property on the current object. */
     public void report(ValidationIssue.Severity severity, String code, String propertyName, String message) {
-        Property property = object.vmf().reflect().propertyByName(propertyName)
-                .orElseThrow(() -> new IllegalArgumentException("Unknown property " + propertyName));
-        issues.add(new ValidationIssue(severity, code, childPath(path, propertyName), message, object, property, null));
+        issues.add(ValidationIssue.atProperty(object, path, propertyName, severity, code, message));
     }
 
     static String childPath(String path, String propertyName) {

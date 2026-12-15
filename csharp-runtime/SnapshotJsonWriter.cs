@@ -22,7 +22,7 @@ public static partial class SnapshotJson
 
         internal string Write(object root, Type expectedType)
         {
-            var definition = Capture(root, expectedType, "$");
+            var definition = Capture(root, expectedType, "$", 1);
             foreach (var reference in references)
             {
                 if (!definitions.ContainsKey(reference.Target))
@@ -91,7 +91,7 @@ public static partial class SnapshotJson
             return Encoding.UTF8.GetString(buffer.WrittenSpan);
         }
 
-        private Definition Capture(object value, Type expectedType, string path, RepeatLocation? repeat = null)
+        private Definition Capture(object value, Type expectedType, string path, int depth, RepeatLocation? repeat = null)
         {
             var type = registry.TypeForClass(value.GetType(), path);
             if (profile == Profile.Plain && type.RuntimeType != expectedType)
@@ -118,6 +118,11 @@ public static partial class SnapshotJson
                 targets.Add(value);
                 return existing;
             }
+
+            // Capture precedes Utf8JsonWriter. Enforce the same limit before a deep
+            // containment tree can exhaust the stack. A repeated ID above is a scalar.
+            if (depth > MaxDocumentDepth)
+                throw new InvalidOperationException($"Snapshot exceeds the maximum document depth of {MaxDocumentDepth} at {path}.");
 
             var fields = new List<FieldValue>();
             var node = new Definition(value, type, fields, path, repeat);
@@ -155,7 +160,7 @@ public static partial class SnapshotJson
                 }
                 else if (property.IsCollection)
                 {
-                    var members = CaptureMembers(field, property, fieldPath, type.IsImmutable);
+                    var members = CaptureMembers(field, property, fieldPath, type.IsImmutable, depth + 2);
                     if (profile == Profile.References || !property.IsReference || members.Count != 0
                         || registry.IsImmutableModelType(property.ValueType))
                     {
@@ -165,7 +170,7 @@ public static partial class SnapshotJson
                 else if (field is not null || property.WritesNull())
                 {
                     fields.Add(new FieldValue(property,
-                        field is null ? null : CaptureValue(field, property, fieldPath, type.IsImmutable)));
+                        field is null ? null : CaptureValue(field, property, fieldPath, type.IsImmutable, depth + 1)));
                 }
             }
 
@@ -223,7 +228,7 @@ public static partial class SnapshotJson
             return registry.TypeForClass(value.GetType(), path).IsImmutable;
         }
 
-        private List<object?> CaptureMembers(object? value, SnapshotProperty property, string path, bool immutableOwner)
+        private List<object?> CaptureMembers(object? value, SnapshotProperty property, string path, bool immutableOwner, int memberDepth)
         {
             if (value is not IEnumerable collection)
             {
@@ -247,7 +252,7 @@ public static partial class SnapshotJson
                 {
                     throw Invalid(memberPath, "Null element in scalar collection");
                 }
-                members.Add(member is null ? null : CaptureValue(member, property, memberPath, immutableOwner, repeat));
+                members.Add(member is null ? null : CaptureValue(member, property, memberPath, immutableOwner, memberDepth, repeat));
             }
             if (property.IsScalarCollection)
             {
@@ -286,7 +291,7 @@ public static partial class SnapshotJson
         }
 
         private object CaptureValue(object value, SnapshotProperty property, string path, bool immutableOwner,
-            RepeatLocation? repeat = null)
+            int depth, RepeatLocation? repeat = null)
         {
             if (property.ExternalType is not null)
             {
@@ -319,7 +324,7 @@ public static partial class SnapshotJson
                         throw Invalid(keyPath, "A mutable model reference key requires reference-aware JSON");
                     }
                 }
-                return Capture(value, property.ValueType, path, repeat);
+                return Capture(value, property.ValueType, path, depth, repeat);
             }
 
             if (type.IsImmutable)
@@ -328,7 +333,7 @@ public static partial class SnapshotJson
                 {
                     targets.Add(value);
                 }
-                return Capture(value, property.ValueType, path);
+                return Capture(value, property.ValueType, path, depth);
             }
 
             if (profile != Profile.References || immutableOwner)

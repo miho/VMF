@@ -27,6 +27,7 @@ import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.SerializerProvider;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -36,12 +37,12 @@ import java.util.Map;
 final class TypedMapEntries {
     private TypedMapEntries() {}
 
-    static void write(Map<?, ?> map, JsonGenerator generator) throws IOException {
+    static void write(Map<?, ?> map, JsonGenerator generator, SerializerProvider provider) throws IOException {
         generator.writeStartArray();
         for (var entry : map.entrySet()) {
             generator.writeStartObject();
-            generator.writeObjectField("key", entry.getKey());
-            generator.writeObjectField("value", entry.getValue());
+            provider.defaultSerializeField("key", entry.getKey(), generator);
+            provider.defaultSerializeField("value", entry.getValue(), generator);
             generator.writeEndObject();
         }
         generator.writeEndArray();

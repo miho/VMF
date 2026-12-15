@@ -15,6 +15,16 @@ public sealed record ValidationDiagnostic
         MultiplicityViolation = multiplicityViolation;
     }
 
+    /// <summary>Creates a rule diagnostic at the owner's current logical JSON Pointer.</summary>
+    public static ValidationDiagnostic AtProperty(ModelReflectionRegistry reflection, object owner,
+        string ownerPath, string propertyName, ValidationSeverity severity, string code, string message)
+    {
+        ArgumentNullException.ThrowIfNull(reflection);
+        ArgumentNullException.ThrowIfNull(ownerPath);
+        return ValidationContext.PropertyIssue(reflection.BindForValidation(owner), ownerPath,
+            propertyName, severity, code, message);
+    }
+
     public ValidationSeverity Severity { get; }
     public string Code { get; }
 

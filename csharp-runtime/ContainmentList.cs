@@ -373,7 +373,7 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
             TChild moved = reordered[oldIndex - first];
             reordered.RemoveAt(oldIndex - first);
             reordered.Insert(newIndex - first, moved);
-            ReplaceRange(first, length, reordered.ToArray());
+            ReplaceRange(first, length, reordered.ToArray(), moveForward: oldIndex < newIndex);
             return;
         }
 
@@ -386,7 +386,7 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
         cursorVersion++;
         if (before is null) return;
         Exception? failure = null;
-        Report(delivery, first, before, CopyRange(first, length), items.Count, ref failure, reorder: true);
+        Report(delivery, first, before, CopyRange(first, length), items.Count, ref failure, moveForward: oldIndex < newIndex);
         ModelObserverFailures.Rethrow(failure);
     }
 
@@ -481,7 +481,7 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
         ArgumentOutOfRangeException.ThrowIfGreaterThan(count, items.Count - index);
     }
 
-    private void ReplaceRange(int index, int count, TChild[] added, int[]? positions = null)
+    private void ReplaceRange(int index, int count, TChild[] added, int[]? positions = null, bool? moveForward = null)
     {
         RequireWritable();
         if (positions is null) CheckRange(index, count);
@@ -594,7 +594,7 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
             Release(outgoing);
             updating = false;
         }
-        Report(delivery, index, removed, added, countBefore, ref failure, positions);
+        Report(delivery, index, removed, added, countBefore, ref failure, positions, moveForward: moveForward);
         ModelObserverFailures.Rethrow(failure);
     }
 
@@ -664,11 +664,16 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
     /// Replays a recorded edit of one range. A recorded reordering of slots that still hold what it expects
     /// changes no ownership and skips the analysis of an ordinary replacement.
     /// </summary>
-    private void ReplayRange(int index, TChild[] expected, TChild[] replacement, bool reorder)
+    private void ReplayRange(int index, TChild[] expected, TChild[] replacement, bool? moveForward)
     {
-        if (!reorder || key is not null || !HoldsSlots(index, expected))
+        if (!moveForward.HasValue || !HoldsSlots(index, expected))
         {
             ReplaceRange(index, expected.Length, replacement);
+            return;
+        }
+        if (key is not null)
+        {
+            ReplaceRange(index, expected.Length, replacement, moveForward: moveForward);
             return;
         }
         RequireWritable();
@@ -677,7 +682,7 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
         for (int offset = 0; offset < replacement.Length; offset++) items[index + offset] = replacement[offset];
         cursorVersion++;
         Exception? failure = null;
-        Report(delivery, index, expected, replacement, items.Count, ref failure, reorder: true);
+        Report(delivery, index, expected, replacement, items.Count, ref failure, moveForward: moveForward);
         ModelObserverFailures.Rethrow(failure);
     }
 
@@ -693,19 +698,19 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
 
     /// <summary>Reports a committed edit to the observers of the list and of its owner.</summary>
     private void Report(ListDelivery delivery, int index, TChild[] removed, TChild[] added, int countBefore,
-        ref Exception? failure, int[]? positions = null, bool transferRemoval = false, bool reorder = false)
+        ref Exception? failure, int[]? positions = null, bool transferRemoval = false, bool? moveForward = null)
     {
         if (!delivery.NeedsValues && changeSource.IsTracked) return;
         var edit = !delivery.NeedsEdit || unordered ? default : positions is null
-            ? ModelListListeners<TChild>.Delivery.CreateEdit(index, removed, added)
+            ? ModelListListeners<TChild>.Delivery.CreateEdit(index, removed, added, moveForward)
             : ModelListListeners<TChild>.Delivery.CreateEdit(positions, removed, added);
         Publish(delivery.Prepare(edit, failure), index, removed, added, countBefore, ref failure, transferRemoval, positions,
-            reorder);
+            moveForward);
         failure = delivery.Complete(edit, failure);
     }
 
     private void Publish(Action<ModelChange>? deliver, int index, TChild[] removed, TChild[] added, int countBefore,
-        ref Exception? failure, bool transferRemoval = false, int[]? positions = null, bool reorder = false)
+        ref Exception? failure, bool transferRemoval = false, int[]? positions = null, bool? moveForward = null)
     {
         if (deliver is null)
         {
@@ -723,7 +728,7 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
         }
 
         var change = positions is not null ? SlotsChange(positions, removed, added, countBefore)
-            : RangeChange(index, removed, added, countBefore, transferRemoval, reorder);
+            : RangeChange(index, removed, added, countBefore, transferRemoval, moveForward);
         ContainmentEdits.Notify(deliver, change, ref failure);
     }
 
@@ -756,15 +761,15 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
     }
 
     private ModelCollectionChange RangeChange(int index, TChild[] removed, TChild[] added, int countBefore,
-        bool transferRemoval, bool reorder) =>
+        bool transferRemoval, bool? moveForward) =>
         changeSource.Create(orderedSet ? ModelChangeKind.ReferenceSet : ModelChangeKind.List, isModelReference: true,
-            new RangeEdit(this, index, removed, added, countBefore, reorder),
+            new RangeEdit(this, index, removed, added, countBefore, moveForward),
             isContainment: true, isOrdinaryCollection: IsOrdinaryList, isKeyedContainment: key is not null,
             isTransferRemoval: transferRemoval, allowCompatibleNulls: IsOrdinaryList && !transferRemoval);
 
     /// <summary>An edit of one range of the list, as its change records it.</summary>
     private sealed class RangeEdit(ContainmentList<TParent, TChild> list, int index, TChild[] removed, TChild[] added,
-        int countBefore, bool reorder) : ModelCollectionEdit
+        int countBefore, bool? moveForward) : ModelCollectionEdit
     {
         internal override int RemovedCount => removed.Length;
         internal override int AddedCount => added.Length;
@@ -779,14 +784,14 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
 
         internal override void Replay(bool undo)
         {
-            if (undo) list.ReplayRange(index, added, removed, reorder);
-            else list.ReplayRange(index, removed, added, reorder);
+            if (undo) list.ReplayRange(index, added, removed, !moveForward);
+            else list.ReplayRange(index, removed, added, moveForward);
         }
 
         internal override void Apply(object target)
         {
             var source = list.changeSource;
-            if (source.IsOwner(target)) list.ReplayRange(index, removed, added, reorder);
+            if (source.IsOwner(target)) list.ReplayRange(index, removed, added, moveForward);
             else if (!source.TryApplyNullListRange(target, index, removed.Length, added.Length))
                 source.ResolveTarget<IOrdinaryModelListMembership<TChild>>(target).ApplyRange(index, removed.Length, added);
         }

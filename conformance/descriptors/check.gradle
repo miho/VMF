@@ -1,0 +1,88 @@
+// Compile the same consumers twice. Every rejected line must have its own compiler
+// diagnostic, so a typo or unrelated failure cannot satisfy the negative checks.
+def examples = rootProject.layout.projectDirectory.dir('conformance/descriptors')
+def output = rootProject.layout.projectDirectory.dir('conformance/build/descriptors')
+def compiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
+def panel = tasks.named('compileJournalInteropJava', JavaCompile)
+def dependencies = files(panel.flatMap { it.destinationDirectory }) + panel.get().classpath
+def names = examples.file('src/main/vmf/probe/names/vmfmodel/Names.java')
+def generateNames = { String language ->
+    tasks.register("generateDescriptorNames${language.capitalize()}", JavaExec) {
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
+        args language, output.dir(language).asFile.absolutePath, names.asFile.absolutePath
+        inputs.file names
+        outputs.dir output.dir(language)
+    }
+}
+def javaNames = generateNames('java')
+def csharpNames = generateNames('csharp')
+def compileJava = tasks.register('compileJavaDescriptorConsumer', JavaCompile) {
+    dependsOn panel, javaNames, 'generateJavaConformanceCovariance'
+    source examples.file('PanelAccess.java'), output.dir('java'), rootProject.file('conformance/build/generated/covariance-java')
+    classpath = dependencies
+    destinationDirectory = output.dir('classes')
+    javaCompiler = compiler
+    options.encoding = 'UTF-8'
+    options.release = 11
+}
+def javaConsumer = tasks.register('runJavaDescriptorConsumer', JavaExec) {
+    dependsOn compileJava
+    classpath = files(compileJava.flatMap { it.destinationDirectory }) + dependencies
+    mainClass = 'PanelAccess'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
+}
+def csharpConsumer = tasks.register('runCSharpDescriptorConsumer', Exec) {
+    dependsOn csharpNames, 'generateJournalInteropCsharp', 'generateCSharpConformanceCovariance'
+    workingDir examples
+    commandLine 'dotnet', 'run', '--configuration', 'Release', '--project', 'PanelAccess.csproj'
+}
+
+def reject = { String language, String extension, positive, pattern, Closure command ->
+    tasks.register("reject${language}DescriptorMisuse", Exec) {
+        dependsOn positive
+        workingDir examples
+        def fileName = "PanelAccess.${extension}"
+        def source = examples.file(fileName).asFile
+        def rejected = output.file("negative/${fileName}").asFile
+        def expected = [] as Set
+        def diagnostics = new ByteArrayOutputStream()
+        standardOutput = diagnostics
+        errorOutput = diagnostics
+        ignoreExitValue = true
+        doFirst {
+            def lines = source.readLines('UTF-8')
+            lines.eachWithIndex { line, i ->
+                if (line.trim().startsWith('// reject: ')) {
+                    expected.add(i + 1)
+                    lines[i] = line.replace('// reject: ', '')
+                }
+            }
+            rejected.parentFile.mkdirs()
+            rejected.setText(lines.join('\n') + '\n', 'UTF-8')
+            commandLine command(rejected)
+        }
+        doLast {
+            def log = diagnostics.toString('UTF-8')
+            def reported = (log =~ pattern).collect { match -> match[1] as int } as Set
+            if (executionResult.get().exitValue == 0 || !expected || reported != expected) {
+                throw new GradleException("Expected ${language} errors at ${expected}, got ${reported}\n${log}")
+            }
+            println "${language} rejected all ${expected.size()} invalid property accesses."
+        }
+    }
+}
+
+def javaNegative = reject('Java', 'java', javaConsumer, ~/PanelAccess\.java:(\d+):\d+: compiler\.err\./) { file ->
+    [compiler.get().executablePath.asFile, '-XDrawDiagnostics', '-proc:none', '-encoding', 'UTF-8',
+     '-cp', javaConsumer.get().classpath.asPath, file]
+}
+def csharpNegative = reject('CSharp', 'cs', csharpConsumer, ~/PanelAccess\.cs\((\d+),\d+\): [^\r\n]*?CS\d+:/) { file ->
+    ['dotnet', 'build', 'PanelAccess.csproj', '--configuration', 'Release', '--no-restore', "-p:AccessExample=${file}"]
+}
+def check = tasks.register('verifyPropertyDescriptors') {
+    group = 'verification'
+    description = 'Checks typed Panel consumers and expected Java and C# compiler rejections.'
+    dependsOn javaNegative, csharpNegative
+}
+tasks.named('verifyCSharpConformance') { dependsOn check }

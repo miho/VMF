@@ -31,7 +31,7 @@
 #if(!$prop.containmentProperty || ${prop.containmentInfo.containmentType}!="CONTAINER")
     /**
      * Sets the '<em><b>${prop.name}</b></em>' property of this builder.
-     * @param ${prop.name} value to set
+     * @param ${prop.javaVariableName} value to set
      * <!-- vmf-begin-model-doc -->
 #if(${prop.documented})
      * <p>${prop.customDocumentation}</p>
@@ -48,21 +48,21 @@
 #end
      */
 #if($prop.managedValues)
-    public Builder with${prop.nameWithUpperCase}(java.util.Collection<? extends ${prop.constrainedElementType}> ${prop.name});
-    public Builder with${prop.nameWithUpperCase}(${prop.constrainedElementType}... ${prop.name});
+    public Builder with${prop.nameWithUpperCase}(java.util.Collection<? extends ${prop.constrainedElementType}> ${prop.javaVariableName});
+    public Builder with${prop.nameWithUpperCase}(${prop.constrainedElementType}... ${prop.javaVariableName});
 #elseif($prop.mapType)
-    public Builder with${prop.nameWithUpperCase}(java.util.Map<${prop.mapKeyTypeName}, ${prop.mapValueTypeName}> ${prop.name});
+    public Builder with${prop.nameWithUpperCase}(java.util.Map<${prop.mapKeyTypeName}, ${prop.mapValueTypeName}> ${prop.javaVariableName});
 #elseif($prop.propType == "COLLECTION")
 #if($prop.referenceSet)
-    public Builder with${prop.nameWithUpperCase}(java.lang.Iterable<? extends ${prop.elementTypeName}> ${prop.name});
+    public Builder with${prop.nameWithUpperCase}(java.lang.Iterable<? extends ${prop.elementTypeName}> ${prop.javaVariableName});
 #else
-    public Builder with${prop.nameWithUpperCase}(java.util.List<${prop.genericPackageName}.${prop.genericTypeName}> ${prop.name});
+    public Builder with${prop.nameWithUpperCase}(java.util.List<${prop.genericPackageName}.${prop.genericTypeName}> ${prop.javaVariableName});
 #end
 
 #if(${prop.type} || ${prop.genericType})
     /**
     * Sets the '<em><b>${prop.name}</b></em>' property of this builder (builder object instead of instantiated object).
-    * @param ${prop.name} value to set
+    * @param ${prop.javaVariableName} value to set
     * <!-- vmf-begin-model-doc -->
 #if(${prop.documented})
     * <p>${prop.customDocumentation}</p>
@@ -74,12 +74,12 @@
     * @return this builder
     * @see ${type.fullTypeName}#set${prop.nameWithUpperCase}($prop.typeName)
     */
-    public Builder with${prop.nameWithUpperCase}(java.util.List<${prop.genericPackageName}.${prop.genericTypeName}.Builder> ${prop.name}, ${VMFPKG}.ErasureIsStupid... eis);
+    public Builder with${prop.nameWithUpperCase}(java.util.List<${prop.genericPackageName}.${prop.genericTypeName}.Builder> ${prop.javaVariableName}, ${VMFPKG}.ErasureIsStupid... eis);
 #end## generic type (model type)
 
     /**
      * Sets the '<em><b>${prop.name}</b></em>' property of this builder.
-     * @param ${prop.name} values to set
+     * @param ${prop.javaVariableName} values to set
      * <!-- vmf-begin-model-doc -->
 #if(${prop.documented})
      * <p>${prop.customDocumentation}</p>
@@ -91,13 +91,13 @@
      * @return this builder
      * @see ${type.fullTypeName}#set${prop.nameWithUpperCase}($prop.typeName)
      */
-    public Builder with${prop.nameWithUpperCase}(${prop.genericPackageName}.${prop.genericTypeName}... ${prop.name});
+    public Builder with${prop.nameWithUpperCase}(${prop.genericPackageName}.${prop.genericTypeName}... ${prop.javaVariableName});
 
 
 #if(${prop.type} || ${prop.genericType})
     /**
     * Sets the '<em><b>${prop.name}</b></em>' property of this builder (builder object instead of instantiated object).
-    * @param ${prop.name} values to set
+    * @param ${prop.javaVariableName} values to set
     * <!-- vmf-begin-model-doc -->
 #if(${prop.documented})
     * <p>${prop.customDocumentation}</p>
@@ -109,16 +109,16 @@
     * @return this builder
     * @see ${type.fullTypeName}#set${prop.nameWithUpperCase}($prop.typeName)
     */
-    public Builder with${prop.nameWithUpperCase}(${prop.genericPackageName}.${prop.genericTypeName}.Builder... ${prop.name});
+    public Builder with${prop.nameWithUpperCase}(${prop.genericPackageName}.${prop.genericTypeName}.Builder... ${prop.javaVariableName});
 #end## generic type (model type)
 
 #else## #if($prop.propType == "COLLECTION")
-    public Builder with${prop.nameWithUpperCase}(${prop.typeName} ${prop.name});
+    public Builder with${prop.nameWithUpperCase}(${prop.typeName} ${prop.javaVariableName});
 
 #if(${prop.type} || ${prop.genericType})
     /**
      * Sets the '<em><b>${prop.name}</b></em>' property of this builder.
-     * @param ${prop.name} value to set
+     * @param ${prop.javaVariableName} value to set
      * <!-- vmf-begin-model-doc -->
 #if(${prop.documented})
      * <p>${prop.customDocumentation}</p>
@@ -130,7 +130,7 @@
      * @return this builder
      * @see ${type.fullTypeName}#set${prop.nameWithUpperCase}($prop.typeName)
      */
-     public Builder with${prop.nameWithUpperCase}(${prop.typeName}.Builder ${prop.name});
+     public Builder with${prop.nameWithUpperCase}(${prop.typeName}.Builder ${prop.javaVariableName});
 #end## generic type (model type)
 
 #end## #if($prop.propType == "COLLECTION")    

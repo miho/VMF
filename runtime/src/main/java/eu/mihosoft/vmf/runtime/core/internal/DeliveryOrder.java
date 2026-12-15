@@ -46,7 +46,7 @@ import java.util.function.Consumer;
  * or list per object. Other dispatchers (the collections of VCollections, read-only views, model classes generated
  * by earlier versions) are looked up by identity.</p>
  *
- * <p><b>Recorded after the cause (H4).</b> While a recording is active, an event is stamped when the first relay
+ * <p><b>Recorded after the cause (H4).</b> During recording or an observed edit, an event is stamped when the first relay
  * handler receives it, before any listener can react to it. A recording orders its history by these stamps, so an
  * edit made by a listener follows the edit whose delivery triggered it, even if the recording receives the
  * triggering event last. VMF's own events keep their stamp themselves; other events are looked up by identity.</p>
@@ -59,8 +59,8 @@ final class DeliveryOrder {
     private static final AtomicLong NEXT_STAMP = new AtomicLong(1);
     private static final Map<IdentityKey, Long> STAMPS = new HashMap<>();
     private static final ReferenceQueue<Object> EXPIRED_STAMPS = new ReferenceQueue<>();
-    private static volatile int activeRecordings;
-    // Stamps below this one were given before the last recording stopped and are forgotten.
+    private static volatile int stampUsers;
+    // Stamps below this one were given before the last recording or edit stopped and are forgotten.
     private static volatile long stampFloor = 1;
     private static WeakReference<Object> lastEvent = new WeakReference<>(null);
     private static long lastStamp;
@@ -83,21 +83,21 @@ final class DeliveryOrder {
 
     // ------------------------------------------------------------------------------------------------- stamps (H4)
 
-    /** Stamps are only needed while some recording is active. */
-    static synchronized void recordingChanged(boolean started) {
-        int active = activeRecordings + (started ? 1 : -1);
+    /** Stamps are shared by native recording and explicit edit batches. */
+    static synchronized void trackStamps(boolean started) {
+        int active = stampUsers + (started ? 1 : -1);
         if (active <= 0) {
             active = 0;
             STAMPS.clear();
             lastEvent = new WeakReference<>(null);
             stampFloor = NEXT_STAMP.get();
         }
-        activeRecordings = active;
+        stampUsers = active;
     }
 
-    /** The stamp of an event; the first call for an event assigns the next stamp. 0 while nothing records. */
+    /** The stamp of an event; the first call assigns the next stamp. 0 while no stamp users are active. */
     static long stamp(Object event) {
-        if (event == null || activeRecordings == 0) return 0;
+        if (event == null || stampUsers == 0) return 0;
         if (event instanceof Stamped) {
             var stamped = (Stamped) event;
             long stamp = stamped.deliveryStamp();
@@ -111,7 +111,7 @@ final class DeliveryOrder {
     }
 
     private static synchronized long stampByIdentity(Object event) {
-        if (activeRecordings == 0) return 0;
+        if (stampUsers == 0) return 0;
         // The relays of one event usually follow each other.
         if (lastEvent.get() == event) return lastStamp;
         purge(STAMPS, EXPIRED_STAMPS);

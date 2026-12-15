@@ -53,6 +53,7 @@ package ${type.packageName};
 @${VMFPKG_INT}.InterfaceMetadata.Declaration(${type.typeName}.Builder.__VMF_${type.typeName}_Metadata.class)
 #end
 public interface ${type.typeName}${type.typeParameters} extends ${VMFPKG}.VObject$type.implementsString, Cloneable#if(!$type.interfaceOnly), ${VMFPKG}.Mutable#end {
+$propertyDescriptors
 #foreach( $prop in ${type.interface.properties} )
 
 #parse("${VMF_TEMPLATE_PATH}interface/getter.vm")

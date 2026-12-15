@@ -56,7 +56,19 @@ public sealed partial class ModelChanges
         ModelChangeScope scope = ModelChangeScope.Local)
     {
         ArgumentNullException.ThrowIfNull(propertyName);
-        return AddFilteredListener(change => change.PropertyName == propertyName, listener, scope);
+        ArgumentNullException.ThrowIfNull(listener);
+        return AddListener(new NamedListener(propertyName, listener).Notify, scope);
+    }
+
+    // Keep the normal ordered callback, including when a nearer listener changes later subscriptions.
+    // Only this built-in filter is eligible for the scalar fast path.
+    private sealed class NamedListener(string name, Action<ModelChange> listener)
+    {
+        internal string Name { get; } = name;
+        internal void Notify(ModelChange change)
+        {
+            if (change.PropertyName == Name) listener(change);
+        }
     }
 
     public IDisposable AddFilteredListener(Predicate<ModelChange> filter, Action<ModelChange> listener,
@@ -151,11 +163,22 @@ public sealed partial class ModelChanges
         if (groups.Length == 0 && !direct.HasObservers
             || ModelPropertyValues<TValue>.AreEqual(oldValue, value, isModelReference)) return true;
 
+        // A direct listener (including INotifyPropertyChanged) can install modeled observers.
+        // Only skip construction if there is no delivery at all, across every captured scope.
+        if (!isModelReference && !direct.HasObservers && !NeedsScalarChange(groups, modelName)) return true;
+
         var change = new ModelPropertyChange<TOwner, TValue>(owner, modelName, oldValue, value, get, set, isModelReference);
         var recorders = SnapshotRecorders(groups);
         if (direct.HasObservers) DeliverDirectProperty(groups, recorders, direct, change, null);
         else Deliver(groups, recorders, change, null);
         return true;
+    }
+
+    private static bool NeedsScalarChange(ObservationRegistration[] groups, string name)
+    {
+        foreach (var registration in groups)
+            if (registration.Group.NeedsScalarChange(name)) return true;
+        return false;
     }
 
     internal static Action<ModelChange>? CaptureDelivery(object owner, IContainment? relationship = null) =>

@@ -12,7 +12,7 @@ public interface IReadOnlyScalarList<T> : IReadOnlyList<T>
 }
 
 /// <summary>An ordered scalar sequence that also stores immutable model values in generated generic models.</summary>
-public sealed class ScalarList<T> : IReadOnlyScalarList<T>, IModelList<T>, IJournalSequence, IManagedDefaultList,
+public sealed class ScalarList<T> : ObservableModelList<T>, IReadOnlyScalarList<T>, IModelList<T>, IJournalSequence, IManagedDefaultList,
     IModelListObservation<T>, IOrdinaryModelListMembership<T>, IModelListOrdering<T>, IModelListPredicateRemoval<T>,
     IModelListReplacement<T>
 {
@@ -85,6 +85,13 @@ public sealed class ScalarList<T> : IReadOnlyScalarList<T>, IModelList<T>, IJour
         readOnly.Activate();
         return readOnly;
     }
+
+    internal override IDisposable SubscribeBinding(Action<ModelListListeners<T>.ListEdit> publish) =>
+        sequence.AddBinding(publish);
+
+    internal override bool SameItem(T first, T second) =>
+        first is IModelReadOnlyProjection or IImmutableModel || second is IModelReadOnlyProjection or IImmutableModel
+            ? ReferenceEquals(first, second) : comparer.Equals(first, second);
 
     bool IOrdinaryModelListMembership<T>.SupportsMembershipFilter => !unique;
     void IOrdinaryModelListMembership<T>.RequireWritable() { }
@@ -235,9 +242,17 @@ public sealed class ScalarList<T> : IReadOnlyScalarList<T>, IModelList<T>, IJour
         ModelObserverFailures.Rethrow(failure);
     }
 
-    private sealed class ReadOnlyView(ScalarList<T> owner) : IReadOnlyScalarList<T>, IModelListObservation<T>, IModelListProjection
+    private sealed class ReadOnlyView(ScalarList<T> owner) : ObservableModelList<T>, IReadOnlyScalarList<T>, IModelListObservation<T>, IModelListProjection
     {
         private ModelListListeners<T>? observers;
+
+        internal override IDisposable SubscribeBinding(Action<ModelListListeners<T>.ListEdit> publish) =>
+            owner.SubscribeBinding(publish);
+
+        internal override bool SameItem(T first, T second) => owner.SameItem(first, second);
+
+        internal override object? EventItem(T item) =>
+            item is IModelReadOnlyProjection model ? model.VmfAsReadOnly() : item;
 
         internal void Activate()
         {

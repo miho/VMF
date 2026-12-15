@@ -69,6 +69,9 @@ public class ChangesImpl implements Changes {
     // The delivery stamp of each entry of all(), in the same order (H4).
     private final List<Long> historyStamps = new ArrayList<>();
     private long registrationSequence;
+    private List<Completion> completions;
+    private List<EditEntry> currentEdit;
+    private static final List<EditEntry> UNOBSERVED = Collections.emptyList();
     private final VList<Change> unmodifiableAll = VMappedList.newUnmodifiableInstance(all, Function.identity());
     private final VList<Transaction> transactions
             = VList.newInstance(new ArrayList<>());
@@ -106,6 +109,11 @@ public class ChangesImpl implements Changes {
     private final AtomicLong modelVersionNumber = new AtomicLong(0);
 
     private ModelVersion modelVersion = new ModelVersionImpl(System.currentTimeMillis(), 0);
+
+    /** A newly attached subtree becomes observable only after its insertion callbacks return. */
+    public boolean observesRecursively(Object identity) {
+        return recursivePropertyRelays.containsKey(identity);
+    }
 
     private static boolean isContainmentProperty(VObjectInternal owner, int propertyId) {
         for (int id : owner._vmf_getChildrenIndices()) {
@@ -193,7 +201,8 @@ public class ChangesImpl implements Changes {
     private void observePropertyChange(PropertyChangeEvent event) {
         Object oldValue = event.getOldValue();
         Object newValue = event.getNewValue();
-        if (!(event.getSource() instanceof VObjectInternal)
+        if (ChangeInternal.CHANGE_TYPE_ORDINARY_PROPERTY.equals(propertyEventInfo(event))
+                || !(event.getSource() instanceof VObjectInternal)
                 || (!(oldValue instanceof VObjectInternalModifiable) && !(newValue instanceof VObjectInternalModifiable))) {
             firePropertyChange(event, recursivePropertyNames, changeListeners);
             return;
@@ -249,7 +258,22 @@ public class ChangesImpl implements Changes {
     }
 
     private boolean needsChange(Set<String> propertyNames, String name) {
-        return propertyNames == null || recording || propertyNames.contains(name);
+        return propertyNames == null || recording || capturingEdit() || propertyNames.contains(name);
+    }
+
+    /**
+     * Called before a generated plain primitive setter boxes the old and new values.
+     * Only a sole VMF relay can rule out delivery here. A JavaBeans listener or
+     * full support object must still see the ordinary dispatch.
+     * @param listeners the generated model's non-null listener slot
+     * @param name logical property name
+     * @return whether the setter should send the event
+     */
+    public static boolean needsPrimitiveChange(Object listeners, String name) {
+        if (!(listeners instanceof PropertyRelay)) return true;
+        var relay = (PropertyRelay) listeners;
+        var observer = relay.observer;
+        return observer.needsChange(relay.recursive ? observer.recursivePropertyNames : observer.localPropertyNames, name);
     }
 
     private void firePropertyChange(PropertyChangeEvent evt, Set<String> propertyNames, List<Registration> listeners) {
@@ -263,7 +287,7 @@ public class ChangesImpl implements Changes {
             // before this delivery began. Their live notifications may still reach this relay.
             boolean record = firstDelivery && recording
                     && (!requiresPreparedProperty(evt) || isJournalDelivery(change));
-            fireChange(change, record, deliveryTargets(evt.getSource(), listeners), stamp);
+            fireChange(change, firstDelivery, record, deliveryTargets(evt.getSource(), listeners), stamp);
         }
     }
 
@@ -283,7 +307,7 @@ public class ChangesImpl implements Changes {
                     && (!(evt.source() instanceof ObservableModelList
                         && ((ObservableModelList<?>) evt.source()).hasReciprocalCollectionOpposite())
                         || isJournalDelivery(change));
-            fireChange(change, record, deliveryTargets(object, listeners), stamp);
+            fireChange(change, firstDelivery, record, deliveryTargets(object, listeners), stamp);
         }
     }
 
@@ -350,9 +374,36 @@ public class ChangesImpl implements Changes {
         }
     }
 
-    private static Throwable notifyListeners(List<Registration> listeners, Change change) {
+    private static ContainmentMutation containmentDelivery(Change change) {
+        var mutation = ContainmentMutation.current();
+        if (mutation == null) return null;
+        if (change instanceof PropChangeImpl) {
+            var property = (PropChangeImpl) change;
+            if (!(property.oldValue() instanceof VObject) && !(property.newValue() instanceof VObject)) return null;
+        } else if (!(change instanceof ListChangeImpl) && !(change instanceof RefSetChangeImpl)) {
+            return null;
+        }
+        var owner = (VObjectInternal) change.object();
+        return isContainmentProperty(owner, owner._vmf_getPropertyIdByName(change.propertyName())) ? mutation : null;
+    }
+
+    private Throwable notifyListeners(List<Registration> listeners, Change change) {
         int count = listeners.size();
         if (count == 0 || isRecordingOnlyClear(change)) return null;
+        // A local relay may deliver both scopes before the recursive relay runs.
+        // Keep the existing insertion and recording boundaries for ordinary observers.
+        var mutation = containmentDelivery(change);
+        if (mutation == null) return dispatchListeners(listeners, change, count);
+        var previous = mutation.delivering;
+        mutation.delivering = this;
+        try {
+            return dispatchListeners(listeners, change, count);
+        } finally {
+            mutation.delivering = previous;
+        }
+    }
+
+    private static Throwable dispatchListeners(List<Registration> listeners, Change change, int count) {
         if (count == 1) {
             return notifyListener(listeners.get(0).listener, change, null);
         }
@@ -384,7 +435,9 @@ public class ChangesImpl implements Changes {
         return failure;
     }
 
-    private void fireChange(Change change, boolean record, List<Registration> listeners, long stamp) {
+    private void fireChange(Change change, boolean firstDelivery, boolean record, List<Registration> listeners, long stamp) {
+        // A local listener can unregister itself before the recursive relay sees the same event.
+        if (firstDelivery && capturingEdit() && !isRecordingOnlyClear(change)) currentEdit.add(new EditEntry(change, stamp));
         if (!record || !isPrimaryChange(change)) {
             ObserverFailures.rethrow(notifyListeners(listeners, change));
             return;
@@ -533,7 +586,7 @@ public class ChangesImpl implements Changes {
 
         clear();
 
-        if (!recording) DeliveryOrder.recordingChanged(true);
+        if (!recording) DeliveryOrder.trackStamps(true);
         recording = true;
 
         updateRecursiveObservation();
@@ -542,7 +595,7 @@ public class ChangesImpl implements Changes {
     }
 
     private void updateRecursiveObservation() {
-        boolean shouldObserve = recording || !changeListeners.isEmpty();
+        boolean shouldObserve = recording || completions != null || !changeListeners.isEmpty();
         if (shouldObserve == recursiveObservationActive) {
             return;
         }
@@ -691,7 +744,7 @@ public class ChangesImpl implements Changes {
                     boolean first = firstDelivery(owner, event);
                     if (needsDelivery(owner, recursive ? recursivePropertyNames : localPropertyNames, scope, name)) {
                         var change = new MapChangeImpl(owner, name, event);
-                        fireChange(change, recordsMembership(map, change, first), deliveryTargets(owner, scope), stamp);
+                        fireChange(change, first, recordsMembership(map, change, first), deliveryTargets(owner, scope), stamp);
                     }
                 };
                 var relay = relay(map, recursive, position, handler,
@@ -709,7 +762,7 @@ public class ChangesImpl implements Changes {
                     boolean first = firstDelivery(owner, event);
                     if (needsDelivery(owner, recursive ? recursivePropertyNames : localPropertyNames, scope, name)) {
                         var change = new SetChangeImpl(owner, name, event);
-                        fireChange(change, recordsMembership(set, change, first), deliveryTargets(owner, scope), stamp);
+                        fireChange(change, first, recordsMembership(set, change, first), deliveryTargets(owner, scope), stamp);
                     }
                 };
                 var relay = relay(set, recursive, position, handler,
@@ -1039,7 +1092,7 @@ public class ChangesImpl implements Changes {
             // A publication listener can record additional edits while stop is in progress.
             // Keep those edits in all(), without leaving a group pending after recording ends.
             currentTransactionStartIndex = all.size();
-            if (recording) DeliveryOrder.recordingChanged(false);
+            if (recording) DeliveryOrder.trackStamps(false);
             recording = false;
             releasePendingEvent();
             disableModelVersioning();
@@ -1066,6 +1119,106 @@ public class ChangesImpl implements Changes {
         all.clear();
         historyStamps.clear();
         transactions.clear();
+    }
+
+    @Override
+    public Subscription afterEdit(Consumer<? super EditBatch> listener) {
+        var completion = new Completion(Objects.requireNonNull(listener, "listener"));
+        if (completions == null) completions = new ArrayList<>();
+        completions.add(completion);
+        updateRecursiveObservation();
+        return completion;
+    }
+
+    private final class Completion implements Subscription {
+        final Consumer<? super EditBatch> listener;
+        final long sequence = ++registrationSequence;
+
+        Completion(Consumer<? super EditBatch> listener) {
+            this.listener = listener;
+        }
+
+        @Override public void unsubscribe() {
+            if (completions != null && completions.remove(this) && completions.isEmpty()) {
+                completions = null;
+                releasePendingEvent();
+                updateRecursiveObservation();
+            }
+        }
+    }
+
+    private static final class EditEntry {
+        final Change change;
+        final long stamp;
+
+        EditEntry(Change change, long stamp) {
+            this.change = change;
+            this.stamp = stamp;
+        }
+    }
+
+    @Override
+    public boolean isEditing() {
+        return currentEdit != null;
+    }
+
+    @Override public void whenObservationReady(Runnable action) {
+        Objects.requireNonNull(action, "action");
+        ContainmentMutation.whenObservationReady(this, action);
+    }
+
+    private boolean capturingEdit() {
+        return currentEdit != null && currentEdit != UNOBSERVED;
+    }
+
+    @Override
+    public void edit(Runnable action) {
+        Objects.requireNonNull(action, "action");
+        if (currentEdit != null) {
+            action.run();
+            return;
+        }
+        if (completions == null) {
+            // Even a subscription added by the action must wait for the next outer scope.
+            currentEdit = UNOBSERVED;
+            try {
+                action.run();
+            } finally {
+                currentEdit = null;
+            }
+            return;
+        }
+
+        long atEntry = registrationSequence;
+        Throwable failure = null;
+        var entries = new ArrayList<EditEntry>();
+        currentEdit = entries;
+        DeliveryOrder.trackStamps(true);
+        try {
+            action.run();
+        } catch (RuntimeException | Error ex) {
+            failure = ex;
+        } finally {
+            currentEdit = null;
+            DeliveryOrder.trackStamps(false);
+        }
+
+        if (!entries.isEmpty() && completions != null) {
+            // A nearer listener may have delivered its own edit here before the triggering event (E8/E9).
+            entries.sort(Comparator.comparingLong(entry -> entry.stamp));
+            var changes = new ArrayList<Change>(entries.size());
+            for (var entry : entries) changes.add(entry.change);
+            var batch = new EditBatch(changes, failure);
+            for (var completion : List.copyOf(completions)) {
+                if (completion.sequence > atEntry) break;
+                try {
+                    completion.listener.accept(batch);
+                } catch (RuntimeException | Error ex) {
+                    failure = ObserverFailures.add(failure, ex);
+                }
+            }
+        }
+        ObserverFailures.rethrow(failure);
     }
 
     @Override

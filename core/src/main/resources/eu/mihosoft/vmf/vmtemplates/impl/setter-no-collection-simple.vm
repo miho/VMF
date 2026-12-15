@@ -40,7 +40,7 @@
 )
   // check for value changes: primitive value (using '==')
   // type: ${prop.typeName}
-  if (this.__vmf_prop_${prop.name} == ${prop.name}) {
+  if (this.__vmf_prop_${prop.name} == ${prop.javaVariableName}) {
     return;
   }
 #elseif(${prop.type})
@@ -49,13 +49,13 @@
   // A model object is compared by identity: with structural equals (see
   // @VMFEquals), a different object that happens to compare equal must still
   // replace the current reference, otherwise the new subtree is silently ignored.
-  if (this.__vmf_prop_${prop.name} == ${prop.name}) {
+  if (this.__vmf_prop_${prop.name} == ${prop.javaVariableName}) {
     return;
   }
 #else
   // check for value changes: regular object value (using equals)
   // type: ${prop.typeName}
-  if ((this.__vmf_prop_${prop.name} == null)? ${prop.name} == null : this.__vmf_prop_${prop.name}.equals(${prop.name})) {
+  if ((this.__vmf_prop_${prop.name} == null)? ${prop.javaVariableName} == null : this.__vmf_prop_${prop.name}.equals(${prop.javaVariableName})) {
     return;
   }
 #end  
@@ -65,14 +65,18 @@
   // set the new value
   // ----------------------------------------
   ${prop.typeName} oldValue = this.__vmf_prop_${prop.name};
-  this.__vmf_prop_${prop.name} = ${prop.name};
+  this.__vmf_prop_${prop.name} = ${prop.javaVariableName};
   // ----------------------------------------
 
   // ----------------------------------------
   // fire property changed event
   // ----------------------------------------
   // without listeners there is nothing to report: skip the call and the boxing of primitive values
+#if($prop.propType == "PRIMITIVE")
+  if (this.propertyChanges != null && ${VMFPKG_INT}.ChangesImpl.needsPrimitiveChange(this.propertyChanges, "${prop.name}")) {
+#else
   if (this.propertyChanges != null) {
+#end
     this._vmf_firePropertyChangeIfListenersArePresent("${prop.name}", oldValue, this.__vmf_prop_${prop.name},
         ${VMFPKG_INT}.ChangeInternal.CHANGE_TYPE_ORDINARY_PROPERTY);
   }

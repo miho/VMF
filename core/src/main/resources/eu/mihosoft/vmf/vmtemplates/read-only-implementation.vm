@@ -56,9 +56,9 @@ class $type.readOnlyImplementation.typeName implements $type.readOnlyInterface.t
 #if($prop.referenceSet)
   private ${prop.readOnlyReferenceCollectionType} __vmf_refs_${prop.name};
 #end
-  private ${VCOLL_PKG}.VList<${prop.genericType.readOnlyInterface.fullTypeName}> ${prop.name};
+  private ${VCOLL_PKG}.VList<${prop.genericType.readOnlyInterface.fullTypeName}> ${prop.javaVariableName};
 #else
-  private ${VCOLL_PKG}.VList<${prop.genericPackageName}.${prop.genericTypeName}> ${prop.name};
+  private ${VCOLL_PKG}.VList<${prop.genericPackageName}.${prop.genericTypeName}> ${prop.javaVariableName};
 #end ## if genericType
 #end ## if collection
 #end ## for each property
@@ -83,22 +83,22 @@ class $type.readOnlyImplementation.typeName implements $type.readOnlyInterface.t
   }
 
   private ${VCOLL_PKG}.VList<${prop.genericType.readOnlyInterface.fullTypeName}> __vmf_get_prop_${prop.name}() {
-    if (this.${prop.name} == null) {
-      this.${prop.name} = ${VCOLL_PKG}.VMappedList.newUnmodifiableInstance(
+    if (this.${prop.javaVariableName} == null) {
+      this.${prop.javaVariableName} = ${VCOLL_PKG}.VMappedList.newUnmodifiableInstance(
           ((__VMF_TYPE_${type.implementation.typeName}) mutableObject).__vmf_get_prop_${prop.name}(), e -> e.asReadOnly());
     }
-    return this.${prop.name};
+    return this.${prop.javaVariableName};
 #else
   public ${VCOLL_PKG}.VList<${prop.genericType.readOnlyInterface.fullTypeName}> ${prop.getterPrefix}${prop.nameWithUpperCase}() {
 
     // we return an unmodifiable mapped list that contains read-only versions of the list elements
     // since read-only types and normal types are incompatible by design, we specify the lambda
     // operation that converts an element into a read-only version of that element
-    if(this.${prop.name} == null) {
-      this.${prop.name} = ${VCOLL_PKG}.VMappedList.newUnmodifiableInstance(mutableObject.${prop.getterPrefix}${prop.nameWithUpperCase}(), e -> e == null ? null : e.asReadOnly());
+    if(this.${prop.javaVariableName} == null) {
+      this.${prop.javaVariableName} = ${VCOLL_PKG}.VMappedList.newUnmodifiableInstance(mutableObject.${prop.getterPrefix}${prop.nameWithUpperCase}(), e -> e == null ? null : e.asReadOnly());
     }
 
-    return this.${prop.name};
+    return this.${prop.javaVariableName};
 #end
 
 #else
@@ -108,11 +108,11 @@ class $type.readOnlyImplementation.typeName implements $type.readOnlyInterface.t
     // we return an unmodifiable view of the list (the same kind of view as for model-type
     // elements, with an identity mapping): it is live, rejects structural changes (also via
     // iterators and sub lists), and reports itself as the source of its change events
-    if(this.${prop.name} == null) {
-      this.${prop.name} = ${VCOLL_PKG}.VMappedList.newUnmodifiableInstance(mutableObject.${prop.getterPrefix}${prop.nameWithUpperCase}(), (e)->e);
+    if(this.${prop.javaVariableName} == null) {
+      this.${prop.javaVariableName} = ${VCOLL_PKG}.VMappedList.newUnmodifiableInstance(mutableObject.${prop.getterPrefix}${prop.nameWithUpperCase}(), (e)->e);
     }
 
-    return this.${prop.name};
+    return this.${prop.javaVariableName};
 #end ## if generic type
 
 #elseif($prop.mapType || $prop.managedValues)

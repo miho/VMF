@@ -1,0 +1,130 @@
+plugins {
+    id 'java'
+}
+
+// Keep this consumer independent of the module's source sets, test libraries and Gradle plugins.
+layout.buildDirectory.set(file('../build/consumer/work'))
+def release = '0.5.0'
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                url = uri('../build/consumer/repository')
+                metadataSources {
+                    mavenPom()
+                    ignoreGradleMetadataRedirection()
+                }
+            }
+        }
+        filter { includeVersion('eu.mihosoft.vmf', 'vmf-jackson', vmfVersion) }
+    }
+    mavenLocal {
+        // Resolve the release from Central even if someone has republished its coordinates locally.
+        content {
+            ['vmf', 'vmf-runtime', 'vmf-jackson'].each { excludeVersion('eu.mihosoft.vmf', it, release) }
+        }
+    }
+    mavenCentral()
+}
+
+sourceSets {
+    xml {
+        compileClasspath += main.output
+        runtimeClasspath += main.output
+    }
+    legacy
+    candidate {
+        java.srcDir('src/legacy/java')
+        compileClasspath += main.output
+        runtimeClasspath += main.output
+    }
+}
+configurations {
+    generator
+    xmlImplementation.extendsFrom implementation
+    xmlCompileOnly.extendsFrom compileOnly
+    legacyGenerator
+    candidateImplementation.extendsFrom xmlImplementation
+    candidateCompileOnly.extendsFrom xmlCompileOnly
+}
+
+def jacksonVersion = vmfJacksonTestVersion ?: jacksonBaseline
+dependencies {
+    generator "eu.mihosoft.vmf:vmf:${vmfVersion}"
+    implementation "eu.mihosoft.vmf:vmf-jackson:${vmfVersion}"
+    // At runtime both dependencies must come from the packaged module's POM.
+    compileOnly "eu.mihosoft.vmf:vmf-runtime:${vmfVersion}"
+    compileOnly "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:${jacksonVersion}"
+    if (vmfJacksonTestVersion) {
+        implementation enforcedPlatform("com.fasterxml.jackson:jackson-bom:${jacksonVersion}")
+    }
+    xmlImplementation "com.fasterxml.jackson.dataformat:jackson-dataformat-xml:${jacksonVersion}"
+
+    // The released generator, runtime, module and Jackson baseline stay separate from the candidate.
+    legacyGenerator "eu.mihosoft.vmf:vmf:${release}"
+    legacyImplementation "eu.mihosoft.vmf:vmf-jackson:${release}"
+    legacyCompileOnly "eu.mihosoft.vmf:vmf-runtime:${release}"
+    legacyCompileOnly 'com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.17.2'
+    legacyImplementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-xml:2.17.2'
+}
+
+def conformance = file('../../conformance')
+def models = new File(conformance, 'models/src/main/vmf/eu/mihosoft/vmf/conformance/values/vmfmodel')
+def declarations = ['ArchiveRoot.java', 'DefaultSettings.java'].collect { new File(models, it) }
+def generate = { String taskName, compiler, String folder ->
+    def generated = layout.buildDirectory.dir(folder)
+    tasks.register(taskName, JavaExec) {
+        classpath = compiler
+        mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
+        args 'java', generated.get().asFile.absolutePath
+        args declarations*.absolutePath
+        inputs.files declarations
+        outputs.dir generated
+    }
+}
+sourceSets.main.java.srcDir(generate('generateConsumerModels', configurations.generator, 'models/current'))
+sourceSets.legacy.java.srcDir(generate('generateReleaseModels', configurations.legacyGenerator, 'models/release'))
+tasks.withType(JavaCompile).configureEach {
+    options.release = 11
+    options.encoding = 'UTF-8'
+}
+
+tasks.register('withoutXml', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'PackagedSnapshots'
+    args vmfVersion, jacksonVersion, new File(conformance, 'fixtures').absolutePath
+}
+
+tasks.register('withXml', JavaExec) {
+    classpath = sourceSets.xml.runtimeClasspath
+    mainClass = 'XmlSnapshots'
+    args vmfVersion, jacksonVersion, new File(conformance, 'fixtures').absolutePath
+}
+
+// Each side has its own generated model classes, classpath and JVM. Only documents cross between them.
+def documents = layout.buildDirectory.dir('exchange').get().asFile
+def archive = new File(conformance, 'fixtures/archive-references.json')
+def writeRelease = tasks.register('writeWithRelease', JavaExec) {
+    classpath = sourceSets.legacy.runtimeClasspath
+    mainClass = 'SnapshotExchange'
+    args release, 'write', release, documents, archive
+}
+def exchange = tasks.register('exchangeWithCandidate', JavaExec) {
+    dependsOn writeRelease
+    classpath = sourceSets.candidate.runtimeClasspath
+    mainClass = 'CandidateExchange'
+    args vmfVersion, 'exchange', release, documents, archive
+}
+tasks.register('readWithRelease', JavaExec) {
+    dependsOn exchange
+    classpath = sourceSets.legacy.runtimeClasspath
+    mainClass = 'SnapshotExchange'
+    args release, 'read', vmfVersion, documents
+}
+tasks.register('runReleaseBinary', JavaExec) {
+    dependsOn writeRelease
+    // Swap only the libraries. Run the unmodified consumer and models compiled against 0.5.0.
+    classpath = sourceSets.legacy.output + configurations.candidateRuntimeClasspath
+    mainClass = 'SnapshotExchange'
+    args vmfVersion, 'read', release, documents
+}

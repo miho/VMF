@@ -76,11 +76,11 @@ public class VMFPropertyChangeSupport extends PropertyChangeSupport {
      * dispatch snapshot. Use the normal support for such values.
      */
     public static boolean canNotifySingleListener(Object oldValue, Object newValue) {
-        return oldValue == null || newValue == null || oldValue instanceof VObject || newValue instanceof VObject
+        return oldValue == null || newValue == null
                 || oldValue instanceof Integer || oldValue instanceof String || oldValue instanceof Boolean
                 || oldValue instanceof Long || oldValue instanceof Double || oldValue instanceof Float
                 || oldValue instanceof Short || oldValue instanceof Byte || oldValue instanceof Character
-                || oldValue instanceof Enum<?>;
+                || oldValue instanceof Enum<?> || oldValue instanceof VObject || newValue instanceof VObject;
     }
 
     /** Fires the same VMF event when one ordinary listener is registered. */

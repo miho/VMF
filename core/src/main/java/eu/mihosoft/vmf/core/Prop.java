@@ -23,6 +23,7 @@
  */
 package eu.mihosoft.vmf.core;
 
+import javax.lang.model.SourceVersion;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Type;
@@ -1341,6 +1342,23 @@ public class Prop {
         return name;
     }
 
+    /** Qualified model declaration, independent of target spelling, specialization and wire names. */
+    public String getDeclarationId() {
+        return getParent().getFullTypeName() + "." + getName();
+    }
+
+    /** Java variable spelling only. Accessors and reflection keep the logical property name. */
+    public String getJavaVariableName() {
+        if (SourceVersion.isIdentifier(name) && !SourceVersion.isKeyword(name)) return name;
+        // A read-only view may cache both an escaped collection and a real "_default",
+        // including properties inherited by a descendant of this declaration.
+        Set<String> reserved = parent.getModel().getTypes().stream()
+                .flatMap(type -> type.getProperties().stream()).map(Prop::getName).collect(Collectors.toSet());
+        String candidate = "_" + name;
+        while (reserved.contains(candidate) || SourceVersion.isKeyword(candidate)) candidate = "_" + candidate;
+        return candidate;
+    }
+
     public ContainmentInfo getContainmentInfo() {
         return containmentInfo;
     }
@@ -1369,7 +1387,7 @@ public class Prop {
     }
 
     public String getSetterDeclaration() {
-        return "void set" + getNameWithUpperCase() + "(" + getTypeName() + " " + getName() + ")";
+        return "void set" + getNameWithUpperCase() + "(" + getTypeName() + " " + getJavaVariableName() + ")";
     }
 
     public boolean isContainmentProperty() {

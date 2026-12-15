@@ -152,6 +152,8 @@ public class GraphCapabilitiesTest {
         CSharpCapabilities.validate(model);
         var children = property(model, "DetailedNode", "children");
         assertEquals("RecursiveNode", children.getDeclaringType());
+        assertEquals("eu.mihosoft.vmf.core.codegen.RecursiveNode.children", children.getDeclarationId());
+        assertEquals(property(model, "RecursiveNode", "children").getDeclarationId(), children.getDeclarationId());
         assertEquals(Property.Kind.CONTAINMENT, children.getKind());
         assertTrue(children.isCollection());
         assertTrue(children.isOrdered());

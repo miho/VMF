@@ -88,7 +88,7 @@ final class ResolvedModelProjection {
         // Effective keys can be marked on an inherited copy. Mark the originating declaration as
         // well so targets that share a base setter have a single place to guard the mutation.
         entryKeyFields = model.getTypes().stream().flatMap(type -> type.getImplementation().getProperties().stream())
-                .filter(Prop::isKeyField).map(ResolvedModelProjection::propertyIdentity).collect(Collectors.toSet());
+                .filter(Prop::isKeyField).map(Prop::getDeclarationId).collect(Collectors.toSet());
     }
 
     static ResolvedModel project(Model model, Class<?>... sourceDeclarations) {
@@ -305,11 +305,12 @@ final class ResolvedModelProjection {
                 && prop.isUnique() && oppositeName(prop).isEmpty() && valueType.getKind() == ValueType.Kind.MODEL
                 ? JavaReferenceDefaults.parse(defaultSource, prop.getRelationshipTarget()) : null;
         String wireName = prop.getWireName();
-        String propertyId = propertyIdentity(prop);
+        String propertyId = prop.getDeclarationId();
         var entryKey = prop.isKeyed() ? projectEntryKey(prop, propertyId) : null;
         var annotations = propertyAnnotations(prop, kind);
         boolean getterOnly = prop.isGetterOnly() || kind == Property.Kind.CONTAINER && prop.isReadOnly();
-        return new Property(prop.getName(), wireName, prop.getFormatWireNames(), prop.getParent().getTypeName(), valueType, keyType,
+        return new Property(prop.getName(), wireName, prop.getFormatWireNames(), prop.getParent().getTypeName(),
+                propertyId, valueType, keyType,
                 entryKey, entryKeyFields.contains(propertyId), prop.isIdProperty(), kind,
                 collection, allowsNullElements, prop.getLowerBound(), prop.getUpperBound(), prop.isOrdered(),
                 prop.isUnique(), oppositeName(prop), getterOnly, prop.isIgnoredForEquals(),
@@ -327,10 +328,6 @@ final class ResolvedModelProjection {
         var key = containment.getEntryKey();
         var parameters = projectParameters(entryType, declarations.get(entryType.getTypeName()));
         return new EntryKey(relationshipId, key.getName(), projectValueType(key, indexParameters(parameters)));
-    }
-
-    private static String propertyIdentity(Prop prop) {
-        return prop.getParent().getFullTypeName() + "." + prop.getName();
     }
 
     private static String annotationValue(Collection<AnnotationInfo> annotations, String key, String fallback) {

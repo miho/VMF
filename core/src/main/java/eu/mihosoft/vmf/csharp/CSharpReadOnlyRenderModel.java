@@ -245,7 +245,7 @@ final class CSharpReadOnlyRenderModel {
         return CSharpRenderModel.withTypeArguments(name, arguments);
     }
 
-    private String readOnlyType(ValueType value, boolean keepParameter) {
+    String readOnlyType(ValueType value, boolean keepParameter) {
         switch (value.getKind()) {
             case PARAMETER:
                 if (keepParameter || value.getModelType() == null) return source.typeName(value);

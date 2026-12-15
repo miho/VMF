@@ -55,6 +55,19 @@ public sealed partial class ModelChanges
 
     private static ObservationRegistration[] SnapshotGroups(object owner) => FindObservationNode(owner)?.Groups ?? [];
 
+    /// <summary>
+    /// Runs immediately, or after the outermost containment delivery currently observed by this
+    /// stream has reconciled child subscriptions. Deferred actions run even when a listener fails.
+    /// </summary>
+    public void WhenObservationReady(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ContainmentEdits.WhenReady(this, local.Owner, action);
+    }
+
+    // A newly attached subtree becomes observable only after its insertion callbacks return.
+    internal bool ObservesRecursively(object identity) => recursive.Observes(identity);
+
     internal static bool HasObservedCollections(object owner) =>
         FindObservationNode(owner) is { HasObservedCollections: true };
 
@@ -117,9 +130,38 @@ public sealed partial class ModelChanges
         private readonly HashSet<object> observed = new(ReferenceEqualityComparer.Instance);
         private bool enabled;
         private Dictionary<string, IDisposable>? projectedRelays;
+        private volatile ScalarSelection? scalarSelection;
 
         internal ModelChanges Stream { get; } = stream;
         internal object Owner => owner;
+        internal bool Observes(object identity) => observed.Contains(identity);
+
+        internal bool NeedsScalarChange(string name)
+        {
+            var selection = scalarSelection;
+            return selection is null || Stream.IsRecording || selection.MayMatch(listeners.Snapshot, name);
+        }
+
+        // Publish an immutable summary for this exact registration snapshot. A general listener,
+        // an arbitrary predicate or a change of snapshot always falls back to normal delivery.
+        private sealed class ScalarSelection(ModelListeners<ModelChange>.Subscription[] snapshot,
+            string first, HashSet<string>? others)
+        {
+            internal bool MayMatch(ModelListeners<ModelChange>.Subscription[] current, string name) =>
+                !ReferenceEquals(snapshot, current) || first == name || others?.Contains(name) == true;
+
+            internal static ScalarSelection? Create(ModelListeners<ModelChange>.Subscription[] snapshot)
+            {
+                if (snapshot.Length == 0 || snapshot[0].Callback.Target is not NamedListener first) return null;
+                HashSet<string>? others = null;
+                for (int i = 1; i < snapshot.Length; i++)
+                {
+                    if (snapshot[i].Callback.Target is not NamedListener listener) return null;
+                    if (listener.Name != first.Name) (others ??= new(StringComparer.Ordinal)).Add(listener.Name);
+                }
+                return new(snapshot, first.Name, others);
+            }
+        }
 
         /// <summary>The stream's other group: the local one for the recursive one and the other way round.</summary>
         internal ObserverGroup Peer => ReferenceEquals(this, Stream.local) ? Stream.recursive : Stream.local;
@@ -145,6 +187,7 @@ public sealed partial class ModelChanges
 
         internal void Refresh()
         {
+            scalarSelection = ScalarSelection.Create(listeners.Snapshot);
             bool shouldEnable = listeners.Snapshot.Length != 0 || (recordingScope && Stream.IsRecording);
             if (shouldEnable == enabled) return;
             enabled = shouldEnable;

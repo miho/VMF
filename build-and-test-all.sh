@@ -16,4 +16,4 @@ echo "Testing generated models in a Maven build"
 (cd test-suite && sh ./maven.sh clean verify "$@")
 
 echo "Building and testing Jackson integration"
-(cd jackson && sh ./gradlew clean test publishToMavenLocal --no-daemon "$@")
+(cd jackson && sh ./gradlew clean test verifyPackagedJackson verifyJacksonCompatibility publishToMavenLocal --no-daemon "$@")

@@ -36,7 +36,7 @@
   // ----------------------------------------
   // return early if identical value has been set
   // ----------------------------------------
-  if (this.__vmf_prop_${prop.name} == ${prop.name}) {
+  if (this.__vmf_prop_${prop.name} == ${prop.javaVariableName}) {
     return;
   }
   if (this.__vmf_reference_pending_${prop.name}) {
@@ -69,7 +69,7 @@
     }
 
     boolean clearedByRemoval = oldValue != null && this.__vmf_prop_${prop.name} == null;
-    this.__vmf_prop_$prop.name = $prop.name;
+    this.__vmf_prop_$prop.name = $prop.javaVariableName;
     try {
       _vmf_firePropertyChangeIfListenersArePresent("$prop.name", oldValue, this.__vmf_prop_$prop.name,
           clearedByRemoval ? ${VMFPKG_INT}.ChangeInternal.CHANGE_TYPE_SCALAR_AFTER_OPPOSITE_REMOVAL : "");
@@ -91,7 +91,7 @@
   }
   ${VMFPKG_INT}.ObserverFailures.rethrow(observerFailure);
 #else##                                                        collection opposite
-  var target = (__VMF_TYPE_${prop.type.implementation.typeName})${prop.name};
+  var target = (__VMF_TYPE_${prop.type.implementation.typeName})${prop.javaVariableName};
   if (target != null && target.__vmf_is_reference_pending_${prop.referenceInfo.opposite.name}()) {
     throw new IllegalArgumentException("The opposite reference '${prop.referenceInfo.opposite.name}' is already updating");
   }
@@ -102,13 +102,13 @@
       || (oldTarget != null && oldTarget._vmf_hasPropertyChangeListeners())
       || (target != null && target._vmf_hasPropertyChangeListeners())
       || (previousOwner != null && previousOwner != this && previousOwner._vmf_hasPropertyChangeListeners())) {
-    __vmf_set_reference_with_observers_${prop.name}(${prop.name}, target, oldTarget, previousOwner);
+    __vmf_set_reference_with_observers_${prop.name}(${prop.javaVariableName}, target, oldTarget, previousOwner);
     return;
   }
   if (previousOwner != null && previousOwner != this) {
     previousOwner.__vmf_set_prop_${prop.name}(null);
   }
-  this.__vmf_prop_${prop.name} = ${prop.name};
+  this.__vmf_prop_${prop.name} = ${prop.javaVariableName};
   if (oldTarget != null && oldTarget.__vmf_get_prop_${prop.referenceInfo.opposite.name}() == this) {
     oldTarget.__vmf_set_prop_${prop.referenceInfo.opposite.name}(null);
   }

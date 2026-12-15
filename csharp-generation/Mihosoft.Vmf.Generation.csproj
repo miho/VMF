@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <PackageId>Mihosoft.Vmf.Generation</PackageId>
+    <Authors>Michael Hoffer</Authors>
+    <Description>Private MSBuild integration for C# model libraries generated from VMF Java declarations.</Description>
+    <PackageProjectUrl>https://github.com/miho/VMF</PackageProjectUrl>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="Mihosoft.Vmf.Generation.targets" Pack="true" PackagePath="build/" />
+    <None Include="generator/*.gradle" Pack="true" PackagePath="tools/" />
+  </ItemGroup>
+</Project>

@@ -99,7 +99,13 @@ internal sealed class ModelListeners<T>
             hasCollectibleRelays = true;
         }
         var subscription = new Subscription(this, callback, recursive, order, relayActive, relayAlive);
-        Snapshot = [.. Snapshot, subscription];
+        // Native list bindings occupy the tail, even when a VMF callback subscribes later.
+        if (order != long.MaxValue && Snapshot is [.., { Order: long.MaxValue }])
+        {
+            int index = Array.FindIndex(Snapshot, static entry => entry.Order == long.MaxValue);
+            Snapshot = [.. Snapshot.AsSpan(0, index), subscription, .. Snapshot.AsSpan(index)];
+        }
+        else Snapshot = [.. Snapshot, subscription];
         return subscription;
     }
 

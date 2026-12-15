@@ -1,0 +1,42 @@
+// Snapshot libraries follow vmf-<name> and depend only on the matching base runtime.
+def baseRuntime = evaluationDependsOn(':vmf-runtime')
+group = baseRuntime.group
+version = baseRuntime.version
+def library = project.name.substring('vmf-'.length())
+
+repositories { mavenCentral() }
+dependencies { api project(':vmf-runtime') }
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(11) }
+    withSourcesJar()
+    withJavadocJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 11
+}
+
+jar {
+    manifest { attributes('Automatic-Module-Name': "eu.mihosoft.vmf.${library}") }
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+            pom {
+                name = "VMF ${library.capitalize()}"
+                description = project.description
+                url = 'https://github.com/miho/VMF'
+                licenses {
+                    license {
+                        name = 'Apache-2.0'
+                        url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
+                    }
+                }
+            }
+        }
+    }
+}

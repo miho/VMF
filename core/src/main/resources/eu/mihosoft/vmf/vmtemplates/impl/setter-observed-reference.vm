@@ -1,6 +1,6 @@
 #if(${prop.propType} != "COLLECTION" && !${prop.container} && !${prop.contained} && ${prop.crossRefProperty} && ${prop.referenceInfo.opposite.propType} != "COLLECTION")
 private void __vmf_set_reference_with_observers_${prop.name}(
-        ${prop.typeName} ${prop.name}, __VMF_TYPE_${prop.type.implementation.typeName} target,
+        ${prop.typeName} ${prop.javaVariableName}, __VMF_TYPE_${prop.type.implementation.typeName} target,
         __VMF_TYPE_${prop.type.implementation.typeName} oldTarget,
         __VMF_TYPE_${prop.referenceInfo.opposite.relationshipTarget.implementation.typeName} previousOwner) {
   ${prop.typeName} oldValue = oldTarget;
@@ -14,7 +14,7 @@ private void __vmf_set_reference_with_observers_${prop.name}(
   if (previousOwner != null && previousOwner != this) {
     previousOwner.__vmf_set_prop_${prop.name}(null);
     try {
-      previousOwner._vmf_firePropertyChangeIfListenersArePresent("${prop.name}", $prop.name, null);
+      previousOwner._vmf_firePropertyChangeIfListenersArePresent("${prop.name}", $prop.javaVariableName, null);
     } catch (RuntimeException | Error failure) {
       observerFailure = ${VMFPKG_INT}.ObserverFailures.add(observerFailure, failure);
     }
@@ -22,7 +22,7 @@ private void __vmf_set_reference_with_observers_${prop.name}(
   // ----------------------------------------
   // set the new value
   // ----------------------------------------
-  this.__vmf_prop_$prop.name = $prop.name;
+  this.__vmf_prop_$prop.name = $prop.javaVariableName;
   // ----------------------------------------
 
   // ----------------------------------------

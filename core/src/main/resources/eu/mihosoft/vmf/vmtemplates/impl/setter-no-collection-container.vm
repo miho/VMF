@@ -31,14 +31,14 @@ ERROR: @DEVS: ONLY USE THIS 'setter-no-collection-container' FOR PROPERTIES WITH
   // return early if identical container value has been set
   // ----------------------------------------
   if (
-       this._vmf_getContainer()           == ${prop.name}
+       this._vmf_getContainer()           == ${prop.javaVariableName}
     && this._vmf_getContainerPropertyId() == ${foreach.index}
   ) {
     return;
   }
   // ----------------------------------------
 
-  if(${prop.name}==null) {
+  if(${prop.javaVariableName}==null) {
     // ----------------------------------------
     // unregister this from current container
     // ----------------------------------------  
@@ -51,9 +51,9 @@ ERROR: @DEVS: ONLY USE THIS 'setter-no-collection-container' FOR PROPERTIES WITH
     // (un)register this from/with old/new container
     // ----------------------------------------
   #if(${prop.containmentInfo.opposite.propType} != "COLLECTION")## collection opposite
-    ${prop.name}.set${prop.containmentInfo.opposite.nameWithUpperCase}(this);
+    ${prop.javaVariableName}.set${prop.containmentInfo.opposite.nameWithUpperCase}(this);
   #else##                                                       ## collection opposite
-    ${prop.name}.get${prop.containmentInfo.opposite.nameWithUpperCase}().add(this);
+    ${prop.javaVariableName}.get${prop.containmentInfo.opposite.nameWithUpperCase}().add(this);
   #end##                                                        ## collection opposite
   }  
   // ----------------------------------------

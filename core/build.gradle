@@ -90,3 +90,6 @@ apply from: rootProject.file('conformance/conformance.gradle')
 apply from: rootProject.file('conformance/portable/portable.gradle')
 apply from: "gradle/target-runtimes.gradle"
 apply from: rootProject.file('examples/journal-interop/interop.gradle')
+apply from: rootProject.file('conformance/descriptors/check.gradle')
+apply from: rootProject.file('conformance/query/check.gradle')
+apply from: rootProject.file('examples/sync/sync.gradle')

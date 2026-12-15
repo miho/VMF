@@ -3,8 +3,8 @@ using System.Collections;
 namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>An ordered collection of distinct, non-owning model references compared by identity.</summary>
-public sealed partial class OrderedReferenceSet<T> : IReadOnlyOrderedReferenceSet<T>, IJournalSequence,
-    ReferenceCollectionDefaults.ICopyMembership, IModelCursorList where T : class
+public sealed partial class OrderedReferenceSet<T> : ObservableModelList<T>, IReadOnlyOrderedReferenceSet<T>, IJournalSequence,
+    ReferenceCollectionDefaults.ICopyMembership, IModelCursorList, IModelListObservation<T> where T : class
 {
     private readonly ModelSequence<T> sequence;
     private List<T> items => sequence.Items;
@@ -27,6 +27,12 @@ public sealed partial class OrderedReferenceSet<T> : IReadOnlyOrderedReferenceSe
     public ReciprocalEndpoint Endpoint => sequence.Reciprocal ?? throw new InvalidOperationException("The set has no reciprocal endpoint.");
 
     public int Count => items.Count;
+
+    internal override IDisposable SubscribeBinding(Action<ModelListListeners<T>.ListEdit> publish) =>
+        sequence.AddBinding(publish);
+
+    IDisposable IModelListObservation<T>.AddListener(Action<ModelListChange<T>> listener) =>
+        sequence.AddListener(this, listener);
 
     long IModelCursorRevision.Version => sequence.CursorVersion;
     long IModelCursorList.StructureVersion => sequence.CursorStructureVersion;

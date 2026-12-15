@@ -42,4 +42,8 @@ The model is in `examples/journal-interop/src/main/vmf/probe/plant/vmfmodel/Pane
 
 The packed check restores a fresh .NET consumer with a byte-verified local VMF package and dependencies from nuget.org. The published check uses nuget.org alone. Both generate the same model from the current checkout. Both assert the journal type, existing edit, creation key, stable IDs, JSON names, replayed readings and checkpoint preservation in each direction.
 
+The snapshot generator emits [typed properties](../../docs/typed-properties.md) by
+default. For the 0.5.0 package check the example defines `VMF_LEGACY_RUNTIME` to omit
+the descriptor groups. Those runtime types first appear in the 0.5.1 snapshot.
+
 With `-PvmfPublishedVersion`, the ZIP uses the exact runtime restored from NuGet. The [preview.3 source](https://github.com/miho/VMF/tree/journal-demo-v0.5.0-preview.3) and `0.5.0-preview.3` package support both modes. The `0.5.0-preview.2` runtime corresponds to generator revision `72a71381` and supports the default journal property keys. Preview.1 predates per-format snapshot metadata and fails this consumer check. See [the release guide](https://github.com/miho/VMF/blob/main/docs/RELEASING.md).

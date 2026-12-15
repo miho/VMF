@@ -70,6 +70,11 @@ jobs:
         shell: cmd
         run: call build-and-test-all.bat
 
+      - name: Test the baseline Jackson module with Jackson 2.22.1
+        if: matrix.jdk == 17 && runner.os == 'Linux'
+        working-directory: jackson
+        run: sh ./gradlew --console=plain test verifyPackagedJackson verifyJacksonCompatibility -PvmfJacksonTestVersion=2.22.1
+
       - name: Set up .NET for generated model tests
         if: matrix.jdk == 17 && runner.os != 'macOS'
         uses: actions/setup-dotnet@v6
@@ -97,6 +102,15 @@ jobs:
         if: matrix.jdk == 17 && runner.os == 'Windows'
         shell: cmd
         run: call gradlew.bat --console=plain :vmf:verifyCSharpConformance :vmf:verifyTypeScriptWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonWorkshop :vmf:verifyPythonStockModels :vmf:verifyPortableContract checkPerformanceTargets
+
+      - name: Check native WPF collection views
+        if: matrix.jdk == 17 && runner.os == 'Windows'
+        run: dotnet run --configuration Release --project examples/csharp-binding/Wpf
+
+      - name: Verify MSBuild model generation and .NET-only consumption
+        if: matrix.jdk == 17 && runner.os != 'macOS'
+        shell: bash
+        run: ./gradlew --console=plain :vmf:verifyCSharpGeneration
 
       - name: Verify isolated NuGet consumer and four-language journal demo
         if: matrix.jdk == 17 && runner.os != 'macOS'

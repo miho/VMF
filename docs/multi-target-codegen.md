@@ -12,13 +12,14 @@ can be added without copying Java templates.
   `./gradlew :vmf:verifyPortableContract`.
 - **Universal interchange (`json` module):** JSON is the portable cross-language serialization format (reference-aware
   `@vmf-id`/`@vmf-type` snapshots and plain external JSON).
-- **Extended contract modules (`xml`, `yaml`, `journal`):** XML and YAML snapshots and, as a preview, change journals
-  have rules of their own (M, Y, D) in the
+- **Extended contract modules** cover XML and YAML snapshots, preview change journals (M, Y, D)
+  and the preview modeling features `edits` (U), `reference-usages` (I), `typed-properties` (A)
+  `incremental-queries` (W) and `sync` (S). See the
   [extended part of the contract](../conformance/portable/CONTRACT.md#extended-modules). A target may claim them one
   at a time; Java and C# do. Until they have shared scenarios, paired Java and C# tests check them
   (`./gradlew :vmf:verifyCSharpConformance`).
 - **Optional & language-specific features:** Draft-07 JSON Schema generation, feature bundles, diff/merge/patches,
-  builders, shallow copy, list `sort`/`removeIf`, and native platform notifiers (`INotifyPropertyChanged`, JavaBeans
+  builders, shallow copy, list `sort`/`removeIf`, and native platform notifiers (`INotifyPropertyChanged`, `INotifyCollectionChanged`, JavaBeans
   `PropertyChangeListener`) stay target-specific unless promoted to a contract module. See
   [conformance/TEST-AREAS.md](../conformance/TEST-AREAS.md) for the per-area classification.
 
@@ -40,7 +41,7 @@ Semantic parity means the same model operations produce the same observable grap
 | Target | Status | Language mapping / design pressure |
 | --- | --- | --- |
 | Java | Implemented (reference) | [Java mapping](targets/java.md) — generator host, Jackson JSON/XML/YAML, VCollections, JavaBeans. |
-| C# (.NET 10) | Implemented | [C# mapping](targets/csharp.md) — native interfaces and properties, `INotifyPropertyChanged`, `IEquatable<T>`, `Mihosoft.Vmf.Runtime` + optional Java-parity extras. |
+| C# (.NET 10) | Implemented | [C# mapping](targets/csharp.md) — native interfaces and properties, `INotifyPropertyChanged`, `INotifyCollectionChanged`, `IEquatable<T>`, `Mihosoft.Vmf.Runtime` + optional Java-parity extras. |
 | TypeScript (ES2022) | Implemented | [TypeScript mapping](targets/typescript.md) — runtime checks for erased types, `bigint` for 64-bit `long`, identity-only `===` (`N3`) with `contentEquals()`, `@mihosoft/vmf-runtime`. |
 | Python (3.10+) | Implemented | [Python mapping](targets/python.md) — PEP 8 `snake_case`, PEP 484/561 typing, runtime enforcement of types/numeric ranges, native `__eq__`/`__hash__` (`N2`), zero-dependency `mihosoft-vmf-runtime` (`vmf_runtime`). |
 | C++ | Planned | Explicit graph lifetime and safe references across containment changes (graph-owned handles). |
@@ -50,6 +51,45 @@ Qualify every portable capability using the same model declarations and scenario
 [conformance/portable/CONTRACT.md](../conformance/portable/CONTRACT.md).
 C#, TypeScript, and Python render from `ResolvedModel` using Apache Velocity 2.x in strict rendering mode (keeping the
 Java generator's relocated Velocity 1.7.5 path untouched for compatibility).
+
+## Native integration for a shared operation
+
+Use the [Workshop example](../examples/csharp-workshop/README.md) to test a station moving
+between workshops while another workshop still lists it as a favorite.
+
+1. The target's own collection updates both parents and the inverse link. Its normal VMF
+   events and history identify the original station. Native consumers can subscribe directly
+   to the collection. [C# binding](targets/csharp.md#native-collection-binding) maps a single
+   edit to indexed notifications and bulk edits to a WPF-compatible reset. The reset belongs
+   to the binding layer. VMF still exposes the full delta.
+2. A consumer that needs the settled graph can use [edit completion](observing-models.md#explicit-edit-completion)
+   on targets that implement U1–U5. Immediate notifications remain visible throughout the edit.
+   Existing TypeScript `vmf.edit(origin, body)` and Python `with vmf.edit(origin)` roll back on
+   failure. Preserve those APIs when adding completion. Use a separate operation that can report
+   partial writes, as required by U4.
+3. [Incoming references](reference-usages.md) use the original target identity, including through
+   a read-only view. A target can implement a scan with reflection and containment traversal,
+   then add a disposable index using recursive changes. Compare lookups after edits to fresh scans.
+4. [Typed properties](typed-properties.md) pair the declaring model type and logical property
+   name with an effective owner and value type. The shared generator exposes that origin as
+   `ResolvedModel.Property.getDeclarationId()`. A target can use generated TypeScript generics
+   or Python type hints for checking access, then delegate to native getters, setters and observers.
+   Keep the declaration identity independent of casing, escaped identifiers and wire keys.
+5. [Incremental queries](incremental-queries.md) belong in an optional library. Use a typed property,
+   a native predicate and a cache keyed by object identity. A TypeScript `Map` uses object identity.
+   In Python, retain each live instance alongside its `id()` so content equality cannot merge matches.
+   Reconcile paths on containment changes and publish one net result at edit completion. Offer native
+   cleanup such as a disposable handle or context manager. Check W1–W4 against full recomputation.
+6. [Synchronization](../examples/sync/README.md) is a separate library over two local roots.
+   Keep the model declarations independent. Express keys, fields, links and conflict outcomes
+   as portable rules. Let each target supply object construction, conversions and connection
+   writers through its own typed APIs. Track affected keys from native VMF events, then plan
+   against the last agreement at an explicit flush. Verify S1–S6 with the same
+   [editor scenarios](../conformance/sync/scenarios.json) before claiming support.
+7. A native build integration can invoke the shared generator on changed declarations and package
+   the resulting model with its target runtime. The [MSBuild example](../examples/csharp-generation/README.md)
+   checks that generator dependencies stay on the author's machine. A TypeScript or Python
+   distribution could ship generated modules with the corresponding runtime dependency.
 
 ## Adding a target language
 
@@ -68,7 +108,7 @@ C#, TypeScript and Python were added the same way; a further language follows th
    `expected-failures/<target>.txt`, and `generatePortable<Target>` / `runPortable<Target>` tasks in
    `conformance/portable/portable.gradle`, included in `verifyPortableContract`. The runner claims the modules the
    target implements; claim `core` first, then the optional modules one by one. The extended modules (`xml`, `yaml`,
-   `journal`) are claimed separately, each once the target passes its check
+   `journal`, `edits`, `reference-usages`) are claimed separately, each once the target passes its check
    ([extended modules](../conformance/portable/CONTRACT.md#extended-modules)).
 4. **Language mapping.** Write `docs/targets/<target>.md`: claimed modules, how each rule appears in the language
    (names, creation, collections, numbers, equality, listeners, documents) and what it does not support.

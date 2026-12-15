@@ -1,0 +1,37 @@
+def examples = rootProject.layout.projectDirectory.dir('conformance/query')
+def panel = tasks.named('compileJournalInteropJava', JavaCompile)
+def workshop = tasks.named('compileJavaWorkshop', JavaCompile)
+def query = evaluationDependsOn(':vmf-query')
+def queryJar = query.tasks.named('jar', Jar)
+def queryClasspath = files(panel.flatMap { it.destinationDirectory },
+        workshop.flatMap { it.destinationDirectory }, queryJar) + workshop.get().classpath
+
+def compileQuery = tasks.register('compileJavaQueryConsumer', JavaCompile) {
+    dependsOn panel, workshop, queryJar
+    source examples.asFileTree.matching { include '*.java' }
+    classpath = queryClasspath
+    destinationDirectory = rootProject.layout.projectDirectory.dir('conformance/build/query/java')
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
+    options.release = 11
+    options.encoding = 'UTF-8'
+}
+
+def javaConsumer = tasks.register('runJavaQueryConsumer', JavaExec) {
+    dependsOn compileQuery
+    classpath = files(compileQuery.flatMap { it.destinationDirectory }) + queryClasspath
+    mainClass = 'PanelQuery'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
+}
+
+def csharpConsumer = tasks.register('runCSharpQueryConsumer', Exec) {
+    dependsOn 'generateJournalInteropCsharp', 'generateCSharpWorkshop'
+    workingDir examples
+    commandLine 'dotnet', 'run', '--configuration', 'Release', '--project', 'PanelQuery.csproj'
+}
+
+def verify = tasks.register('verifyIncrementalQueries') {
+    group = 'verification'
+    description = 'Checks the optional Java and .NET queries against fresh results and full validation.'
+    dependsOn javaConsumer, csharpConsumer
+}
+tasks.named('verifyCSharpConformance') { dependsOn verify }

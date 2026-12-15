@@ -7,9 +7,10 @@ restate what VMF's Java code does. This page says how each rule appears in the g
 Claimed modules: core, views, events, history, reflection, equality-modes, json, validation, collections,
 externals, behavior, traversal.
 
-Claimed extended modules: xml, yaml, journal (preview). Their rules (M, Y, D) are in the
-[extended part of the contract](../../conformance/portable/CONTRACT.md#extended-modules); Java implements them in
-`vmf-jackson` (`XmlMapper`, `YAMLMapper`, `VMFJournalCodec`) and in the journal classes of `vmf-runtime`.
+Java implements the [extended modules](../../conformance/portable/CONTRACT.md#extended-modules)
+`xml`, `yaml` and preview `journal` (M, Y, D) in `vmf-jackson` and `vmf-runtime`. The runtime also
+supports preview [`edits` (U)](../observing-models.md#explicit-edit-completion) and
+[`reference-usages` (I)](../reference-usages.md).
 
 ## Generating
 
@@ -53,6 +54,9 @@ and its container property changes with it. Opposite references are kept consist
 the contract rejects (a containment cycle, for example) throws an unchecked exception and leaves the model
 unchanged; the exception type is not part of the contract.
 
+Use `VMFReferences.findUsages(root, target)` to check incoming references once or
+`VMFReferences.index(root)` in a try-with-resources block for repeated lookups (I1–I3).
+
 ## Equality and copies (Q, N)
 
 | Rule | Java |
@@ -94,6 +98,24 @@ in their own registration order around the model listeners, and edits they make 
 that triggered them. Up to VMF 0.4.0, an ancestor's recursive listener that was added first ran before the
 changed object's own listeners, and an ancestor's recording recorded a listener's edit before its cause.
 
+## Typed properties (A, preview)
+
+Use `Gauge.Properties.levelMm` to get, set, observe or inspect the property.
+Use `ReadOnlyGauge.Properties.levelMm` on a projected owner. A managed collection
+is edited through its getter. See [typed properties](../typed-properties.md)
+for generics, deltas and filtering completed edits.
+
+## Incremental queries (W, preview)
+
+The optional `vmf-query` library uses these descriptors with `VMFQuery.from(panel, Gauge.class)`.
+Use try-with-resources to close the observation. See the [Java example](../incremental-queries.md#java).
+
+## Model synchronization (S, preview)
+
+Use `eu.mihosoft.vmf:vmf-sync` for two independent VMF models. The
+[workflow demo](../../examples/sync/java/WorkflowDemo.java) uses generated property
+descriptors, factories and a try-with-resources session. See the [guide](../../examples/sync/README.md).
+
 ## Reflection (F)
 
 `x.vmf().reflect().properties()` lists the properties in VMF property order (`F1`); `x.vmf().reflect().annotations()`
@@ -106,12 +128,15 @@ and `propertyByName(name)` look up single entries. See [Stable IDs, wire names, 
 vmf-jackson writes and reads snapshot documents with Jackson's `ObjectMapper`:
 
 ```java
-VMFJacksonModule module = VMFJacksonModule.newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL);
+VMFJacksonModule module = VMFJacksonModule.newInstance();
 ObjectMapper mapper = new ObjectMapper().registerModule(
         module.withModelWireTypeAliases(Catalog.class).withReferences(true));   // @Id / @vmf-id and @vmf-type
 String json = mapper.writeValueAsString(catalog);
 Catalog copy = mapper.readValue(json, Catalog.class);
 ```
+
+The no-argument factory is available in 0.5.1-SNAPSHOT. On 0.5.0 pass
+`VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL` to the factory. See [Jackson API status](../../jackson/README.md).
 
 Mutable types declaring `@Id` (`String` or `UUID`) use their declared `@Id` value directly as the reference target ID
 and omit synthetic `@vmf-id` (`J7`); types without `@Id` fall back to synthetic `@vmf-id`. Without

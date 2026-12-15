@@ -17,6 +17,10 @@ public sealed class ModelListChange<T>
     public IReadOnlyList<T> Source { get; }
     public IReadOnlyList<ModelListEntry<T>> Removed { get; }
     public IReadOnlyList<ModelListEntry<T>> Added { get; }
+
+    internal ModelListChange<TView> Project<TView>(IReadOnlyList<TView> view, Func<T, TView> project) =>
+        new(view, ModelListListeners<T>.ListEdit.ProjectEntries(Removed, project),
+            ModelListListeners<T>.ListEdit.ProjectEntries(Added, project));
 }
 
 /// <summary>Observes edits directly on VMF lists that support collection listeners.</summary>
@@ -54,6 +58,9 @@ internal sealed class ModelListListeners<T>
     internal IDisposable Add(IReadOnlyList<T> list, Action<ModelListChange<T>> listener) =>
         listeners.Add(edit => listener(new(list, edit.Removed, edit.Added)), order: ModelChanges.NextObservationOrder());
 
+    // Let VMF finish its callbacks and history before a binding handler can reenter.
+    internal IDisposable AddBinding(Action<ListEdit> callback) => listeners.Add(callback, order: long.MaxValue);
+
     internal bool AddProjection(Action<ListEdit> callback, Func<bool> isActive, Func<bool>? isAlive)
     {
         listeners.Add(callback, order: ModelChanges.NextObservationOrder(), relayActive: isActive, relayAlive: isAlive);
@@ -71,8 +78,20 @@ internal sealed class ModelListListeners<T>
         return new(listeners.Snapshot);
     }
 
+    // A move is a range replacement in VMF. Keep its direction locally because
+    // adjacent swaps and repeated values make the original indices ambiguous.
     internal readonly record struct ListEdit(IReadOnlyList<ModelListEntry<T>> Removed,
-        IReadOnlyList<ModelListEntry<T>> Added, ModelChanges.CollectionRelayContext? Context = null);
+        IReadOnlyList<ModelListEntry<T>> Added, ModelChanges.CollectionRelayContext? Context = null,
+        bool? MoveForward = null)
+    {
+        internal ModelListListeners<TView>.ListEdit Project<TView>(Func<T, TView> view) =>
+            new(ProjectEntries(Removed, view), ProjectEntries(Added, view), Context, MoveForward);
+
+        internal static IReadOnlyList<ModelListEntry<TView>> ProjectEntries<TView>(
+            IReadOnlyList<ModelListEntry<T>> entries, Func<T, TView> view) =>
+            entries.Count == 0 ? Array.Empty<ModelListEntry<TView>>()
+                : Array.AsReadOnly(entries.Select(entry => new ModelListEntry<TView>(entry.Index, view(entry.Value))).ToArray());
+    }
 
     internal readonly struct Delivery(ModelListeners<ListEdit>.Subscription[] observers)
     {
@@ -93,8 +112,8 @@ internal sealed class ModelListListeners<T>
         internal Exception? Notify(ListEdit edit, Exception? failure) =>
             Callbacks.Notify(edit, failure);
 
-        internal static ListEdit CreateEdit(int start, T[] removed, T[] added) =>
-            new(Snapshot(start, removed), Snapshot(start, added));
+        internal static ListEdit CreateEdit(int start, T[] removed, T[] added, bool? moveForward = null) =>
+            new(Snapshot(start, removed), Snapshot(start, added), MoveForward: moveForward);
 
         internal static ListEdit CreateEdit(int[] positions, T[] removed, T[] added) =>
             new(Snapshot(positions, removed), Snapshot(positions, added));

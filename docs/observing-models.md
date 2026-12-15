@@ -26,9 +26,14 @@ Subscriptions from generated ordinary VMF lists also remove a single registratio
 Listeners and predicates run synchronously during model change delivery. Filtering limits
 which changes reach one listener. Choose local scope when observations only concern the
 root. JavaBeans property-change listeners continue to support existing beans integrations.
-When a scope has only exact-name subscriptions and recording is off, VMF can skip its
-`Change` payload for an unmatched property. Recursive observation still follows containment
-edits, and recordings include changes regardless of the subscriber filters.
+For an unrelated edit, VMF can skip creating the change when every interested
+listener selects a different property by name. Newly generated Java models can
+also skip boxing values for plain primitive setters with a single VMF relay.
+C# checks the property names across the active observation scopes before creating
+the scalar notification. General listeners, predicates, direct callbacks and
+recorders still receive the events they need. Recursive observation follows
+containment edits even when no listener selects the containment property.
+Recordings and edit batches include changes regardless of subscriber filters.
 
 ### Direct property callbacks
 
@@ -114,6 +119,87 @@ Publish a verified journal frame from the writer after the mutators have returne
 Regenerate previously generated model sources with the matching VMF generator and
 runtime to obtain these containment and opposite-reference protections and the
 updated raw list notification behavior.
+
+## Explicit edit completion
+
+Use the [`edits` preview](../conformance/portable/CONTRACT.md#edit-completion-extended-preview)
+when a view should refresh once after several synchronous writes. In the
+[Workshop model](../examples/csharp-workshop/src/main/vmf/eu/mihosoft/vmf/example/workshops/vmfmodel/Workshop.java),
+both workshops belong to `site`. At completion the station has left its former workshop,
+belongs to `right` and has its final name.
+
+```java
+var subscription = site.vmf().changes().afterEdit(batch -> {
+    batch.failure().ifPresent(this::showError);
+    refresh(site, batch.changes());
+});
+try {
+    site.vmf().edit(() -> {
+        station.setWorkshop(right);
+        station.setName("Inspection");
+    });
+} finally {
+    subscription.unsubscribe();
+}
+```
+
+```csharp
+using Mihosoft.Vmf.Runtime;
+
+using var subscription = site.VmfChanges.AfterEdit(batch =>
+{
+    if (batch.Failure is { } error) ShowError(error);
+    Refresh(site, batch.Changes);
+});
+site.Edit(() =>
+{
+    station.Workshop = right;
+    station.Name = "Inspection";
+});
+```
+
+Use one writer and a synchronous action. Place the scope around the whole operation.
+Opening a scope inside a listener covers only its own action. An unscoped write still reaches immediate
+listeners and active recorders. Only explicit, nonempty edits produce completion
+callbacks. Nesting an edit on the same root extends the current batch. A different
+root has its own boundary even if the two trees overlap. An edit on a child alone
+does not open a scope on its parent.
+
+The batch contains the root's recursive live events, including each write in
+`A → B → A`. They appear in order of first modeled delivery. If a child listener
+reacts to `B` by restoring `A`, an ancestor's live callback can see `A` before `B`,
+while the batch retains `B` followed by `A`. Reparenting above reports removal
+from the old owner, addition to the new owner and the rename. An inverse event
+appears only if the recursive observer sees it. During a move the child's container
+event can fall between detach and reattachment. Changes on an object reached only
+by reference stay outside the batch. The list is fixed and its model objects remain
+live. Holding a batch can keep detached objects alive.
+
+If the action or a live listener throws out of the scope, applied writes remain.
+A nonempty batch carries that failure. A failure caught inside the action counts
+as handled. The scope closes before completion callbacks begin. A callback can
+start a fresh explicit edit, delivering its own completion immediately, or make
+an unscoped write. Guard against feedback loops. Subscribers active both at
+entry and completion run in registration order from a fixed snapshot. If one
+throws, later subscribers still run and see the original batch status. The
+caller receives the first failure, including any action failure, and can inspect
+later ones with `getSuppressed()` or `ModelChanges.GetSuppressedObserverExceptions`.
+
+The first subscription activates ordinary recursive observation for its lifetime.
+The last removal releases that observation unless another listener or recorder
+needs it. Only an observed edit buffers events. Validation, rollback, undo groups,
+and verified journal frames have separate APIs. An edit never starts, clears or
+publishes recording. Undo and redo performed inside the action contribute their
+ordinary live events to the batch.
+
+For a live filtered count and validation warnings, see [incremental queries](incremental-queries.md).
+The optional libraries use `isEditing()` in Java and `IsEditing` in C# to recognize grouped
+writes on their selected root. The flag clears before completion callbacks begin.
+
+During insertion callbacks, recursive observation may still be attaching the new subtree.
+Use `changes.whenObservationReady(action)` or `changes.WhenObservationReady(action)` when
+the action needs that coverage. It runs after the outermost pending containment delivery
+on that stream, even if a listener fails. Outside containment delivery it runs immediately.
 
 ## Reflecting on property declarations
 

@@ -1,0 +1,7 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+}
+
+description = 'Local model transformations and synchronization for VMF.'
+apply from: rootProject.file('gradle/model-library.gradle')

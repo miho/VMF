@@ -33,6 +33,7 @@ import eu.mihosoft.vcollections.VList;
 import vjavax.observer.Subscription;
 
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
@@ -110,6 +111,44 @@ public interface Changes {
      */
     default Subscription addRecursiveListener(ChangeListener listener) {
         return addListener(listener, true);
+    }
+
+    /** True inside an explicit edit on this root, including immediate callbacks.
+     * Already false when completion subscribers run. */
+    default boolean isEditing() { return false; }
+
+    /**
+     * Run immediately, except during delivery of a containment change on this stream.
+     * In that case run after the outermost such mutation has updated recursive
+     * observation, before returning to the caller, even if a listener failed.
+     * @param action work that depends on the new observation scope
+     */
+    default void whenObservationReady(Runnable action) {
+        Objects.requireNonNull(action, "action").run();
+    }
+
+    /**
+     * Observes nonempty outer {@link VMF#edit} scopes on this root. The batch
+     * contains recursive live changes in first modeled delivery order, including
+     * synchronous listener edits. Unscoped writes do not produce batches.
+     * Subscriptions must be present at entry and at completion. Callbacks run
+     * synchronously in registration order after the scope has been cleared.
+     * @param listener receives the completed batch, including any edit failure
+     * @return the subscription to remove
+     */
+    default Subscription afterEdit(Consumer<? super EditBatch> listener) {
+        throw new UnsupportedOperationException("This change stream does not support edit completion");
+    }
+
+    /**
+     * Runs an edit on one writer. Nested edits on this root share the outer
+     * scope. Does not manage recording, validate the graph or undo applied writes.
+     * If the action throws, subscribers receive the partial changes and the
+     * failure is rethrown. Later subscriber failures are suppressed on the first.
+     * @param action the edit to run
+     */
+    default void edit(Runnable action) {
+        action.run();
     }
 
     /**

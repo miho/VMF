@@ -3,7 +3,7 @@ using System.Collections;
 namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>An ordered sequence of non-owning model references that can repeat an object or contain null.</summary>
-public sealed class ReferenceList<T> : IModelList<T?>, IJournalSequence, IModelListObservation<T?>,
+public sealed class ReferenceList<T> : ObservableModelList<T?>, IModelList<T?>, IJournalSequence, IModelListObservation<T?>,
     IOrdinaryModelListMembership<T?>, IModelListOrdering<T?>, IModelListPredicateRemoval<T?>, IModelListReplacement<T?>,
     IModelCursorList where T : class
 {
@@ -42,6 +42,9 @@ public sealed class ReferenceList<T> : IModelList<T?>, IJournalSequence, IModelL
     void IModelListReplacement<T?>.ReplaceAll(Func<T?, T?> transform) => sequence.ReplaceAll(transform, allowNull: true);
 
     public int Count => items.Count;
+
+    internal override IDisposable SubscribeBinding(Action<ModelListListeners<T?>.ListEdit> publish) =>
+        sequence.AddBinding(publish);
 
     long IModelCursorRevision.Version => sequence.CursorVersion;
     long IModelCursorList.StructureVersion => sequence.CursorStructureVersion;

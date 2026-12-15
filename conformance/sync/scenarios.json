@@ -1,0 +1,155 @@
+[
+  {
+    "name": "Cycles, shared successors, layout and identity",
+    "steps": [
+      {"edit": [["addActivity","A","Plan"], ["addActivity","B","Build"], ["addActivity","C","Test"],
+                ["next","A","B"], ["next","B","A"], ["next","C","B"]],
+       "op": "transform", "state": [["A","Plan","B"], ["B","Build","A"], ["C","Test","B"]]},
+      {"edit": [["layout","A"]], "op": "check", "events": []},
+      {"op": "reconcile", "events": [], "layout": "A", "sameVertex": "A", "sameArrow": "A"},
+      {"edit": [["title","A","Design"]], "op": "check", "issue": ["field-difference","A","title"]},
+      {"op": "reconcile", "layout": "A", "sameVertex": "A", "events": ["caption"]},
+      {"op": "open", "direction": "both", "deletion": "propagate"},
+      {"edit": [["next","A","C"], ["caption","A","Draft"]], "op": "flush",
+       "layout": "A", "sameVertex": "A", "sameArrow": "A", "events": ["target","title"],
+       "state": [["A","Draft","C"], ["B","Build","A"], ["C","Test","B"]]},
+      {"edit": [["retarget","C","A"]], "op": "flush", "events": ["next"],
+       "state": [["A","Draft","C"], ["B","Build","A"], ["C","Test","A"]]},
+      {"edit": [["next","B",null]], "op": "flush", "events": ["arrows"]},
+      {"edit": [["removeArrow","C"]], "op": "flush", "events": ["next"],
+       "state": [["A","Draft","C"], ["B","Build",null], ["C","Test",null]]},
+      {"op": "flush", "events": []}
+    ]
+  },
+  {
+    "name": "Initial reconciliation and independent edits from both editors",
+    "steps": [
+      {"edit": [["addActivity","A","One"], ["addVertex","A","Original"], ["layout","A"]],
+       "op": "reconcile", "sameVertex": "A", "layout": "A", "events": ["caption"]},
+      {"op": "open", "direction": "both", "deletion": "propagate"},
+      {"edit": [["addActivity","B","Two"], ["next","A","B"], ["addVertex","C","Three"], ["addArrow","C","A"]],
+       "op": "flush", "layout": "A", "state": [["A","One","B"], ["B","Two",null], ["C","Three","A"]]},
+      {"edit": [["caption","B","Second"], ["title","C","Third"]], "op": "flush", "events": ["caption","title"]},
+      {"edit": [["next","A",null], ["removeActivity","B"], ["removeArrow","C"], ["removeVertex","C"]],
+       "op": "flush", "state": [["A","One",null]], "layout": "A", "sameVertex": "A"},
+      {"edit": [["title","A","Transient"], ["title","A","One"]], "op": "flush", "events": []},
+      {"op": "close", "events": []},
+      {"edit": [["caption","A","Independent"]], "op": "check", "issue": ["field-difference","A","title"]}
+    ]
+  },
+  {
+    "name": "Competing renames block unrelated propagation until corrected",
+    "steps": [
+      {"edit": [["addActivity","A","One"], ["addActivity","B","Two"]], "op": "transform"},
+      {"op": "open", "direction": "both"},
+      {"edit": [["title","B","Pending"], ["title","A","Left"], ["caption","A","Right"]],
+       "op": "flush", "issue": ["conflict","A","title"]},
+      {"op": "flush", "issue": ["conflict","A","title"]},
+      {"edit": [["caption","A","Left"]], "op": "flush", "events": ["caption"],
+       "state": [["A","Left",null], ["B","Pending",null]]},
+      {"edit": [["caption","A","Final"], ["title","A","Final"]], "op": "flush", "events": []}
+    ]
+  },
+  {
+    "name": "A branch, duplicate keys and competing edges require explicit repair",
+    "steps": [
+      {"edit": [["addVertex","A","One"], ["addVertex","B","Two"], ["addVertex","C","Three"], ["addArrow","A","B"]],
+       "op": "transform", "direction": "right-to-left"},
+      {"op": "open", "direction": "both", "deletion": "propagate"},
+      {"edit": [["title","B","Pending"], ["addArrow","A","C"]], "op": "flush", "issue": ["ambiguous-link","A","next"]},
+      {"edit": [["removeArrow","A"]], "op": "flush", "events": ["caption"]},
+      {"edit": [["addActivity","B","Extra"]], "op": "flush", "issue": ["duplicate-key","B","items"]},
+      {"edit": [["removeActivity","B"], ["addVertex","B","Extra"]], "op": "flush", "issue": ["duplicate-key","B","items"]},
+      {"edit": [["removeVertex","B"], ["next","A","A"], ["retarget","A","C"]], "op": "flush", "issue": ["conflict","A","next"]},
+      {"edit": [["next","A","B"]], "op": "flush", "events": ["next"],
+       "state": [["A","One","C"], ["B","Pending",null], ["C","Three",null]]}
+    ]
+  },
+  {
+    "name": "Explicit deletion and a delete versus edit conflict",
+    "steps": [
+      {"edit": [["addActivity","A","One"], ["addVertex","B","Two"]], "op": "reconcile", "issue": ["deletion-rejected","B"]},
+      {"op": "reconcile", "deletion": "propagate", "state": [["A","One",null]]},
+      {"op": "open", "direction": "both", "deletion": "propagate"},
+      {"edit": [["removeVertex","A"], ["title","A","New"]], "op": "flush", "issue": ["conflict","A"]},
+      {"edit": [["title","A","One"]], "op": "flush", "state": []}
+    ]
+  },
+  {
+    "name": "A forward conversion in a two-way session has no inferred inverse",
+    "forwardOnly": true,
+    "steps": [
+      {"edit": [["addActivity","A","One"]], "op": "transform", "state": [["A","One",null]]},
+      {"op": "open", "direction": "both"},
+      {"edit": [["caption","A","EDIT"]], "op": "flush", "issue": ["one-way","A","title"]},
+      {"edit": [["caption","A","ONE"], ["title","A","Two"]], "op": "flush", "events": ["caption"], "state": [["A","Two",null]]}
+    ]
+  },
+  {
+    "name": "Propagation direction is independent from initial reconciliation",
+    "steps": [
+      {"edit": [["addVertex","A","One"]], "op": "reconcile", "direction": "right-to-left"},
+      {"op": "open", "direction": "left-to-right"},
+      {"edit": [["caption","A","Drift"]], "op": "flush", "events": ["caption"], "state": [["A","One",null]]},
+      {"op": "close"},
+      {"op": "open", "direction": "right-to-left"},
+      {"edit": [["caption","A","Two"]], "op": "flush", "events": ["title"], "state": [["A","Two",null]]}
+    ]
+  },
+  {
+    "name": "Combining individually valid edits cannot create a dangling link",
+    "steps": [
+      {"edit": [["addActivity","A","One"], ["addActivity","B","Two"]], "op": "transform"},
+      {"op": "open", "direction": "both", "deletion": "propagate"},
+      {"edit": [["next","A","B"], ["removeVertex","B"]], "op": "flush", "issue": ["conflict","A","next"]},
+      {"edit": [["next","A",null]], "op": "flush", "state": [["A","One",null]]}
+    ]
+  },
+  {
+    "name": "Concurrent creation must agree before either graph is changed",
+    "steps": [
+      {"op": "open", "direction": "both"},
+      {"edit": [["addVertex","A","One"], ["addActivity","A","Other"], ["addActivity","B","Two"]],
+       "op": "flush", "issue": ["conflict","A","title"]},
+      {"edit": [["title","A","One"]], "op": "flush", "sameVertex": "A", "state": [["A","One",null], ["B","Two",null]]},
+      {"edit": [["removeActivity","A"]], "op": "flush", "issue": ["deletion-rejected","A","items"]},
+      {"edit": [["addActivity","A","One"]], "op": "flush", "events": [], "sameVertex": "A"}
+    ]
+  },
+  {
+    "name": "Only reconciliation can change an existing destination",
+    "steps": [
+      {"edit": [["addActivity","A","One"], ["addVertex","A","One"], ["next","A","A"]],
+       "op": "transform", "issue": ["nonempty-target",null,"items"]},
+      {"op": "check", "issue": ["link-difference","A","next"]},
+      {"op": "reconcile", "sameVertex": "A", "state": [["A","One","A"]]},
+      {"edit": [["removeActivity","A"]], "op": "check", "issue": ["missing-item","A","items"]},
+      {"op": "reconcile", "direction": "right-to-left", "sameArrow": "A", "state": [["A","One","A"]]}
+    ]
+  },
+  {
+    "name": "Keys reject Unicode whitespace alone and otherwise compare exactly",
+    "steps": [
+      {"edit": [["addActivity","A","One"], ["addActivity","\u00a0\u0085\u202f","Blank"]],
+       "op": "transform", "issue": ["invalid-key",null,"items"]},
+      {"edit": [["removeActivity","\u00a0\u0085\u202f"], ["addActivity"," A ","Two"], ["addActivity","a","Three"]],
+       "op": "transform", "state": [["A","One",null], [" A ","Two",null], ["a","Three",null]]},
+      {"op": "open", "direction": "both"},
+      {"edit": [["addVertex","\u2007","Blank"], ["title","A","Pending"]],
+       "op": "flush", "issue": ["invalid-key",null,"items"]},
+      {"edit": [["removeVertex","\u2007"]], "op": "flush", "events": ["caption"],
+       "state": [["A","Pending",null], [" A ","Two",null], ["a","Three",null]]}
+    ]
+  },
+  {
+    "name": "Dangling endpoints and destructive edge removal",
+    "steps": [
+      {"edit": [["addActivity","A","One"], ["addActivity","B","Two"], ["next","A","B"]], "op": "transform"},
+      {"op": "open", "direction": "both"},
+      {"edit": [["removeVertex","B"]], "op": "flush", "issue": ["dangling-link","A","next"]},
+      {"edit": [["addVertex","B","Two"], ["retarget","A","B"]], "op": "flush", "events": []},
+      {"edit": [["next","A",null]], "op": "flush", "issue": ["deletion-rejected","A"]},
+      {"edit": [["next","A","B"]], "op": "flush", "events": [], "state": [["A","One","B"], ["B","Two",null]]}
+    ]
+  }
+]

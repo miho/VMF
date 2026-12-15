@@ -24,6 +24,7 @@ For unreleased changes, run `./gradlew :vmf:packCSharpRuntime` in the matching V
 
 - Managed containment, bidirectional opposite references, cycle checks, builders (`NewBuilder`), and `INotifyPropertyChanged`.
 - Managed collections (`ScalarList`, `ScalarSet`, `ScalarMap`, `ContainmentList`, `ContainmentSet`, `ReferenceList`, `ReferenceSet`, `OrderedReferenceSet`) and keyed lookups.
+- The 0.5.1 snapshot adds [native .NET collection binding](https://github.com/miho/VMF/blob/main/docs/targets/csharp.md#native-collection-binding) on live ordered collections and their read-only views.
 - Live read-only views (`AsReadOnly()`) and `@Immutable` value objects.
 - Local and recursive change listeners, recording, and undo/redo history (`VmfChanges`).
 - Reflection (`ModelSnapshot.Reflection`), including uniform `vmf:*` annotations.

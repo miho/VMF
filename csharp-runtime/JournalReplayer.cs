@@ -169,11 +169,19 @@ public static class JournalReplayer
         ArgumentNullException.ThrowIfNull(journal);
         ArgumentNullException.ThrowIfNull(binding);
         ArgumentNullException.ThrowIfNull(registry);
-        if (journal.Model != binding.Model || journal.ModelVersion != binding.Version
-            || journal.Checkpoint != checkpointId || journal.Root != binding.Id(checkpoint))
-        {
-            throw new InvalidOperationException("The journal and checkpoint identities or model versions differ.");
-        }
+        if (journal.Model != binding.Model)
+            throw new InvalidOperationException(
+                $"Model ID mismatch. Binding expects '{binding.Model}', journal contains '{journal.Model}'.");
+        if (journal.ModelVersion != binding.Version)
+            throw new InvalidOperationException(
+                $"Model version mismatch. Binding expects {binding.Version}, journal contains {journal.ModelVersion}.");
+        if (journal.Checkpoint != checkpointId)
+            throw new InvalidOperationException(
+                $"Checkpoint ID mismatch. Caller supplied {(checkpointId is null ? "null" : $"'{checkpointId}'")}, journal contains '{journal.Checkpoint}'.");
+        string root = binding.Id(checkpoint);
+        if (journal.Root != root)
+            throw new InvalidOperationException(
+                $"Root ID mismatch. Checkpoint contains '{root}', journal contains '{journal.Root}'.");
 
         using var original = new JournalWorkspace(checkpoint, binding, registry);
         using var replay = original.CopyForReplay(checkpoint, journal.Root, out var copy);

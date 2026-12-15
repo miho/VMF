@@ -9,13 +9,18 @@ SDK that can build and run .NET 10.
 
 The cross-language rules are the [portable contract](portable/CONTRACT.md);
 this suite tests the C# implementation in much more detail. The contract's
-[extended modules](portable/CONTRACT.md#extended-modules) (`xml`, `yaml` and the
-preview `journal`) are checked by this suite: for each of their rules the
-contract names the Java program and the C# test class that check it and the
-documents the two exchange.
+[extended modules](portable/CONTRACT.md#extended-modules) (`xml`, `yaml`, and the
+preview `edits`, `reference-usages`, `typed-properties`, `incremental-queries`, `sync` and `journal`) are checked by this suite. For each rule the contract
+names the Java program, C# test class and any documents the two exchange.
 [TEST-AREAS.md](TEST-AREAS.md) assigns its tests to areas, says which areas
 the contract covers, and describes how the suite was trimmed to the tests
 that detect something the others do not.
+
+Run `./gradlew :vmf:verifyPropertyDescriptors` to isolate the [typed consumer checks](descriptors).
+Run `./gradlew :vmf:verifyIncrementalQueries` to compare [live filters and warnings](query) with fresh results and check evaluation counts and disposal.
+Run `./gradlew :vmf:verifySync` for both [editor examples](../examples/sync/README.md), the [shared scenarios](sync/scenarios.json) and the rename, recovery and disposal checks.
+Both compilers must accept and run the Panel example and reject every marked misuse on its own
+line. The full gate also exercises the runtime behavior on the shared models.
 
 Gradle generates Java and C# model classes from the same Java interface
 declarations. The generated Java classes, running on the Java VMF runtime,

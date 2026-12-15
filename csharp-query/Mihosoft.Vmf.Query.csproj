@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackageId>Mihosoft.Vmf.Query</PackageId>
+    <Authors>Michael Hoffer</Authors>
+    <Description>Optional incremental queries and property-dependent diagnostics for VMF models.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/miho/VMF</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../csharp-runtime/Mihosoft.Vmf.Runtime.csproj" />
+    <None Include="../docs/incremental-queries.md" Pack="true" PackagePath="README.md" />
+  </ItemGroup>
+</Project>

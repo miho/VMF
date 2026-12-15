@@ -38,6 +38,26 @@ publishing limits per organization** (about 7 release events, ~1,100 files and
 <https://central.sonatype.com/publishing/usage> is authoritative). Releases
 are therefore batched; snapshots are the channel in between.
 
+## Local preview packages
+
+The optional [query](incremental-queries.md), [synchronization](../examples/sync/README.md)
+and [MSBuild](../examples/csharp-generation/README.md) packages use the checkout's
+snapshot version. Their tests and local packages are separate from registry publication.
+From the repository root, use `gradlew.bat` on Windows or `./gradlew` on Linux.
+
+```sh
+./gradlew :vmf:verifyIncrementalQueries :vmf:verifySync :vmf:verifyCSharpGeneration
+./gradlew :vmf-runtime:publishToMavenLocal :vmf-query:publishToMavenLocal :vmf-sync:publishToMavenLocal
+./gradlew :vmf:packCSharpRuntime :vmf:packCSharpGeneration :vmf:packCSharpQuery :vmf:packCSharpSync
+```
+
+Java consumers resolve `vmf-query` and `vmf-sync` from Maven local. For a local
+NuGet feed, take the matching version of `Mihosoft.Vmf.Runtime` from
+`core/build/target-runtimes` and the optional packages from `core/build/query-packages`,
+`core/build/sync-packages` and `core/build/generation-tools`. Keep
+`Mihosoft.Vmf.Generation` private to the model library. Use a fresh NuGet cache
+when testing a rebuilt snapshot under the same version.
+
 ## Credentials
 
 The scripts read a Gradle properties file and pass its entries as `-P`

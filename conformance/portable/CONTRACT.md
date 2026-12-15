@@ -16,8 +16,8 @@ The contract has two tiers.
 - **Portable modules** are the minimum: what a model does in every target language. Every target claims them as far
   as its language allows (only the equality modules differ between languages). Their rules are checked by the shared
   scenarios.
-- **Extended modules** state rules for features beyond the minimum; today these are further document formats and
-  change journals. A target is free to claim an extended module, and once it does, the rules bind it like portable
+- **Extended modules** state rules for features beyond the minimum, including edit completion, incoming references,
+  further document formats and change journals. A target is free to claim an extended module, and once it does, the rules bind it like portable
   rules. Java and C# claim all of them, TypeScript and Python none. A further target can take them one module at a
   time.
 
@@ -41,6 +41,7 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
   supports (reference-aware snapshots with `@vmf-id`/`@vmf-type`, plus plain external JSON).
 - **Extended serialization (`xml`, `yaml`, `journal`)** specifies XML and YAML snapshots and, as a preview, change
   journals for the targets that offer them (Java and C#).
+- **Extended modeling (`edits`, `reference-usages`, `typed-properties`, `incremental-queries`, `sync`)** covers edit completion, incoming references, typed property access, live queries and local synchronization.
 - **Other optional and platform features** — Draft-07 JSON Schema generation, feature bundles, model patches, diff and
   merge, builders, and native UI/platform notifiers (`INotifyPropertyChanged`, JavaBeans `PropertyChangeListener`) —
   stay target-specific unless promoted to a contract module.
@@ -62,6 +63,11 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
 | behavior | portable | modeling | B (delegated methods and construction hooks, `@DelegateTo`) | all four |
 | traversal | portable | modeling | G (depth-first graph traversal, enter/exit visitors, writable cursors) | all four |
 | json | portable | serialization | J (reference-aware and plain JSON snapshot documents shared by every target) | all four |
+| sync | extended, preview | modeling | S (local model synchronization) | Java, C# |
+| incremental-queries | extended, preview | modeling | W (live filters and property warnings) | Java, C# |
+| typed-properties | extended, preview | modeling | A (typed property descriptors) | Java, C# |
+| edits | extended, preview | modeling | U (synchronous edit completion) | Java, C# |
+| reference-usages | extended, preview | modeling | I (incoming references within a root) | Java, C# |
 | xml | extended | serialization | M (XML snapshot documents) | Java, C# |
 | yaml | extended | serialization | Y (YAML snapshot documents) | Java, C# |
 | journal | extended, preview | serialization | D (change journals: recording, documents, replay) | Java, C# |
@@ -183,6 +189,14 @@ back to the container (its opposite).
 - **E9** A listener may edit the model. The edit takes effect at once, and its changes are delivered before the
   current change reaches the remaining listeners. A listener called later may therefore receive a change whose
   new value is no longer current.
+
+Targets that offer exact-name subscriptions select the logical model property,
+including on descendants for recursive subscriptions. A target can skip creating
+an event for a nonmatching edit when no consumer needs it. Predicate listeners
+still evaluate the general stream. Selection preserves listener order, native
+callbacks, containment tracking, history and edit batches. A nested edit uses
+the current subscriptions. The Java and C# [observer scenarios](../../test-suite/PERFORMANCE.md#observer-and-verified-frame-diagnostics)
+exercise these rules independently of the timing checks.
 
 ## History (optional)
 
@@ -460,14 +474,157 @@ strategies, enter/exit visitors, and writable cursors: Java `VIterator`/`content
 
 The modules below go beyond the minimum ([Portable and extended modules](#portable-and-extended-modules)). Java and
 C# claim them. None has shared scenarios yet, so each module ends with a table that names, for every rule, the paired
-tests that check it. Most pairs are part of `./gradlew :vmf:verifyCSharpConformance`: a Java program and a C# test
-class use the same model declarations, check the same statements, and each reads the documents the other wrote
+tests that check it. Most pairs run in `./gradlew :vmf:verifyCSharpConformance`. A Java program and a C# test
+class use the same model declarations and check the same statements. For document exchanges each reads what the other wrote
 (`conformance/build/interchange`). Java tests under `jackson/` and `test-suite/` run in the Java build
 (`build-and-test-all`). A table names the test classes; a document kind such as `catalog` is the name of the file
 both sides exchange.
 
-Scenarios will replace the pairs module by module. A target that claims an extended module before that has to pass
-the same exchange: read the documents Java and C# write, and write documents they read.
+Scenarios will replace the pairs module by module. A target claiming a module before that must pass the same
+checks, including any document exchanges with Java and C#.
+
+## Model synchronization (extended, preview)
+
+The optional `sync` module brings two local, independently generated graphs into agreement.
+See the [workflow and diagram example](../../examples/sync/README.md).
+The portable rules describe outcomes. Each target supplies typed descriptors, factories,
+conversions, connection adapters and a native way to dispose a session.
+
+- **S1** Pair items in two containment lists by exact string keys, preserving case and whitespace.
+  Reject null, empty and Unicode White_Space-only keys before applying changes. Equal keys across
+  editors represent one correspondence. A duplicate-key diagnostic identifies the colliding
+  objects on the side where the key occurs twice. Reuse an
+  existing matched object, including one loaded from a new document. Preserve unmapped fields
+  and ignore list order. Changing a key changes membership.
+- **S2** Transform into an empty destination or reconcile in a specified direction. Establish
+  all item identities before connecting them. Preserve cycles and shared targets. A link rule
+  relates zero or one outgoing connection per source. Reject dangling endpoints and report
+  competing connections with their actual objects. Require an explicit policy for propagating
+  deletion of unmatched items and existing links.
+- **S3** Check without writing. Report differences with a stable code, rule, key where available,
+  model objects and affected properties or connections. Checking and repeating reconciliation
+  on consistent graphs produce no model events.
+- **S4** Start a session on consistent graphs. Choose one-way or two-way propagation independently
+  of the initial reconciliation direction. A single writer flushes explicitly. In two-way mode
+  compare each side to the last successful agreement. Accept matching results, combine independent
+  edits and reject competing edits, including a deletion that conflicts with a new link. A field
+  without an inverse cannot propagate a reverse edit. An explicit inverse must round-trip.
+- **S5** Validate the combined plan before writing. A detected conflict causes zero propagation
+  and preserves both the user edits and the previous agreement for retry. A failure during
+  application can leave applied writes. Propagate the error, end the session and support repair
+  by fresh comparison and reconciliation.
+- **S6** When only one mapped title changes, examine that correspondence and write the matching
+  caption once. The next flush produces no echo. Structural edits may trigger a full comparison.
+  Closing a session disconnects both subscriptions, releases the graphs and stops propagation.
+
+| Rules | Shared input | Java | C# |
+|---|---|---|---|
+| S1–S5 | [Editor operations and outcomes](../sync/scenarios.json) | [SyncScenarios.java](../sync/SyncScenarios.java) | [SyncScenarios.cs](../sync/SyncScenarios.cs) |
+| S1, S4–S6 | Independent JSON reloads, undo, failures and 1, 64, 4,096 pairs | [SyncCost.java](../sync/SyncCost.java) | [SyncCost.cs](../sync/SyncCost.cs) |
+
+## Incremental queries (extended, preview)
+
+The optional `incremental-queries` module uses typed properties (A), edit completion (U)
+and validation diagnostics (L). See [incremental queries](../../docs/incremental-queries.md).
+
+- **W1** A query observes a root and its contained objects of the selected type. Initial results
+  and subsequent matches preserve containment order and distinguish instances by identity.
+  A filter declares one property. Expose a count and additions and removals by identity.
+- **W2** Ordinary writes update results synchronously. An attachment includes initialization during
+  delivery of the containment change. An explicit edit on the observed root publishes at most one
+  delta on completion, including changes that survived a failed edit. Transient changes that leave
+  membership and diagnostics unchanged produce no delta. Immediate events and history retain their
+  original order. Undo and redo update the result like other writes.
+- **W3** A warning rule with one declared dependency checks every candidate independently of
+  filter membership. Its diagnostics agree with full validation for that rule, including the
+  logical property path after a move. Clear obsolete findings and report changes to diagnostics
+  even if membership stays the same. Use full validation for arbitrary graph rules.
+- **W4** A scalar write reevaluates only the affected object's dependent predicates. Coalesce
+  repeated writes in one edit. Containment changes may rebuild traversal order and paths.
+  Unsubscribing stops delivery to that listener. Closing the observation stops all delivery
+  and releases subscriptions, captured predicates, cached objects and findings.
+
+| Rules | Java | C# |
+|---|---|---|
+| W1–W3 | [PanelQuery.java](../query/PanelQuery.java) | [PanelQuery.cs](../query/PanelQuery.cs) |
+| W4 | [QueryCost.java](../query/QueryCost.java) | [QueryCost.cs](../query/QueryCost.cs) |
+
+## Typed properties (extended, preview)
+
+The `typed-properties` module builds on reflection, views and events.
+See [typed properties](../../docs/typed-properties.md) for native spellings.
+
+- **A1** A descriptor identifies a property by the qualified declaring model type and logical property name.
+  Inheritance preserves that origin. An explicit redeclaration has its own origin. Language spelling,
+  escaping, and format-specific wire names have no effect on the identity. Descriptors hold no owner
+  instance. Binding to an owner returns its effective reflection metadata, preserving F1–F3.
+- **A2** The effective owner, applied type arguments and value type determine valid access. Typed reads
+  and writes use the generated model's operations. A setter is available only on a writable single value.
+  A managed collection changes through its own operations. Projected owners, values and deltas preserve
+  the view rules. The compiler or static type checker rejects invalid owner and value types and calls
+  to unavailable setters.
+- **A3** A subscription delivers the source and old and new values or the same added and removed entries,
+  positions and keys as the corresponding live observer. E1–E9 and H1–H4 apply. Cancellation ends delivery.
+  Selecting a property adds no recording, synthetic event or mutation of its own.
+- **A4** A recursive subscription follows containment and selects the logical member on compatible owners.
+  It includes compatible overrides and excludes unrelated types with the same spelling. The same selection
+  applies to existing changes, including those in a completion batch when the target supports U1–U5.
+
+| Rules | Java | C# |
+|---|---|---|
+| A1–A4 | [PropertyDescriptorConformance](../java/PropertyDescriptorConformance.java) | [PropertyDescriptorTests](../csharp/PropertyDescriptorTests.cs) |
+| A1, A2, A4 | [PanelAccess.java](../descriptors/PanelAccess.java) | [PanelAccess.cs](../descriptors/PanelAccess.cs) |
+
+## Edit completion (extended, preview)
+
+The `edits` module builds on `events` for a single writer. See [observing models](../../docs/observing-models.md)
+for the native APIs.
+
+- **U1** An explicit synchronous edit on a mutable root delivers one completion batch after its action and
+  synchronous effects finish, provided it produced recursive events on that root. Empty scopes and unscoped
+  writes deliver no batch. Nested edits on the same root share the outer scope. Overlapping roots have
+  independent scopes, each collecting changes visible to its own recursive observer.
+- **U2** A batch is a read-only sequence of the root's recursive live changes (E1–E6), including repeated
+  writes and observed inverse changes. Each change has the source, property and payload of the live event.
+  Order is by first modeled delivery, so an edit precedes another made by its listener even when an ancestor
+  saw them in the reverse order (E8–E9). References retain live identity.
+- **U3** Subscriptions active at both scope entry and completion receive the same batch, in registration order.
+  The recipient list is fixed before delivery. A completion callback can start a fresh edit without changing
+  the batch in flight.
+- **U4** A failure escaping the action leaves applied changes in place and marks a nonempty batch as failed.
+  A failing completion callback leaves the batch status intact. Remaining callbacks run. The first failure
+  propagates to the caller, with subsequent failures available for inspection.
+- **U5** Immediate delivery (E7–E9) and native recording order (H4) remain intact. Edit scopes never start,
+  clear, finish or publish a recording or journal frame. Undo and redo performed inside a scope contribute
+  their live events like other writes.
+
+| Rules | Java | C# |
+|---|---|---|
+| U1–U5 | [`EditConformance`](../java/EditConformance.java) | [`EditTests`](../csharp/EditTests.cs) |
+
+## Incoming references (extended, preview)
+
+The `reference-usages` module builds on containment traversal, reflection, views and events.
+See [finding incoming references](../../docs/reference-usages.md) for examples.
+
+- **I1** A scan visits each distinct owner in the supplied containment tree once, including the root.
+  It considers non-owning model references with and without opposites. It skips containment, inverse
+  containers and null slots. A target may be outside the tree. Mutable and read-only aliases share
+  identity. Content equality alone never matches.
+- **I2** Each matching occurrence identifies the owner and property on the supplied view, with a
+  zero-based slot only for lists and ordered sets. Null slots still count towards positions.
+  Results preserve containment traversal order, property order and ordered positions. Membership and
+  positions are fixed at lookup time. Model objects remain live. Where typed properties are
+  available, a descriptor selects the same occurrences on both views using the owner and
+  logical declaration rules of A4.
+- **I3** For a single writer, an open index gives the same result as a fresh scan after a mutator
+  returns, including undo, redo, reparenting and detach. This holds at edit completion where supported.
+  No such guarantee applies during live delivery. Closing releases the subscription and cached objects,
+  is idempotent and prevents new lookups. Neither operation modifies references.
+
+| Rules | Java | C# |
+|---|---|---|
+| I1–I3 | [`ReferenceUsageConformance`](../java/ReferenceUsageConformance.java) | [`ReferenceUsageTests`](../csharp/ReferenceUsageTests.cs) |
 
 ## XML (extended)
 
@@ -621,8 +778,10 @@ merge are not part of this module.
   the last frame: values, containment, both ends of opposite references, shared immutable values, the order of lists
   and of map entries. Every object keeps its id and its type. The checkpoint that was handed to replay is unchanged,
   and two replays return independent models.
-- **D11** Replay checks the checkpoint id, the model id and version and the root id against the journal. For every
-  operation it checks the old values at the edited positions, that added keys and members are absent and that
+- **D11** Replay checks the checkpoint id, the model id and version and the root id against the journal.
+  On a header mismatch, identify the field, its value in the journal and its value from the binding,
+  caller or loaded checkpoint. Each target chooses how to report these details.
+  For every operation replay checks the old values at the edited positions, that added keys and members are absent and that
   removed ones are present. A mismatch, an unknown operation kind, type, object id or codec id, an index outside the
   list, or a value that the property cannot hold rejects the journal. Whatever fails, also in a later frame, the
   checkpoint stays unchanged and no model is returned.
@@ -648,7 +807,7 @@ merge are not part of this module.
 | D8 | [`ObserverOrderConformance`](../java/ObserverOrderConformance.java), [`MembershipJournalConformance`](../java/MembershipJournalConformance.java), [`JournalConformance`](../java/JournalConformance.java) | [`ObserverOrderTests`](../csharp/ObserverOrderTests.cs), [`MembershipJournalTests`](../csharp/MembershipJournalTests.cs), [`JournalTests`](../csharp/JournalTests.cs) | `membership-journal`, `positional-journal` |
 | D9 | [`JournalVerificationTest`](../../test-suite/src/test/java/eu/mihosoft/vmftest/journalvalues/impl/JournalVerificationTest.java), [`JournalConformance`](../java/JournalConformance.java) | [`JournalTests`](../csharp/JournalTests.cs) | none: each side checks its own recorder |
 | D10 | [`JournalConformance`](../java/JournalConformance.java), [`PositionalJournalConformance`](../java/PositionalJournalConformance.java), [`MembershipJournalConformance`](../java/MembershipJournalConformance.java), [`CreationJournalConformance`](../java/CreationJournalConformance.java) | [`JournalTests`](../csharp/JournalTests.cs), [`PositionalJournalTests`](../csharp/PositionalJournalTests.cs), [`MembershipJournalTests`](../csharp/MembershipJournalTests.cs), [`CreationJournalTests`](../csharp/CreationJournalTests.cs) | every journal kind above, replayed from the other side's checkpoint |
-| D11 | [`JournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java), [`PositionalJournalConformance`](../java/PositionalJournalConformance.java) | [`JournalTests`](../csharp/JournalTests.cs), [`PositionalJournalTests`](../csharp/PositionalJournalTests.cs) | none: each side checks its own reader |
+| D11 | [`StableIdAndJournalBindingTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/stableid/StableIdAndJournalBindingTest.java), [`JournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java), [`PositionalJournalConformance`](../java/PositionalJournalConformance.java) | [`StableIdAndAutoJournalBindingTests`](../csharp/StableIdAndAutoJournalBindingTests.cs), [`JournalTests`](../csharp/JournalTests.cs), [`PositionalJournalTests`](../csharp/PositionalJournalTests.cs) | none: each side checks its own reader |
 | D12 | [`JournalConformance`](../java/JournalConformance.java), [`YamlConformance`](../java/YamlConformance.java), [`JournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java) | [`JournalTests`](../csharp/JournalTests.cs), [`YamlTests`](../csharp/YamlTests.cs), [`JournalPreviewVersionTests`](../csharp/JournalPreviewVersionTests.cs) | `journal` (JSON, XML), `creation-journal` (JSON, XML, YAML), the YAML journal of `yaml` |
 
 ## Deliberately unspecified
@@ -658,9 +817,9 @@ across targets:
 
 - names and API shape: builders or object initializers, getters or properties, list types, convenience default
   traversal strategies when no strategy argument is passed
-- exception types and messages; only "rejected and unchanged" is specified
-- listeners added or removed while a change is delivered, exceptions thrown by listeners, and recordings
-  started or stopped inside a listener
+- exception types and exact message text. D11 specifies which information accompanies a replay header mismatch.
+- live listeners added or removed during delivery, live observer exception details, and recordings
+  started or stopped inside a listener. U3 and U4 specify the separate edit completion boundary.
 - whether a recursive listener sees the container-property event of an object that enters, leaves or
   moves within its subtree during that edit
 - adding an object to the containment list that already holds it, duplicate entries created by

@@ -1,6 +1,58 @@
-# README #
+# VMF Jackson for Java
 
-[ ![Download](https://api.bintray.com/packages/miho/VMF/VMF-Runtime/images/download.svg) ](https://bintray.com/miho/VMF/VMF-Runtime/_latestVersion)
+Use `eu.mihosoft.vmf:vmf-jackson` at the same version as the VMF generator and runtime.
+For a containment tree with ordinary values, register the module once before using the mapper.
+
+```java
+ObjectMapper mapper = new ObjectMapper().registerModule(VMFJacksonModule.newInstance());
+String json = mapper.writeValueAsString(playlist);
+Playlist copy = mapper.readValue(json, Playlist.class);
+```
+
+The no-argument factories for the module and schema generator preview the intended API
+in **0.5.1-SNAPSHOT**. Both remain experimental in 0.5.x. For 0.5.0 use
+`newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL)`. That overload continues to work
+with the same defaults and wire format. The `RELEASE` selector remains reserved.
+Configure aliases, formats, validation and references before registering the module.
+Use a separate module for each configuration. JSON `ObjectReader` and `ObjectWriter`
+also work with streams created by an independent `JsonFactory`.
+
+## Preparing the stable Java API
+
+The candidate scope for the next minor or major release is model snapshots with Jackson 2,
+including plain JSON, reference-aware JSON, YAML and XML. XML needs the matching
+`jackson-dataformat-xml` dependency. The [portable contract](../conformance/portable/CONTRACT.md)
+defines graph identity, wire names and document semantics for other targets.
+The [Workshop example](../examples/csharp-workshop/README.md) exchanges snapshots across languages.
+
+Before enabling `RELEASE`, run the Jackson suite on the supported JDK and Jackson versions,
+exercise packaged consumers with and without the XML dependency, and run the portable contract
+and Java/C# document exchange. Check older documents and the experimental overload against
+the same fixtures. Decide schema generation and custom formats separately. The preview
+journal format retains its own compatibility policy.
+
+With the matching VMF plugin, generator and runtime in Maven local, run these
+commands from `jackson/`. The second selects a Jackson BOM for the tests and
+consumer. The module still compiles against the baseline dependencies.
+
+```sh
+./gradlew test verifyPackagedJackson
+./gradlew test verifyPackagedJackson "-PvmfJacksonTestVersion=2.22.1"
+```
+
+Run `./gradlew verifyPackagedJackson` alone for the [isolated consumer](consumer/build.gradle).
+It resolves the freshly built JAR and Maven POM under `build/consumer/` without publishing.
+Separate JVMs check JSON and YAML without the XML dependency, then all three formats with it.
+The checks compare both factory overloads, exercise caller-owned JSON streams and read
+existing [reference](../conformance/fixtures/archive-references.json) and
+[XML](../conformance/fixtures/xml-additive-fields.xml) documents.
+
+Run `./gradlew verifyJacksonCompatibility` for a separate check against the published
+**0.5.0** generator, runtime and Jackson module from Maven Central. Each version generates
+and compiles its own models. The 0.5.0 experimental factory and the preview factory
+exchange plain and reference-aware JSON, YAML and XML in both directions. The task also
+runs the unchanged 0.5.0 consumer bytecode against the new libraries. Documents stay in
+`build/consumer/work/exchange/`. This check covers the selected snapshot models only.
 
 ## Model constraints
 
@@ -40,10 +92,9 @@ for backward compatibility. See the
 Reference support is opt-in on both the mapper module and schema generator:
 
 ```java
-var mode = VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL;
 var mapper = new ObjectMapper().registerModule(
-        VMFJacksonModule.newInstance(mode).withReferences(true));
-var schema = VMFJsonSchemaGenerator.newInstance(mode)
+        VMFJacksonModule.newInstance().withReferences(true));
+var schema = VMFJsonSchemaGenerator.newInstance()
         .withReferences(true).generateSchema(MyModel.class);
 ```
 

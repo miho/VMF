@@ -204,6 +204,7 @@ public class CodeGenerator {
      */
     private String generateModelTypeClasses(ResourceSet set, Model model) throws IOException {
         String packageName = null;
+        var descriptors = new JavaPropertyDescriptors(model);
 
         for (ModelType t : model.getTypes()) {
 
@@ -219,7 +220,7 @@ public class CodeGenerator {
             if(t.isImmutable()) {
                 try (Resource res = set.open(TypeUtil.computeFileNameFromJavaFQN(t.getPackageName() + "." + t.getTypeName()))) {
                     Writer out = res.open();
-                    generateImmutableTypeInterface(out, t, modelName);
+                    generateImmutableTypeInterface(out, t, modelName, descriptors);
                 }
                 if(!t.isInterfaceOnly()) {
                     try (Resource res = set.open(TypeUtil.computeFileNameFromJavaFQN(t.getPackageName() + "." + VMFEngineProperties.VMF_IMPL_PKG_EXT + "."
@@ -232,12 +233,12 @@ public class CodeGenerator {
 
                 try (Resource res = set.open(TypeUtil.computeFileNameFromJavaFQN(t.getPackageName() + "." + t.getTypeName()))) {
                     Writer out = res.open();
-                    generateTypeInterface(out, t, modelName);
+                    generateTypeInterface(out, t, modelName, descriptors);
                 }
 
                 try (Resource res = set.open(TypeUtil.computeFileNameFromJavaFQN(t.getPackageName() + "." + t.getReadOnlyInterface().getTypeName()))) {
                     Writer out = res.open();
-                    generateReadOnlyTypeInterface(out, t, modelName);
+                    generateReadOnlyTypeInterface(out, t, modelName, descriptors);
                 }
 
                 if(t.isInterfaceOnly()) {
@@ -357,11 +358,12 @@ public class CodeGenerator {
         mergeTemplate("vmfutil-vcollectionutil", context, out);
     }
 
-    private void generateTypeInterface(Writer out, ModelType t, String modelName) throws IOException {
+    private void generateTypeInterface(Writer out, ModelType t, String modelName, JavaPropertyDescriptors descriptors) throws IOException {
         VelocityContext context = new VelocityContext();
         context.put("modelName", modelName);
         context.put("type", t);
         VMFEngineProperties.installProperties(context);
+        context.put("propertyDescriptors", descriptors.render(t, false));
         mergeTemplate("interface", context, out);
     }
 
@@ -381,11 +383,12 @@ public class CodeGenerator {
         mergeTemplate("writable-interface", context, out);
     }
 
-    private void generateReadOnlyTypeInterface(Writer out, ModelType t, String modelName) throws IOException {
+    private void generateReadOnlyTypeInterface(Writer out, ModelType t, String modelName, JavaPropertyDescriptors descriptors) throws IOException {
         VelocityContext context = new VelocityContext();
         context.put("modelName", modelName);
         context.put("type", t);
         VMFEngineProperties.installProperties(context);
+        context.put("propertyDescriptors", descriptors.render(t, true));
         mergeTemplate("read-only-interface", context, out);
     }
 
@@ -405,11 +408,12 @@ public class CodeGenerator {
         mergeTemplate("read-only-implementation", context, out);
     }
 
-    private void generateImmutableTypeInterface(Writer out, ModelType t, String modelName) throws IOException {
+    private void generateImmutableTypeInterface(Writer out, ModelType t, String modelName, JavaPropertyDescriptors descriptors) throws IOException {
         VelocityContext context = new VelocityContext();
         context.put("modelName", modelName);
         context.put("type", t);
         VMFEngineProperties.installProperties(context);
+        context.put("propertyDescriptors", descriptors.render(t, false));
         mergeTemplate("immutable-interface", context, out);
     }
 

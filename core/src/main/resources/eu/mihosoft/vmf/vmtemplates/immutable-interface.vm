@@ -53,6 +53,7 @@ import $import;
 @${VMFPKG_INT}.InterfaceMetadata.Declaration(${type.typeName}.Builder.__VMF_${type.typeName}_Metadata.class)
 #end
 public interface $type.typeName extends ${VMFPKG}.VObject$type.immutableImplementsString, Cloneable, ${VMFPKG}.Immutable {
+$propertyDescriptors
 #foreach( $prop in ${type.interface.properties} )
 
 #parse("${VMF_TEMPLATE_PATH}interface/getter.vm")

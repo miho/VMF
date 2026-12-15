@@ -61,6 +61,11 @@ repositories {
 }
 
 dependencies {
+    // Keep the published dependencies and main compilation at the declared baseline.
+    def testJackson = providers.gradleProperty('vmfJacksonTestVersion')
+    if (testJackson.isPresent()) {
+        testImplementation enforcedPlatform("com.fasterxml.jackson:jackson-bom:${testJackson.get()}")
+    }
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter-api'
     testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine'
@@ -88,6 +93,38 @@ jar {
         attributes('Automatic-Module-Name': 'eu.mihosoft.vmf.jackson')
     }
 }
+
+// Exercise the Maven consumer boundary without publishing to Maven local or a remote repository.
+def consumerVersion = project.version.toString()
+def consumerPackage = tasks.register('preparePackagedJackson', Sync) {
+    into layout.buildDirectory.dir('consumer/repository')
+    into("eu/mihosoft/vmf/vmf-jackson/${consumerVersion}") {
+        from tasks.named('jar')
+        from(tasks.named('generatePomFileForMavenJavaPublication')) {
+            rename { "vmf-jackson-${consumerVersion}.pom" }
+        }
+    }
+}
+
+def consumerCheck = { String taskName, String summary, List<String> checks ->
+    tasks.register(taskName, GradleBuild) {
+        group = 'verification'
+        description = summary
+        dependsOn consumerPackage
+        dir = file('consumer')
+        buildName = taskName + 'Consumer'
+        tasks = checks
+        startParameter.projectProperties = [
+            vmfVersion: consumerVersion,
+            jacksonBaseline: commonProps.getProperty('deps.jackson.version'),
+            vmfJacksonTestVersion: providers.gradleProperty('vmfJacksonTestVersion').getOrElse('')
+        ]
+    }
+}
+consumerCheck('verifyPackagedJackson', 'Runs an independent snapshot consumer with and without Jackson XML.',
+        ['withoutXml', 'withXml'])
+consumerCheck('verifyJacksonCompatibility', 'Exchanges snapshots with the published VMF 0.5.0 binaries.',
+        ['readWithRelease', 'runReleaseBinary'])
 
 idea {
     module {

@@ -37,7 +37,7 @@
 #end
    * <!-- vmf-end-model-doc -->
    *
-   * @param $prop.name the value to set
+   * @param $prop.javaVariableName the value to set
    * @see ${type.fullTypeName}#get${prop.nameWithUpperCase}($prop.typeName)
    */
    $prop.setterDeclaration;
@@ -57,7 +57,7 @@
 #end
    * <!-- vmf-end-model-doc -->
    *
-   * @param $prop.name the value to set
+   * @param $prop.javaVariableName the value to set
    * @see ${type.fullTypeName}#get${prop.nameWithUpperCase}($prop.typeName)
    */
 #elseif (${prop.containmentInfo.containmentType}=="CONTAINED")##  ## if container / contained
@@ -75,7 +75,7 @@
 #end
    * <!-- vmf-end-model-doc -->
    *
-   * @param $prop.name the value to set
+   * @param $prop.javaVariableName the value to set
    * @see ${type.fullTypeName}#${prop.getterPrefix}${prop.nameWithUpperCase}()
    */
 #elseif(${prop.isCrossRefProperty()})##       ## if container / contained
@@ -94,7 +94,7 @@
 #end
    * <!-- vmf-end-model-doc -->
    *
-   * @param $prop.name the value to set
+   * @param $prop.javaVariableName the value to set
    * @see ${type.fullTypeName}#${prop.getterPrefix}${prop.nameWithUpperCase}()
    */
 #else##                                       ## if container / contained                         
@@ -110,7 +110,7 @@
 #end
    * <!-- vmf-end-model-doc -->
    *
-   * @param $prop.name the value to set
+   * @param $prop.javaVariableName the value to set
 #if(!$type.immutable)
    * @see ${type.fullTypeName}#${prop.getterPrefix}${prop.nameWithUpperCase}()
 #end## if type is not immutable

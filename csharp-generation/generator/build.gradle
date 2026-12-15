@@ -1,0 +1,33 @@
+// MSBuild stages this small project under obj for one configuration and target framework.
+// The first line is the pinned VMF version, followed by absolute Java source paths.
+def manifest = file('sources.txt').getText('UTF-8').replaceFirst('^\uFEFF', '').readLines()
+def vmfVersion = manifest.first()
+def sources = manifest.tail()
+
+repositories {
+    mavenLocal { content { includeGroup 'eu.mihosoft.vmf' } }
+    if (vmfVersion.endsWith('-SNAPSHOT')) {
+        maven {
+            url = uri('https://central.sonatype.com/repository/maven-snapshots/')
+            mavenContent { snapshotsOnly() }
+        }
+    }
+    mavenCentral()
+}
+
+configurations { generator }
+if (vmfVersion.endsWith('-SNAPSHOT')) {
+    // When MSBuild requests regeneration, honor a republished snapshot immediately.
+    configurations.generator.resolutionStrategy.cacheChangingModulesFor 0, 'seconds'
+}
+dependencies {
+    generator "eu.mihosoft.vmf:vmf:${vmfVersion}"
+    generator "eu.mihosoft.vmf:vmf-runtime:${vmfVersion}"
+}
+
+tasks.register('generateVmf', JavaExec) {
+    classpath = configurations.generator
+    mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
+    args 'csharp', file('generated').absolutePath
+    args sources
+}

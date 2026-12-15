@@ -73,6 +73,7 @@ final class CSharpRenderModel {
     private final CSharpSnapshotRenderModel snapshots;
     private final List<Map<String, Object>> reflection;
     private final CSharpHierarchyRenderModel hierarchy;
+    private final CSharpPropertyRenderModel descriptors;
     private final Set<Type> ownedRoleRoots;
     private final CSharpBehaviorHierarchyRenderModel behaviorHierarchy;
     private final CSharpSharedBehaviorRenderModel sharedBehavior;
@@ -143,6 +144,7 @@ final class CSharpRenderModel {
             throw invalidName(model.getNamespace(), CSharpSharedBehaviorRenderModel.CONTAINER, "conflicts with a generated name");
         }
         behaviorHierarchy = new CSharpBehaviorHierarchyRenderModel(this, behavior, sortedTypes);
+        descriptors = new CSharpPropertyRenderModel(this, hierarchy, readOnly, sortedTypes);
         Set<String> baseTypes = sortedTypes.stream().flatMap(type -> type.getSuperTypes().stream())
                 .collect(Collectors.toSet());
         Set<String> boundTypes = sortedTypes.stream().flatMap(type -> type.getTypeParameters().stream())
@@ -490,6 +492,8 @@ final class CSharpRenderModel {
                             "member", propertyName(type, property))).collect(Collectors.toUnmodifiableList());
         String propertyChangedVisibility = hasBase ? "protected override "
                 : hasSubtypes || type.isInterfaceOnly() ? "protected virtual " : "private ";
+        var view = immutableType ? Map.<String, Object>of() : readOnly.prepare(type, declarationName, hasBase,
+                hasSubtypes || type.isInterfaceOnly());
         return Map.ofEntries(
                 entry("name", name),
                 entry("instanceName", declarationName),
@@ -504,8 +508,8 @@ final class CSharpRenderModel {
                         .flatMap(trait -> readOnly.traitGetters(trait).stream()).collect(Collectors.toUnmodifiableList())),
                 entry("isBase", hasSubtypes || type.isInterfaceOnly()),
                 entry("immutable", immutableType),
-                entry("readOnly", immutableType ? Map.of() : readOnly.prepare(type, declarationName, hasBase,
-                        hasSubtypes || type.isInterfaceOnly())),
+                entry("readOnly", view),
+                entry("descriptorGroups", descriptors.groups(type, declarationName, view)),
                 entry("constructor", immutableType ? immutable.constructorProperties(type, storageProperties) : List.of()),
                 entry("immutableBaseArguments", immutableType && hasBase ? immutable.baseArguments(type, base, redeclarations) : ""),
                 entry("contentModifier", hasBase ? "protected override " : hasSubtypes ? "protected virtual " : "private "),

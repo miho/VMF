@@ -1,6 +1,6 @@
 # Areas of the C# conformance tests
 
-The C# conformance suite has 1,002 test cases in 206 classes. They were written while
+The original classification below covered 1,002 test cases in 206 classes. They were written while
 comparing the C# target with Java feature by feature, so they test C#'s implementation, not a contract.
 This list assigns every class to one area, says whether the [portable contract](portable/CONTRACT.md)
 covers the area, and records the architectural decision for every area:
@@ -18,14 +18,27 @@ covers the area, and records the architectural decision for every area:
   `INotifyPropertyChanged`); "C#-only" means that of the non-Java targets, only C# is required to offer them.
 - **Dropped.** The feature is removed from the C# runtime together with its tests. Java keeps it.
 
-The contract states cross-language rules for 19 of the 24 areas. For 17 it does so through its portable modules (87
+The original classification identified cross-language rules for 19 of the 24 areas. For 17 it does so through its portable modules (87
 rules across 13 modules, with at least two independent scenarios per rule — 261 scenarios in total, running on Java,
 C#, TypeScript, and Python). For 2 it does so through extended modules (`xml`, `yaml` and the preview `journal`: 28
 rules, checked by paired Java and C# tests). The column "Contract" names the rules and says where they cover an area
 only in part. Core modeling features are separated from serialization: JSON is the universal interchange format
 (`json` module), while XML, YAML and change journals are extended modules that Java and C# claim.
 
-Counts come from the last test run (one row per test case, including each case of a theory).
+Counts below refer to that classification, including each case of a theory.
+
+## Additional 0.5.1 snapshot coverage
+
+| Test class | Scope |
+|---|---|
+| [EditTests](csharp/EditTests.cs) | Extended preview `edits` (U1–U5), paired with [EditConformance](java/EditConformance.java) |
+| [ReferenceUsageTests](csharp/ReferenceUsageTests.cs) | Extended preview `reference-usages` (I1–I3), paired with [ReferenceUsageConformance](java/ReferenceUsageConformance.java) |
+| [SyncScenarios.cs](sync/SyncScenarios.cs) and [SyncCost.cs](sync/SyncCost.cs) | Extended preview `sync` (S1–S6), paired with [SyncScenarios.java](sync/SyncScenarios.java) and [SyncCost.java](sync/SyncCost.java) using the [same edits](sync/scenarios.json) |
+| [PanelQuery.cs](query/PanelQuery.cs) and [QueryCost.cs](query/QueryCost.cs) | Extended preview `incremental-queries` (W1–W4), paired with [PanelQuery.java](query/PanelQuery.java) and [QueryCost.java](query/QueryCost.java) |
+| [PropertyDescriptorTests](csharp/PropertyDescriptorTests.cs) | Extended preview `typed-properties` (A1–A4), paired with [PropertyDescriptorConformance](java/PropertyDescriptorConformance.java) and the [compiler checks](descriptors) |
+| [NativeListBindingTests](csharp/NativeListBindingTests.cs) | .NET collection and property notifications over VMF ordered collections |
+| [StableIdAndAutoJournalBindingTests](csharp/StableIdAndAutoJournalBindingTests.cs) | D11 diagnostics for individual replay header mismatches |
+
 
 ## How the suite was trimmed
 

@@ -1,0 +1,7 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+}
+
+description = 'Optional incremental queries and property-dependent diagnostics for VMF models.'
+apply from: rootProject.file('gradle/model-library.gradle')

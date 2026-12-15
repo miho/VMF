@@ -15,6 +15,7 @@
  */
 package eu.mihosoft.vmf.jackson.test.stableid;
 
+import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -33,6 +34,8 @@ import eu.mihosoft.vmf.runtime.core.journal.JournalReplayer;
 import eu.mihosoft.vmf.runtime.core.journal.ModelJournalBinding;
 import org.junit.jupiter.api.Test;
 
+import java.io.StringWriter;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -41,6 +44,31 @@ class StableIdAndJournalBindingTest {
 
     private static final UUID SENSOR_1 = UUID.fromString("980e13c6-84a0-49d6-821d-737269635aef");
     private static final UUID SENSOR_2 = UUID.fromString("11111111-2222-3333-4444-555555555555");
+
+    @Test
+    void replayIdentifiesEachHeaderMismatchBeforeApplyingFrames() {
+        Plant root = Plant.newBuilder().withId("plant-1").build();
+        var binding = JournalBinding.forModel("Plant", 1, Plant.class);
+        var journal = new ChangeJournal("Plant", 1, "plant-1", "ckpt-0", 0, List.of());
+        Plant copy = JournalReplayer.replay(root, binding, "ckpt-0", journal);
+        assertNotSame(root, copy);
+        assertEquals("plant-1", copy.getId());
+
+        assertEquals("Model ID mismatch. Binding expects 'Gauge', journal contains 'Plant'.",
+                assertThrows(IllegalArgumentException.class, () -> JournalReplayer.replay(root,
+                        JournalBinding.forModel("Gauge", 1, Plant.class), "ckpt-0", journal)).getMessage());
+        assertEquals("Model version mismatch. Binding expects 2, journal contains 1.",
+                assertThrows(IllegalArgumentException.class, () -> JournalReplayer.replay(root,
+                        JournalBinding.forModel("Plant", 2, Plant.class), "ckpt-0", journal)).getMessage());
+        assertEquals("Checkpoint ID mismatch. Caller supplied 'other', journal contains 'ckpt-0'.",
+                assertThrows(IllegalArgumentException.class, () ->
+                        JournalReplayer.replay(root, binding, "other", journal)).getMessage());
+        root.setId("other");
+        assertEquals("Root ID mismatch. Checkpoint contains 'other', journal contains 'plant-1'.",
+                assertThrows(IllegalArgumentException.class, () ->
+                        JournalReplayer.replay(root, binding, "ckpt-0", journal)).getMessage());
+        assertEquals("other", root.getId());
+    }
 
     private static ObjectMapper jsonMapper() {
         return new ObjectMapper().registerModule(
@@ -84,6 +112,70 @@ class StableIdAndJournalBindingTest {
                 .withPinnedNote(n1)
                 .build();
         return plant;
+    }
+
+    @Test
+    void previewFactoriesPreserveDefaultsAndAcceptExistingWireDocuments() throws Exception {
+        var plain = VMFJacksonModule.newInstance();
+        assertEquals(VMFJacksonModule.ReferenceMode.REJECT, plain.getReferenceMode());
+        assertFalse(VMFJsonSchemaGenerator.newInstance().isReferencesEnabled());
+        var plant = samplePlant();
+        var mapper = new ObjectMapper().registerModule(VMFJacksonModule.newInstance()
+                .withModelWireTypeAliases(Plant.class).withReferences(true));
+        assertThrows(JsonMappingException.class, () -> new ObjectMapper().registerModule(plain)
+                .writeValueAsString(plant));
+        String oldJson = jsonMapper().writeValueAsString(plant);
+        Plant restored = mapper.readValue(oldJson, Plant.class);
+        assertSame(restored.getVessels().get(1), restored.getPrimaryVessel());
+        assertEquals(oldJson, mapper.writeValueAsString(restored));
+        assertEquals(VMFJsonSchemaGenerator.newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL)
+                        .withReferences(true).generateSchemaAsString(Plant.class),
+                VMFJsonSchemaGenerator.newInstance().withReferences(true).generateSchemaAsString(Plant.class));
+        assertThrows(RuntimeException.class, () -> VMFJacksonModule.newInstance(VMFJacksonModule.RUNTIME_TYPE.RELEASE));
+        assertThrows(RuntimeException.class, () -> VMFJsonSchemaGenerator.newInstance(VMFJacksonModule.RUNTIME_TYPE.RELEASE));
+    }
+
+    @Test
+    void callerOwnedJsonGeneratorWritesIndependentGraphsWithoutInstallingACodec() throws Exception {
+        ObjectMapper mapper = jsonMapper();
+        var buffer = new StringWriter();
+        var writer = mapper.writerFor(Plant.class);
+        try (var generator = new JsonFactory().createGenerator(buffer)) {
+            generator.writeStartArray();
+            writer.writeValue(generator, samplePlant());
+            writer.writeValue(generator, samplePlant());
+            generator.writeEndArray();
+            assertNull(generator.getCodec());
+        }
+        Plant[] plants = mapper.readValue(buffer.toString(), Plant[].class);
+        assertEquals(2, plants.length);
+        assertNotSame(plants[0].getPinnedNote(), plants[1].getPinnedNote());
+        for (Plant plant : plants) {
+            assertSame(plant.getNotes().get(0), plant.getPinnedNote());
+            assertSame(plant.getVessels().get(1), plant.getPrimaryVessel());
+        }
+    }
+
+    @Test
+    void callerOwnedJsonParserRestoresIdsAndLeavesCodecUntouched() throws Exception {
+        ObjectMapper mapper = jsonMapper();
+        try (var parser = new JsonFactory().createParser(mapper.writeValueAsBytes(samplePlant()))) {
+            Plant copy = mapper.readerFor(Plant.class).readValue(parser);
+            assertEquals(SENSOR_1, copy.getSensors().get(0).getUid());
+            assertSame(copy.getSensors().get(0), copy.getWatchedSensors().get(1));
+            assertSame(copy.getNotes().get(0), copy.getPinnedNote());
+            assertNull(parser.getCodec());
+        }
+    }
+
+    @Test
+    void callerOwnedJsonParserStillEnforcesDuplicateFieldsAndNumericRange() throws Exception {
+        var reader = jsonMapper().readerFor(Vessel.class);
+        for (String invalid : List.of("{\"id\":\"a\",\"id\":\"b\"}", "{\"id\":\"a\",\"vol_l\":1e-500}")) {
+            try (var parser = new JsonFactory().createParser(invalid)) {
+                assertThrows(JsonMappingException.class, () -> reader.readValue(parser), invalid);
+            }
+        }
     }
 
     @Test

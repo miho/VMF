@@ -26,10 +26,13 @@ package eu.mihosoft.vmftest.recursivelistener01;
 import eu.mihosoft.vmf.runtime.core.Change;
 import eu.mihosoft.vmf.runtime.core.ChangeListener;
 import eu.mihosoft.vmf.runtime.core.Changes.Scope;
+import eu.mihosoft.vmf.runtime.core.ObservableObject;
 import eu.mihosoft.vmftest.diff.NodeToDiff;
 import org.junit.Test;
 import vjavax.observer.Subscription;
 
+import java.beans.PropertyChangeListener;
+import java.beans.PropertyChangeListenerProxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -39,6 +42,107 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 public class FilteredListenerTest {
+    @Test
+    public void primitiveSelectionFollowsCurrentSubscriptionsRecordingAndEditCapture() {
+        for (Scope scope : Scope.values()) {
+            var root = NodeToDiff.newInstance();
+            var target = root;
+            if (scope == Scope.RECURSIVE) {
+                target = NodeToDiff.newInstance();
+                root.setChild(target);
+            }
+            var changes = root.vmf().changes();
+            var received = new ArrayList<Object>();
+            var names = changes.addPropertyListener("name", ignored -> {
+                throw new AssertionError("Unexpected name event");
+            }, scope);
+            target.setValue(1000);
+            var values = changes.addPropertyListener("value",
+                    change -> received.add(change.propertyChange().orElseThrow().newValue()), scope);
+            target.setValue(2000);
+            values.unsubscribe();
+            target.setValue(3000);
+            var predicate = changes.addFilteredListener(change -> true,
+                    change -> received.add(change.propertyChange().orElseThrow().newValue()), scope);
+            target.setValue(4000);
+            predicate.unsubscribe();
+            assertEquals(List.of(2000, 4000), received);
+
+            var batched = new ArrayList<Change>();
+            var completion = changes.afterEdit(batch -> batched.addAll(batch.changes()));
+            var edited = target;
+            root.vmf().edit(() -> edited.setValue(5000));
+            completion.unsubscribe();
+            assertEquals(1, batched.size());
+            assertSame(target, batched.get(0).object());
+            assertEquals(5000, batched.get(0).propertyChange().orElseThrow().newValue());
+
+            changes.start();
+            target.setValue(6000);
+            target.setValue(7000);
+            changes.stop();
+            names.unsubscribe();
+            assertEquals(2, changes.all().size());
+            assertEquals(6000, changes.all().get(0).propertyChange().orElseThrow().newValue());
+            assertEquals(7000, changes.all().get(1).propertyChange().orElseThrow().newValue());
+            changes.transactions().get(0).undo();
+            assertEquals(5000, target.getValue());
+        }
+    }
+
+    @Test
+    public void nestedWritesUseTheNewSelectionEvenWhenAnOuterListenerFails() {
+        var node = NodeToDiff.newInstance();
+        var changes = node.vmf().changes();
+        var trace = new ArrayList<String>();
+        var failure = new IllegalStateException("outer");
+        var removed = new AtomicReference<Subscription>();
+        var first = changes.addPropertyListener("value", change -> {
+            var value = change.propertyChange().orElseThrow().newValue();
+            trace.add("first:" + value);
+            if (!Integer.valueOf(1).equals(value)) return;
+            removed.get().unsubscribe();
+            node.setValue(2);
+            throw failure;
+        });
+        removed.set(changes.addPropertyListener("value",
+                change -> trace.add("removed:" + change.propertyChange().orElseThrow().newValue())));
+
+        assertSame(failure, org.junit.Assert.assertThrows(IllegalStateException.class, () -> node.setValue(1)));
+        node.setValue(3);
+        first.unsubscribe();
+        assertEquals(List.of("first:1", "first:2", "removed:1", "first:3"), trace);
+    }
+
+    @Test
+    public void primitiveSelectionFollowsReparentingAndDoesNotFilterBeans() {
+        var left = NodeToDiff.newInstance();
+        var right = NodeToDiff.newInstance();
+        var child = NodeToDiff.newInstance();
+        var order = new ArrayList<String>();
+        var names = left.vmf().changes().addPropertyListener("name", e -> order.add("name"), Scope.RECURSIVE);
+        var values = right.vmf().changes().addPropertyListener("value",
+                e -> order.add("value " + e.propertyChange().orElseThrow().newValue()), Scope.RECURSIVE);
+        left.getChildren().add(child);
+        child.setValue(1000);
+        right.getChildren().add(child);
+        child.setValue(2000);
+        left.getChildren().add(child);
+        child.setValue(3000);
+
+        var observable = (ObservableObject) child;
+        PropertyChangeListener direct = new PropertyChangeListenerProxy("value",
+                e -> order.add("bean " + e.getNewValue()));
+        observable.addPropertyChangeListener(direct);
+        child.setValue(4000);
+        right.getChildren().add(child);
+        child.setValue(5000);
+        observable.removePropertyChangeListener(direct);
+        values.unsubscribe();
+        names.unsubscribe();
+        assertEquals(List.of("value 2000", "bean 4000", "value 5000", "bean 5000"), order);
+    }
+
     @Test
     public void localAndRecursiveConveniencesKeepTheirObservationScopes() {
         Node root = Node.newInstance();

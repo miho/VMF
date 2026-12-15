@@ -6,10 +6,10 @@ API. Rule ids (T1, C2, ...) refer to the contract.
 Claimed modules: core, views, events, history, reflection, equality-modes, json, validation, collections,
 externals, behavior, traversal.
 
-Claimed extended modules: xml, yaml, journal (preview). Their rules (M, Y, D) are in the
-[extended part of the contract](../../conformance/portable/CONTRACT.md#extended-modules); C# implements them in
-`SnapshotXml`, `SnapshotYaml` and the journal classes of `Mihosoft.Vmf.Runtime` (`JournalRecorder<T>`,
-`JournalReplayer`, `JournalJson`, `JournalXml`, `JournalYaml`).
+C# implements the [extended modules](../../conformance/portable/CONTRACT.md#extended-modules)
+`xml`, `yaml` and preview `journal` (M, Y, D) in `SnapshotXml`, `SnapshotYaml` and the journal
+classes of `Mihosoft.Vmf.Runtime`. The runtime also supports preview
+[`edits` (U)](../observing-models.md#explicit-edit-completion) and [`reference-usages` (I)](../reference-usages.md).
 
 ## Generating
 
@@ -19,6 +19,13 @@ The Gradle plugin generates C# with `vmf { targets = ['csharp'] }` (into
 sourceFiles...)` does the same. Each model namespace becomes one `Model.g.cs`: `eu.mihosoft.vmf.portable.tree`
 becomes the namespace `Eu.Mihosoft.Vmf.Portable.Tree` in `Eu/Mihosoft/Vmf/Portable/Tree/Model.g.cs`. Each
 namespace has a static `ModelSnapshot` class for documents, reflection and copies.
+
+### Build a model library during dotnet build
+
+The [0.5.1 snapshot example](../../examples/csharp-generation/README.md) uses the private
+[`Mihosoft.Vmf.Generation` build package](../../csharp-generation/README.md) to compile the
+shared Java declarations directly into a C# library. Run `dotnet build` and `dotnet pack` in
+the library project. Applications consuming its NuGet package need only .NET.
 
 <a id="install-the-published-preview"></a>
 
@@ -33,7 +40,16 @@ cd PanelDemo
 dotnet add package Mihosoft.Vmf.Runtime --version 0.5.0
 ```
 
-Copy the generated `Model.g.cs` into the project. With the
+For 0.5.0, link the generated file from the Java project's output in the application project.
+Adjust the path to the model project and run its generation task before compiling.
+
+```xml
+<ItemGroup>
+  <Compile Include="../Model/build/generated-src/vmf-main-csharp/**/*.cs" />
+</ItemGroup>
+```
+
+With the
 [Panel declarations](../../examples/journal-interop/src/main/vmf/probe/plant/vmfmodel/Panel.java),
 replace `Program.cs` with the following and run `dotnet run`.
 
@@ -71,6 +87,25 @@ with `./gradlew :vmf:verifyPackedCSharpRuntime`. See the [release instructions](
 
 Generated classes also implement `INotifyPropertyChanged`.
 
+## Typed properties (A, preview)
+
+`Gauge.Properties.LevelMm` exposes typed access to a mutable gauge.
+`Gauge.ReadOnlyProperties.LevelMm` accepts its read-only view. Either descriptor
+can select changes in a completed edit. See [typed properties](../typed-properties.md)
+for collection deltas and native subscriptions.
+
+## Incremental queries (W, preview)
+
+The optional `Mihosoft.Vmf.Query` library offers `ModelQuery.From<Gauge>(panel, ModelSnapshot.Reflection)`.
+Use `using` to dispose the observation. See the [C# example](../incremental-queries.md#c)
+and [comparison with LINQ](../incremental-queries.md#native-net-binding).
+
+## Model synchronization (S, preview)
+
+Use `Mihosoft.Vmf.Sync` for two independent VMF models. The
+[workflow demo](../../examples/sync/csharp/WorkflowDemo.cs) uses typed descriptors,
+connection delegates and a disposable session. See the [guide](../../examples/sync/README.md).
+
 ## Collections (K)
 
 | Model | C# |
@@ -84,12 +119,52 @@ Generated classes also implement `INotifyPropertyChanged`.
 | in a read-only view or an `@Immutable` type | `IReadOnlyScalarSet<T>`, `IReadOnlyScalarList<T>` and `IReadOnlyDictionary<TKey, TValue>` |
 | `@DefaultValue` of a collection (K12) | the content of a new object's collection, applied after the construction hook |
 
+### Native collection binding
+
+The 0.5.1 snapshot exposes `INotifyCollectionChanged` and `INotifyPropertyChanged` on live ordered
+collections and their read-only projections. This covers scalar and reference lists, containment
+lists, keyed lists and ordered sets. Bind WPF directly to `workshop.Stations` or
+`workshop.AsReadOnly().Stations`. To observe a read-only list in application code, use its native
+interface even when the generated getter returns `IReadOnlyList<T>`.
+
+```csharp
+using System.Collections.Specialized;
+using Eu.Mihosoft.Vmf.Example.Workshops;
+
+var workshop = new Workshop();
+var stations = (INotifyCollectionChanged)workshop.AsReadOnly().Stations;
+NotifyCollectionChangedEventHandler log = (_, change) => Console.WriteLine(change.Action);
+stations.CollectionChanged += log;
+workshop.Stations.Add(new Station { Name = "Inspection" }); // Add
+stations.CollectionChanged -= log;
+```
+
+Each committed list edit raises `Count` if its size changed, then `Item[]`, then one collection event.
+Single-item edits use indexed `Add`, `Remove` or `Replace`. An explicit `Move` reports the original
+and final index, including on native undo and redo. Other multi-item edits use `Reset` so WPF can
+refresh without range support. Use `list.AddListener(...)` for the indexed VMF entries of a bulk edit.
+Rejections, duplicate set insertions and unchanged slots produce no binding events. Model elements
+are compared by identity. The read-only event sender is the subscribed view and its model payloads
+are read-only. Unordered sets and maps keep their own VMF observation APIs.
+
+Binding callbacks run synchronously on the writer thread after existing VMF callbacks and recording
+for that list edit. They need no edit scope. An old owner's removal can still precede assignment of the
+new parent. Reentrant writes notify immediately, so later handlers can see a newer state. A throwing
+handler leaves the edit applied. Delivery continues and the first error propagates, with later errors
+available through `ModelChanges.GetSuppressedObserverExceptions`. The last handler removal disconnects
+the binding. Keep UI-bound writes on the UI thread.
+
+See the [WPF smoke test and incremental LINQ example](../../examples/csharp-binding/README.md).
+
 ## Containment and references (C, R)
 
 Setting a containment property or adding to a containment list moves the child: it leaves its previous owner,
 and its container property changes with it. Opposite references are kept consistent on both sides. An edit
 the contract rejects throws an exception and leaves the model unchanged; the exception type is not part of the
 contract.
+
+Use `ModelSnapshot.Reflection.FindUsages(root, target)` to check incoming references once or
+`ModelSnapshot.Reflection.IndexReferences(root)` in a `using` block for repeated lookups (I1–I3).
 
 ## Equality and copies (Q, N)
 
@@ -128,7 +203,7 @@ is no longer current (E9). Such an edit is recorded after the edit that triggere
 changes restores the starting state (H4). Listeners added or removed during a delivery, exceptions thrown by
 listeners and recordings started inside a listener are not specified.
 
-Direct property listeners (`AddDirectPropertyListener`) and collection observers are not model listeners: they
+Direct property listeners (`AddDirectPropertyListener`) and raw collection observers (`list.AddListener`)
 run in their own registration order around the model listeners, and edits they make can be recorded before the
 edit that triggered them.
 

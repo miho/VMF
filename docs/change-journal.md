@@ -81,7 +81,7 @@ changes through the usual verification step. Retrying a list edit can apply it t
 For callback ordering during reparenting and nested edits, see
 [observing model changes](observing-models.md).
 
-The checkpoint identifier comes from the caller. A digest of the stored checkpoint bytes is one option. Verify the checkpoint identity when loading it. Replay checks that identifier, the model version, the root ID, and the old values at edited positions. The journal envelope version identifies the wire grammar. The separate model version identifies the model and binding used for replay. Unknown operation kinds are rejected.
+The checkpoint identifier comes from the caller. A digest of the stored checkpoint bytes is one option. Verify the checkpoint identity when loading it. Before applying any frame, Java and C# replay compare the binding's model ID and model version, the caller's checkpoint ID and the loaded root's ID against the journal, in that order. A mismatch reports the field, both values and their sources. Replay also checks old values at edited positions. The journal envelope version identifies the wire grammar. The separate model version identifies the model and binding used for replay. Unknown operation kinds are rejected.
 
 Regenerating a model can change its mutation behavior. Older generated one-to-many `@Refers` lists could retain the former owner's entry after a list-side move. An older journal containing just the destination addition will remove that former entry when replayed with regenerated models. Keep the matching generated model and binding version for exact replay of affected archived histories, or migrate those histories explicitly. The fixed generator records the removal and addition in order using the existing journal format.
 

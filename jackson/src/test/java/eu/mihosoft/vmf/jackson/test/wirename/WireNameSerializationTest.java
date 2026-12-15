@@ -18,7 +18,9 @@ package eu.mihosoft.vmf.jackson.test.wirename;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
+import com.fasterxml.jackson.dataformat.xml.XmlFactory;
 import com.fasterxml.jackson.dataformat.xml.XmlMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import eu.mihosoft.vmf.jackson.VMFJacksonModule;
 import eu.mihosoft.vmf.jackson.VMFJsonSchemaGenerator;
@@ -63,6 +65,30 @@ public class WireNameSerializationTest {
         plant.setPrimaryUnit(tank);
         plant.getLegacyTags().add(tag);
         return plant;
+    }
+
+    @Test
+    void nestedWireNamesSurviveIndependentYamlParser() throws Exception {
+        ObjectMapper mapper = new YAMLMapper().registerModule(newModule(true));
+        try (var parser = new YAMLFactory().createParser(mapper.writeValueAsString(samplePlant()))) {
+            assertNull(parser.getCodec());
+            WirePlant plant = mapper.readerFor(WirePlant.class).readValue(parser);
+            assertSame(plant.getUnits().get(0), plant.getPrimaryUnit());
+            assertInstanceOf(WireTank.class, plant.getPrimaryUnit());
+            assertEquals(250.5, plant.getPrimaryUnit().getVolumeLiters());
+        }
+    }
+
+    @Test
+    void nestedWireNamesSurviveIndependentXmlParser() throws Exception {
+        ObjectMapper mapper = new XmlMapper().registerModule(newModule(true));
+        try (var parser = new XmlFactory().createParser(mapper.writeValueAsString(samplePlant()))) {
+            assertNull(parser.getCodec());
+            WirePlant plant = mapper.readerFor(WirePlant.class).readValue(parser);
+            assertSame(plant.getUnits().get(0), plant.getPrimaryUnit());
+            assertInstanceOf(WireTank.class, plant.getPrimaryUnit());
+            assertEquals(250.5, plant.getPrimaryUnit().getVolumeLiters());
+        }
     }
 
     @Test

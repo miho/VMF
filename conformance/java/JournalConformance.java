@@ -374,7 +374,8 @@ final class JournalConformance {
     }
 
     private static void verifyRejections(ScalarSample checkpoint, ChangeJournal journal, ObjectNode envelope) throws IOException {
-        rejectReplay("checkpoint does not match", () -> JournalReplayer.replay(checkpoint, BINDING, "different", journal));
+        rejectReplay("Checkpoint ID mismatch. Caller supplied 'different', journal contains '" + CHECKPOINT + "'.",
+                () -> JournalReplayer.replay(checkpoint, BINDING, "different", journal));
         var stale = checkpoint.clone();
         stale.setOptionalDouble(-0.0);
         rejectReplay("Old value differs for probe", () -> JournalReplayer.replay(stale, BINDING, CHECKPOINT, journal));
@@ -383,7 +384,8 @@ final class JournalConformance {
                 "failed replay preserves even a mismatching input checkpoint");
 
         var wrongRoot = VMFJournalCodec.read(envelope.deepCopy().put("root", "unknown").toString());
-        rejectReplay("root does not match", () -> JournalReplayer.replay(checkpoint, BINDING, CHECKPOINT, wrongRoot));
+        rejectReplay("Root ID mismatch. Checkpoint contains '" + ROOT + "', journal contains 'unknown'.",
+                () -> JournalReplayer.replay(checkpoint, BINDING, CHECKPOINT, wrongRoot));
 
         var unknownTarget = envelope.deepCopy();
         lastOperation(unknownTarget).put("target", "unknown");

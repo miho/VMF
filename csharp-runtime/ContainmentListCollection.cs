@@ -1,11 +1,15 @@
 namespace Mihosoft.Vmf.Runtime;
 
-public sealed partial class ContainmentList<TParent, TChild> : IModelList<TChild>, IModelListObservation<TChild>,
+public sealed partial class ContainmentList<TParent, TChild> : ObservableModelList<TChild>, IModelList<TChild>, IModelListObservation<TChild>,
     IOrdinaryModelListMembership<TChild>, IModelListReplacement<TChild>, IModelListPredicateRemoval<TChild>
     where TParent : class
     where TChild : class?
 {
     private ModelListListeners<TChild>? listListeners;
+
+    internal override IDisposable SubscribeBinding(Action<ModelListListeners<TChild>.ListEdit> publish) =>
+        !unordered ? (listListeners ??= new()).AddBinding(publish)
+            : throw new NotSupportedException("Unordered containment has no list binding.");
 
     bool IOrdinaryModelListMembership<TChild>.SupportsMembershipFilter => IsOrdinaryList;
     void IOrdinaryModelListMembership<TChild>.RequireWritable() => RequireWritable();
@@ -35,10 +39,12 @@ public sealed partial class ContainmentList<TParent, TChild> : IModelList<TChild
     }
 
     IDisposable IModelListObservation<TChild>.AddListener(Action<ModelListChange<TChild>> listener) =>
-        IsOrdinaryList || key is not null
+        !unordered
             ? (listListeners ??= new()).Add(this, listener)
             : throw new NotSupportedException("This containment collection does not expose list listeners.");
 
+    // Unkeyed ordered sets keep modeled observation at model registration time.
+    // Their direct read-only listeners subscribe to the source on demand.
     bool IModelListObservation<TChild>.TryAddProjection(Action<ModelListListeners<TChild>.ListEdit> relay,
         Func<bool> isActive, Func<bool> isAlive) =>
         (IsOrdinaryList || key is not null) && (listListeners ??= new()).AddProjection(relay, isActive, isAlive);

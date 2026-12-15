@@ -439,21 +439,22 @@ final class CSharpHierarchyRenderModel {
         if (type.isImmutable()) {
             return source.getImmutable().propertyType(property) + " " + CSharpRenderModel.propertyName(type, property) + " { get; }";
         }
-        String value = source.typeName(property.getValueType());
-        String typeName;
-        if (CSharpScalarCollections.isScalarCollection(property)) {
-            typeName = CSharpScalarCollections.mutableType(source, property);
-        } else if (!property.isCollection()) {
-            typeName = value + (property.getValueType().isPrimitive() ? "" : "?");
-        } else if (property.getKind() == Property.Kind.CONTAINMENT) {
-            typeName = containmentCollectionContract(property, value);
-        } else if (exposesKeyedSequenceBase(type, property.getName())) {
-            typeName = RUNTIME + "IModelList<" + value + "?>";
-        } else {
-            typeName = RUNTIME + CSharpRenderModel.referenceCollectionName(property) + "<" + value + ">";
-        }
-        return typeName + " " + CSharpRenderModel.propertyName(type, property)
+        return mutableContract(type, property) + " " + CSharpRenderModel.propertyName(type, property)
                 + (exposesSetter(type, property) ? " { get; set; }" : " { get; }");
+    }
+
+    String mutableContract(Type type, Property property) {
+        if (CSharpScalarCollections.isScalarCollection(property) || source.usesScalarListForImmutableValues(property)) {
+            return CSharpScalarCollections.mutableType(source, property);
+        }
+        String value = source.propertyValueTypeName(property);
+        if (!property.isCollection()) return value + (property.getValueType().isPrimitive() ? "" : "?");
+        if (declaresRelationshipGetter(type, property)
+                || exposesKeyedSequenceBase(propertyStorageOwner(type, property), property.getName())) {
+            return RUNTIME + "IModelList<" + value + "?>";
+        }
+        if (property.getKind() == Property.Kind.CONTAINMENT) return containmentCollectionContract(property, value);
+        return RUNTIME + CSharpRenderModel.referenceCollectionName(property) + "<" + value + ">";
     }
 
     private static String containmentCollectionContract(Property property, String element) {
@@ -464,7 +465,7 @@ final class CSharpHierarchyRenderModel {
                 + (CSharpRenderModel.isOrdinaryContainment(property) ? "?" : "") + ">";
     }
 
-    private static boolean exposesSetter(Type type, Property property) {
+    static boolean exposesSetter(Type type, Property property) {
         return !property.isCollection() && (!property.isGetterOnly()
                 || !type.isInterfaceOnly() && property.getKind() != Property.Kind.CONTAINER);
     }

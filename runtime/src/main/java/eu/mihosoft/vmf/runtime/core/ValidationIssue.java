@@ -50,6 +50,20 @@ public final class ValidationIssue {
         this.multiplicityViolation = multiplicityViolation;
     }
 
+    /**
+     * Creates the same property diagnostic as a validation rule at an existing model
+     * location. The caller supplies the owner's current logical JSON Pointer.
+     */
+    public static ValidationIssue atProperty(VObject owner, String ownerPath, String propertyName,
+                                             Severity severity, String code, String message) {
+        Objects.requireNonNull(ownerPath, "ownerPath");
+        Objects.requireNonNull(propertyName, "propertyName");
+        Property property = owner.vmf().reflect().propertyByName(propertyName)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown property " + propertyName));
+        return new ValidationIssue(severity, code, ValidationContext.childPath(ownerPath, propertyName),
+                message, owner, property, null);
+    }
+
     public Severity getSeverity() { return severity; }
 
     /** Stable identifier for this rule or kind of issue. */

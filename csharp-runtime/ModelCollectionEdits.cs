@@ -23,6 +23,9 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
     internal IDisposable AddListener(IReadOnlyList<T> list, Action<ModelListChange<T>> listener) =>
         (listeners ??= new()).Add(list, listener);
 
+    internal IDisposable AddBinding(Action<ModelListListeners<T>.ListEdit> publish) =>
+        (listeners ??= new()).AddBinding(publish);
+
     internal bool AddProjection(Action<ModelListListeners<T>.ListEdit> relay, Func<bool> isActive,
         Func<bool>? isAlive = null) => (listeners ??= new()).AddProjection(relay, isActive, isAlive);
 
@@ -134,7 +137,7 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
             var moved = Range(first, length).ToList();
             moved.RemoveAt(oldIndex - first);
             moved.Insert(newIndex - first, item);
-            ApplyRange(first, length, moved.ToArray());
+            ApplyRange(first, length, moved.ToArray(), moveForward: oldIndex < newIndex);
             return;
         }
         var delivery = CaptureDelivery();
@@ -145,7 +148,7 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
         if (delivery.HasObservers)
         {
             T[] moved = Range(first, length);
-            Publish(delivery, first, previous!, moved, Items.Count);
+            Publish(delivery, first, previous!, moved, Items.Count, moveForward: oldIndex < newIndex);
         }
     }
 
@@ -157,16 +160,16 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
     }
 
     private void Publish(SequenceDelivery delivery, int index, T[] removed, T[] added, int countBefore,
-        ReciprocalEdit reciprocal = default, Exception? failure = null, ModelChange? prepared = null)
+        ReciprocalEdit reciprocal = default, Exception? failure = null, ModelChange? prepared = null, bool? moveForward = null)
     {
-        var edit = delivery.ListObservers.Count == 0 ? default : ModelListListeners<T>.Delivery.CreateEdit(index, removed, added);
+        var edit = delivery.ListObservers.Count == 0 ? default : ModelListListeners<T>.Delivery.CreateEdit(index, removed, added, moveForward);
         if (delivery.Shared is not null)
         {
-            PublishShared(delivery, edit, index, removed, added, countBefore, reciprocal, failure, prepared);
+            PublishShared(delivery, edit, index, removed, added, countBefore, reciprocal, failure, prepared, moveForward);
         }
         else if (delivery.Ordered is { } ordered)
         {
-            var change = prepared ?? CreateRangeChange(source, index, removed, added, countBefore, reciprocal);
+            var change = prepared ?? CreateRangeChange(source, index, removed, added, countBefore, reciprocal, moveForward);
             ModelObserverFailures.Rethrow(ordered.Dispatch(change, delivery.ListObservers, edit, failure, prepared is not null));
         }
         else
@@ -175,7 +178,7 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
             if (delivery.Single is { } single)
             {
                 ContainmentEdits.Notify(single,
-                    prepared ?? CreateRangeChange(source, index, removed, added, countBefore, reciprocal), ref failure);
+                    prepared ?? CreateRangeChange(source, index, removed, added, countBefore, reciprocal, moveForward), ref failure);
             }
             if (delivery.ListObservers.HasObservers) failure = delivery.ListObservers.Notify(edit, failure);
             ModelObserverFailures.Rethrow(failure);
@@ -184,20 +187,20 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
 
     // Every owner of a shared list receives a change of its own.
     private void PublishShared(SequenceDelivery delivery, ModelListListeners<T>.ListEdit edit, int index, T[] removed,
-        T[] added, int countBefore, ReciprocalEdit reciprocal, Exception? failure, ModelChange? prepared) =>
-        Dispatch(delivery, edit, owner => prepared ?? CreateRangeChange(owner, index, removed, added, countBefore, reciprocal),
+        T[] added, int countBefore, ReciprocalEdit reciprocal, Exception? failure, ModelChange? prepared, bool? moveForward) =>
+        Dispatch(delivery, edit, owner => prepared ?? CreateRangeChange(owner, index, removed, added, countBefore, reciprocal, moveForward),
             failure, prepared is not null);
 
     private ModelChange CreateRangeChange(ModelChangeSource owner, int index, T[] removed, T[] added, int countBefore,
-        ReciprocalEdit reciprocal) =>
-        owner.Create(kind, isModelReference, new RangeEdit(this, owner, index, removed, added, countBefore),
+        ReciprocalEdit reciprocal, bool? moveForward) =>
+        owner.Create(kind, isModelReference, new RangeEdit(this, owner, index, removed, added, countBefore, moveForward),
             reciprocal: reciprocal, isOrdinaryCollection: Reciprocal is null || !unique,
             isTransferRemoval: reciprocal.IsTransferRemoval,
             allowCompatibleNulls: !unique && !reciprocal.IsInverse && !reciprocal.IsTransferRemoval);
 
     /// <summary>An edit of one range of the sequence, as the change of one of its owners records it.</summary>
     private sealed class RangeEdit(ModelSequence<T> sequence, ModelChangeSource owner, int index, T[] removed, T[] added,
-        int countBefore) : ModelCollectionEdit
+        int countBefore, bool? moveForward) : ModelCollectionEdit
     {
         internal override int RemovedCount => removed.Length;
         internal override int AddedCount => added.Length;
@@ -212,8 +215,8 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
 
         internal override void Replay(bool undo)
         {
-            if (undo) sequence.ApplyRange(index, added.Length, removed);
-            else sequence.ApplyRange(index, removed.Length, added);
+            if (undo) sequence.ApplyRange(index, added.Length, removed, moveForward: !moveForward);
+            else sequence.ApplyRange(index, removed.Length, added, moveForward: moveForward);
         }
 
         internal override void Apply(object target) => sequence.ApplyRecordedRange(owner, target, index, removed, added);
@@ -278,7 +281,7 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
         return true;
     }
 
-    internal void ApplyRange(int index, int removalCount, T[] added, ReciprocalEdit edit = default)
+    internal void ApplyRange(int index, int removalCount, T[] added, ReciprocalEdit edit = default, bool? moveForward = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfNegative(removalCount);
@@ -302,7 +305,7 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
         MarkCursorVersion();
         if (Reciprocal is null)
         {
-            if (delivery.HasObservers) Publish(delivery, index, removed!, added, countBefore);
+            if (delivery.HasObservers) Publish(delivery, index, removed!, added, countBefore, moveForward: moveForward);
             return;
         }
         Exception? failure = null;
@@ -310,13 +313,13 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
         if (!edit.IsInverse && delivery.Ordered is { HasPortableRecorder: true } captured
             && Reciprocal.HasCollectionOpposites(removed!) && Reciprocal.HasCollectionOpposites(added))
         {
-            prepared = CreateRangeChange(source, index, removed!, added, countBefore, edit);
+            prepared = CreateRangeChange(source, index, removed!, added, countBefore, edit, moveForward);
             captured.Prepare(prepared);
         }
         if (!edit.IsInverse) Reciprocal.UpdateCollectionOpposites(removed!, added, ref failure);
         if (delivery.HasObservers)
         {
-            try { Publish(delivery, index, removed!, added, countBefore, edit, failure, prepared); }
+            try { Publish(delivery, index, removed!, added, countBefore, edit, failure, prepared, moveForward); }
             catch (Exception error) { failure = ModelObserverFailures.Add(failure, error); }
         }
         ModelObserverFailures.Rethrow(failure);

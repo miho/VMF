@@ -28,7 +28,7 @@
 
       // cast to internal vobject which allows us to access its container
       ${VMFPKG_INT}.VObjectInternalModifiable valueInternal = 
-        (${VMFPKG_INT}.VObjectInternalModifiable)$prop.name;
+        (${VMFPKG_INT}.VObjectInternalModifiable)$prop.javaVariableName;
 
       // indicates whether we found the prev property that contain this value
       boolean done = false;
@@ -76,19 +76,19 @@
       // CONTAINER: ${prop.name}.get${pOfType.containmentInfo.opposite.nameWithUpperCase}()
 #if(!${pOfType.equals(${prop})})##---- if (prop!=pOfType)
       if( !done
-          && ${prop.name}.get${pOfType.containmentInfo.opposite.nameWithUpperCase}()!=null
-          #if(${pOfType.propType}=="COLLECTION")#else&& ${prop.name}.get${pOfType.containmentInfo.opposite.nameWithUpperCase}().get${pOfType.nameWithUpperCase}()==${prop.name}#end) {
+          && ${prop.javaVariableName}.get${pOfType.containmentInfo.opposite.nameWithUpperCase}()!=null
+          #if(${pOfType.propType}=="COLLECTION")#else&& ${prop.javaVariableName}.get${pOfType.containmentInfo.opposite.nameWithUpperCase}().get${pOfType.nameWithUpperCase}()==${prop.javaVariableName}#end) {
 #else##--------------------------------## else (prop!=pOfType)  
       // -> prop is identical to this prop. Only remove if container instance 
       //    is different from 'this' reference
       if( !done
-          && ${prop.name}.get${pOfType.containmentInfo.opposite.nameWithUpperCase}()!=null
-          && ${prop.name}.get${pOfType.containmentInfo.opposite.nameWithUpperCase}()!=this) {
+          && ${prop.javaVariableName}.get${pOfType.containmentInfo.opposite.nameWithUpperCase}()!=null
+          && ${prop.javaVariableName}.get${pOfType.containmentInfo.opposite.nameWithUpperCase}()!=this) {
 #end##---------------------------------## end (prop!=pOfType)      
-        ${pOfType.parent.typeName} container = (__VMF_TYPE_${pOfType.parent.typeName}Impl)${prop.name}.get${pOfType.containmentInfo.opposite.nameWithUpperCase}();
+        ${pOfType.parent.typeName} container = (__VMF_TYPE_${pOfType.parent.typeName}Impl)${prop.javaVariableName}.get${pOfType.containmentInfo.opposite.nameWithUpperCase}();
         __VMF_TYPE_${pOfType.parent.typeName}Impl container_internal = (__VMF_TYPE_${pOfType.parent.typeName}Impl)container;
 #if(${pOfType.propType}=="COLLECTION")##-- if    (is collection-type)
-        container.get${pOfType.nameWithUpperCase}().remove($prop.name);
+        container.get${pOfType.nameWithUpperCase}().remove($prop.javaVariableName);
 #else##---------------------------------## else  (is collection-type)
         // container.set${pOfType.nameWithUpperCase}(null);
         Object oldValue_internal =  container_internal.__vmf_get_prop_${pOfType.name}();

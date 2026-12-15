@@ -26,7 +26,7 @@ if errorlevel 1 goto finish
 echo Building and testing Jackson integration
 cd ..\jackson
 if errorlevel 1 goto finish
-call gradlew.bat clean test publishToMavenLocal --no-daemon %*
+call gradlew.bat clean test verifyPackagedJackson verifyJacksonCompatibility publishToMavenLocal --no-daemon %*
 
 :finish
 set "buildStatus=%errorlevel%"

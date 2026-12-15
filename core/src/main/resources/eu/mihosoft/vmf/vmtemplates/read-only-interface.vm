@@ -49,6 +49,7 @@ package ${type.packageName};
  * <!-- vmf-end-model-doc -->
  */
 public interface ${type.readOnlyInterface.typeName}${type.readOnlyTypeParameters} extends ${VMFPKG}.VObject$type.readOnlyImplementsString, ${VMFPKG}.ReadOnly #if(!$type.hasModelParameters() && $type.interfaceOnlyWithGettersOnly && $type.allPropertyTypesAreInterfaceOnlyWithGettersOnlyOrImmutable()), ${type.typeName}${type.typeArguments} #end{
+$propertyDescriptors
 #foreach( $prop in $type.properties )
 
 #if(${prop.containmentInfo.containmentType}=="CONTAINER")

@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <UseAppHost>false</UseAppHost>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants Condition="'$(LegacyRuntime)' == 'true'">$(DefineConstants);VMF_LEGACY_RUNTIME</DefineConstants>
     <DefineConstants Condition="'$(WireKeys)' == 'true'">$(DefineConstants);VMF_WIRE_KEYS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>

@@ -14,6 +14,30 @@ public sealed class StableIdAndAutoJournalBindingTests
     private static readonly Guid FirstUid = Guid.Parse("980e13c6-84a0-49d6-821d-737269635aef");
     private static readonly Guid SecondUid = Guid.Parse("b0e36ead-e4e3-4de7-bca4-b2ba2a7c6035");
 
+    [Fact]
+    public void ReplayIdentifiesEachHeaderMismatchBeforeApplyingFrames()
+    {
+        var root = new Plant { Id = "plant-1" };
+        var binding = StableIdSnapshot.CreateJournalBinding("Plant", 1);
+        var journal = new ChangeJournal("Plant", 1, "plant-1", "ckpt-0", 0, []);
+        Plant Replay(JournalBinding model, string checkpoint = "ckpt-0") =>
+            JournalReplayer.Replay(root, model, checkpoint, journal, StableIdSnapshot.Registry);
+
+        var copy = Replay(binding);
+        Assert.NotSame(root, copy);
+        Assert.Equal("plant-1", copy.Id);
+        Assert.Equal("Model ID mismatch. Binding expects 'Gauge', journal contains 'Plant'.",
+            Assert.Throws<InvalidOperationException>(() => Replay(StableIdSnapshot.CreateJournalBinding("Gauge", 1))).Message);
+        Assert.Equal("Model version mismatch. Binding expects 2, journal contains 1.",
+            Assert.Throws<InvalidOperationException>(() => Replay(StableIdSnapshot.CreateJournalBinding("Plant", 2))).Message);
+        Assert.Equal("Checkpoint ID mismatch. Caller supplied 'other', journal contains 'ckpt-0'.",
+            Assert.Throws<InvalidOperationException>(() => Replay(binding, "other")).Message);
+        root.Id = "other";
+        Assert.Equal("Root ID mismatch. Checkpoint contains 'other', journal contains 'plant-1'.",
+            Assert.Throws<InvalidOperationException>(() => Replay(binding)).Message);
+        Assert.Equal("other", root.Id);
+    }
+
     private static SnapshotRegistry CreateArchiveIdRegistry() => new([
         new SnapshotType(
             "archive-root",
