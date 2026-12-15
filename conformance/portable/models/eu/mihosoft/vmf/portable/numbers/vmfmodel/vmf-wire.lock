@@ -1,0 +1,10 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.numbers
+
+field.Numbers 1 big single/int64
+field.Numbers 2 bigs list/int64
+field.Numbers 3 optionalRatio single/float64
+field.Numbers 4 ratio single/float64
+field.Numbers 5 ratios list/float64
+
+type 1 Numbers direct

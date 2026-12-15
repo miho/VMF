@@ -1,0 +1,21 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.inheritance
+
+field.Base 1 id single/int32
+field.Base 2 name single/string
+
+field.Derived 1 extra single/string
+field.Derived 2 id single/int32
+field.Derived 3 name single/string
+
+field.Document 1 id single/int32
+field.Document 2 name single/string
+field.Document 3 text single/string
+
+field.Folder 1 entries list/var:Base
+field.Folder 2 name single/string
+
+type 1 Base variant
+type 2 Derived direct
+type 3 Document direct
+type 4 Folder direct

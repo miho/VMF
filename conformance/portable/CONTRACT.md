@@ -235,7 +235,11 @@ exercise these rules independently of the timing checks.
   `vmf:property:ignore-equals`, `vmf:property:ignore-to-string`, `vmf:property:doc`, `vmf:property:sync-with`,
   `vmf:property:order`, `vmf:collection:key`, `vmf:constraint:required`, `vmf:constraint:multiplicity`,
   `vmf:constraint:range`, `vmf:constraint:length`, `vmf:constraint:pattern`, plus legacy `vmf:jackson:rename`).
-  Synthesized keys other than
+  For a package with a wire lock, `vmf:wire:tag` records each concrete type ID and each
+  serialized property's effective field number in that type. `vmf:wire:protobuf` records
+  the type's direct or variant encoding and synthetic ID support, or the property's
+  wire signature, clear support and enum table. See [Protobuf](#protobuf-extended-draft).
+  Other synthesized keys apart from
   `vmf:property:containment-info` and `vmf:property:reference-opposite` are emitted only when the corresponding
   declaration applies. See [Stable IDs and reflection](../../docs/stable-ids-and-reflection.md).
 - **F4** A reflected concrete type can create a fresh default instance. The type obtained from an object or

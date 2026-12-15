@@ -11,6 +11,7 @@ import eu.mihosoft.vmf.core.ExternalType;
 /** A Java enum: C# maps it to an enum, TypeScript and Python to a union of its constant names. */
 @ExternalType(pkgName = "eu.mihosoft.vmf.portable.externals")
 @Annotation(key = "vmf:csharp:external-value-type", value = "Vmf.Portable.Hosts.Level")
+@Annotation(key = "vmf:protobuf:enum", value = "LOW, MEDIUM, HIGH")
 @Annotation(key = "vmf:typescript:external-type", value = "\"LOW\" | \"MEDIUM\" | \"HIGH\"")
 @Annotation(key = "vmf:python:external-type", value = "\"LOW\" | \"MEDIUM\" | \"HIGH\"")
 interface Level {

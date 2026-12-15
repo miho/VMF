@@ -1,0 +1,19 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.events
+
+field.ChildListContainment 1 name single/string
+
+field.ChildSingleContainment 1 name single/string
+
+field.ObserveMyProperties 1 name single/string
+field.ObserveMyProperties 2 values list/int32
+
+field.ParentListContainment 1 children list/msg:ChildListContainment
+
+field.ParentSingleContainment 1 child single/msg:ChildSingleContainment
+
+type 1 ChildListContainment direct
+type 2 ChildSingleContainment direct
+type 3 ObserveMyProperties direct
+type 4 ParentListContainment direct
+type 5 ParentSingleContainment direct

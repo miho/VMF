@@ -276,6 +276,8 @@ Every VMF target exposes annotations via one unified key/value model (`Annotatio
 | `vmf:type:doc` | Documentation text | Type declares non-empty `@Doc(...)` |
 | `vmf:type:delegate` | Fully qualified delegation class name | Type declares a constructor `@DelegateTo` hook |
 | `vmf:wire:type` | Default wire discriminator / type alias | Type declares `@WireName("...")` (or legacy `@Annotation(key = "vmf:wire:type", value = "...")`) |
+| `vmf:wire:tag` | Concrete type ID in the package | Concrete type in a [locked package](protobuf-and-grpc.md) |
+| `vmf:wire:protobuf` | Direct or variant encoding and optional synthetic ID support | Type in a locked package |
 | `vmf:wire:type:<format>` | Format-specific wire type override (e.g. `xml`, `json`, `yaml`, `journal`, or custom) | Type declares `@WireName(value = "...", format = "<format>")` |
 
 ### Property-level `vmf:*` keys
@@ -284,6 +286,8 @@ Every VMF target exposes annotations via one unified key/value model (`Annotatio
 |---|---|---|
 | `vmf:property:id` | `"true"` | Property is marked with `@Id` (including inherited) |
 | `vmf:wire:name` | Default wire field/element name | Property declares `@WireName("...")` |
+| `vmf:wire:tag` | Effective field number in this concrete message | Serialized property in a locked package |
+| `vmf:wire:protobuf` | Wire signature, optional clear flag and enum table | Serialized property in a locked package |
 | `vmf:wire:name:<format>` | Format-specific wire field/element override (e.g. `xml`, `json`, `yaml`, `journal`, or custom) | Property declares `@WireName(value = "...", format = "<format>")` |
 | `vmf:property:containment-info` | `"none"`, `"contained"`, `"contained:<opposite>"`, `"container"`, or `"container:<opposite>"` | Always emitted on every property |
 | `vmf:property:reference-opposite` | `""` or `<oppositePropertyName>` | Emitted on non-containment model reference properties |

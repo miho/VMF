@@ -1,0 +1,51 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.generics
+
+field.Code 1 name single/string
+
+field.CodeSlot 1 history list/msg:Code
+field.CodeSlot 2 value single/msg:Code
+
+field.Counters 1 latest single/int64
+field.Counters 2 samples list/int64
+
+field.Entry 1 key single/string
+
+field.Header 1 id single/string
+
+field.Journal 1 entries list/msg:Entry
+field.Journal 2 favorite single/ref:Entry
+
+field.Labels 1 latest single/string
+field.Labels 2 samples list/string
+
+field.Ledger 1 entries list/msg:Entry
+field.Ledger 2 favorite single/ref:Entry
+
+field.NamedCount 1 left single/string
+field.NamedCount 2 right single/int32
+
+field.Owned 1 name single/string
+
+field.Owner 1 primary single/msg:Owned
+
+field.ReviewedSlot 1 history list/msg:Code
+field.ReviewedSlot 2 id single/string
+field.ReviewedSlot 3 value single/msg:Code
+
+field.Temperatures 1 latest single/float64
+field.Temperatures 2 samples list/float64
+
+type 1 Code direct
+type 2 CodeSlot direct
+type 3 Counters direct
+type 4 Entry direct
+type 5 Header variant
+type 6 Journal direct
+type 7 Labels direct
+type 8 Ledger direct
+type 9 NamedCount direct
+type 10 Owned direct
+type 11 Owner direct
+type 12 ReviewedSlot direct
+type 13 Temperatures direct

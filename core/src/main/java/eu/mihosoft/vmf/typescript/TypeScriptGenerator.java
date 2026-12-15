@@ -55,7 +55,10 @@ public final class TypeScriptGenerator {
      */
     public static void generate(ResourceSet output, Class<?>... declarations) throws IOException {
         Objects.requireNonNull(output, "output");
-        ResolvedModel model = ResolvedModel.from(Model.newInstance(declarations), declarations);
+        generateModel(output, ResolvedModel.from(Model.newInstance(declarations), declarations));
+    }
+
+    public static void generateModel(ResourceSet output, ResolvedModel model) throws IOException {
         PortableCapabilities.validate(model, "TypeScript");
         TypeScriptRenderModel prepared = new TypeScriptRenderModel(model);
 

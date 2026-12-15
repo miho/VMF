@@ -25,6 +25,11 @@ package eu.mihosoft.vmf;
 
 import eu.mihosoft.jcompiler.JCompiler;
 import eu.mihosoft.vmf.core.CodeGenerator;
+import eu.mihosoft.vmf.core.Model;
+import eu.mihosoft.vmf.core.codegen.ProtobufWirePlan;
+import eu.mihosoft.vmf.core.codegen.ResolvedModel;
+import eu.mihosoft.vmf.core.codegen.WireLock;
+import eu.mihosoft.vmf.protobuf.ProtobufGenerator;
 import eu.mihosoft.vmf.core.TypeUtil;
 import eu.mihosoft.vmf.core.io.FileResourceSet;
 import eu.mihosoft.vmf.core.io.IOUtils;
@@ -40,6 +45,7 @@ import java.io.IOException;
 import java.net.URLClassLoader;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -95,18 +101,36 @@ public class VMF {
     public static void generate(GenerationTarget target, ResourceSet output, Class<?>... interfaces) throws IOException {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(output, "output");
+        generate(target, output, null, interfaces);
+    }
+
+    /** Generate from compiled declarations using an explicit wire lock, if supplied. */
+    public static void generate(GenerationTarget target, ResourceSet output, GenerationOptions options,
+                                Class<?>... interfaces) throws IOException {
+        if (target == GenerationTarget.PROTOBUF && options == null)
+            throw new IllegalArgumentException("Protobuf requires " + WireLock.FILE + ". " + WireLock.UPDATE);
+        Model model = Model.newInstance(interfaces);
+        if (options != null) {
+            var plan = ProtobufWirePlan.prepare(ResolvedModel.from(model, interfaces), interfaces,
+                    options.wireLock(), WireLock.Change.VERIFY);
+            if (target == GenerationTarget.PROTOBUF) {
+                ProtobufGenerator.generate(output, plan, options);
+                return;
+            }
+            model.setWirePlan(plan);
+        }
         switch (target) {
             case JAVA:
-                generate(output, interfaces);
+                new CodeGenerator().generateModel(output, model);
                 break;
             case CSHARP:
-                CSharpGenerator.generate(output, interfaces);
+                CSharpGenerator.generateModel(output, ResolvedModel.from(model, interfaces));
                 break;
             case TYPESCRIPT:
-                TypeScriptGenerator.generate(output, interfaces);
+                TypeScriptGenerator.generateModel(output, ResolvedModel.from(model, interfaces));
                 break;
             case PYTHON:
-                PythonGenerator.generate(output, interfaces);
+                PythonGenerator.generateModel(output, ResolvedModel.from(model, interfaces));
                 break;
             default:
                 throw new IllegalArgumentException("Unsupported generation target: " + target);
@@ -143,7 +167,49 @@ public class VMF {
     public static void generate(
             GenerationTarget target, ResourceSet output, URLClassLoader classLoader, File... sourceFiles)
             throws IOException {
-        generate(target, output, compileDefinitions(classLoader, sourceFiles));
+        Path lock = adjacentLock(sourceFiles);
+        generate(target, output, Files.notExists(lock) ? null : new GenerationOptions(lock),
+                compileDefinitions(classLoader, sourceFiles));
+    }
+
+    public static Path adjacentLock(File... sources) {
+        if (sources.length == 0) throw new IllegalArgumentException("No VMF declarations supplied");
+        return sources[0].toPath().toAbsolutePath().resolveSibling(WireLock.FILE);
+    }
+
+    public static void generate(GenerationTarget target, File output, GenerationOptions options,
+                                File... sources) throws IOException {
+        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        generate(target, new FileResourceSet(output), options,
+                compileDefinitions(loader instanceof URLClassLoader ? (URLClassLoader) loader : null, sources));
+    }
+
+    /** Explicit maintenance operation. Normal generation never modifies model sources. */
+    public static void updateWireLock(Path lock, WireLock.Change change, Class<?>... declarations) throws IOException {
+        if (change == WireLock.Change.VERIFY) throw new IllegalArgumentException("Choose a wire lock update policy");
+        var model = ResolvedModel.from(Model.newInstance(declarations), declarations);
+        ProtobufWirePlan.prepare(model, declarations, lock, change).lock().write(lock);
+    }
+
+    public static void updateWireLock(Path lock, WireLock.Change change, File... sources) throws IOException {
+        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        updateWireLock(lock, change, loader instanceof URLClassLoader ? (URLClassLoader) loader : null, sources);
+    }
+
+    public static void updateWireLock(Path lock, WireLock.Change change, URLClassLoader loader,
+                                      File... sources) throws IOException {
+        updateWireLock(lock, change, compileDefinitions(loader, sources));
+    }
+
+    public static void updateWireLock(File lock, String policy, ClassLoader loader, String packageName) throws IOException {
+        updateWireLock(lock.toPath(), WireLock.Change.valueOf(policy),
+                listClassesInPackage(loader, packageName).toArray(new Class<?>[0]));
+    }
+
+    public static void generate(GenerationTarget target, File output, ClassLoader loader, String packageName,
+                                File lock) throws IOException {
+        generate(target, new FileResourceSet(output), new GenerationOptions(lock.toPath()),
+                listClassesInPackage(loader, packageName).toArray(new Class<?>[0]));
     }
 
     /**
@@ -234,7 +300,7 @@ public class VMF {
      * @throws IllegalArgumentException if the specified model is empty
      */
     public static void generate(ResourceSet outputDir, URLClassLoader classLoader, File... sourceFiles) throws IOException {
-        generate(outputDir, compileDefinitions(classLoader, sourceFiles));
+        generate(GenerationTarget.JAVA, outputDir, classLoader, sourceFiles);
     }
 
     private static Class<?>[] compileDefinitions(URLClassLoader classLoader, File... sourceFiles) throws IOException {

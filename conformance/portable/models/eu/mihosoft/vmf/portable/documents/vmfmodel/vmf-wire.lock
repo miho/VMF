@@ -1,0 +1,32 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.documents
+
+field.Catalog 1 active single/boolean
+field.Catalog 2 count single/int32
+field.Catalog 3 favorite single/ref:Item
+field.Catalog 4 highlights list/ref:Item
+field.Catalog 5 main single/msg:Section
+field.Catalog 6 optional single/int32
+field.Catalog 7 ratio single/float64
+field.Catalog 8 sections list/msg:Section
+field.Catalog 9 serial single/int64
+field.Catalog 10 serials list/int64
+field.Catalog 11 tags list/string
+field.Catalog 12 title single/string
+
+field.Item 1 name single/string
+
+field.Part 1 code single/string
+field.Part 2 name single/string
+
+field.Section 1 items list/var:Item
+field.Section 2 name single/string
+
+field.Tool 1 name single/string
+field.Tool 2 size single/int32
+
+type 1 Catalog direct
+type 2 Item variant
+type 3 Part direct
+type 4 Section direct
+type 5 Tool direct

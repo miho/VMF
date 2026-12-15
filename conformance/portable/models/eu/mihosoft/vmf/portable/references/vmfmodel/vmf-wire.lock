@@ -1,0 +1,49 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.references
+
+field.EntityOneA 1 name single/string
+field.EntityOneA 2 ref single/ref:EntityTwoA
+
+field.EntityOneB 1 name single/string
+field.EntityOneB 2 ref single/ref:EntityTwoB
+
+field.EntityOneC 1 name single/string
+field.EntityOneC 2 refs list/ref:EntityTwoC
+
+field.EntityTwoA 1 name single/string
+field.EntityTwoA 2 ref single/ref:EntityOneA
+
+field.EntityTwoB 1 name single/string
+field.EntityTwoB 2 refs list/ref:EntityOneB
+
+field.EntityTwoC 1 name single/string
+field.EntityTwoC 2 refs list/ref:EntityOneC
+
+field.Holder 1 item single/ref:Item
+field.Holder 2 items list/ref:Item
+
+field.Item 1 name single/string
+
+field.Partner 1 name single/string
+field.Partner 2 partner single/ref:Partner
+
+field.RolePerson 1 name single/string
+field.RolePerson 2 team single/ref:RoleTeam
+
+field.RoleTeam 1 members list/ref:RoleMember
+field.RoleTeam 2 name single/string
+
+field.Store 1 stock list/msg:Item
+
+type 1 EntityOneA direct
+type 2 EntityOneB direct
+type 3 EntityOneC direct
+type 4 EntityTwoA direct
+type 5 EntityTwoB direct
+type 6 EntityTwoC direct
+type 7 Holder direct
+type 8 Item direct
+type 9 Partner direct
+type 10 RolePerson direct
+type 11 RoleTeam direct
+type 12 Store direct

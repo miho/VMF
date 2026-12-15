@@ -1,0 +1,27 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.delegation
+
+field.BothHooked 1 origin single/string
+
+field.Counter 1 note single/string
+field.Counter 2 start single/int32
+
+field.FirstHooked 1 origin single/string
+
+field.OwnHooked 1 origin single/string
+
+field.SecondHooked 1 origin single/string
+
+field.Square 1 name single/string
+field.Square 2 side single/float64
+
+field.Tile 1 name single/string
+field.Tile 2 side single/float64
+
+type 1 BothHooked direct
+type 2 Counter direct
+type 3 FirstHooked variant
+type 4 OwnHooked direct
+type 5 SecondHooked variant
+type 6 Square variant
+type 7 Tile direct

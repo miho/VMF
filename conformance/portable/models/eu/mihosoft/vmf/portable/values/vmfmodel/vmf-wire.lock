@@ -1,0 +1,34 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.values
+
+field.AClass 1 child single/msg:Child2
+field.AClass 2 children list/msg:Child
+field.AClass 3 ids list/string
+field.AClass 4 name single/string
+
+field.Basic 1 count single/int32
+field.Basic 2 flag single/boolean
+field.Basic 3 numbers list/int32
+field.Basic 4 optionalCount single/int32
+field.Basic 5 tags list/string
+field.Basic 6 text single/string
+
+field.Child 1 value single/int32
+
+field.Child2 1 value single/int32
+
+field.Entry 1 name single/string
+
+field.Obj 1 entries list/ref:Entry
+
+field.WithDefaultValues 1 answer single/int32
+field.WithDefaultValues 2 name single/string
+field.WithDefaultValues 3 visible single/boolean
+
+type 1 AClass direct
+type 2 Basic direct
+type 3 Child direct
+type 4 Child2 direct
+type 5 Entry direct
+type 6 Obj direct
+type 7 WithDefaultValues direct

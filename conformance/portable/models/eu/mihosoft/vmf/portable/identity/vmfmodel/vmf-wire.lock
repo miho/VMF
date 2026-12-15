@@ -1,0 +1,15 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.identity
+
+field.BinaryExpression 1 arguments list/var:Expression
+field.BinaryExpression 2 left single/var:Expression
+field.BinaryExpression 3 operator single/string
+field.BinaryExpression 4 right single/var:Expression
+
+field.Holder 1 value single/ref:NumberExpression
+
+field.NumberExpression 1 value single/int32
+
+type 1 BinaryExpression direct
+type 2 Holder direct
+type 3 NumberExpression direct

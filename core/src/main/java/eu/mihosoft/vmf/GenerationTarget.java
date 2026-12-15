@@ -28,5 +28,6 @@ public enum GenerationTarget {
     JAVA,
     CSHARP,
     TYPESCRIPT,
-    PYTHON
+    PYTHON,
+    PROTOBUF
 }

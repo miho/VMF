@@ -139,7 +139,10 @@ public class CodeGenerator {
      * @throws IOException if the code generation fails due to I/O related problems
      */
     public void generate(ResourceSet set, Class<?>... classes) throws IOException {
-        Model model = Model.newInstance(classes);
+        generateModel(set, Model.newInstance(classes));
+    }
+
+    public void generateModel(ResourceSet set, Model model) throws IOException {
 
         String packageName = generateModelTypeClasses(set, model);
 

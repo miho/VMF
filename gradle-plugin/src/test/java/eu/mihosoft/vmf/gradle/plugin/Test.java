@@ -89,6 +89,9 @@ public class Test {
 
         project.getTasks().getByName("vmfGenModelSources");
         project.getTasks().getByName("vmfGenModelSourcesTest");
+        project.getTasks().getByName("vmfUpdateWireLock");
+        project.getTasks().getByName("vmfUpdateWireLockTest");
+        assertEquals(java.util.List.of("protobuf"), CompileVMFTask.targetsOf(java.util.List.of("PROTOBUF")));
         project.getTasks().getByName("vmfCompileModelDefCode");
         project.getTasks().getByName("compileJava");
 

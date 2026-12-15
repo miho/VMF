@@ -1,0 +1,108 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.redeclaration
+
+field.Article 1 code single/string
+
+field.Asset 1 name single/string
+
+field.Badge 1 shape single/ref:Circle
+
+field.Book 1 isbn single/string
+field.Book 2 label single/string
+
+field.Circle 1 label single/string
+field.Circle 2 radius single/float64
+
+field.ColorTag 1 color single/string
+field.ColorTag 2 title single/string
+
+field.CombinedRecord 1 assets list/msg:Asset
+
+field.FirstRecord 1 assets list/msg:Asset
+
+field.FrozenChoice 1 current single/var:ValueTag
+
+field.FrozenColorChoice 1 current single/msg:ColorTag
+
+field.InPort 1 name single/string
+field.InPort 2 wires list/msg:Wire
+
+field.Item 1 name single/string
+field.Item 2 rank single/int32
+
+field.LeftRank 1 rank single/int32
+
+field.LiteralRank 1 note single/string
+field.LiteralRank 2 rank single/int32
+
+field.Node 1 inputs list/msg:InPort
+field.Node 2 outputs list/msg:OutPort
+
+field.Note 1 label single/string
+field.Note 2 text single/string
+
+field.OutPort 1 name single/string
+field.OutPort 2 wires list/msg:Wire
+
+field.Point 1 x single/int32
+
+field.Release 1 major single/int32
+field.Release 2 tag single/string
+
+field.RightRank 1 note single/string
+field.RightRank 2 rank single/int32
+
+field.SecondRecord 1 assets list/msg:Asset
+
+field.Shape 1 label single/string
+
+field.Shelf 1 first single/var:Labeled
+field.Shelf 2 items list/var:Labeled
+
+field.SpecialItem 1 name single/string
+field.SpecialItem 2 rank single/int32
+
+field.Store 1 articles list/msg:Article
+
+field.Tagged 1 tag single/string
+
+field.TaggedPoint 1 tag single/string
+field.TaggedPoint 2 x single/int32
+
+field.ValueTag 1 title single/string
+
+field.Version 1 major single/int32
+field.Version 2 tag single/string
+
+field.Wire 1 name single/string
+
+type 1 Article direct
+type 2 Asset direct
+type 3 Badge direct
+type 4 Book direct
+type 5 Circle direct
+type 6 ColorTag direct
+type 7 CombinedRecord direct
+type 8 FirstRecord variant
+type 9 FrozenChoice variant
+type 10 FrozenColorChoice direct
+type 11 InPort direct
+type 12 Item variant
+type 13 LeftRank variant
+type 14 LiteralRank direct
+type 15 Node direct
+type 16 Note direct
+type 17 OutPort direct
+type 18 Point variant
+type 19 Release direct
+type 20 RightRank variant
+type 21 SecondRecord variant
+type 22 Shape variant
+type 23 Shelf direct
+type 24 SpecialItem direct
+type 25 Store direct
+type 26 Tagged variant
+type 27 TaggedPoint direct
+type 28 ValueTag variant
+type 29 Version variant
+type 30 Wire direct

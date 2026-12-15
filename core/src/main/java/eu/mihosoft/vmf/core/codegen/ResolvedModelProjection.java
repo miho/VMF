@@ -120,8 +120,8 @@ final class ResolvedModelProjection {
                         .collect(Collectors.toList())
                 : Arrays.stream(source.getGenericInterfaces()).map(parent -> projectTypeUse(type.getModel(), parent))
                         .collect(Collectors.toList());
-        var properties = projectProperties(type.getProperties(), parameters);
-        var effectiveProperties = projectProperties(type.getImplementation().getProperties(), parameters);
+        var properties = projectProperties(type, type.getProperties(), parameters);
+        var effectiveProperties = projectProperties(type, type.getImplementation().getProperties(), parameters);
 
         var features = new ArrayList<Feature>();
         if (type.isEqualsAndHashCode()) features.add(Feature.CUSTOM_EQUALITY);
@@ -275,9 +275,9 @@ final class ResolvedModelProjection {
                 && model.resolveType(model.getPackageName() + "." + type.getSimpleName()).isPresent();
     }
 
-    private List<Property> projectProperties(List<Prop> properties, List<TypeParameter> parameters) {
+    private List<Property> projectProperties(ModelType owner, List<Prop> properties, List<TypeParameter> parameters) {
         var parametersByName = indexParameters(parameters);
-        return properties.stream().map(property -> projectProperty(property, parametersByName))
+        return properties.stream().map(property -> projectProperty(owner, property, parametersByName))
                 .collect(Collectors.toList());
     }
 
@@ -285,7 +285,7 @@ final class ResolvedModelProjection {
         return parameters.stream().collect(Collectors.toMap(TypeParameter::getName, parameter -> parameter));
     }
 
-    private Property projectProperty(Prop prop, Map<String, TypeParameter> parameters) {
+    private Property projectProperty(ModelType owner, Prop prop, Map<String, TypeParameter> parameters) {
         var valueType = prop.isMapType()
                 ? projectMapComponent(prop.getMapValueTypeName(), parameters)
                 : projectValueType(prop, parameters);
@@ -307,7 +307,7 @@ final class ResolvedModelProjection {
         String wireName = prop.getWireName();
         String propertyId = prop.getDeclarationId();
         var entryKey = prop.isKeyed() ? projectEntryKey(prop, propertyId) : null;
-        var annotations = propertyAnnotations(prop, kind);
+        var annotations = propertyAnnotations(owner, prop, kind);
         boolean getterOnly = prop.isGetterOnly() || kind == Property.Kind.CONTAINER && prop.isReadOnly();
         return new Property(prop.getName(), wireName, prop.getFormatWireNames(), prop.getParent().getTypeName(),
                 propertyId, valueType, keyType,
@@ -318,9 +318,9 @@ final class ResolvedModelProjection {
                 hasDefault ? defaultSource : null, prop.getConstraints(), propertyFeatures(prop), annotations);
     }
 
-    private static List<MetadataAnnotation> propertyAnnotations(Prop prop, Property.Kind kind) {
+    private static List<MetadataAnnotation> propertyAnnotations(ModelType owner, Prop prop, Property.Kind kind) {
         boolean shadowedScalarContainment = kind == Property.Kind.SCALAR && prop.isContainmentProperty();
-        return projectAnnotations(VmfReflectionAnnotations.forProperty(prop, shadowedScalarContainment));
+        return projectAnnotations(VmfReflectionAnnotations.forProperty(owner, prop, shadowedScalarContainment));
     }
 
     private EntryKey projectEntryKey(Prop containment, String relationshipId) {

@@ -47,6 +47,8 @@ public final class VmfReflectionAnnotations {
     public static final String TYPE_DELEGATE = "vmf:type:delegate";
 
     public static final String WIRE_TYPE = "vmf:wire:type";
+    public static final String WIRE_TAG = "vmf:wire:tag";
+    public static final String PROTOBUF = "vmf:wire:protobuf";
     public static final String WIRE_TYPE_PREFIX = "vmf:wire:type:";
     public static final String WIRE_NAME = "vmf:wire:name";
     public static final String WIRE_NAME_PREFIX = "vmf:wire:name:";
@@ -101,6 +103,13 @@ public final class VmfReflectionAnnotations {
         for (Map.Entry<String, String> entry : type.getDeclaredWireTypeNames().entrySet()) {
             result.add(new AnnotationInfo(wireTypeKey(entry.getKey()), entry.getValue()));
         }
+        var wire = type.getModel().getWirePlan();
+        if (wire != null) {
+            String name = type.getTypeName();
+            if (!type.isInterfaceOnly()) result.add(new AnnotationInfo(WIRE_TAG, Integer.toString(wire.typeId(name))));
+            String layout = wire.variants().containsKey(name) ? "variant" : "direct";
+            result.add(new AnnotationInfo(PROTOBUF, layout + (wire.synthetic(name) ? "/synthetic" : "")));
+        }
         return List.copyOf(result);
     }
 
@@ -111,6 +120,10 @@ public final class VmfReflectionAnnotations {
 
     /** Effective reflection annotations for a VMF property, accounting for shadowed scalar containment traits. */
     public static List<AnnotationInfo> forProperty(Prop prop, boolean shadowedScalarContainment) {
+        return forProperty(prop.getParent(), prop, shadowedScalarContainment);
+    }
+
+    public static List<AnnotationInfo> forProperty(ModelType owner, Prop prop, boolean shadowedScalarContainment) {
         List<AnnotationInfo> result = new ArrayList<>(prop.getAnnotations());
         boolean containment = prop.isContainmentProperty() && !shadowedScalarContainment;
         if (!containment && (prop.getType() != null || prop.getReferenceInfo() != null)) {
@@ -166,6 +179,14 @@ public final class VmfReflectionAnnotations {
                 case PATTERN:
                     result.add(new AnnotationInfo(CONSTRAINT_PATTERN, constraint.getPattern()));
                     break;
+            }
+        }
+        var wire = owner.getModel().getWirePlan();
+        if (wire != null) {
+            for (var field : wire.fields(owner.getTypeName())) {
+                if (!field.property.getName().equals(prop.getName())) continue;
+                result.add(new AnnotationInfo(WIRE_TAG, Integer.toString(wire.tag(owner.getTypeName(), field))));
+                result.add(new AnnotationInfo(PROTOBUF, wire.metadata(field)));
             }
         }
         return List.copyOf(result);

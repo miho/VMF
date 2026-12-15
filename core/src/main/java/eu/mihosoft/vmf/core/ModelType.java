@@ -189,6 +189,10 @@ public class ModelType {
         return VmfReflectionAnnotations.forType(this);
     }
 
+    public List<AnnotationInfo> propertyAnnotations(Prop property) {
+        return VmfReflectionAnnotations.forProperty(this, property, false);
+    }
+
     public boolean isEqualsAndHashCodeCONTAINMENT_AND_EXTERNAL() {
 
         if(this.equalsAndHashCode==null) {

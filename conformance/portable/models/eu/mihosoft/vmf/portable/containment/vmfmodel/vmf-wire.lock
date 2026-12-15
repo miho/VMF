@@ -1,0 +1,18 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.containment
+
+field.ContainerOne 1 element single/msg:Element
+field.ContainerOne 2 element1 single/msg:Element
+field.ContainerOne 3 elements1 list/msg:Element
+field.ContainerOne 4 elements1a list/msg:Element
+
+field.ContainerTwo 1 element single/msg:Element
+field.ContainerTwo 2 element2 single/msg:Element
+field.ContainerTwo 3 elements2 list/msg:Element
+field.ContainerTwo 4 elements2a list/msg:Element
+
+field.Element 1 name single/string
+
+type 1 ContainerOne direct
+type 2 ContainerTwo direct
+type 3 Element direct

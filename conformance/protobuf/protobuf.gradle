@@ -17,3 +17,35 @@ tasks.register('verifyProtobufSpike', Exec) {
     dependsOn install
     commandLine resolvePythonExecutable(), new File(pb, 'spike/verify.py'), bin.get().asFile
 }
+
+def portable = rootProject.file('conformance/portable')
+def generator = tasks.named('compilePortableGenerator', JavaCompile)
+def runtime = project(':vmf-runtime').sourceSets.main.runtimeClasspath
+def out = layout.buildDirectory.dir('protobuf/generated')
+['updatePortableWireLocks': '--update-wire-lock', 'generatePortableProtobuf': 'protobuf'].each { name, mode ->
+    tasks.register(name, JavaExec) {
+        group = 'vmf'
+        classpath = files(generator.flatMap { it.destinationDirectory }) + sourceSets.main.runtimeClasspath + runtime
+        mainClass = 'eu.mihosoft.vmf.portable.GeneratePortableModels'
+        args mode, layout.buildDirectory.dir("protobuf/${mode == 'protobuf' ? 'generated' : 'maintenance'}").get().asFile,
+                new File(portable, 'models'), layout.buildDirectory.file("protobuf/${name}.txt").get().asFile
+        if (mode == 'protobuf') {
+            inputs.dir new File(portable, 'models')
+            outputs.dir out
+        }
+    }
+}
+tasks.register('verifyProtobufSchemas', Exec) {
+    group = 'verification'
+    dependsOn install, 'generatePortableProtobuf', 'verifyProtobufSpike'
+    workingDir out
+    doFirst {
+        commandLine([bin.get().asFile.absolutePath, '--proto_path=.', '--descriptor_set_out=../portable.pb'] +
+                fileTree(out).matching { include '**/*.proto' }.files.collect {
+                    out.get().asFile.toPath().relativize(it.toPath()).toString().replace('\\', '/')
+                }.sort())
+    }
+}
+tasks.named('verifyPortableContract') {
+    dependsOn 'verifyProtobufSchemas'
+}

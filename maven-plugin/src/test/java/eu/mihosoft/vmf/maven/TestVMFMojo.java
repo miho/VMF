@@ -105,6 +105,33 @@ public class TestVMFMojo {
 		assertEquals(1, mojo.getProject().getCompileSourceRoots().size());
 	}
 
+	@Test
+	public void explicitUpdateEnablesProtobufGeneration() throws Exception {
+		File root = temporaryFolder.newFolder("models");
+		File dir = new File(root, "shop/vmfmodel");
+		Files.createDirectories(dir.toPath());
+		Files.writeString(new File(dir, "Item.java").toPath(), "package shop.vmfmodel; "
+				+ "interface Item { @eu.mihosoft.vmf.core.WireTag(17) int getCount(); }");
+		UpdateWireLockMojo update = new UpdateWireLockMojo();
+		update.setProject(new MavenProject());
+		update.setSourceDirectory(root);
+		update.execute();
+		File lock = new File(dir, "vmf-wire.lock");
+		String expected = Files.readString(lock.toPath());
+		assertTrue(expected.contains("field.Item 17 count single/int32"));
+
+		GenerateVMFSourcesMojo generate = new GenerateVMFSourcesMojo();
+		File output = temporaryFolder.newFolder("output");
+		generate.setProject(new MavenProject());
+		generate.setSourceDirectory(root);
+		generate.setTargetDirectory(new File(output, "java-vmf"));
+		generate.setTargets(Collections.singletonList("protobuf"));
+		generate.execute();
+		assertTrue(Files.readString(new File(output, "protobuf-vmf/shop/model.proto").toPath())
+				.contains("optional int32 count = 17;"));
+		assertEquals(expected, Files.readString(lock.toPath()));
+	}
+
 	@Test(expected = MojoExecutionException.class)
 	public void unknownTargetsFail() throws Exception {
 		GenerateVMFSourcesMojo mojo = new GenerateVMFSourcesMojo();

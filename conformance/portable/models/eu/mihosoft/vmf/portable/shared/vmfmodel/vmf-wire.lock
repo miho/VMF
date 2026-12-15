@@ -1,0 +1,10 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.shared
+
+field.ContainerMultipleOpposites 1 element single/msg:ElementMultipleOpposites
+field.ContainerMultipleOpposites 2 element1 single/msg:ElementMultipleOpposites
+field.ContainerMultipleOpposites 3 elements list/msg:ElementMultipleOpposites
+field.ContainerMultipleOpposites 4 elements1 list/msg:ElementMultipleOpposites
+
+type 1 ContainerMultipleOpposites direct
+type 2 ElementMultipleOpposites direct

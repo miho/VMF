@@ -1,0 +1,22 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.wirenames
+
+field.LegacyItem 1 title single/string
+
+field.SpecialEntry 1 id single/string/id
+field.SpecialEntry 2 label single/string
+field.SpecialEntry 3 metric single/int32
+
+field.WireCatalog 1 entries list/var:WireEntry
+field.WireCatalog 2 externalRef single/string
+field.WireCatalog 3 featured single/ref:WireEntry
+field.WireCatalog 4 legacyItems list/msg:LegacyItem
+field.WireCatalog 5 title single/string
+
+field.WireEntry 1 id single/string/id
+field.WireEntry 2 label single/string
+
+type 1 LegacyItem direct
+type 2 SpecialEntry direct
+type 3 WireCatalog direct
+type 4 WireEntry variant

@@ -32,6 +32,13 @@ import java.util.stream.Collectors;
  */
 @Deprecated
 public class Model {
+    private eu.mihosoft.vmf.core.codegen.ProtobufWirePlan wirePlan;
+
+    public eu.mihosoft.vmf.core.codegen.ProtobufWirePlan getWirePlan() { return wirePlan; }
+
+    public void setWirePlan(eu.mihosoft.vmf.core.codegen.ProtobufWirePlan plan) {
+        this.wirePlan = plan;
+    }
 
     private final String packageName;
     private ModelConfig modelConfig;

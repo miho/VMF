@@ -1,0 +1,15 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.scalars
+
+field.Scalars 1 letter single/char
+field.Scalars 2 letters list/char
+field.Scalars 3 optionalLetter single/char
+field.Scalars 4 optionalSingle single/float32
+field.Scalars 5 optionalTiny single/int8
+field.Scalars 6 single single/float32
+field.Scalars 7 singles list/float32
+field.Scalars 8 small single/int16
+field.Scalars 9 smalls list/int16
+field.Scalars 10 tiny single/int8
+
+type 1 Scalars direct

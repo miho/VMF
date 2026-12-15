@@ -1,0 +1,7 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.annotations
+
+field.AnnotatedModel 1 name single/string
+
+type 1 AnnotatedModel direct
+type 2 MultipleAnnotationsPerKey direct

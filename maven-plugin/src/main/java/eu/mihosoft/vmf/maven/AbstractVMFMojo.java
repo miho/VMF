@@ -51,6 +51,7 @@ import org.apache.maven.project.MavenProject;
 
 import eu.mihosoft.vmf.GenerationTarget;
 import eu.mihosoft.vmf.VMF;
+import eu.mihosoft.vmf.core.codegen.WireLock;
 
 /**
  * This abstract class is the base for the VMFMojos used to generate sources
@@ -133,6 +134,11 @@ public abstract class AbstractVMFMojo extends AbstractMojo {
 	@Parameter(property = "vmf.pythonDirectory")
 	private File pythonDirectory;
 
+	@Parameter(property = "vmf.protobufDirectory")
+	private File protobufDirectory;
+
+	protected WireLock.Change updatePolicy() { return null; }
+
 	@Override
 	public void execute() throws MojoExecutionException, MojoFailureException {
 		Log log = getLog();
@@ -149,6 +155,18 @@ public abstract class AbstractVMFMojo extends AbstractMojo {
 		// do nothing if no source files found
 		if (sourceModel.size() == 0) {
 			log.info("Nothing to do, no source files found in " + sourceDirectory);
+			return;
+		}
+		WireLock.Change policy = updatePolicy();
+		if (policy != null) {
+			try (URLClassLoader loader = createModelClassLoader()) {
+				for (List<File> files : sourceModel.values()) {
+					File[] sources = files.toArray(new File[0]);
+					VMF.updateWireLock(VMF.adjacentLock(sources), policy, loader, sources);
+				}
+			} catch (IOException | DependencyResolutionRequiredException | IllegalArgumentException e) {
+				throw new MojoExecutionException("Cannot update VMF wire lock: " + e.getMessage(), e);
+			}
 			return;
 		}
 		List<GenerationTarget> additionalTargets = getAdditionalTargets();
@@ -220,8 +238,11 @@ public abstract class AbstractVMFMojo extends AbstractMojo {
 				case "python":
 					target = GenerationTarget.PYTHON;
 					break;
+				case "protobuf":
+					target = GenerationTarget.PROTOBUF;
+					break;
 				default:
-					throw new MojoExecutionException("Unknown VMF target '" + entry + "': use csharp, typescript, or python");
+					throw new MojoExecutionException("Unknown VMF target '" + entry + "': use csharp, typescript, python or protobuf");
 			}
 			if (!result.contains(target)) {
 				result.add(target);
@@ -233,7 +254,8 @@ public abstract class AbstractVMFMojo extends AbstractMojo {
 	/** The output folder of a language besides Java. */
 	File getDirectory(GenerationTarget target) {
 		File configured = target == GenerationTarget.CSHARP ? csharpDirectory
-				: target == GenerationTarget.TYPESCRIPT ? typescriptDirectory : pythonDirectory;
+				: target == GenerationTarget.TYPESCRIPT ? typescriptDirectory
+				: target == GenerationTarget.PROTOBUF ? protobufDirectory : pythonDirectory;
 		return configured != null ? configured
 				: new File(getTargetDirectory().getParentFile(), target.name().toLowerCase(Locale.ROOT) + "-vmf");
 	}

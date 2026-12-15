@@ -1,0 +1,24 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.equalitymodes
+
+field.AllEq 1 name single/string
+field.AllEq 2 reference single/ref:Target
+field.AllEq 3 value single/int32
+
+field.DefaultEq 1 children list/msg:DefaultEqChild
+field.DefaultEq 2 name single/string
+field.DefaultEq 3 reference single/ref:Target
+
+field.DefaultEqChild 1 name single/string
+
+field.InstanceEq 1 name single/string
+field.InstanceEq 2 reference single/ref:Target
+field.InstanceEq 3 value single/int32
+
+field.Target 1 name single/string
+
+type 1 AllEq direct
+type 2 DefaultEq direct
+type 3 DefaultEqChild direct
+type 4 InstanceEq direct
+type 5 Target direct

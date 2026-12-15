@@ -1,0 +1,11 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.multiple
+
+field.Location 1 label single/string
+
+field.LocationXY 1 label single/string
+field.LocationXY 2 x single/int32
+field.LocationXY 3 y single/int32
+
+type 1 Location variant
+type 2 LocationXY direct

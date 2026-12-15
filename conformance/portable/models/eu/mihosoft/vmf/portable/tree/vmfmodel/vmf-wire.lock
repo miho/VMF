@@ -1,0 +1,11 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.tree
+
+field.Box 1 inner single/msg:Box
+field.Box 2 name single/string
+
+field.Node 1 children list/msg:Node
+field.Node 2 name single/string
+
+type 1 Box direct
+type 2 Node direct

@@ -1,0 +1,19 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.externals
+
+enum.Level 1 LOW constant
+enum.Level 2 MEDIUM constant
+enum.Level 3 HIGH constant
+
+field.Sensor 1 history list/enum:Level
+field.Sensor 2 id single/uuid
+field.Sensor 3 level single/enum:Level
+field.Sensor 4 name single/string
+field.Sensor 5 payload single/value
+field.Sensor 6 payloads list/value
+field.Sensor 7 range single/external:eu.mihosoft.vmf.portable.externals.Distance
+field.Sensor 8 ranges list/external:eu.mihosoft.vmf.portable.externals.Distance
+field.Sensor 9 related list/uuid
+field.Sensor 10 threshold single/enum:Level
+
+type 1 Sensor direct

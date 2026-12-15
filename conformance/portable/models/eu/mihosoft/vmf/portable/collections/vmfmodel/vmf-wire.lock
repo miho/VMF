@@ -1,0 +1,52 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.collections
+
+field.Binding 1 note single/string
+field.Binding 2 target single/ref:Item
+
+field.Catalog 1 bindings list/msg:Binding
+field.Catalog 2 codes set/int32
+field.Catalog 3 items list/msg:Item
+field.Catalog 4 labels map/int32/string
+field.Catalog 5 notes list/string
+field.Catalog 6 ports map/string/int32
+field.Catalog 7 samples list/int32
+field.Catalog 8 settings single/msg:Settings
+field.Catalog 9 spares list/msg:Item
+field.Catalog 10 stages ordered/string
+field.Catalog 11 tags set/string
+
+field.FrozenPresets 1 tags set/string
+
+field.Item 1 name single/string
+field.Item 2 sku single/string
+
+field.Member 1 name single/string
+field.Member 2 teams list/ref:Team
+
+field.Picks 1 choices ordered/ref:Item
+field.Picks 2 favorites set/ref:Item
+
+field.Presets 1 limits list/int64
+field.Presets 2 ports map/string/int32
+field.Presets 3 stages ordered/string
+field.Presets 4 tags set/string
+
+field.Settings 1 flags set/string
+field.Settings 2 steps ordered/string
+field.Settings 3 switches map/string/boolean
+
+field.Starter 1 picks set/ref:Item
+
+field.Team 1 members set/ref:Member
+
+type 1 Binding direct
+type 2 Catalog direct
+type 3 FrozenPresets direct
+type 4 Item direct
+type 5 Member direct
+type 6 Picks direct
+type 7 Presets direct
+type 8 Settings direct
+type 9 Starter direct
+type 10 Team direct

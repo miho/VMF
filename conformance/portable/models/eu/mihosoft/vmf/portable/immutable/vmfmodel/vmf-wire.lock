@@ -1,0 +1,35 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.immutable
+
+field.ImmutableObj 1 name single/string
+
+field.ImmutableType 1 name single/string
+
+field.ImmutableTypeWithList 1 names list/string
+
+field.Label 1 name single/string
+field.Label 2 title single/string
+
+field.MutableLabel 1 name single/string
+field.MutableLabel 2 title single/string
+
+field.MutableObj 1 name single/string
+
+field.Palette 1 primary single/msg:ImmutableType
+field.Palette 2 title single/string
+
+field.Swatches 1 accent single/msg:Tint
+field.Swatches 2 base single/msg:ImmutableType
+field.Swatches 3 choices set/msg:ImmutableType
+
+field.Tint 1 base single/msg:ImmutableType
+
+type 1 ImmutableObj direct
+type 2 ImmutableType direct
+type 3 ImmutableTypeWithList direct
+type 4 Label direct
+type 5 MutableLabel direct
+type 6 MutableObj direct
+type 7 Palette direct
+type 8 Swatches direct
+type 9 Tint direct

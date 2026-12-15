@@ -27,7 +27,8 @@ public final class GeneratePortableModels {
     }
 
     public static void main(String[] args) throws IOException {
-        GenerationTarget target = GenerationTarget.valueOf(args[0].toUpperCase(Locale.ROOT));
+        boolean update = args[0].equals("--update-wire-lock");
+        GenerationTarget target = update ? GenerationTarget.PROTOBUF : GenerationTarget.valueOf(args[0].toUpperCase(Locale.ROOT));
         Path output = Paths.get(args[1]);
         Path models = Paths.get(args[2]);
         Path report = Paths.get(args[3]);
@@ -56,11 +57,17 @@ public final class GeneratePortableModels {
                         .toArray(File[]::new);
             }
             Path modelOutput = staging.resolve(model);
+            if (update) {
+                VMF.updateWireLock(VMF.adjacentLock(sources), eu.mihosoft.vmf.core.codegen.WireLock.Change.UPDATE, sources);
+                generated++;
+                continue;
+            }
             try {
                 VMF.generate(target, modelOutput.toFile(), sources);
                 copyTree(modelOutput, output);
                 generated++;
             } catch (Exception | LinkageError error) {
+                if (target == GenerationTarget.PROTOBUF) throw error;
                 String reason = String.valueOf(error.getMessage()).replaceAll("\\s+", " ").trim();
                 unsupported.append(model).append('\t').append(reason).append('\n');
                 System.out.println("[" + target.name().toLowerCase(Locale.ROOT) + "] model '" + model

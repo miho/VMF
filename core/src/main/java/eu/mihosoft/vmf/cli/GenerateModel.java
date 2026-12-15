@@ -25,9 +25,13 @@ package eu.mihosoft.vmf.cli;
 
 import eu.mihosoft.vmf.GenerationTarget;
 import eu.mihosoft.vmf.VMF;
+import eu.mihosoft.vmf.GenerationOptions;
+import eu.mihosoft.vmf.core.codegen.WireLock;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -41,11 +45,36 @@ public final class GenerateModel {
         String targets = Arrays.stream(GenerationTarget.values())
                 .map(target -> target.name().toLowerCase(Locale.ROOT))
                 .collect(Collectors.joining("|"));
-        if (args.length < 3) {
+        boolean update = args.length > 0 && args[0].equals("--update-wire-lock");
+        if (args.length < (update ? 2 : 3)) {
             throw new IllegalArgumentException(
-                    "Usage: GenerateModel <" + targets + "> <output-directory> <model.java>...");
+                    "Usage: GenerateModel <" + targets + "> <output-directory> [--wire-lock path] <model.java>..."
+                            + " or GenerateModel --update-wire-lock [--allow-breaking|--retire-changed] <model.java>...");
         }
 
+        Path lock = null;
+        var files = new ArrayList<File>();
+        var change = WireLock.Change.UPDATE;
+        var options = new java.util.LinkedHashMap<String, String>();
+        for (int i = update ? 1 : 2; i < args.length; i++) {
+            String arg = args[i];
+            if (arg.equals("--allow-breaking") || arg.equals("--retire-changed")) {
+                if (!update || change != WireLock.Change.UPDATE)
+                    throw new IllegalArgumentException("Select one policy with --update-wire-lock");
+                change = arg.equals("--allow-breaking") ? WireLock.Change.ALLOW_BREAKING : WireLock.Change.RETIRE_CHANGED;
+            } else if (arg.startsWith("--")) {
+                if (++i == args.length) throw new IllegalArgumentException("Missing value for " + arg);
+                if (arg.equals("--wire-lock")) lock = Path.of(args[i]);
+                else if (!update && java.util.Set.of("--proto-package", "--java-package", "--csharp-namespace",
+                        "--go-package").contains(arg)) options.put(arg, args[i]);
+                else throw new IllegalArgumentException("Unknown option " + arg);
+            } else files.add(new File(arg));
+        }
+        File[] sources = files.toArray(new File[0]);
+        if (update) {
+            VMF.updateWireLock(lock == null ? VMF.adjacentLock(sources) : lock, change, sources);
+            return;
+        }
         GenerationTarget target;
         try {
             target = GenerationTarget.valueOf(args[0].toUpperCase(Locale.ROOT));
@@ -54,7 +83,9 @@ public final class GenerateModel {
                     + "'. Choose " + targets + ".", error);
         }
 
-        File[] sources = Arrays.stream(args, 2, args.length).map(File::new).toArray(File[]::new);
-        VMF.generate(target, new File(args[1]), sources);
+        if (lock == null && options.isEmpty()) VMF.generate(target, new File(args[1]), sources);
+        else VMF.generate(target, new File(args[1]), new GenerationOptions(lock == null ? VMF.adjacentLock(sources) : lock)
+                .protoPackage(options.get("--proto-package")).javaPackage(options.get("--java-package"))
+                .csharpNamespace(options.get("--csharp-namespace")).goPackage(options.get("--go-package")), sources);
     }
 }

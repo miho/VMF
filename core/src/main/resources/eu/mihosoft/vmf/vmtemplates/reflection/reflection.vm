@@ -449,7 +449,7 @@
   final static ${VMFPKG}.Annotation[][] _VMF_PROPERTY_ANNOTATIONS = {
 #foreach($prop in $type.implementation.properties)
     {
-#foreach($annotation in $prop.reflectionAnnotations)
+#foreach($annotation in $type.propertyAnnotations($prop))
       new ${VMFPKG}.internal.AnnotationImpl("$StringUtil.escapeJavaStyleString($annotation.key, false)","$StringUtil.escapeJavaStyleString($annotation.value, false)")#if($foreach.hasNext),#end
 
 #end## for each property annotation

@@ -1,0 +1,28 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.validation
+
+field.Network 1 main single/msg:Segment
+field.Network 2 name single/string
+field.Network 3 remote single/ref:Segment
+field.Network 4 segments list/msg:Segment
+
+field.Part 1 big single/int64
+field.Part 2 key single/string
+field.Part 3 label single/string
+field.Part 4 level single/float32
+field.Part 5 note single/string
+
+field.Segment 1 code single/string
+field.Segment 2 lanes single/int32
+field.Segment 3 parts list/msg:Part
+field.Segment 4 ratio single/float64
+field.Segment 5 serial single/int64
+field.Segment 6 start single/float64
+
+field.Window 1 ratio single/float64
+field.Window 2 start single/float64
+
+type 1 Network direct
+type 2 Part direct
+type 3 Segment direct
+type 4 Window variant

@@ -261,6 +261,8 @@ class VMFPlugin implements Plugin<Project> {
                         final File csharpDirectory = new File(outputDirectoryName + "-csharp")
                         final File typescriptDirectory = new File(outputDirectoryName + "-typescript")
                         final File pythonDirectory = new File(outputDirectoryName + "-python")
+                        final Map<String, File> targetFolders = [csharp: csharpDirectory, typescript: typescriptDirectory,
+                                python: pythonDirectory, protobuf: new File(outputDirectoryName + "-protobuf")]
 
                         final String outputDirectoryNameModelDef =
                                 project.layout.buildDirectory.get().asFile.absolutePath + "/vmf-modeldef-compiled/vmf-" + sourceSet.getName();
@@ -290,6 +292,26 @@ class VMFPlugin implements Plugin<Project> {
                             }
                         })
 
+                        project.tasks.register(sourceSet.getTaskName("vmfUpdateWireLock", "")) { update ->
+                            update.group = 'vmf'
+                            update.description = 'Explicitly update Protobuf field, type and enum numbers.'
+                            update.dependsOn(compileVMFModelDefTask)
+                            def policy = project.providers.gradleProperty('vmfWirePolicy').orElse('UPDATE')
+                            def selected = project.providers.gradleProperty('vmfWireModel')
+                            update.doLast {
+                                def paths = (vmfClassPath.files + sourceSet.compileClasspath.files + outputDirectoryModelDef)
+                                new URLClassLoader(paths.collect { it.toURI().toURL() } as URL[]).withCloseable { loader ->
+                                    def api = loader.loadClass('eu.mihosoft.vmf.VMF')
+                                    sourceDirectorySetVMF.files.collect { it.parentFile }.unique().each { directory ->
+                                        File base = sourceDirectorySetVMF.srcDirs.find { directory.toPath().startsWith(it.toPath()) }
+                                        def pkg = base.toPath().relativize(directory.toPath()).toString().replace(File.separator, '.')
+                                        if (!selected.isPresent() || selected.get() == pkg)
+                                            api.updateWireLock(new File(directory, 'vmf-wire.lock'), policy.get(), loader, pkg)
+                                    }
+                                }
+                            }
+                        }
+
                         def vmfTaskProvider = project.getTasks().register(
                                 taskName, CompileVMFTask.class, new Action<CompileVMFTask>() {
                             @Override
@@ -309,13 +331,14 @@ class VMFPlugin implements Plugin<Project> {
                                 vmfTask._vmfClassPath = vmfClassPath;
                                 // read lazily: the 'vmf' block is evaluated after the plugin is applied
                                 vmfTask._targets.set(project.provider { CompileVMFTask.targetsOf(extension.targets) })
-                                vmfTask._csharpOutputFolder = csharpDirectory
-                                vmfTask._typescriptOutputFolder = typescriptDirectory
-                                vmfTask._pythonOutputFolder = pythonDirectory
+                                vmfTask._folders = targetFolders
+                                vmfTask._wireLocks.from(project.provider {
+                                    sourceDirectorySetVMF.files.collect { new File(it.parentFile, 'vmf-wire.lock') }
+                                            .unique().findAll { it.isFile() }
+                                })
                                 vmfTask._targetOutputFolders.from(project.provider {
                                     CompileVMFTask.targetsOf(extension.targets).collect { target ->
-                                        target == 'csharp' ? csharpDirectory
-                                                : target == 'typescript' ? typescriptDirectory : pythonDirectory
+                                        targetFolders[target]
                                     }
                                 })
                                 vmfTask.dependsOn(compileVMFModelDefTask)
@@ -409,13 +432,10 @@ class CompileVMFTask extends DefaultTask {
     final ListProperty<String> _targets = project.objects.listProperty(String)
 
     @Internal
-    File _csharpOutputFolder
+    Map<String, File> _folders
 
-    @Internal
-    File _typescriptOutputFolder
-
-    @Internal
-    File _pythonOutputFolder
+    @InputFiles
+    final ConfigurableFileCollection _wireLocks = project.objects.fileCollection()
 
     /** The output folders of the requested languages besides Java. */
     @OutputDirectories
@@ -429,8 +449,8 @@ class CompileVMFTask extends DefaultTask {
             if (name == 'java') {
                 continue
             }
-            if (name != 'csharp' && name != 'typescript' && name != 'python') {
-                throw new GradleException("Unknown VMF target '" + entry + "': use 'csharp', 'typescript', or 'python'")
+            if (!(name in ['csharp', 'typescript', 'python', 'protobuf'])) {
+                throw new GradleException("Unknown VMF target '" + entry + "': use csharp, typescript, python or protobuf")
             }
             if (!result.contains(name)) {
                 result.add(name)
@@ -514,16 +534,16 @@ class CompileVMFTask extends DefaultTask {
 
             println(" -> generating code for vmf model in package: " + vmfModelPath)
 
-            // generate code
-            vmfClass.generate(
-                    _outputFolder,
-                    classLoader,
-                    vmfModelPath
-            )
+            def lock = _wireLocks.files.find { getPackageNameFromFile(it) == vmfModelPath }
+            if (lock) {
+                def javaTarget = classLoader.loadClass("eu.mihosoft.vmf.GenerationTarget")
+                vmfClass.generate(Enum.valueOf(javaTarget, 'JAVA'), _outputFolder, classLoader, vmfModelPath, lock)
+            } else {
+                vmfClass.generate(_outputFolder, classLoader, vmfModelPath)
+            }
 
             for (String target : _targets.get()) {
-                File folder = target == 'csharp' ? _csharpOutputFolder
-                        : target == 'typescript' ? _typescriptOutputFolder : _pythonOutputFolder
+                File folder = _folders[target]
                 println(" -> generating " + target + " code for vmf model in package: " + vmfModelPath)
                 def targetType
                 try {
@@ -532,8 +552,9 @@ class CompileVMFTask extends DefaultTask {
                     throw new GradleException("This VMF version generates Java only; '" + target
                             + "' needs a VMF version with multi-target support", e)
                 }
-                vmfClass.generate(Enum.valueOf(targetType, target.toUpperCase(Locale.ROOT)), folder, classLoader,
-                        vmfModelPath)
+                def selectedTarget = Enum.valueOf(targetType, target.toUpperCase(Locale.ROOT))
+                if (lock) vmfClass.generate(selectedTarget, folder, classLoader, vmfModelPath, lock)
+                else vmfClass.generate(selectedTarget, folder, classLoader, vmfModelPath)
             }
         }
     }

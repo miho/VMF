@@ -1,0 +1,28 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.equality
+
+field.Child 1 name single/string
+
+field.ListChild 1 name single/string
+field.ListChild 2 reference single/ref:Reference
+field.ListChild 3 sibling single/ref:ListChild
+
+field.ListModel 1 children list/msg:ListChild
+field.ListModel 2 name single/string
+field.ListModel 3 tags list/string
+
+field.Model 1 child single/msg:Child
+field.Model 2 name single/string
+field.Model 3 reference single/ref:Reference
+
+field.OtherModel 1 name single/string
+field.OtherModel 2 value single/int32
+
+field.Reference 1 name single/string
+
+type 1 Child direct
+type 2 ListChild direct
+type 3 ListModel direct
+type 4 Model direct
+type 5 OtherModel direct
+type 6 Reference direct

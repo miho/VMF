@@ -1,0 +1,52 @@
+vmf-wire-lock 1
+model eu.mihosoft.vmf.portable.order
+
+field.CustomOrder 1 z single/string
+field.CustomOrder 2 b single/ref:Element
+field.CustomOrder 3 d single/int32
+field.CustomOrder 4 x single/boolean
+
+field.DefaultOrder 1 b single/ref:Element
+field.DefaultOrder 2 d single/int32
+field.DefaultOrder 3 x single/boolean
+field.DefaultOrder 4 z single/string
+
+field.InheritedBaseWithCustomOrder 1 baseA single/string
+field.InheritedBaseWithCustomOrder 2 baseZ single/string
+field.InheritedBaseWithCustomOrder 3 baseB single/string
+
+field.InheritedBaseWithoutCustomOrder 1 baseA single/string
+field.InheritedBaseWithoutCustomOrder 2 baseB single/string
+field.InheritedBaseWithoutCustomOrder 3 baseZ single/string
+
+field.InheritedOrderSubClassWithBaseOrder 1 baseA single/string
+field.InheritedOrderSubClassWithBaseOrder 2 baseZ single/string
+field.InheritedOrderSubClassWithBaseOrder 3 baseB single/string
+field.InheritedOrderSubClassWithBaseOrder 4 a single/string
+field.InheritedOrderSubClassWithBaseOrder 5 z single/string
+field.InheritedOrderSubClassWithBaseOrder 6 b single/string
+
+field.InheritedOrderSubClassWithoutBaseOrder 1 baseA single/string
+field.InheritedOrderSubClassWithoutBaseOrder 2 baseB single/string
+field.InheritedOrderSubClassWithoutBaseOrder 3 baseZ single/string
+field.InheritedOrderSubClassWithoutBaseOrder 4 a single/string
+field.InheritedOrderSubClassWithoutBaseOrder 5 z single/string
+field.InheritedOrderSubClassWithoutBaseOrder 6 b single/string
+
+field.PlainBase 1 mid single/string
+field.PlainBase 2 zeta single/string
+
+field.PlainSub 1 alpha single/string
+field.PlainSub 2 mid single/string
+field.PlainSub 3 yank single/string
+field.PlainSub 4 zeta single/string
+
+type 1 CustomOrder direct
+type 2 DefaultOrder direct
+type 3 Element direct
+type 4 InheritedBaseWithCustomOrder variant
+type 5 InheritedBaseWithoutCustomOrder variant
+type 6 InheritedOrderSubClassWithBaseOrder direct
+type 7 InheritedOrderSubClassWithoutBaseOrder direct
+type 8 PlainBase variant
+type 9 PlainSub direct

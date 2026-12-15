@@ -35,7 +35,8 @@ import java.lang.annotation.Target;
  * {@code <vmf-type>}, XML root alias, and change-journal type name). On a property getter, it sets the
  * serialized field or element name.</p>
  *
- * <p>By default ({@link #format()} omitted or {@link #ALL}), the name applies to all wire formats.
+ * <p>By default ({@link #format()} omitted or {@link #ALL}), the name applies to document formats.
+ * Protobuf identifiers require an explicit {@link #PROTOBUF} override. Numbers come from the wire lock.
  * Repeat {@code @WireName} with a non-empty {@link #format()} to override the name for a specific
  * format (for example {@link #JSON}, {@link #XML}, {@link #YAML}, {@link #JOURNAL}, or any custom
  * lowercase format identifier matching {@code [a-z][a-z0-9_-]*}):</p>
@@ -65,7 +66,7 @@ import java.lang.annotation.Target;
 @Target({ElementType.TYPE, ElementType.METHOD})
 @Repeatable(WireNames.class)
 public @interface WireName {
-    /** Default format: applies to all wire formats unless overridden by a format-specific entry. */
+    /** Default document name. Protobuf schema identifiers require an explicit format. */
     String ALL = "";
     /** JSON wire format (also used by Draft-07 JSON Schema). */
     String JSON = "json";
@@ -75,6 +76,8 @@ public @interface WireName {
     String YAML = "yaml";
     /** Change-journal wire format. */
     String JOURNAL = "journal";
+    /** Protobuf schema identifier. */
+    String PROTOBUF = "protobuf";
 
     /** Non-blank wire name for the annotated type or property. */
     String value();
