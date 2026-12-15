@@ -50,8 +50,12 @@ public final class ProtobufGenerator {
         String pkg = qualified(Objects.requireNonNullElse(options.protoPackage(), plan.model().getNamespace()));
         String schema = new ProtobufGenerator(plan, pkg).render(options);
         String support;
-        try (var stream = ProtobufGenerator.class.getResourceAsStream("wire.proto")) {
-            if (stream == null) throw new IOException("Missing vmf/wire.proto resource");
+        var resource = ProtobufGenerator.class.getResource("wire.proto");
+        if (resource == null) throw new IOException("Missing vmf/wire.proto resource");
+        // A Gradle daemon can outlive a snapshot JAR replaced at the same local Maven URL.
+        var connection = resource.openConnection();
+        connection.setUseCaches(false);
+        try (var stream = connection.getInputStream()) {
             support = new String(stream.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         }
         write(output, pkg.replace('.', '/') + "/model.proto", schema);

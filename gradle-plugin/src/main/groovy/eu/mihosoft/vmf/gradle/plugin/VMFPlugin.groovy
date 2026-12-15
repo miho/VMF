@@ -509,9 +509,6 @@ class CompileVMFTask extends DefaultTask {
             vmfCompileModelClassPath.add(entry.toURI().toURL())
         }
 
-        def classLoader = new URLClassLoader(vmfCompileModelClassPath as URL[])
-        def vmfClass = classLoader.loadClass("eu.mihosoft.vmf.VMF")
-
         def vmfModelPaths = []
 
         filesOutOfDate.each {
@@ -526,10 +523,14 @@ class CompileVMFTask extends DefaultTask {
                 vmfModelPaths.add(path)
         }
 
-        // only process each package once
-        vmfModelPaths = vmfModelPaths.unique()
+        // Release model definitions and snapshot JARs even when generation fails.
+        new URLClassLoader(vmfCompileModelClassPath as URL[]).withCloseable { loader ->
+            generatePackages(loader, vmfModelPaths.unique())
+        }
+    }
 
-        // generate code for all model paths
+    void generatePackages(URLClassLoader classLoader, List<String> vmfModelPaths) {
+        def vmfClass = classLoader.loadClass("eu.mihosoft.vmf.VMF")
         for (String vmfModelPath : vmfModelPaths) {
 
             println(" -> generating code for vmf model in package: " + vmfModelPath)
