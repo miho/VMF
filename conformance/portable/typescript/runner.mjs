@@ -520,7 +520,19 @@ class Execution {
     execute(operation, node) {
         switch (operation) {
             case "new":
-                this.labels.set(node.new, this.create(node.type, node.with));
+                if (node.reflect || has(node, "typeOf")) {
+                    const source = has(node, "typeOf") ? this.object(node.typeOf) : this.module[node.type];
+                    const declaration = vmf.modelTypeOf(source);
+                    if (has(node, "with")) {
+                        const builder = declaration.newBuilder();
+                        for (const [name, value] of Object.entries(node.with)) builder.with(name, this.convert(value));
+                        this.labels.set(node.new, builder.build());
+                    } else {
+                        this.labels.set(node.new, declaration.newInstance());
+                    }
+                } else {
+                    this.labels.set(node.new, this.create(node.type, node.with));
+                }
                 break;
             case "set":
                 this.set(node.set, node);

@@ -212,6 +212,9 @@ the starting state (H4).
 
 ## Reflection (F)
 
+`model_type_of(Station)` accepts the generated class directly. Use `can_instantiate`, `new_instance()`
+or `new_builder().with_value("name", "a").build()` for [dynamic construction](../reflective-construction.md#python).
+
 `x.vmf_type` returns a `vmf.ModelType` with `name`, `immutable`, `properties` (tuple of `vmf.ModelProperty`
 in VMF property order, `F1`), `annotations` (tuple of `vmf.ModelAnnotation` key/value pairs including both
 user annotations `F2` and reserved `vmf:*` metadata `F3`, including `vmf:wire:type`, `vmf:wire:name`, and

@@ -2,6 +2,88 @@
   "model": "order",
   "scenarios": [
     {
+      "id": "reflected-construction-runs-each-hook-once",
+      "model": "delegation",
+      "requires": ["reflection", "behavior"],
+      "rules": ["F4", "F5", "B3"],
+      "steps": [
+        {"new": "counter", "type": "Counter"},
+        {"new": "a", "type": "Counter", "reflect": true},
+        {"call": "counter.hooksSince", "result": 1},
+        {"check": "a.start", "value": 5},
+        {"new": "b", "typeOf": "counter", "with": {"start": 8}},
+        {"check": "b.start", "value": 8},
+        {"call": "counter.hooksSince", "result": 2}
+      ]
+    },
+    {
+      "id": "reflected-defaults-and-independent-instances",
+      "model": "values",
+      "requires": ["reflection"],
+      "rules": ["F4", "F5", "T2"],
+      "steps": [
+        {"new": "a", "type": "WithDefaultValues", "reflect": true},
+        {"set": "a.name", "value": "changed"},
+        {"new": "b", "typeOf": "a"},
+        {"check": "b.name", "value": "my name"},
+        {"new": "c", "typeOf": "a", "with": {"name": null, "visible": false}},
+        {"check": "c.name", "value": null},
+        {"check": "c.visible", "value": false},
+        {"check": "c.answer", "value": 42},
+        {"check": "a.name", "value": "changed"}
+      ]
+    },
+    {
+      "id": "reflected-construction-through-a-view",
+      "model": "inheritance",
+      "requires": ["reflection", "views"],
+      "rules": ["F4", "F5", "T1"],
+      "steps": [
+        {"new": "a", "type": "Derived", "with": {"name": "source"}},
+        {"readOnly": "a", "as": "view"},
+        {"new": "b", "typeOf": "view", "with": {"name": "new", "extra": "initial"}},
+        {"instanceOf": "b", "type": "Derived"},
+        {"check": "b.name", "value": "new"},
+        {"set": "b.extra", "value": "changed"},
+        {"check": "b.extra", "value": "changed"},
+        {"check": "view.name", "value": "source"}
+      ]
+    },
+    {
+      "id": "reflected-immutable-construction",
+      "model": "immutable",
+      "requires": ["reflection"],
+      "rules": ["F4", "F5"],
+      "steps": [
+        {"new": "a", "type": "ImmutableObj", "reflect": true},
+        {"new": "b", "typeOf": "a", "with": {"name": "blue"}},
+        {"check": "b.name", "value": "blue"},
+        {"check": "a.name", "value": null}
+      ]
+    },
+    {
+      "id": "reflected-interface-only-rejected",
+      "model": "inheritance",
+      "requires": ["reflection"],
+      "rules": ["F4", "F5"],
+      "steps": [
+        {"new": "a", "type": "Named", "reflect": true, "fails": true},
+        {"new": "b", "type": "Named", "reflect": true, "with": {}, "fails": true}
+      ]
+    },
+    {
+      "id": "reflected-builder-uses-logical-names",
+      "model": "wirenames",
+      "requires": ["reflection"],
+      "rules": ["F5"],
+      "steps": [
+        {"new": "c", "type": "WireCatalog", "reflect": true, "with": {"catalog_title": "wrong"}, "fails": true},
+        {"new": "c", "type": "WireCatalog", "reflect": true, "with": {"Title": "wrong"}, "fails": true},
+        {"new": "c", "type": "WireCatalog", "reflect": true, "with": {"title": "ok"}},
+        {"check": "c.title", "value": "ok"}
+      ]
+    },
+    {
       "id": "default-property-order",
       "from": "PropertyOrderTest.propertyDefaultOrderTest",
       "requires": ["reflection"],

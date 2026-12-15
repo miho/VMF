@@ -1,8 +1,8 @@
-"""Reflection metadata for VMF model types and properties (Rules F1-F3)."""
+"""Reflection metadata and construction of VMF models (Rules F1-F5)."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Sequence
 
 
@@ -35,6 +35,25 @@ class ModelType:
     immutable: bool
     properties: tuple[ModelProperty, ...]
     annotations: tuple[ModelAnnotation, ...]
+    _factory: type | None = field(default=None, repr=False, compare=False)
+
+    @property
+    def can_instantiate(self) -> bool:
+        return self._factory is not None
+
+    def new_instance(self) -> object:
+        """Create an independent model with the generated defaults."""
+        constructor = self._constructor()
+        return constructor()
+
+    def new_builder(self) -> ModelBuilder:
+        """Stage initial values by logical property name for the generated constructor."""
+        return ModelBuilder(self)
+
+    def _constructor(self) -> type:
+        if self._factory is None:
+            raise TypeError(f"Cannot construct {self.name}: expected a concrete VMF model type.")
+        return self._factory
 
     def property(self, name: str) -> ModelProperty | None:
         for prop in self.properties:
@@ -44,6 +63,25 @@ class ModelType:
 
     def annotation_values(self, key: str) -> tuple[str, ...]:
         return tuple(a.value for a in self.annotations if a.key == key)
+
+
+class ModelBuilder:
+    """Initial values for one reflected model type."""
+
+    def __init__(self, declaration: ModelType) -> None:
+        self._type = declaration
+        self._constructor = declaration._constructor()
+        self._inputs: dict[str, object] = {}
+
+    def with_value(self, name: str, value: object) -> ModelBuilder:
+        prop = self._type.property(name)
+        if prop is None:
+            raise ValueError(f"No builder input for {self._type.name}.{name}")
+        self._inputs[prop.member_name] = value
+        return self
+
+    def build(self) -> object:
+        return self._constructor(**self._inputs)
 
 
 AnnotationPairs = Sequence[tuple[str, str]]
@@ -76,6 +114,7 @@ def declare_model_type(
         immutable=immutable,
         properties=prop_list,
         annotations=type_annotations,
+        _factory=None if any(a.key == "vmf:type:interface-only" for a in type_annotations) else cls,
     )
     _declared[cls] = model_type
     _lookups[id(model_type)] = tuple(key_lookups)
@@ -91,8 +130,8 @@ def _vmf_use_views(lookup: Callable[[object], object]) -> None:
 
 
 def model_type_of(value: object) -> ModelType:
-    """Returns the reflection metadata of a model object, immutable value, or read-only view."""
-    model_type = find_model_type(value)
+    """Returns the reflection metadata of a model class, instance, or read-only view."""
+    model_type = _declared.get(value) if isinstance(value, type) else find_model_type(value)
     if model_type is None:
         raise TypeError("Expected a VMF model object.")
     return model_type

@@ -29,6 +29,7 @@ public final class ReflectionConformance {
         verifyProperties();
         verifyAnnotations();
         verifyStaticTypes();
+        verifyConstruction();
         verifyTraversal();
         verifyDefaultGraphCursor();
         verifyReferenceCursor();
@@ -37,6 +38,41 @@ public final class ReflectionConformance {
         verifyOrderedReferenceSetCursor();
         UnorderedCursorConformance.verify();
         System.out.println("Java verified reflection order, projected property access, and graph traversal.");
+    }
+
+    private static void verifyConstruction() {
+        var type = ArchiveNode.type();
+        var metadata = type.reflect();
+        var child = node("child");
+        var builder = metadata.newBuilder().with("name", "root")
+                .with("children", List.of(child)).with("anchor", child);
+        check(type.canInstantiate() && builder instanceof ArchiveNode.Builder, "native builder");
+        check(child.getParent() == null, "staging leaves ownership unchanged");
+        var root = (ArchiveNode) builder.build();
+        check(root.getAnchor() == child && child.getParent() == root
+                && root.getChildren().get(0) == child, "builder installs opposites and preserves identity");
+        var fresh = (ArchiveNode) root.asReadOnly().vmf().reflect().newInstance();
+        check(fresh != root && fresh.getChildren().isEmpty() && fresh.getAnchor() == null,
+                "read-only reflection creates an independent mutable instance");
+        check(metadata.propertyByName("anchor").orElseThrow().getType().newInstance() instanceof ArchiveNode,
+                "construct through property type");
+        var profile = (CollectionProfile) CollectionProfile.type().newBuilder()
+                .with("limits", java.util.Map.of("a", 9L)).build();
+        check(profile.getLimits().get("a") == 9L, "builder accepts a managed map");
+        var label = (ValueLabel) ValueLabel.type().newBuilder().with("text", "one").build();
+        check("one".equals(label.getText()), "immutable initialization");
+        for (var unsupported : List.of(NumericSeries.type(),
+                metadata.propertyByName("name").orElseThrow().getType(),
+                metadata.propertyByName("trail").orElseThrow().getType(),
+                metadata.propertyByName("children").orElseThrow().getType(),
+                profile.vmf().reflect().propertyByName("limits").orElseThrow().getType())) {
+            check(!unsupported.canInstantiate(), "nonconstructible " + unsupported);
+            expectRejection(IllegalStateException.class, unsupported::newInstance);
+            expectRejection(IllegalStateException.class, unsupported::newBuilder);
+        }
+        expectRejection(IllegalArgumentException.class, () -> builder.with("parent", root));
+        expectRejection(IllegalArgumentException.class, () -> builder.with("name", 1));
+        expectRejection(IllegalArgumentException.class, () -> builder.with("trail", List.of("wrong type")));
     }
 
     private static void verifyProperties() {
@@ -200,7 +236,7 @@ public final class ReflectionConformance {
             branch.getTrail().set(0, temporary);
             check(!cursor.isAddSupported() && cursor.hasNext(),
                     "Replacing the selection invalidates editing it while reading continues");
-            expectCursorRejection(ConcurrentModificationException.class, () -> cursor.set(null));
+            expectRejection(ConcurrentModificationException.class, () -> cursor.set(null));
 
             branch.getTrail().set(0, selected);
             branch.getTrail().set(1, updatedTail);
@@ -272,18 +308,18 @@ public final class ReflectionConformance {
         var trace = root.vmf().changes().addLocalListener(change -> events.add(change.propertyName()));
         try {
             cursor.set(first);
-            expectCursorRejection(IllegalArgumentException.class, () -> cursor.set(last));
-            expectCursorRejection(IllegalArgumentException.class, () -> cursor.add(last));
-            expectCursorRejection(NullPointerException.class, () -> cursor.set(null));
-            expectCursorRejection(NullPointerException.class, () -> cursor.add(null));
+            expectRejection(IllegalArgumentException.class, () -> cursor.set(last));
+            expectRejection(IllegalArgumentException.class, () -> cursor.add(last));
+            expectRejection(NullPointerException.class, () -> cursor.set(null));
+            expectRejection(NullPointerException.class, () -> cursor.add(null));
             check(events.isEmpty(), "Rejected edits and same-identity replacements do not publish set changes");
             cursor.set(replacement);
             cursor.add(inserted);
             cursor.add(secondInsertion);
-            expectCursorRejection(IllegalStateException.class, () -> cursor.set(first));
+            expectRejection(IllegalStateException.class, () -> cursor.set(first));
             check(cursor.next() == last && !cursor.hasNext() && !cursor.hasNext() && cursor.isAddSupported(),
                     "The cursor skips inserted set members and terminal lookahead retains its selection");
-            expectCursorRejection(UnsupportedOperationException.class, cursor::remove);
+            expectRejection(UnsupportedOperationException.class, cursor::remove);
             cursor.set(lastReplacement);
             var sequence = root.getFeatured().iterator();
             for (var expected : List.of(replacement, inserted, secondInsertion, lastReplacement)) {
@@ -296,7 +332,7 @@ public final class ReflectionConformance {
         }
     }
 
-    private static void expectCursorRejection(Class<? extends RuntimeException> type, Runnable edit) {
+    private static void expectRejection(Class<? extends RuntimeException> type, Runnable edit) {
         try {
             edit.run();
             throw new AssertionError("Expected " + type.getSimpleName());

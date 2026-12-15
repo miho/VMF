@@ -27,14 +27,12 @@ import eu.mihosoft.vmf.runtime.core.internal.InterfaceMetadata;
 import eu.mihosoft.vmf.runtime.core.internal.ReflectImpl;
 
 import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.TypeVariable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.logging.Logger;
 
 /**
  * Represents a type, e.g. {@code java.lang.Integer} or {@code your.pkg.ModelType}.
@@ -56,6 +54,7 @@ public final class Type {
     private final Class<?> modelClass;
 
     private List<Type> superTypes;
+    private Reflect declaration;
     private VObject prototype;
 
     private Type(boolean modelType, boolean listType, boolean interfaceOnly, String name, Class<?> modelClass, TypeDescriptor descriptor) {
@@ -195,6 +194,55 @@ public final class Type {
         return interfaceOnly;
     }
 
+    /**
+     * Whether this declaration denotes a concrete VMF model object. Scalar and collection
+     * property types and interface-only declarations cannot be constructed.
+     * @return true for a concrete mutable or immutable model declaration
+     */
+    public boolean canInstantiate() {
+        return modelType && !interfaceOnly && !listType && modelClass != null
+                && VObject.class.isAssignableFrom(modelClass) && !isInterfaceDeclaration(modelClass);
+    }
+
+    /**
+     * Creates a fresh object with the generated defaults and construction hooks.
+     * Mutable types use their native factory. Immutable types use an empty builder.
+     * @return a new instance of this type
+     * @throws IllegalStateException if this type is not constructible
+     */
+    public VObject newInstance() {
+        if (canInstantiate() && Immutable.class.isAssignableFrom(modelClass)) {
+            return newBuilder().build();
+        }
+        return invokeFactory("newInstance", VObject.class);
+    }
+
+    /**
+     * Creates a fresh generated builder. Use {@link Builder#with(String, Object)}
+     * for initialization by logical property name.
+     * @return a new builder for this type
+     * @throws IllegalStateException if this type is not constructible
+     */
+    public Builder newBuilder() {
+        return invokeFactory("newBuilder", Builder.class);
+    }
+
+    private <T> T invokeFactory(String method, Class<T> resultType) {
+        if (!canInstantiate()) {
+            throw new IllegalStateException("Cannot construct " + name + ": expected a concrete VMF model type");
+        }
+        try {
+            return resultType.cast(modelClass.getMethod(method).invoke(null));
+        } catch (InvocationTargetException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof RuntimeException) throw (RuntimeException) cause;
+            if (cause instanceof Error) throw (Error) cause;
+            throw new IllegalStateException("Failed to invoke " + name + "." + method + "()", cause);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Cannot invoke " + name + "." + method + "()", failure);
+        }
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
@@ -219,61 +267,34 @@ public final class Type {
      * Returns the reflection API of this type (static reflection only).
      * For generated interface-only types this exposes the effective declarations,
      * including inherited properties, without instantiating a concrete subtype.
-     * Type arguments are resolved in the context of this type.
+     * Type arguments are resolved in the context of this type. For concrete types the
+     * declaration is cached. Current models supply it without running a construction hook.
      * @return the reflection API of this type (static reflection only)
      * @throws IllegalStateException if an interface-only model was generated without static metadata
      */
     @SuppressWarnings("deprecation")
-    public Reflect reflect() {
+    public synchronized Reflect reflect() {
 
         if (interfaceOnly) {
             return new InterfaceReflection(this);
         }
+        if (declaration != null) return declaration;
+        if (!canInstantiate()) {
+            throw new IllegalStateException("Cannot reflect " + name + ": expected a VMF model declaration");
+        }
 
-        ReflectImpl reflect = (ReflectImpl) getPrototype().vmf().reflect();
-        reflect.setStaticOnly(true);
-        return reflect;
+        // Reading declarations must not run a model hook before the requested construction.
+        // Models generated before static metadata was available still need a prototype.
+        declaration = ReflectImpl.generatedDeclaration(modelClass).orElseGet(() -> {
+            ReflectImpl reflect = (ReflectImpl) getPrototype().vmf().reflect();
+            reflect.setStaticOnly(true);
+            return reflect;
+        });
+        return declaration;
     }
 
     private VObject getPrototype() {
-
-        if(interfaceOnly) {
-            throw new RuntimeException(
-                    "Cannot initialize prototype of interface-only type '"
-                            + modelClass.getTypeName()
-                            + "'. Instantiation failed."
-            );
-        }
-
-        if(!isModelType()) {
-            throw new RuntimeException(
-                    "Cannot initialize reflection API of type type '"
-                            + modelClass.getTypeName()
-                            + "'. Reflection failed."
-            );
-        }
-
-        if(prototype == null) {
-
-            try {
-
-                // call newBuilder().build() to create a new instance of the model type
-                // we don't use the newInstance() method here because some types don't have it
-                Method method = modelClass.getMethod("newBuilder");
-                Builder builder = (Builder) method.invoke(null);
-                prototype = builder.build();
-
-            } catch (NoSuchMethodException e) {
-                e.printStackTrace();
-            } catch (IllegalAccessException e) {
-                e.printStackTrace();
-            } catch (InvocationTargetException e) {
-                e.printStackTrace();
-            } catch (ClassCastException e) {
-                e.printStackTrace();
-            }
-        }
-
+        if (prototype == null) prototype = newBuilder().build();
         return prototype;
     }
 

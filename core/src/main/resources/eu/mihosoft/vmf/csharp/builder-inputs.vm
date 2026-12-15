@@ -1,0 +1,10 @@
+        object global::Mihosoft.Vmf.Runtime.IModelBuilder.Build() => Build();
+
+        global::Mihosoft.Vmf.Runtime.IModelBuilder global::Mihosoft.Vmf.Runtime.IModelBuilder.With(string property, object? value) =>
+            property switch
+            {
+#foreach($input in $builderInputs)
+                ${input.logicalName} => With${input.name}(global::Mihosoft.Vmf.Runtime.IModelBuilder.Input<${input.inputType}>(property, value)),
+#end
+                _ => throw new global::System.ArgumentException($"No builder input for '{property}'.", nameof(property))
+            };

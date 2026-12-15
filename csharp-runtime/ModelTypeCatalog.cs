@@ -115,11 +115,23 @@ public sealed class ModelFieldMetadata
 /// <summary>A generated declaration that can be inspected without constructing a model instance.</summary>
 public sealed class ModelTypeMetadata
 {
+    private readonly Func<object>? create;
+    private readonly Func<IModelBuilder>? builder;
+
     public ModelTypeMetadata(string name, string wireName, Type runtimeType,
         bool interfaceOnly, bool immutable, IReadOnlyList<ModelTypeParameter> typeParameters,
         IReadOnlyList<ModelTypeUse> directSupertypes, IReadOnlyList<ModelFieldMetadata> properties,
         IReadOnlyList<ModelAnnotation> annotations)
+        : this(name, wireName, runtimeType, interfaceOnly, immutable, typeParameters,
+            directSupertypes, properties, annotations, null, null) { }
+
+    public ModelTypeMetadata(string name, string wireName, Type runtimeType,
+        bool interfaceOnly, bool immutable, IReadOnlyList<ModelTypeParameter> typeParameters,
+        IReadOnlyList<ModelTypeUse> directSupertypes, IReadOnlyList<ModelFieldMetadata> properties,
+        IReadOnlyList<ModelAnnotation> annotations, Func<object>? create, Func<IModelBuilder>? builder)
     {
+        this.create = create;
+        this.builder = builder;
         Name = name;
         WireName = wireName;
         RuntimeType = runtimeType;
@@ -144,6 +156,19 @@ public sealed class ModelTypeMetadata
     public IReadOnlyList<ModelAnnotation> Annotations { get; }
 
     public ModelFieldMetadata? FindProperty(string name) => Properties.FirstOrDefault(field => field.Name == name);
+
+    /// <summary>True for concrete, closed declarations generated with construction support.</summary>
+    public bool CanInstantiate => !IsInterfaceOnly && !RuntimeType.ContainsGenericParameters
+        && create is not null && builder is not null;
+
+    /// <summary>Creates an independent instance with the generated defaults and construction hooks.</summary>
+    public object NewInstance() => CanInstantiate ? create!() : throw CannotInstantiate();
+
+    /// <summary>Creates a fresh native builder with support for logical property names.</summary>
+    public IModelBuilder NewBuilder() => CanInstantiate ? builder!() : throw CannotInstantiate();
+
+    private InvalidOperationException CannotInstantiate() => new(
+        $"Cannot construct {Name}. A concrete, closed type generated with model factories is required.");
 }
 
 /// <summary>Static reflection over all generated model declarations, including open and interface-only types.</summary>

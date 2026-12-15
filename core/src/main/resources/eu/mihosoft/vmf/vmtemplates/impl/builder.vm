@@ -200,6 +200,37 @@ public static class Builder${VMF_IMPL_CLASS_EXT} implements ${type.typeName}.Bui
     return this;
   }
 
+  @Override
+  @SuppressWarnings("unchecked")
+  public ${type.typeName}.Builder with(java.lang.String property, java.lang.Object value) {
+    try {
+      switch (property) {
+#foreach($prop in $type.implementation.properties)
+#if((!$prop.containmentProperty || $prop.containmentInfo.containmentType != "CONTAINER") && ($type.immutable || !$prop.readOnly || $prop.collectionType || $prop.managedValues || $prop.mapType))
+        case "${prop.name}":
+#if($prop.managedValues)
+          return with${prop.nameWithUpperCase}((java.util.Collection<? extends ${prop.constrainedElementType}>) value);
+#elseif($prop.mapType)
+          return with${prop.nameWithUpperCase}((java.util.Map<${prop.mapKeyTypeName}, ${prop.mapValueTypeName}>) value);
+#elseif($prop.referenceSet)
+          return with${prop.nameWithUpperCase}((java.lang.Iterable<? extends ${prop.elementTypeName}>) value);
+#elseif($prop.collectionType)
+          return with${prop.nameWithUpperCase}(${VMFPKG}.internal.BuilderInputs.list(value, ${prop.elementTypeName}.class));
+#else
+#if($prop.propType == "PRIMITIVE")
+          if (value == null) throw new java.lang.IllegalArgumentException("Expected ${prop.typeName} for ${type.typeName}.${prop.name}");
+#end
+          return with${prop.nameWithUpperCase}((${prop.typeName}) value);
+#end
+#end
+#end
+        default: throw new java.lang.IllegalArgumentException("No builder input for ${type.typeName}." + property);
+      }
+    } catch (java.lang.ClassCastException ex) {
+      throw new java.lang.IllegalArgumentException("Invalid value for ${type.typeName}." + property, ex);
+    }
+  }
+
   public $type.typeName build() {
     ${type.implementation.typeName} result = new ${type.implementation.typeName}(#if(!$type.immutable && $type.hasReferenceDefaults())false#end);
 #foreach( $prop in ${type.implementation.properties} )

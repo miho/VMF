@@ -27,6 +27,7 @@ from .model_types import declare_supertypes, is_instance, is_subtype
 from .reflection import (
     AnnotationPairs,
     ModelAnnotation,
+    ModelBuilder,
     ModelProperty,
     ModelType,
     declare_model_type,
@@ -136,6 +137,7 @@ __all__ = [
     "ModelProperty",
     "ModelTraversalStrategy",
     "ModelType",
+    "ModelBuilder",
     "PropertyKind",
     "ReadOnlyList",
     "ReadOnlyMap",

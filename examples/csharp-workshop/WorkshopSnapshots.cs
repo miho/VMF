@@ -34,11 +34,11 @@ internal static class WorkshopSnapshots
 
     private static WorkshopSite CreateSite()
     {
-        var site = new WorkshopSite();
+        var catalog = ModelSnapshot.TypeCatalog;
         var left = new Workshop();
-        var right = new Workshop();
-        site.Workshops.Add(left);
-        site.Workshops.Add(right);
+        var right = (Workshop)catalog.TypeOf(left)!.NewInstance();
+        var site = (WorkshopSite)catalog.Find(typeof(WorkshopSite))!.NewBuilder()
+            .With("workshops", new[] { left, right }).Build();
         var shared = new Station { Name = "shared" };
         left.Stations.Add(new Station { Name = "left" });
         left.Stations.Add(shared);

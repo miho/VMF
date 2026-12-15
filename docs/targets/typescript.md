@@ -227,6 +227,9 @@ listeners and recordings started inside a listener are not specified.
 
 ## Reflection (F)
 
+`modelTypeOf(Station)` accepts the generated class directly. Use `canInstantiate`, `newInstance()`
+or `newBuilder().with("name", "a").build()` for [dynamic construction](../reflective-construction.md#typescript).
+
 `x.vmfType` returns `{ name, immutable, properties, annotations, property(name) }`; `properties` are in VMF
 property order (`F1`), each with `name` and `annotations` (`{ key, value }` pairs including user annotations `F2`
 and reserved `vmf:*` metadata `F3`, such as `vmf:type:id-property`, `vmf:property:id`, `vmf:wire:type`, `vmf:wire:name`,

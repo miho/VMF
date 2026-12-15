@@ -84,6 +84,7 @@ host value's codec.
 | Step | Meaning |
 |---|---|
 | `{"new": l, "type": T, "with": {p: v}}` | create (with initial values: builder or equivalent) |
+| `{"new": l, "type": T, "reflect": true}` / `{"new": l, "typeOf": x}` | create from the reflected declaration or the concrete type of an existing label. Adding `"with": {p: v}` selects the named builder (F4–F5). |
 | `{"set": path, "obj"/"value": x}` | set a property; `path` ending in `[i]` replaces a list element |
 | `{"add": path, "obj"/"value"/"objs"/"values": x}` | append one or several elements |
 | `{"insert": path, "at": i, "obj"/"value": x}` | insert at index |
@@ -184,14 +185,14 @@ installed codecs, and takes replacement behaviors from its `replacements`.
 
 | Target | Models generated | Scenarios passed | Known failures |
 |---|---|---|---|
-| Java | 25 of 25 | 262 of 262 (the 2 identity-equality scenarios do not apply) | none |
-| C# | 25 of 25 | 262 of 262 (the 2 identity-equality scenarios do not apply) | none |
-| TypeScript | 25 of 25 | 260 of 260 (the 4 equality-mode scenarios do not apply) | none |
-| Python | 25 of 25 | 262 of 262 (the 2 identity-equality scenarios do not apply) | none |
+| Java | 25 of 25 | 268 of 268 (the 2 identity-equality scenarios do not apply) | none |
+| C# | 25 of 25 | 268 of 268 (the 2 identity-equality scenarios do not apply) | none |
+| TypeScript | 25 of 25 | 266 of 266 (the 4 equality-mode scenarios do not apply) | none |
+| Python | 25 of 25 | 268 of 268 (the 2 identity-equality scenarios do not apply) | none |
 
 Each reader also runs 99 scenarios from its three peers, for 468 cross-language JSON reads in total.
 
-Every one of the 87 portable rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all
+Every one of the 89 portable rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all
 applicable targets. Paired Java and C# tests check the extended modules (`edits`, `reference-usages`, `typed-properties`, `incremental-queries`, `sync`, `xml`, `yaml`, `journal`).
 The contract lists the tests for each rule (`./gradlew :vmf:verifyCSharpConformance`).
 

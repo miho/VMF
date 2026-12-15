@@ -27,6 +27,20 @@ package eu.mihosoft.vmf.runtime.core;
  *
  */
 public interface Builder {
+    /**
+     * Sets an initial value through the generated builder using the exact logical
+     * property name. Use boxed scalars, model instances and the corresponding
+     * collection or map values, just as for the generated with-method.
+     * @param property logical model property name
+     * @param value initial value
+     * @return this builder
+     * @throws IllegalArgumentException for unknown or non-initializable properties
+     * @throws UnsupportedOperationException for older builders without named inputs
+     */
+    default Builder with(String property, Object value) {
+        throw new UnsupportedOperationException("Regenerate the model to initialize builder properties by name");
+    }
+
     default VObject build() {
         throw new UnsupportedOperationException("Cannot build interface-only type");
     }

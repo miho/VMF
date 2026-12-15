@@ -118,6 +118,10 @@ descriptors, factories and a try-with-resources session. See the [guide](../../e
 
 ## Reflection (F)
 
+Use `type.canInstantiate()`, `type.newInstance()` or `type.newBuilder().with("name", "a").build()`
+with a type selected from `x.vmf().reflect().allTypes()`. An object's `Reflect` also exposes both
+[construction methods](../reflective-construction.md#java).
+
 `x.vmf().reflect().properties()` lists the properties in VMF property order (`F1`); `x.vmf().reflect().annotations()`
 and `property.annotations()` return both user `@Annotation` pairs (`F2`) and reserved `vmf:*` metadata (`F3`, such as
 `vmf:type:id-property`, `vmf:property:id`, `vmf:wire:type`, `vmf:wire:name`, `vmf:wire:*:<format>`, `vmf:property:default`, `vmf:constraint:*`); `annotationByKey("vmf:...")`

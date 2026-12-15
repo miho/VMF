@@ -123,19 +123,20 @@ final class CSharpImmutableRenderModel {
         String fieldName = builderFieldName(type, property);
         String value = property.isCollection() ? copyCollection(property, "value") : "value";
         var nested = CSharpNestedBuilderRenderModel.render(source, property, name);
-        return Map.of("name", name, "field", fieldName, "type", constructorType(property),
-                "inputType", property.isCollection() ? collectionInputType(property)
-                        : propertyType(property),
-                "initializer", CSharpCapabilities.bindsExecutableDefault(property)
+        return Map.ofEntries(
+                Map.entry("name", name), Map.entry("logicalName", CSharpSnapshotRenderModel.literal(property.getName())),
+                Map.entry("field", fieldName), Map.entry("type", constructorType(property)),
+                Map.entry("inputType", property.isCollection() ? collectionInputType(property) : propertyType(property)),
+                Map.entry("initializer", CSharpCapabilities.bindsExecutableDefault(property)
                         || CSharpCapabilities.hasManagedCollectionDefault(property)
-                        ? " = " + CSharpExecutableDefaultRenderModel.accessor(name) + "()" : "",
-                "assignment", fieldName + " = " + value + ";",
-                "referenceDefault", CSharpCapabilities.hasReferenceSetDefault(property)
-                        ? CSharpReferenceDefaultRenderModel.cache(name) : "",
-                "append", property.isCollection() ? appendBuilderCollection(property, name, fieldName) : "",
-                "nested", nested,
-                "argument", nested.isEmpty() ? fieldName
-                        : nested.get("field") + " is null ? " + fieldName + " : " + nested.get("build"));
+                        ? " = " + CSharpExecutableDefaultRenderModel.accessor(name) + "()" : ""),
+                Map.entry("assignment", fieldName + " = " + value + ";"),
+                Map.entry("referenceDefault", CSharpCapabilities.hasReferenceSetDefault(property)
+                        ? CSharpReferenceDefaultRenderModel.cache(name) : ""),
+                Map.entry("append", property.isCollection() ? appendBuilderCollection(property, name, fieldName) : ""),
+                Map.entry("nested", nested),
+                Map.entry("argument", nested.isEmpty() ? fieldName
+                        : nested.get("field") + " is null ? " + fieldName + " : " + nested.get("build")));
     }
 
     private static String builderFieldName(Type type, Property property) {

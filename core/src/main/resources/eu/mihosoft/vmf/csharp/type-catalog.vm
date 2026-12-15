@@ -12,7 +12,7 @@
                     ${field},
 #end
                 },
-                annotations: ${type.annotations}),
+                annotations: ${type.annotations}${type.factories}),
 #end
         },
         UnwrapReadOnly);

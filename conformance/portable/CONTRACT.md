@@ -43,7 +43,7 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
   journals for the targets that offer them (Java and C#).
 - **Extended modeling (`edits`, `reference-usages`, `typed-properties`, `incremental-queries`, `sync`)** covers edit completion, incoming references, typed property access, live queries and local synchronization.
 - **Other optional and platform features** — Draft-07 JSON Schema generation, feature bundles, model patches, diff and
-  merge, builders, and native UI/platform notifiers (`INotifyPropertyChanged`, JavaBeans `PropertyChangeListener`) —
+  merge, builder-specific copy operations, and native UI/platform notifiers (`INotifyPropertyChanged`, JavaBeans `PropertyChangeListener`) —
   stay target-specific unless promoted to a contract module.
 
 ## Modules
@@ -54,7 +54,7 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
 | views | portable | modeling | V (read-only views, immutable types) | all four |
 | events | portable | modeling | E (change listeners, hierarchy delivery, reentrant edits) | all four |
 | history | portable | modeling | H (recording, undo, redo, causal recording order) | all four |
-| reflection | portable | modeling | F (property order, annotations) | all four |
+| reflection | portable | modeling | F (property order, annotations, construction) | all four |
 | equality-modes | portable | modeling | N1, N2 (the language's own equality follows `@VMFEquals` and `@VMFModel(equality = ...)`) | Java, C#, Python |
 | identity-equality | portable | modeling | N1, N3 (the language compares objects by identity only) | TypeScript |
 | validation | portable | modeling | L (declared multiplicities and value constraints) | all four |
@@ -237,6 +237,16 @@ exercise these rules independently of the timing checks.
   Synthesized keys other than
   `vmf:property:containment-info` and `vmf:property:reference-opposite` are emitted only when the corresponding
   declaration applies. See [Stable IDs and reflection](../../docs/stable-ids-and-reflection.md).
+- **F4** A reflected concrete type can create a fresh default instance. The type obtained from an object or
+  read-only view creates an independent object of the same concrete model type, without copying the source's
+  current values or view. Immutable results remain immutable. Inspecting the declaration does not run a
+  construction hook. Each new object uses the normal construction path (T2, B3). An interface-only
+  declaration rejects both direct creation and a request for a builder.
+- **F5** A fresh reflected builder accepts initial values by exact logical property name. It applies the
+  generated type's normal initialization rules (T3), including defaults for omitted inputs, explicit null
+  where allowed, collection semantics and opposites. Unknown names, including serialization aliases that
+  are not logical names, are rejected. Targets may use a native initializer for the build step.
+  See [creating models through reflection](../../docs/reflective-construction.md).
 
 ## Equality modes (optional)
 

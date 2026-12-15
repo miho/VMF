@@ -14,6 +14,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -98,9 +99,21 @@ class SnapshotWriterMetadataTest {
 
             var reflection = actual.reflect();
             assertSame(reflection, actual.reflect());
-            assertEquals(List.of("port-hook"), events(loader));
+            assertEquals(List.of(), events(loader), "Reading metadata must not create a hidden instance");
             assertThrows(RuntimeException.class,
                     () -> reflection.propertyByName("note").orElseThrow().getDefault());
+
+            var first = reflection.newInstance();
+            assertSame(actual, first.vmf().reflect().type());
+            assertEquals(List.of("port-hook"), events(loader));
+            var builder = reflection.newBuilder().with("note", "second");
+            assertEquals(List.of("port-hook"), events(loader));
+            var second = builder.build();
+            assertNotSame(first, second);
+            assertSame(actual, second.vmf().reflect().type());
+            assertEquals("second", second.vmf().reflect().propertyByName("note").orElseThrow().get());
+            assertSame(reflection, actual.reflect());
+            assertEquals(List.of("port-hook", "port-hook"), events(loader));
         }
     }
 

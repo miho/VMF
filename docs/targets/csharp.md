@@ -209,6 +209,10 @@ edit that triggered them.
 
 ## Reflection (F)
 
+For [dynamic construction](../reflective-construction.md#c), use `ModelSnapshot.TypeCatalog.TypeOf(x)`
+or `Find(typeof(Station))`. A concrete declaration exposes `CanInstantiate`, `NewInstance()` and
+`NewBuilder().With("name", "a").Build()`.
+
 `ModelSnapshot.Reflection.Reflect(x)` returns the reflection of an object: `Properties` in VMF property order (`F1`),
 each with `Name` and `Annotations`, and the type's `Annotations` — including both user `@Annotation` pairs (`F2`) and
 reserved `vmf:*` metadata (`F3`, such as `vmf:type:id-property`, `vmf:property:id`, `vmf:wire:type`, `vmf:wire:name`,

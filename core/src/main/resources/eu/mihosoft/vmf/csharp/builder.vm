@@ -1,7 +1,9 @@
     public ${type.builder.modifier}static Builder NewBuilder() => new();
 
-    public ${type.builder.modifier}sealed class Builder : global::Mihosoft.Vmf.Runtime.IModelBuilder<${type.builder.type}>
+    public ${type.builder.modifier}sealed class Builder : global::Mihosoft.Vmf.Runtime.IModelBuilder<${type.builder.type}>, global::Mihosoft.Vmf.Runtime.IModelBuilder
     {
+#set($builderInputs = $type.builder.properties)
+#parse("eu/mihosoft/vmf/csharp/builder-inputs.vm")
 #if(!$type.builder.copy.isEmpty() && $type.builder.copy.hasCollections)
         private bool __vmfAppendCollections = true;
 #end

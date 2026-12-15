@@ -17,6 +17,7 @@ import eu.mihosoft.vmf.jackson.VMFJsonSchemaGenerator;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 final class WorkshopSnapshots {
     private static final ObjectMapper MAPPER = new ObjectMapper().registerModule(
@@ -60,11 +61,10 @@ final class WorkshopSnapshots {
     }
 
     private static WorkshopSite workshopSite() {
-        var site = WorkshopSite.newInstance();
         var left = Workshop.newInstance();
-        var right = Workshop.newInstance();
-        site.getWorkshops().add(left);
-        site.getWorkshops().add(right);
+        var right = (Workshop) left.vmf().reflect().newInstance();
+        var site = (WorkshopSite) WorkshopSite.type().newBuilder()
+                .with("workshops", List.of(left, right)).build();
         var shared = station("shared");
         left.getStations().add(station("left"));
         left.getStations().add(shared);

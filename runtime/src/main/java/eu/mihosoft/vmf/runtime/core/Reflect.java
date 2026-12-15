@@ -109,6 +109,16 @@ public interface Reflect {
      */
     Type type();
 
+    /** @return a fresh default instance of the reflected type, independent of the reflected object */
+    default VObject newInstance() {
+        return type().newInstance();
+    }
+
+    /** @return a fresh builder for the reflected type, without copying any current property values */
+    default Builder newBuilder() {
+        return type().newBuilder();
+    }
+
     /**
      * Returns all types of this VMF model.
      * @return all types of this VMF model

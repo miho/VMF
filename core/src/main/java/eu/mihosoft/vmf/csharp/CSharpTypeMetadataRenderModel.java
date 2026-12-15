@@ -45,6 +45,10 @@ final class CSharpTypeMetadataRenderModel {
                 "name", literal(type.getQualifiedName()),
                 "wireName", literal(type.getWireTypeName()),
                 "runtimeType", runtime,
+                "factories", type.isInterfaceOnly() || arity != 0 ? "" :
+                        ", create: static () => " + (type.isImmutable()
+                                ? runtime + ".NewBuilder().Build()" : "new " + runtime + "()")
+                        + ", builder: static () => " + runtime + ".NewBuilder()",
                 "interfaceOnly", Boolean.toString(type.isInterfaceOnly()),
                 "immutable", Boolean.toString(type.isImmutable()),
                 "parameters", array("ModelTypeParameter", parameters),

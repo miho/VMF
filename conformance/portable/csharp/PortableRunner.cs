@@ -366,7 +366,8 @@ internal sealed class Execution(string model)
         switch (operation)
         {
             case "new":
-                Put(Json.Text(node["new"]), Create(Json.Text(node["type"]), node["with"]));
+                Put(Json.Text(node["new"]), Json.Bool(node["reflect"]) || node.ContainsKey("typeOf")
+                    ? CreateReflected(node) : Create(Json.Text(node["type"]), node["with"]));
                 break;
             case "set":
                 Set(Json.Text(node["set"]), node);
@@ -866,6 +867,18 @@ internal sealed class Execution(string model)
         }
         Type? view = FindModelType("IReadOnly" + name);
         return value is IImmutableModel && view is not null && IsInstanceOf(view, value);
+    }
+
+    private object CreateReflected(JsonObject node)
+    {
+        var catalog = (ModelTypeCatalog)ModelType("ModelSnapshot").GetProperty("TypeCatalog")!.GetValue(null)!;
+        var type = (node.ContainsKey("typeOf") ? catalog.TypeOf(Object(node["typeOf"])!)
+            : catalog.Find(ModelType(Json.Text(node["type"]))))
+            ?? throw new ScenarioFailure("Missing reflected type");
+        if (node["with"] is not JsonObject fields) return type.NewInstance();
+        var builder = type.NewBuilder();
+        foreach (var (name, value) in fields) builder.With(name, ToClr(value, typeof(object)));
+        return builder.Build();
     }
 
     private object Create(string type, JsonNode? with)

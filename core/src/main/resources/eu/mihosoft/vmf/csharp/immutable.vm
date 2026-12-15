@@ -79,8 +79,10 @@
 #end
     public ${type.immutableBuilder.modifier}static Builder NewBuilder() => new();
 
-    public ${type.immutableBuilder.modifier}sealed class Builder : global::Mihosoft.Vmf.Runtime.IModelBuilder<${type.name}>
+    public ${type.immutableBuilder.modifier}sealed class Builder : global::Mihosoft.Vmf.Runtime.IModelBuilder<${type.name}>, global::Mihosoft.Vmf.Runtime.IModelBuilder
     {
+#set($builderInputs = $type.immutableBuilder.fields)
+#parse("eu/mihosoft/vmf/csharp/builder-inputs.vm")
 #if($type.immutableBuilder.hasCollections)
         private bool __vmfAppendCollections = true;
 #end

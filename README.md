@@ -20,6 +20,7 @@ It generates/supports:
 - default values
 - containment
 - builder API
+- [creating models through reflection](docs/reflective-construction.md) in Java, C#, TypeScript and Python
 - equals() and hashCode()
 - deep and shallow cloning
 - [change notification and observer scopes](docs/observing-models.md)

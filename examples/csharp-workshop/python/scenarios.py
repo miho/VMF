@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from typing import Any, Callable
 
+from vmf_runtime import model_type_of
+
 from eu.mihosoft.vmf.example.workshops.model import (
     Catalog,
     ExternalInventory,
@@ -19,10 +21,11 @@ from eu.mihosoft.vmf.example.workshops.model import (
 
 
 def write_snapshots() -> dict[str, str]:
-    site = WorkshopSite()
-    left, right = Workshop(), Workshop()
-    site.workshops.add(left)
-    site.workshops.add(right)
+    left = Workshop()
+    right = model_type_of(left).new_instance()
+    assert isinstance(right, Workshop)
+    site = model_type_of(WorkshopSite).new_builder().with_value("workshops", [left, right]).build()
+    assert isinstance(site, WorkshopSite)
     shared = _station("shared")
     left.stations.add(_station("left"))
     left.stations.add(shared)

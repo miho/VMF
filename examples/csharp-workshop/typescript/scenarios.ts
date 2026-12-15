@@ -1,13 +1,13 @@
+import { modelTypeOf } from "@mihosoft/vmf-runtime";
 import {
     Catalog, ExternalInventory, Instrument, ModelSnapshot, Shelf, Station, Thermometer,
     Workshop, WorkshopSite,
 } from "./build/generated/eu/mihosoft/vmf/example/workshops/model.g.js";
 
 export function writeSnapshots() {
-    const site = new WorkshopSite();
-    const [left, right] = [new Workshop(), new Workshop()];
-    site.workshops.add(left);
-    site.workshops.add(right);
+    const left = new Workshop();
+    const right = modelTypeOf(Workshop).newInstance();
+    const site = modelTypeOf(WorkshopSite).newBuilder().with("workshops", [left, right]).build();
     const shared = station("shared");
     left.stations.add(station("left"));
     left.stations.add(shared);

@@ -363,7 +363,8 @@ public final class PortableRunner {
         void execute(String operation, JsonNode node) throws Exception {
             switch (operation) {
                 case "new":
-                    labels.put(node.get("new").asText(), create(node.get("type").asText(), node.get("with")));
+                    labels.put(node.get("new").asText(), node.path("reflect").asBoolean() || node.has("typeOf")
+                            ? createReflected(node) : create(node.get("type").asText(), node.get("with")));
                     break;
                 case "set":
                     set(node.get("set").asText(), node);
@@ -775,6 +776,18 @@ public final class PortableRunner {
 
         Class<?> modelClass(String type) throws ClassNotFoundException {
             return Class.forName(BASE_PACKAGE + model + "." + type);
+        }
+
+        Object createReflected(JsonNode node) throws Exception {
+            var type = node.has("typeOf")
+                    ? ((VObject) object(node.get("typeOf"))).vmf().reflect().type()
+                    : (eu.mihosoft.vmf.runtime.core.Type) modelClass(node.get("type").asText())
+                            .getMethod("type").invoke(null);
+            if (!node.has("with")) return type.reflect().newInstance();
+            var builder = type.newBuilder();
+            node.get("with").fields().forEachRemaining(field ->
+                    builder.with(field.getKey(), toJava(field.getValue(), Object.class)));
+            return builder.build();
         }
 
         Object create(String type, JsonNode with) throws Exception {

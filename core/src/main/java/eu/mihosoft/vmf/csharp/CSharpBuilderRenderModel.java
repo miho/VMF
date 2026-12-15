@@ -339,7 +339,8 @@ final class CSharpBuilderRenderModel {
         var nested = CSharpNestedBuilderRenderModel.render(source, property, name);
         String value = nested.isEmpty() ? field + ".Value" : nested.get("field") + " is null ? "
                 + field + ".Value : " + nested.get("build");
-        return Map.of("name", name, "field", field, "collection", false, "inputType", type,
+        return Map.of("name", name, "logicalName", CSharpSnapshotRenderModel.literal(property.getName()),
+                "field", field, "collection", false, "inputType", type,
                 "fieldType", "(bool Specified, " + type + " Value)",
                 "fieldInitializer", CSharpCapabilities.bindsExecutableDefault(property) ? " = (true, "
                         + CSharpExecutableDefaultRenderModel.accessor(name) + "())" : "",
@@ -388,6 +389,7 @@ final class CSharpBuilderRenderModel {
                     + nested.get("build") + "); else " + assignment;
         }
         return Map.ofEntries(Map.entry("name", name), Map.entry("field", field), Map.entry("collection", true),
+                Map.entry("logicalName", CSharpSnapshotRenderModel.literal(property.getName())),
                 Map.entry("inputType", inputType), Map.entry("importType", importType),
                 Map.entry("fieldType", fieldType + "?"), Map.entry("keyed", keyed),
                 Map.entry("orderedKeyed", keyed && property.isUnique()),

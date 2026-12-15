@@ -352,7 +352,18 @@ class Execution:
 
     def execute(self, op: str, node: dict[str, Any]) -> None:
         if op == "new":
-            self.labels[node["new"]] = self.create(node["type"], node.get("with"))
+            if node.get("reflect") or "typeOf" in node:
+                source = self.labels[node["typeOf"]] if "typeOf" in node else getattr(self.module, node["type"])
+                declaration = vmf.model_type_of(source)
+                if "with" in node:
+                    builder = declaration.new_builder()
+                    for name, value in node["with"].items():
+                        builder.with_value(name, self.convert_for(value, None))
+                    self.labels[node["new"]] = builder.build()
+                else:
+                    self.labels[node["new"]] = declaration.new_instance()
+            else:
+                self.labels[node["new"]] = self.create(node["type"], node.get("with"))
         elif op == "set":
             self.do_set(node["set"], node)
         elif op == "add":
