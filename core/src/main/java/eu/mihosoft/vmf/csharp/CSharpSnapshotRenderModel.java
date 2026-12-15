@@ -24,7 +24,7 @@
 package eu.mihosoft.vmf.csharp;
 
 import eu.mihosoft.vmf.core.codegen.CSharpCapabilities;
-import eu.mihosoft.vmf.core.VmfReflectionAnnotations;
+import eu.mihosoft.vmf.core.codegen.ProtobufMetadata;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.MetadataAnnotation;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.Property;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.Type;
@@ -139,12 +139,8 @@ final class CSharpSnapshotRenderModel {
     }
 
     private static void addWirePlan(List<String> initializers, List<MetadataAnnotation> annotations) {
-        annotations.stream().filter(a -> a.getKey().equals(VmfReflectionAnnotations.WIRE_TAG))
-                .findFirst().ifPresent(tag -> {
-                    var plan = annotations.stream().filter(a -> a.getKey().equals(VmfReflectionAnnotations.PROTOBUF))
-                            .findFirst().orElseThrow().getValue();
-                    initializers.add("Protobuf = new(" + Integer.parseInt(tag.getValue()) + ", " + literal(plan) + ")");
-                });
+        ProtobufMetadata.from(annotations).ifPresent(plan -> initializers.add(
+                "Protobuf = new(" + plan.number + ", " + literal(plan.signature) + ")"));
     }
 
     private static String formatWireNamesLiteral(Map<String, String> formatWireNames) {

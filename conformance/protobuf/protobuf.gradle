@@ -47,7 +47,17 @@ tasks.register('verifyProtobufSchemas', Exec) {
     }
 }
 tasks.named('verifyPortableContract') {
-    dependsOn 'verifyProtobufJava'
+    dependsOn 'verifyProtobufJava', 'verifyProtobufRegistries'
+}
+
+tasks.register('verifyProtobufRegistries', Exec) {
+    group = 'verification'
+    dependsOn 'compilePortableTypeScript', 'generatePortablePython'
+    environment 'PYTHONPATH', [rootProject.file('python-runtime/src'), new File(portable, 'build/generated/python')]
+            .collect { it.absolutePath }.join(File.pathSeparator)
+    environment 'PYTHONDONTWRITEBYTECODE', '1'
+    commandLine resolvePythonExecutable(), new File(pb, 'registries.py'), new File(portable, 'models'),
+            new File(portable, 'typescript/build/js/build/generated')
 }
 
 ['updateProtobufFixtures': 'update', 'verifyProtobufFixtures': 'verify'].each { name, mode ->

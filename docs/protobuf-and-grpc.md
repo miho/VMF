@@ -3,9 +3,9 @@
 This snapshot preview gives each participating VMF model package a proto3 schema.
 A C++ program can use ordinary generated messages and exchange the bytes of a
 declared root message. VMF still owns construction, containment, references and
-behavior. Service definitions and transport are separate. The [wire rules P1–P9](../conformance/portable/CONTRACT.md#protobuf-extended-draft)
-are a snapshot preview. Java and C# share the conformance fixtures.
-The [portable tests](../conformance/portable/scenarios/protobuf.json) cover shared
+behavior. Service definitions and transport are separate. Java and C# implement
+the [wire rules P1–P9](../conformance/portable/CONTRACT.md#protobuf-extended-preview).
+Their [portable tests](../conformance/portable/scenarios/protobuf.json) cover shared
 mutable and immutable identities, defaults and malformed data.
 
 ## Generate a schema
@@ -165,6 +165,11 @@ In the VMF checkout, `./gradlew :vmf:verifyProtobufSchemas` generates the portab
 schemas, compiles them together with a pinned protoc and checks independent
 wire fixtures. `./gradlew :vmf:updatePortableWireLocks` is the explicit
 maintenance task for the checked-in conformance models.
+
+TypeScript and Python snapshot registries also expose the locked type IDs, field
+numbers, wire signatures and enum tables through `ProtobufMetadata`. Run
+`./gradlew :vmf:verifyProtobufRegistries` to compare those entries with the locks.
+Binary readers and writers for these two targets are still pending.
 
 Run `./gradlew :vmf:verifyPortableContract` for the shared scenarios, byte
 fixtures, Java model tests and comparisons against Google's DynamicMessage.

@@ -24,6 +24,7 @@
 package eu.mihosoft.vmf.typescript;
 
 import eu.mihosoft.vmf.core.codegen.ResolvedModel;
+import eu.mihosoft.vmf.core.codegen.ProtobufMetadata;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.Property;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.Type;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.ValueType;
@@ -64,7 +65,18 @@ final class TypeScriptSnapshotRenderModel {
                 .map(property -> prepareProperty(source, type, property))
                 .collect(Collectors.toUnmodifiableList());
         return Map.of("name", source.typeName(type), "wireName", literal(type.getQualifiedName()),
+                "protobuf", protobuf(type.getAnnotations()),
                 "writeType", Boolean.toString(writeType), "properties", properties, "immutable", type.isImmutable());
+    }
+
+    private static String protobuf(List<ResolvedModel.MetadataAnnotation> annotations) {
+        return ProtobufMetadata.from(annotations).map(plan -> {
+            String table = plan.enumNumbers.isEmpty() ? "" : plan.enumNumbers.entrySet().stream()
+                    .map(e -> "[" + literal(e.getKey()) + "]: " + e.getValue())
+                    .collect(Collectors.joining(", ", ", enumNumbers: Object.freeze({", "})"));
+            return ", protobuf: Object.freeze({number: " + plan.number + ", signature: "
+                    + literal(plan.signature) + table + "})";
+        }).orElse("");
     }
 
     private static Map<String, String> prepareProperty(TypeScriptRenderModel source, Type type, Property property) {
@@ -99,7 +111,7 @@ final class TypeScriptSnapshotRenderModel {
         }
         String edit = property.getKind() == Property.Kind.MAP ? "put" : property.isCollection() ? "add" : "set";
         return Map.of("wireName", literal(property.getWireName("json")), "kind", propertyKind(property),
-                "data", data, "getter", "get: owner => " + member,
+                "data", data + protobuf(property.getAnnotations()), "getter", "get: owner => " + member,
                 "mutator", type.isImmutable() ? edit + ": vmf.rejectEdit"
                         : prepareMutator(source, property, member, valueType));
     }

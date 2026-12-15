@@ -39,8 +39,8 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
   depend on any wire format.
 - **Serialization (`json`)** specifies JSON as the universal cross-language interchange format that every target
   supports (reference-aware snapshots with `@vmf-id`/`@vmf-type`, plus plain external JSON).
-- **Extended serialization (`xml`, `yaml`, `journal`)** specifies XML and YAML snapshots and, as a preview, change
-  journals for the targets that offer them (Java and C#).
+- **Extended serialization (`xml`, `yaml`, `protobuf`, `journal`)** specifies XML and YAML snapshots.
+  Java and C# also offer Protobuf snapshots and change journals in preview.
 - **Extended modeling (`edits`, `reference-usages`, `typed-properties`, `incremental-queries`, `sync`)** covers edit completion, incoming references, typed property access, live queries and local synchronization.
 - **Other optional and platform features** — Draft-07 JSON Schema generation, feature bundles, model patches, diff and
   merge, builder-specific copy operations, and native UI/platform notifiers (`INotifyPropertyChanged`, JavaBeans `PropertyChangeListener`) —
@@ -70,7 +70,7 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
 | reference-usages | extended, preview | modeling | I (incoming references within a root) | Java, C# |
 | xml | extended | serialization | M (XML snapshot documents) | Java, C# |
 | yaml | extended | serialization | Y (YAML snapshot documents) | Java, C# |
-| protobuf | extended, draft | serialization | P (binary snapshots and schema evolution) | under qualification |
+| protobuf | extended, preview | serialization | P (binary snapshots and schema evolution) | Java, C# |
 | journal | extended, preview | serialization | D (change journals: recording, documents, replay) | Java, C# |
 
 "All four" are Java, C#, TypeScript and Python. Only `core` is required. A target claims the other modules it
@@ -238,7 +238,7 @@ exercise these rules independently of the timing checks.
   For a package with a wire lock, `vmf:wire:tag` records each concrete type ID and each
   serialized property's effective field number in that type. `vmf:wire:protobuf` records
   the type's direct or variant encoding and synthetic ID support, or the property's
-  wire signature, clear support and enum table. See [Protobuf](#protobuf-extended-draft).
+  wire signature, clear support and enum table. See [Protobuf](#protobuf-extended-preview).
   Other synthesized keys apart from
   `vmf:property:containment-info` and `vmf:property:reference-opposite` are emitted only when the corresponding
   declaration applies. See [Stable IDs and reflection](../../docs/stable-ids-and-reflection.md).
@@ -498,7 +498,7 @@ strategies, enter/exit visitors, and writable cursors: Java `VIterator`/`content
 ## Extended modules
 
 The modules below go beyond the minimum ([Portable and extended modules](#portable-and-extended-modules)). Java and
-C# claim the non-draft modules. For those without shared scenarios a table names, for every rule, the paired
+C# claim these modules. For those without shared scenarios a table names, for every rule, the paired
 tests that check it. Most pairs run in `./gradlew :vmf:verifyCSharpConformance`. A Java program and a C# test
 class use the same model declarations and check the same statements. For document exchanges each reads what the other wrote
 (`conformance/build/interchange`). Java tests under `jackson/` and `test-suite/` run in the Java build
@@ -651,11 +651,11 @@ See [finding incoming references](../../docs/reference-usages.md) for examples.
 |---|---|---|
 | I1–I3 | [`ReferenceUsageConformance`](../java/ReferenceUsageConformance.java) | [`ReferenceUsageTests`](../csharp/ReferenceUsageTests.cs) |
 
-## Protobuf (extended, draft)
+## Protobuf (extended, preview)
 
 The unit of exchange is a self-contained snapshot with a declared root type. The caller and
 reader agree on that type out of band. J1–J7, K11, K12 and X1–X5 govern the reconstructed
-graph. These rules remain draft until independent Java and C# implementations pass.
+graph. Java and C# exchange bytes in the [shared scenarios](scenarios/protobuf.json).
 
 - **P1** Commit one `vmf-wire.lock` with the declarations of each participating package.
   Tags belong to the concrete message, including flattened inherited properties. Type IDs
@@ -712,6 +712,8 @@ graph. These rules remain draft until independent Java and C# implementations pa
   Use shortest encodings and one packed block per packed field. Sets follow iteration
   order. Compare unordered sets semantically. Failed writes expose no partial document.
 
+Run `./gradlew :vmf:verifyPortableContract` for the two codecs and `:vmf:verifyProtobufCpp`
+for a [native consumer](../../docs/protobuf-and-grpc.md#verify-the-contract) using generated messages.
 Run `./gradlew :vmf:verifyProtobufSpike` for the [three handwritten schemas](../protobuf/spike)
 and byte fixtures. The pinned compiler reproduced explicit zero, false and empty string,
 signed and fixed widths, metadata tags, packed lists, an absent map value, a native map

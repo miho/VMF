@@ -43,6 +43,15 @@ EqualityMode = Literal["instance", "containment_and_external", "all"]
 
 
 @dataclass(frozen=True)
+class ProtobufMetadata:
+    """Locked type or field number and wire representation of a concrete message."""
+
+    number: int
+    signature: str
+    enum_numbers: tuple[tuple[str, int], ...] = ()
+
+
+@dataclass(frozen=True)
 class SnapshotProperty:
     wire_name: str
     kind: PropertyKind
@@ -64,6 +73,7 @@ class SnapshotProperty:
     opposite: str | None = None
     keyed_by_reference: bool = False
     ignored_for_equals: bool = False
+    protobuf: ProtobufMetadata | None = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +87,7 @@ class SnapshotType:
     create_with: Callable[[Mapping[str, Any]], object] | None = None
     id_property: SnapshotProperty | None = None
     equality: EqualityMode = "instance"
+    protobuf: ProtobufMetadata | None = None
 
 
 class SnapshotRegistry:
@@ -127,6 +138,7 @@ class SnapshotRegistry:
                 create_with=source.create_with,
                 id_property=id_prop,
                 equality=source.equality,
+                protobuf=source.protobuf,
             )
             self._types_by_name[registered.wire_name] = registered
             self._types_by_class[registered.runtime_type] = registered

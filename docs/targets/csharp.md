@@ -290,6 +290,7 @@ In addition to the portable contract, C# provides idiomatic .NET `INotifyPropert
 read-only views (reporting CLR property names for scalars, containment, inverse containers, and opposite references),
 object initializers and builders (`NewBuilder`, `ApplyFrom`/`ApplyTo`), Draft-07 JSON Schema generation, feature
 bundles, diff/merge/patches, `ModelValidator` custom rules, shallow copy, list `Sort`/`RemoveWhere`,
-`ModelSnapshot.TypeCatalog`, direct property/collection listeners, and `FormatSummary`/`ToString`. XML and YAML
-snapshots and the V1 preview change journals are extended contract modules (`xml`, `yaml`, `journal`) that C# claims.
+`ModelSnapshot.TypeCatalog`, direct property/collection listeners, and `FormatSummary`/`ToString`. C# supports
+the extended XML and YAML snapshot modules and V1 preview change journals.
+`SnapshotProtobuf` adds [Protobuf snapshots](../protobuf-and-grpc.md) in preview.
 See [conformance/TEST-AREAS.md](../../conformance/TEST-AREAS.md) for the recorded boundary.

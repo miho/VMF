@@ -17,7 +17,7 @@ class ModelSnapshot:
                     ),
 #end
                 ),
-                write_type=${type.writeType},
+                write_type=${type.writeType}${type.protobuf},
 #if($type.immutable)
                 immutable=True,
                 create_with=lambda values: ${type.name}(**values),

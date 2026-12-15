@@ -25,6 +25,7 @@ package eu.mihosoft.vmf.python;
 
 import eu.mihosoft.vmf.core.codegen.PythonCapabilities;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel;
+import eu.mihosoft.vmf.core.codegen.ProtobufMetadata;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.Property;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.Type;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.ValueType;
@@ -66,11 +67,22 @@ final class PythonSnapshotRenderModel {
                 .collect(Collectors.toUnmodifiableList());
         return Map.of(
                 "name", source.typeName(type),
+                "protobuf", protobuf(type.getAnnotations()),
                 "wireName", PythonNames.quoted(type.getQualifiedName()),
                 "writeType", writeType ? "True" : "False",
                 "properties", properties,
                 "immutable", type.isImmutable(),
                 "equality", PythonNames.quoted(PythonRenderModel.equalityModeName(type)));
+    }
+
+    private static String protobuf(List<ResolvedModel.MetadataAnnotation> annotations) {
+        return ProtobufMetadata.from(annotations).map(plan -> {
+            String table = plan.enumNumbers.isEmpty() ? "" : plan.enumNumbers.entrySet().stream()
+                    .map(e -> "(" + PythonNames.quoted(e.getKey()) + ", " + e.getValue() + ")")
+                    .collect(Collectors.joining(", ", ", (", ",)"));
+            return ", protobuf=vmf.ProtobufMetadata(" + plan.number + ", "
+                    + PythonNames.quoted(plan.signature) + table + ")";
+        }).orElse("");
     }
 
     private static Map<String, String> prepareProperty(PythonRenderModel source, Type type, Property property) {
@@ -107,7 +119,7 @@ final class PythonSnapshotRenderModel {
         return Map.of(
                 "wireName", PythonNames.quoted(property.getWireName("json")),
                 "kind", propertyKind(property),
-                "data", data.toString(),
+                "data", data + protobuf(property.getAnnotations()),
                 "getter", "get=lambda owner: owner." + member,
                 "mutator", type.isImmutable() ? edit + "=vmf.reject_edit" : prepareMutator(property, member));
     }

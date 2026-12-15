@@ -6,7 +6,15 @@ export const idField = "@vmf-id";
 
 export type ModelConstructor<T extends object> = abstract new (...args: never[]) => T;
 
+/** Locked type or field number and wire representation of a concrete message. */
+export interface ProtobufMetadata {
+    readonly number: number;
+    readonly signature: string;
+    readonly enumNumbers?: Readonly<Record<string, number>>;
+}
+
 interface SnapshotMember {
+    readonly protobuf?: ProtobufMetadata;
     readonly wireName: string;
     /** The model property name; defaults to the wire name. */
     readonly name?: string;
@@ -91,6 +99,7 @@ export type SnapshotProperty = SnapshotScalar | SnapshotScalarList | SnapshotSca
 
 /** The explicit native factory and wire properties of a closed, concrete model type. */
 export interface SnapshotType {
+    readonly protobuf?: ProtobufMetadata;
     readonly wireName: string;
     readonly runtimeType: ModelConstructor<object>;
     readonly create: () => object;

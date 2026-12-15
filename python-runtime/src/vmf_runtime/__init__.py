@@ -72,6 +72,7 @@ from .scalars import (
 )
 from .snapshot_json import ReferenceMode, SnapshotJson
 from .snapshot_registry import (
+    ProtobufMetadata,
     ID_FIELD,
     TYPE_FIELD,
     EqualityMode,
@@ -156,6 +157,7 @@ __all__ = [
     "ScalarType",
     "SnapshotJson",
     "SnapshotProperty",
+    "ProtobufMetadata",
     "SnapshotRegistry",
     "SnapshotType",
     "TYPE_FIELD",

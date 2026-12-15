@@ -197,5 +197,5 @@ ran, so what the hook set does not survive `newBuilder()...build()` (the contrac
 Java is the generator host (Gradle & Maven plugins, IntelliJ integration, `vmfedit`) and additionally offers
 Draft-07 JSON Schema generation, feature bundles, diff/merge/patches, `ModelValidator` application rules & reference
 following, shallow copy, list `sort`/`removeIf`, JavaBeans `PropertyChangeListener`, raw VCollections list listeners,
-and native transactions. XML and YAML snapshots and the V1 preview change journals are extended contract modules
-(`xml`, `yaml`, `journal`) that Java claims.
+and native transactions. Java supports the extended XML and YAML snapshot modules and V1 preview change journals.
+The standalone `vmf-protobuf` module adds [Protobuf snapshots](../protobuf-and-grpc.md) in preview.
