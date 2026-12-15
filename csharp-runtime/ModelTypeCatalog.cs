@@ -115,6 +115,7 @@ public sealed class ModelFieldMetadata
 /// <summary>A generated declaration that can be inspected without constructing a model instance.</summary>
 public sealed class ModelTypeMetadata
 {
+    private readonly Lazy<IReadOnlyList<ModelMethod>> methods;
     private readonly Func<object>? create;
     private readonly Func<IModelBuilder>? builder;
 
@@ -135,6 +136,7 @@ public sealed class ModelTypeMetadata
         Name = name;
         WireName = wireName;
         RuntimeType = runtimeType;
+        methods = new(() => ModelMethod.Discover(runtimeType));
         IsInterfaceOnly = interfaceOnly;
         IsImmutable = immutable;
         TypeParameters = Array.AsReadOnly(typeParameters.ToArray());
@@ -156,6 +158,16 @@ public sealed class ModelTypeMetadata
     public IReadOnlyList<ModelAnnotation> Annotations { get; }
 
     public ModelFieldMetadata? FindProperty(string name) => Properties.FirstOrDefault(field => field.Name == name);
+
+    /// <summary>Effective delegated operations in the model's logical naming convention.</summary>
+    public IReadOnlyList<ModelMethod> Methods => methods.Value;
+
+    /// <summary>Returns the unique operation, or null if absent. For overloads use the signature lookup.</summary>
+    public ModelMethod? FindMethod(string name) => Methods.SingleOrDefault(method => method.Name == name);
+
+    /// <summary>Find a signature by CLR parameter types. Use the array type for a params parameter.</summary>
+    public ModelMethod? FindMethod(string name, params Type[] parameters) =>
+        Methods.SingleOrDefault(method => method.Name == name && method.ArgumentTypes.SequenceEqual(parameters));
 
     /// <summary>True for concrete, closed declarations generated with construction support.</summary>
     public bool CanInstantiate => !IsInterfaceOnly && !RuntimeType.ContainsGenericParameters

@@ -989,6 +989,21 @@ final class PythonRenderModel {
         if (!lookups.isEmpty()) {
             declaration.append(", ").append(PythonNames.tupleLiteral(lookups));
         }
+        if (!type.getEffectiveMethods().isEmpty()) {
+            declaration.append(", methods=(");
+            for (var method : type.getEffectiveMethods()) {
+                var args = method.getParameters().stream().map(p -> PythonNames.quoted(
+                        p.isVarArg() ? behaviors.varArgElementType(p) : behaviors.parameterType(p)))
+                        .collect(Collectors.toList());
+                declaration.append("\n    (").append(PythonNames.quoted(method.getName())).append(", ")
+                        .append(PythonNames.quoted(PythonBehaviorRenderModel.classMethodName(type, method))).append(", ")
+                        .append(PythonNames.quoted(behaviors.resultType(method.getReturnType()))).append(", ")
+                        .append(PythonNames.tupleLiteral(args)).append(", ")
+                        .append(method.getParameters().stream().anyMatch(p -> p.isVarArg()) ? "True" : "False")
+                        .append("),");
+            }
+            declaration.append("\n)");
+        }
         return declaration.append(")").toString();
     }
 

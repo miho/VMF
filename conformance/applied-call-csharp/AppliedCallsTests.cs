@@ -22,12 +22,23 @@ public class AppliedCallsTests
         Assert.Same(entry, host.First(entries));
         Assert.Null(host.First(null));
         Assert.Equal(13, host.CountRows(shared, null, shared));
+        var type = ModelSnapshot.TypeCatalog.TypeOf(host)!;
+        var rows = type.FindMethod("countRows", typeof(int[][]))!;
+        Assert.True(rows.IsVarArgs);
+        Assert.Equal(13, rows.Invoke(host, shared, null, shared));
+        Assert.Equal(13, rows.Invoke(host, (object)new int[]?[] { shared, null, shared }));
+        Assert.Same(entry, type.FindMethod("first")!.Invoke(host, (object)entries));
     }
 
     [Fact]
     public void ClrAliasesPreserveDistinctReferenceAndNullableValueOverloads()
     {
         var host = new AliasCallHost();
+        var type = ModelSnapshot.TypeCatalog.TypeOf(host)!;
+        Assert.Throws<InvalidOperationException>(() => type.FindMethod("classify"));
+        Assert.Equal("text:report", type.FindMethod("classify", typeof(string))!.Invoke(host, "report"));
+        Assert.Equal("uri:null", type.FindMethod("classify", typeof(Uri))!.Invoke(host, (object?)null));
+        Assert.Throws<ArgumentException>(() => type.FindMethod("classifyNumber", typeof(int))!.Invoke(host, (object?)null));
         Assert.Equal("text:report", host.Classify("report"));
         Assert.Equal("uri:https://example.test/report", host.Classify(new Uri("https://example.test/report")));
         Assert.Equal("text:null", host.Classify((string?)null));
@@ -47,6 +58,16 @@ public class AppliedCallsTests
         var measurements = new Measurements { Reading = -0.0 };
         var root = new AppliedQuery("base");
         var reverse = new ReverseQuery("reverse");
+
+        var reflected = ModelSnapshot.TypeCatalog.TypeOf(reverse)!;
+        var forward = reflected.FindMethod("forward", typeof(Holder<SpecialEntry>))!;
+        Assert.Same(forward, reflected.FindMethod("forward"));
+        var collect = reflected.FindMethod("collect")!;
+        Assert.True(collect.IsVarArgs);
+        Assert.Equal(new Holder<SpecialEntry>?[] { other, null, holder },
+            Assert.IsType<Holder<SpecialEntry>?[]>(collect.Invoke(reverse, holder, null, other)));
+        Assert.Equal(typeof(Holder<SpecialEntry>), forward.ReturnType);
+        Assert.Same(holder, forward.Invoke(reverse, holder));
 
         Assert.Null(typeof(AppliedQuery).GetMethod("Forward"));
         Assert.Same(reverse, reverse.AsReadOnly());

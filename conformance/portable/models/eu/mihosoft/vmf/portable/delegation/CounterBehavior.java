@@ -31,8 +31,16 @@ public class CounterBehavior implements DelegatedBehavior<Counter> {
         return caller.getStart() + amount;
     }
 
+    public String label() {
+        return label("counter");
+    }
+
     public String label(String prefix) {
         return prefix + ":" + caller.getNote();
+    }
+
+    public String labelAt(java.util.List<String> labels, int[] order) {
+        return labels == null || order == null || order.length == 0 ? null : labels.get(order[0]);
     }
 
     public int sum(int... values) {

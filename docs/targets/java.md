@@ -118,6 +118,8 @@ descriptors, factories and a try-with-resources session. See the [guide](../../e
 
 ## Reflection (F)
 
+Use `object.vmf().reflect().methodByName("sum")` to look up a [delegated method](../reflective-methods.md#java) by logical name (F6–F7).
+
 Use `type.canInstantiate()`, `type.newInstance()` or `type.newBuilder().with("name", "a").build()`
 with a type selected from `x.vmf().reflect().allTypes()`. An object's `Reflect` also exposes both
 [construction methods](../reflective-construction.md#java).

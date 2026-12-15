@@ -2,6 +2,83 @@
   "model": "order",
   "scenarios": [
     {
+      "id": "reflected-methods-and-overloads",
+      "model": "delegation",
+      "requires": ["reflection", "behavior"],
+      "rules": ["F6", "F7", "B1"],
+      "steps": [
+        {"new": "c", "type": "Counter"},
+        {"methods": "c", "are": ["add", "calls", "hooksSince", "label", "label", "labelAt", "larger", "reset", "startSeenByHook", "sum"]},
+        {"call": "c.label", "reflect": true, "fails": true},
+        {"call": "c.label", "reflect": true, "arity": 0, "result": "counter:hooked"},
+        {"call": "c.label", "reflect": true, "arity": 1, "args": ["x"], "result": "x:hooked"},
+        {"call": "c.label", "reflect": true, "arity": 0, "args": ["x"], "fails": true},
+        {"call": "c.hooksSince", "result": 0}
+      ]
+    },
+    {
+      "id": "reflected-list-and-ordinary-array-arguments",
+      "model": "delegation",
+      "requires": ["reflection", "behavior"],
+      "rules": ["F6", "F7", "B1"],
+      "steps": [
+        {"new": "c", "type": "Counter"},
+        {"call": "c.labelAt", "reflect": true, "args": [["a", null, "c"], [2, 0]], "result": "c"},
+        {"call": "c.labelAt", "reflect": true, "args": [["a", null, "c"], [1]], "result": null},
+        {"call": "c.labelAt", "reflect": true, "args": [[], []], "result": null},
+        {"call": "c.labelAt", "reflect": true, "args": [null, null], "result": null},
+        {"call": "c.labelAt", "reflect": true, "args": [["a"], 0, 1], "fails": true}
+      ]
+    },
+    {
+      "id": "reflected-call-arguments-and-replacement",
+      "model": "delegation",
+      "requires": ["reflection", "behavior"],
+      "rules": ["F7", "B1", "B4"],
+      "steps": [
+        {"new": "a", "type": "Counter"},
+        {"new": "b", "type": "Counter", "with": {"start": 10}},
+        {"call": "a.sum", "reflect": true, "result": 0},
+        {"call": "a.sum", "reflect": true, "args": [2, 3, 5], "result": 10},
+        {"call": "a.larger", "reflect": true, "args": [{"obj": "b"}], "resultObj": "b"},
+        {"call": "a.larger", "reflect": true, "args": [null], "resultObj": "a"},
+        {"replaceBehavior": "a", "with": "AlternativeCounter"},
+        {"call": "a.sum", "reflect": true, "args": [2, 3, 5], "result": 3},
+        {"call": "b.sum", "reflect": true, "args": [2, 3, 5], "result": 10},
+        {"call": "a.reset", "reflect": true, "result": null},
+        {"check": "a.start", "value": -1}
+      ]
+    },
+    {
+      "id": "reflected-inherited-and-rebound-methods",
+      "model": "delegation",
+      "requires": ["reflection", "behavior"],
+      "rules": ["F6", "F7", "B5"],
+      "steps": [
+        {"new": "s", "type": "Square", "with": {"name": "a"}},
+        {"new": "t", "type": "Tile", "with": {"name": "b"}},
+        {"methods": "s", "are": ["describe"]},
+        {"methods": "t", "are": ["describe"]},
+        {"call": "s.describe", "reflect": true, "result": "shape a"},
+        {"call": "t.describe", "reflect": true, "result": "tile b"}
+      ]
+    },
+    {
+      "id": "reflected-methods-on-a-view-are-metadata-only",
+      "model": "delegation",
+      "requires": ["reflection", "behavior", "views"],
+      "rules": ["F6", "F7", "V1"],
+      "steps": [
+        {"new": "c", "type": "Counter"},
+        {"readOnly": "c", "as": "view"},
+        {"methods": "view", "are": ["add", "calls", "hooksSince", "label", "label", "labelAt", "larger", "reset", "startSeenByHook", "sum"]},
+        {"call": "view.reset", "reflect": true, "fails": true},
+        {"call": "view.add", "reflect": true, "args": [5], "fails": true},
+        {"check": "c.start", "value": 5},
+        {"call": "c.calls", "result": 0}
+      ]
+    },
+    {
       "id": "reflected-construction-runs-each-hook-once",
       "model": "delegation",
       "requires": ["reflection", "behavior"],

@@ -92,6 +92,27 @@ final class BehaviorConformance {
     private static MutableGauge exercise() {
         var defaulted = MutableGauge.newInstance();
         var gauge = MutableGauge.newBuilder().withBase(13).build();
+        var metadata = MutableGauge.type().reflect();
+        check(metadata.methodsByName("adjust").size() == 2 && metadata.methodByName("getBase").isEmpty()
+                && metadata.methodByName("onMutableGaugeInstantiated").isEmpty(), "Only model operations are visible");
+        var unbound = metadata.method("adjust", int.class).orElseThrow();
+        check(!unbound.canInvoke(), "Static method discovery has no receiver");
+        try {
+            unbound.invoke(2);
+            throw new AssertionError("Static metadata invoked a delegate");
+        } catch (IllegalStateException expected) { }
+        var reflect = gauge.vmf().reflect();
+        try {
+            reflect.methodByName("adjust");
+            throw new AssertionError("Ambiguous operation selected");
+        } catch (IllegalArgumentException expected) { }
+        var primitive = reflect.method("adjust", int.class).orElseThrow();
+        var boxed = reflect.method("adjust", Integer.class).orElseThrow();
+        check(primitive.invoke(2).equals(15) && boxed.invoke(2).equals(11)
+                && boxed.invoke((Object) null) == null, "Reflected overloads follow the declared parameter types");
+        check(reflect.method("adjust", String.class).isEmpty(), "Unknown signature");
+        check(!gauge.asReadOnly().vmf().reflect().method("adjust", int.class).orElseThrow().canInvoke(),
+                "A view cannot invoke a mutating behavior");
         check(GaugeBehavior.HOOK_BASES.equals(List.of(0, 0)) && defaulted.getBase() == 8
                 && gauge.getBase() == 13 && "ready".equals(gauge.getState()),
                 "Class hook runs before declaration defaults and supplied builder values");
@@ -110,7 +131,9 @@ final class BehaviorConformance {
                 && GaugeDiagnostics.instances == 1, "Separate method calls reuse the delegate with its typed owner");
 
         var override = new LiveOverride();
-        gauge.vmf().behavior().set(override);
+        reflect.behavior().set(override);
+        check(reflect.behavior().get() == override && primitive.invoke(2).equals(200)
+                && boxed.invoke((Object) null).equals(99), "Already resolved operations use the current behavior");
         check(override.owner == gauge && gauge.adjust(2) == 200 && gauge.adjust((Integer) null) == 99
                 && "runtime".equals(gauge.diagnose(true)) && defaulted.adjust(2) == 10,
                 "A concrete per-instance replacement covers all callable methods without changing other instances");

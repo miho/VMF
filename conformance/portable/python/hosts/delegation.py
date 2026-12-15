@@ -29,11 +29,14 @@ class DefaultCounter:
         self._calls += 1
         return caller.start + amount
 
-    def label(self, caller: Any, prefix: str | None) -> str:
+    def label(self, caller: Any, prefix: str | None = "counter") -> str:
         return f"{prefix}:{caller.note}"
 
     def sum(self, _caller: Any, values: Sequence[int] | None) -> int:
         return sum(values) if values is not None else 0
+
+    def label_at(self, caller: Any, labels: Sequence[str | None] | None, order: Sequence[int] | None) -> str | None:
+        return labels[order[0]] if labels is not None and order else None
 
     def larger(self, caller: Any, other: Any) -> Any:
         return other if other is not None and other.start > caller.start else caller
@@ -60,11 +63,14 @@ class AlternativeCounter:
     def add(self, _caller: Any, amount: int) -> int:
         return 100 * amount
 
-    def label(self, caller: Any, prefix: str | None) -> str:
+    def label(self, caller: Any, prefix: str | None = "counter") -> str:
         return f"{prefix}@{caller.start}"
 
     def sum(self, _caller: Any, values: Sequence[int] | None) -> int:
         return len(values) if values is not None else 0
+
+    def label_at(self, caller: Any, labels: Sequence[str | None] | None, order: Sequence[int] | None) -> str | None:
+        return "alternate"
 
     def larger(self, caller: Any, _other: Any) -> Any:
         return caller

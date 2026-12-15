@@ -17,8 +17,18 @@ public class AlternativeCounter implements Counter.Behavior {
     }
 
     @Override
+    public String label() {
+        return label("counter");
+    }
+
+    @Override
     public String label(String prefix) {
         return prefix + "@" + caller.getStart();
+    }
+
+    @Override
+    public String labelAt(java.util.List<String> labels, int[] order) {
+        return "alternate";
     }
 
     @Override

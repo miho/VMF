@@ -15,7 +15,7 @@ const NOT_APPLICABLE = new Map([
 ]);
 const OPERATIONS = ["new", "set", "add", "insert", "remove", "clear", "check", "let", "equal", "notEqual",
     "nativeEqual", "nativeNotEqual", "same", "notSame", "copy", "readOnly", "instanceOf", "notInstanceOf",
-    "listen", "unlisten", "events", "record", "recorded", "undoAll", "redoAll", "properties", "annotations", "vmfAnnotation", "write",
+    "listen", "unlisten", "events", "record", "recorded", "undoAll", "redoAll", "properties", "methods", "annotations", "vmfAnnotation", "write",
     "read", "document", "calls", "validate", "put", "putAll", "removeKey", "find", "call", "replaceBehavior",
     "traverse", "visit", "openCursor", "cursorNext", "cursorReplace", "cursorInsert", "cursorRejectReadOnly"];
 const generated = join(dirname(fileURLToPath(import.meta.url)), "build", "js", "build", "generated", "eu", "mihosoft",
@@ -723,6 +723,11 @@ class Execution {
             case "validate":
                 this.checkIssues(node.validate, node.issues);
                 break;
+            case "methods": {
+                const names = this.reflect(node.methods).methods.map(m => m.name).sort();
+                if (JSON.stringify(names) !== JSON.stringify(node.are)) throw new ScenarioFailure(`found methods ${names}`);
+                break;
+            }
             case "call":
                 this.call(node.call, node);
                 break;
@@ -1140,10 +1145,13 @@ class Execution {
     /** Calls a delegated method with the scenario's arguments and checks its result. */
     call(path, node) {
         const [owner, name] = this.owner(path);
-        if (typeof owner?.[name] !== "function") {
+        if (!node.reflect && typeof owner?.[name] !== "function") {
             throw new ScenarioFailure(`${path} is not a method`);
         }
-        const result = owner[name](...(node.args ?? []).map(value => this.convert(value, undefined)));
+        const args = (node.args ?? []).map(value => this.convert(value, undefined));
+        const operation = node.reflect && vmf.modelTypeOf(owner).method(name, node.arity);
+        if (node.reflect && !operation) throw new ScenarioFailure(`Missing method ${path}`);
+        const result = operation ? operation.invoke(owner, ...args) : owner[name](...args);
         if (has(node, "result") && !sameScalar(result ?? null, node.result)) {
             throw new ScenarioFailure(`${path}: expected ${JSON.stringify(node.result, bigintJson)}, returned ${this.render(result)}`);
         }

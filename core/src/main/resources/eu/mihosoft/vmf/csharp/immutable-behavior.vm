@@ -18,6 +18,7 @@
         ?? throw new global::System.InvalidOperationException("The immutable default behavior factory returned null.");
 #foreach($method in $binding.methods)
 
+    [global::Mihosoft.Vmf.Runtime.ModelOperation("${method.logicalName}")]
 #if(!$method.objectOverride.isEmpty())
     public override ${method.returnType} ${method.name}(${method.parameters}) =>
         ${binding.getter}().${method.name}(${method.arguments});

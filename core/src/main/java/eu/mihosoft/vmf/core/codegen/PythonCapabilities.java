@@ -347,7 +347,8 @@ public final class PythonCapabilities {
         while (type.getKind() == CallableType.Kind.ARRAY && type.getElementType().getKind() == CallableType.Kind.ARRAY) {
             type = type.getElementType();
         }
-        return type.getKind() == CallableType.Kind.VALUE ? isCallableResult(model, type) : isCallableType(model, type);
+        return type.getKind() == CallableType.Kind.VALUE || type.getKind() == CallableType.Kind.LIST
+                ? isCallableResult(model, type) : isCallableType(model, type);
     }
 
     private static boolean isCallableType(ResolvedModel model, CallableType type) {

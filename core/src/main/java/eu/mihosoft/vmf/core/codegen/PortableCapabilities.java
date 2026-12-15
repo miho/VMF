@@ -472,7 +472,8 @@ public final class PortableCapabilities {
         while (type.getKind() == CallableType.Kind.ARRAY && type.getElementType().getKind() == CallableType.Kind.ARRAY) {
             type = type.getElementType();
         }
-        return type.getKind() == CallableType.Kind.VALUE ? isCallableResult(model, owner, type) : isCallableType(model, owner, type);
+        return type.getKind() == CallableType.Kind.VALUE || type.getKind() == CallableType.Kind.LIST
+                ? isCallableResult(model, owner, type) : isCallableType(model, owner, type);
     }
 
     private static boolean isCallableType(ResolvedModel model, Type owner, CallableType type) {

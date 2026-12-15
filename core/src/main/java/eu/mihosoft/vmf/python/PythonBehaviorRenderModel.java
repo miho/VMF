@@ -356,11 +356,11 @@ final class PythonBehaviorRenderModel {
         return PythonNames.parameterName(parameter.getName(), "parameter " + parameter.getName());
     }
 
-    private String parameterType(CallableParameter parameter) {
+    String parameterType(CallableParameter parameter) {
         return type(parameter.getType(), true);
     }
 
-    private String varArgElementType(CallableParameter parameter) {
+    String varArgElementType(CallableParameter parameter) {
         return type(parameter.getType().getElementType(), true);
     }
 

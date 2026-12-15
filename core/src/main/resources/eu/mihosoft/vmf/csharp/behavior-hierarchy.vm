@@ -113,10 +113,14 @@
 #end
 #foreach($method in $type.hierarchicalBehavior.localMethods)
 #if($method.publicForward)
+    [global::Mihosoft.Vmf.Runtime.ModelOperation("${method.logicalName}")]
     public ${method.forwardModifier}${method.returnType} ${method.name}(${method.parameters}) => ${method.bodyName}(${method.parameterArguments});
 
 #end
 #if($method.emitBody)
+#if($method.access == "public")
+    [global::Mihosoft.Vmf.Runtime.ModelOperation("${method.logicalName}")]
+#end
     ${method.access} ${method.modifier}${method.returnType} ${method.bodyName}(${method.parameters})
     {
         if (BehaviorOverride is { } replacement)

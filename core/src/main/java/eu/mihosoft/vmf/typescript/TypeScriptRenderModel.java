@@ -777,8 +777,21 @@ final class TypeScriptRenderModel {
         List<String> lookups = type.getEffectiveProperties().stream()
                 .map(property -> lookupName(type, property)).flatMap(Optional::stream)
                 .map(TypeScriptRenderModel::quoted).collect(Collectors.toList());
-        if (!lookups.isEmpty()) {
+        if (!lookups.isEmpty() || !type.getEffectiveMethods().isEmpty()) {
             declaration.append(", [").append(String.join(", ", lookups)).append("]");
+        }
+        if (!type.getEffectiveMethods().isEmpty()) {
+            declaration.append(", [");
+            for (var method : type.getEffectiveMethods()) {
+                var args = method.getParameters().stream().map(p -> quoted(
+                        p.isVarArg() ? behaviors.varArgType(p) : behaviors.parameterType(p)))
+                        .collect(Collectors.joining(", ", "[", "]"));
+                declaration.append("\n    [").append(quoted(method.getName())).append(", ")
+                        .append(quoted(behaviors.resultType(method.getReturnType()))).append(", ")
+                        .append(args).append(", ")
+                        .append(method.getParameters().stream().anyMatch(p -> p.isVarArg())).append("],");
+            }
+            declaration.append("\n]");
         }
         return declaration.append(");").toString();
     }

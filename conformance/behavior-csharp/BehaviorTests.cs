@@ -13,6 +13,14 @@ public class BehaviorTests
     {
         var gauge = MutableGauge.NewBuilder().WithBase(13).Build();
         var independent = new MutableGauge();
+        var type = ModelSnapshot.TypeCatalog.TypeOf(gauge)!;
+        var primitive = type.FindMethod("adjust", typeof(int))!;
+        var boxed = type.FindMethod("adjust", typeof(int?))!;
+        Assert.Equal(15, primitive.Invoke(gauge, 2));
+        Assert.Equal(11, boxed.Invoke(gauge, 2));
+        Assert.Null(type.FindMethod("getBase"));
+        Assert.Null(type.FindMethod("onMutableGaugeInstantiated"));
+        Assert.Throws<ArgumentException>(() => primitive.Invoke(gauge.AsReadOnly(), 2));
         var updates = new List<object?>();
         using var listener = gauge.VmfChanges.AddPropertyListener("state", change => updates.Add(change.NewValue));
         gauge.Submit("submitted");
@@ -20,6 +28,8 @@ public class BehaviorTests
 
         var replacement = new LiveBehavior();
         gauge.ReplaceBehavior(replacement);
+        Assert.Equal(200, primitive.Invoke(gauge, 2));
+        Assert.Equal(99, boxed.Invoke(gauge, (object?)null));
         Assert.Same(replacement, gauge.BehaviorOverride);
         Assert.Equal(200, gauge.Adjust(2));
         Assert.Equal(99, gauge.Adjust((int?)null));

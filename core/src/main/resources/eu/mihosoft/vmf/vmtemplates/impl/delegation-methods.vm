@@ -30,6 +30,9 @@
 ## // ONE_FOR_EACH_TYPE:   ${type.implementation.delegationsOneForEachType.size()}
 #foreach( $delegate in ${type.implementation.methodDelegations})
 #if(!$delegate.exclusivelyForInterfaceOnlyTypes)## not interface-only
+#if($type.immutable && $delegate.instanceMethod)
+  @${VMFPKG}.ModelMethod.Declaration
+#end
   $delegate.methodDeclaration {
 
 #if(!${type.immutable})## if mutable

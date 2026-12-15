@@ -227,6 +227,8 @@ listeners and recordings started inside a listener are not specified.
 
 ## Reflection (F)
 
+Use `modelTypeOf(value).method("sum")` to look up a [delegated method](../reflective-methods.md#typescript) by logical name (F6–F7).
+
 `modelTypeOf(Station)` accepts the generated class directly. Use `canInstantiate`, `newInstance()`
 or `newBuilder().with("name", "a").build()` for [dynamic construction](../reflective-construction.md#typescript).
 

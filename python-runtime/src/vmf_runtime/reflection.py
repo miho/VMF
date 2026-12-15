@@ -1,4 +1,4 @@
-"""Reflection metadata and construction of VMF models (Rules F1-F5)."""
+"""Reflection metadata, construction and delegated calls on VMF models."""
 
 from __future__ import annotations
 
@@ -28,6 +28,29 @@ class ModelProperty:
 
 
 @dataclass(frozen=True)
+class ModelMethod:
+    """A generated operation. The final type of a variadic signature describes one item."""
+
+    name: str
+    member_name: str
+    return_type: str
+    argument_types: tuple[str, ...]
+    is_var_args: bool
+    _owner: type = field(repr=False)
+
+    def accepts_arity(self, count: int) -> bool:
+        return count >= len(self.argument_types) - 1 if self.is_var_args else count == len(self.argument_types)
+
+    def invoke(self, receiver: object, *args: object) -> object:
+        """Call the generated method on a model object, respecting current behavior overrides."""
+        if _unwrap(receiver) is not receiver or not isinstance(receiver, self._owner):
+            raise TypeError(f"Expected a {self._owner.__name__} model object for {self.name}")
+        if not self.accepts_arity(len(args)):
+            raise TypeError(f"Invalid argument count for {self.name}")
+        return getattr(receiver, self.member_name)(*args)
+
+
+@dataclass(frozen=True)
 class ModelType:
     """Reflection metadata of a model type."""
 
@@ -36,6 +59,7 @@ class ModelType:
     properties: tuple[ModelProperty, ...]
     annotations: tuple[ModelAnnotation, ...]
     _factory: type | None = field(default=None, repr=False, compare=False)
+    methods: tuple[ModelMethod, ...] = ()
 
     @property
     def can_instantiate(self) -> bool:
@@ -60,6 +84,13 @@ class ModelType:
             if prop.name == name:
                 return prop
         return None
+
+    def method(self, name: str, arity: int | None = None) -> ModelMethod | None:
+        """Select one logical method, specifying the number of arguments for overloads."""
+        matches = [m for m in self.methods if m.name == name and (arity is None or m.accepts_arity(arity))]
+        if len(matches) > 1:
+            raise ValueError(f"Overloaded method {self.name}.{name}: specify arity")
+        return matches[0] if matches else None
 
     def annotation_values(self, key: str) -> tuple[str, ...]:
         return tuple(a.value for a in self.annotations if a.key == key)
@@ -98,6 +129,7 @@ def declare_model_type(
     annotations: AnnotationPairs,
     properties: Sequence[tuple[str, str, AnnotationPairs]],
     key_lookups: Sequence[str] = (),
+    methods: Sequence[tuple[str, str, str, tuple[str, ...], bool]] = (),
 ) -> None:
     """Internal: registers reflection metadata for a generated model class."""
     prop_list = tuple(
@@ -115,6 +147,7 @@ def declare_model_type(
         properties=prop_list,
         annotations=type_annotations,
         _factory=None if any(a.key == "vmf:type:interface-only" for a in type_annotations) else cls,
+        methods=tuple(ModelMethod(*method, cls) for method in methods),
     )
     _declared[cls] = model_type
     _lookups[id(model_type)] = tuple(key_lookups)

@@ -296,7 +296,7 @@ public final class PortableRunner {
                 "let", "equal", "notEqual", "nativeEqual", "nativeNotEqual", "same", "notSame", "copy", "readOnly",
                 "instanceOf", "notInstanceOf", "listen", "unlisten", "events", "record", "recorded", "undoAll",
                 "redoAll", "properties", "annotations", "vmfAnnotation", "write", "read", "document", "calls", "validate", "put",
-                "putAll", "removeKey", "find", "call", "replaceBehavior",
+                "putAll", "removeKey", "find", "methods", "call", "replaceBehavior",
                 "traverse", "visit", "openCursor", "cursorNext", "cursorReplace", "cursorInsert",
                 "cursorRejectReadOnly");
 
@@ -541,6 +541,12 @@ public final class PortableRunner {
                 case "validate":
                     checkIssues(node.get("validate").asText(), node.get("issues"));
                     break;
+                case "methods": {
+                    var entries = vobject(resolve(node.get("methods").asText())).vmf().reflect().methods();
+                    var actual = entries.stream().map(m -> m.getName()).sorted().collect(Collectors.toList());
+                    if (!JSON.valueToTree(actual).equals(node.get("are"))) throw new ScenarioFailure("found methods " + actual);
+                    break;
+                }
                 case "call":
                     call(node.get("call").asText(), node);
                     break;
@@ -1162,6 +1168,26 @@ public final class PortableRunner {
             Object[] owner = owner(path);
             Object target = owner[0];
             JsonNode args = node.path("args");
+            if (node.path("reflect").asBoolean()) {
+                var reflect = vobject(target).vmf().reflect();
+                String name = (String) owner[1];
+                var operation = node.has("arity") ? reflect.methodsByName(name).stream()
+                        .filter(m -> m.getArgumentTypes().size() == node.get("arity").asInt())
+                        .reduce((a, b) -> { throw new ScenarioFailure("ambiguous arity for " + path); }).orElseThrow()
+                        : reflect.methodByName(name).orElseThrow();
+                var values = new ArrayList<Object>();
+                var types = operation.getArgumentTypes();
+                for (JsonNode value : args) {
+                    if (value.isArray() && values.size() < types.size()) {
+                        var parameter = JSON.getTypeFactory().constructType(types.get(values.size()));
+                        values.add(JSON.convertValue(value, parameter));
+                    } else {
+                        values.add(toJava(value, Object.class));
+                    }
+                }
+                checkCallResult(path, node, operation.invokeArguments(values));
+                return;
+            }
             Method method = null;
             for (Method candidate : modelInterface(target).getMethods()) {
                 int count = candidate.getParameterCount();
@@ -1187,7 +1213,10 @@ public final class PortableRunner {
                     arguments[i] = toJava(args.get(i), types[i]);
                 }
             }
-            Object result = method.invoke(target, arguments);
+            checkCallResult(path, node, method.invoke(target, arguments));
+        }
+
+        void checkCallResult(String path, JsonNode node, Object result) {
             if (node.has("result") && !sameScalar(result, node.get("result"))) {
                 throw new ScenarioFailure(path + ": expected " + node.get("result") + ", returned " + render(result));
             }
@@ -1200,7 +1229,7 @@ public final class PortableRunner {
         @SuppressWarnings({"unchecked", "rawtypes"})
         void replaceBehavior(String path, String name) throws Exception {
             Object behavior = Class.forName(BASE_PACKAGE + model + "." + name).getConstructor().newInstance();
-            vobject(resolve(path)).vmf().behavior().set((eu.mihosoft.vmf.runtime.core.DelegatedBehavior) behavior);
+            vobject(resolve(path)).vmf().reflect().behavior().set((eu.mihosoft.vmf.runtime.core.DelegatedBehavior) behavior);
         }
 
         static Class<?> javaType(String name) {

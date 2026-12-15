@@ -75,6 +75,44 @@ public interface Reflect {
      */
     List<Property> properties();
 
+    /** @return the effective delegated methods, including inherited operations */
+    @SuppressWarnings("deprecation")
+    default List<ModelMethod> methods() {
+        return ModelMethod.methods(ReflectImpl.methodOwner(this, type().javaClass()), ReflectImpl.methodReceiver(this));
+    }
+
+    /** @param name exact logical name
+     *  @return all overloads of this name */
+    default List<ModelMethod> methodsByName(String name) {
+        return methods().stream().filter(m -> m.getName().equals(name)).collect(Collectors.toUnmodifiableList());
+    }
+
+    /** @param name exact logical name
+     *  @return the unique matching method, or empty when absent
+     *  @throws IllegalArgumentException if the name is overloaded */
+    default Optional<ModelMethod> methodByName(String name) {
+        var matches = methodsByName(name);
+        if (matches.size() > 1) throw new IllegalArgumentException("Overloaded method " + name + ": specify parameter types");
+        return matches.stream().findFirst();
+    }
+
+    /** @param name exact logical name
+     *  @param parameters erased parameter classes, using the array class for varargs
+     *  @return the method matching the given signature, or empty */
+    default Optional<ModelMethod> method(String name, Class<?>... parameters) {
+        return methodsByName(name).stream().filter(m -> m.matches(parameters)).findFirst();
+    }
+
+    /** @param <T> model type
+     *  @return the same per-object behavior binding as {@link VMF#behavior()}
+     *  @throws IllegalStateException for type metadata, immutable values and read-only views */
+    @SuppressWarnings("deprecation")
+    default <T extends VObject> Behavior<T> behavior() {
+        var receiver = ReflectImpl.methodReceiver(this);
+        if (!(receiver instanceof Mutable)) throw new IllegalStateException("Expected a mutable model object");
+        return receiver.vmf().behavior();
+    }
+
     /**
      * Returns a snapshot of property names, declared types and annotations, in reflection order.
      * The list and its entries are immutable and detached from the model object.

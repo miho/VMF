@@ -19,12 +19,19 @@ interface Counter {
     @DelegateTo(className = "eu.mihosoft.vmf.portable.delegation.CounterBehavior")
     int add(int amount);
 
+    @DelegateTo(className = "eu.mihosoft.vmf.portable.delegation.CounterBehavior")
+    String label();
+
     /** prefix + ":" + note */
     @DelegateTo(className = "eu.mihosoft.vmf.portable.delegation.CounterBehavior")
     String label(String prefix);
 
     @DelegateTo(className = "eu.mihosoft.vmf.portable.delegation.CounterBehavior")
     int sum(int... values);
+
+    /** A closed Java list and an ordinary array are two separate arguments. */
+    @DelegateTo(className = "eu.mihosoft.vmf.portable.delegation.CounterBehavior")
+    String labelAt(java.util.List<String> labels, int[] order);
 
     /** The counter with the larger start, this one if equal. */
     @DelegateTo(className = "eu.mihosoft.vmf.portable.delegation.CounterBehavior")

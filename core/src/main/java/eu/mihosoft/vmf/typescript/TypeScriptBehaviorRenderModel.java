@@ -348,11 +348,11 @@ final class TypeScriptBehaviorRenderModel {
     }
 
     /** A parameter type; arrays are read-only for the method. */
-    private String parameterType(CallableParameter parameter) {
+    String parameterType(CallableParameter parameter) {
         return type(parameter.getType(), true);
     }
 
-    private String varArgType(CallableParameter parameter) {
+    String varArgType(CallableParameter parameter) {
         return element(type(parameter.getType().getElementType(), true)) + "[]";
     }
 

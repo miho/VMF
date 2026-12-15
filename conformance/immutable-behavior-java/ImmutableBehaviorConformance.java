@@ -45,6 +45,9 @@ public final class ImmutableBehaviorConformance {
         check(!MetricTrait.class.isInstance(trait) && ReadOnlyMetricTrait.class.isInstance(trait),
                 "An immutable trait implementation uses the read-only Java interface");
 
+        var declarations = MethodValue.type().reflect().methodsByName("render");
+        check(declarations.size() == 2 && declarations.stream().noneMatch(m -> m.canInvoke())
+                && methodBindings == 0, "Inspecting immutable operations leaves delegates lazy");
         var implementation = (MethodValueImpl) first;
         check("!alpha".equals(implementation.render("!")) && "alp".equals(implementation.render(3))
                 && implementation.sum(2, 3, 5) == 10 && implementation.calls() == 2 && methodBindings == 1,
@@ -53,6 +56,8 @@ public final class ImmutableBehaviorConformance {
                 "Each value constructs its own binding");
         check(first.asReadOnly() == first && first.clone() == first
                 && ((MethodValueImpl) first.asReadOnly()).calls() == 2, "Immutable aliases retain their binding");
+        check(first.vmf().reflect().method("render", String.class).orElseThrow().invoke("?").equals("?alpha")
+                && implementation.calls() == 3 && methodBindings == 2, "Reflective calls reuse the immutable binding");
 
         check(((HookValueImpl) hooked).score(3) == 7 && hookBindings == 1 && hooks == 0,
                 "An immutable class-level binding supplies methods");

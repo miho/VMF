@@ -30,9 +30,22 @@ export interface ModelType<T extends object = object> {
     /** Stage initial values by exact logical property name. */
     newBuilder(): ModelBuilder<T>;
     readonly properties: readonly ModelProperty[];
+    readonly methods: readonly ModelMethod<T>[];
+    /** Select one operation by logical name and, for overloads, argument count. */
+    method(name: string, arity?: number): ModelMethod<T> | undefined;
     readonly annotations: readonly ModelAnnotation[];
     property(name: string): ModelProperty | undefined;
     annotationValues(key: string): readonly string[];
+}
+
+/** A generated instance method. Type names use the target's generated signatures. */
+export interface ModelMethod<T extends object = object> {
+    readonly name: string;
+    readonly returnType: string;
+    readonly argumentTypes: readonly string[];
+    readonly isVarArgs: boolean;
+    acceptsArity(count: number): boolean;
+    invoke(receiver: T, ...args: unknown[]): unknown;
 }
 
 export interface ModelBuilder<T extends object = object> {
@@ -56,7 +69,8 @@ let unwrap: (value: object) => object = value => value;
  */
 export function declareModelType(type: AnyClass, name: string, immutable: boolean, annotations: AnnotationPairs,
                                  properties: readonly (readonly [string, AnnotationPairs])[],
-                                 keyLookups: readonly string[] = []): void {
+                                 keyLookups: readonly string[] = [],
+                                 methods: readonly (readonly [string, string, readonly string[], boolean])[] = []): void {
     const propertyList = Object.freeze(properties.map(([propertyName, pairs]) => {
         const propertyAnnotations = annotationList(pairs);
         return Object.freeze({
@@ -66,6 +80,21 @@ export function declareModelType(type: AnyClass, name: string, immutable: boolea
         });
     }));
     const typeAnnotations = annotationList(annotations);
+    const methodList = Object.freeze(methods.map(([methodName, returnType, parameters, isVarArgs]) => {
+        const argumentTypes = Object.freeze([...parameters]);
+        const acceptsArity = (count: number) => isVarArgs
+            ? count >= argumentTypes.length - 1 : count === argumentTypes.length;
+        return Object.freeze({
+            name: methodName, returnType, argumentTypes, isVarArgs, acceptsArity,
+            invoke(receiver: object, ...args: unknown[]): unknown {
+                if (unwrap(receiver) !== receiver || !(receiver instanceof type)) {
+                    throw new TypeError(`Expected a ${name} model object for ${methodName}`);
+                }
+                if (!acceptsArity(args.length)) throw new TypeError(`Invalid argument count for ${methodName}`);
+                return Reflect.apply(Reflect.get(receiver, methodName), receiver, args);
+            },
+        });
+    }));
     const interfaceOnly = annotations.some(([key]) => key === "vmf:type:interface-only");
     function requireConcrete(): void {
         if (interfaceOnly) throw new TypeError(`Cannot construct ${name}: expected a concrete VMF model type.`);
@@ -112,6 +141,13 @@ export function declareModelType(type: AnyClass, name: string, immutable: boolea
             };
         },
         properties: propertyList,
+        methods: methodList,
+        method(methodName: string, arity?: number) {
+            const matches = methodList.filter(m => m.name === methodName
+                && (arity === undefined || m.acceptsArity(arity)));
+            if (matches.length > 1) throw new TypeError(`Overloaded method ${name}.${methodName}: specify arity`);
+            return matches[0];
+        },
         annotations: typeAnnotations,
         property: (propertyName: string) => propertyList.find(property => property.name === propertyName),
         annotationValues: (key: string) => valuesOf(typeAnnotations, key),

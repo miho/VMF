@@ -109,12 +109,11 @@ public class DelegationInfo {
         List<String> paramTypes = new ArrayList<>(m.getParameters().length);
         List<String> paramNames = new ArrayList<>(m.getParameters().length);
 
-        boolean delegated = !m.getName().startsWith("get") && !m.getName().startsWith("is");
         Parameter[] parameters = m.getParameters();
         for (int i = 0; i < parameters.length; i++) {
             Parameter p = parameters[i];
             boolean vararg = m.isVarArgs() && i == parameters.length - 1;
-            paramTypes.add(TypeUtil.getTypeAsString(model, p.getType(), delegated, vararg));
+            paramTypes.add(TypeUtil.callableType(model, p.getParameterizedType(), vararg));
             paramNames.add(p.getName());
         }
 
@@ -159,6 +158,11 @@ public class DelegationInfo {
 
     /** Source method, when this binding is attached to a method declaration. */
     public Method getSourceMethod() { return sourceMethod; }
+
+    /** Only generated instance operations participate in method reflection. */
+    public boolean isInstanceMethod() {
+        return sourceMethod != null && !java.lang.reflect.Modifier.isStatic(sourceMethod.getModifiers());
+    }
 
     public List<String> getParamTypes() {
         return paramTypes;

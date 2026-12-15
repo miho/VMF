@@ -78,6 +78,23 @@ public class ReflectImpl implements Reflect {
         this.staticOnly = staticOnly;
     }
 
+    /** Immutable Java interfaces expose data only. Their operations live on the generated implementation. */
+    public static Class<?> methodOwner(Reflect reflect, Class<?> api) {
+        if (reflect instanceof ReflectImpl) {
+            var value = ((ReflectImpl) reflect).model;
+            if (value instanceof eu.mihosoft.vmf.runtime.core.Immutable) return value.getClass();
+        }
+        return api;
+    }
+
+    /** Static reflection and read-only views expose declarations only. Never unwrap a view here. */
+    public static VObject methodReceiver(Reflect reflect) {
+        if (!(reflect instanceof ReflectImpl)) return null;
+        var source = (ReflectImpl) reflect;
+        return source.staticOnly || source.model instanceof eu.mihosoft.vmf.runtime.core.ReadOnly
+                ? null : source.model;
+    }
+
     @Override
     public List<Annotation> annotations() {
         if (annotations == null) {

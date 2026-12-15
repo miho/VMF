@@ -25,12 +25,16 @@ class DefaultCounter implements CounterBehavior {
         return caller.start + amount;
     }
 
-    label(caller: Counter, prefix: string | null): string | null {
+    label(caller: Counter, prefix: string | null = "counter"): string | null {
         return `${prefix}:${caller.note}`;
     }
 
     sum(_caller: Counter, values: readonly number[] | null): number {
         return (values ?? []).reduce((total, value) => total + value, 0);
+    }
+
+    labelAt(_caller: Counter, labels: readonly (string | null)[] | null, order: readonly number[] | null): string | null {
+        return order?.length ? labels?.[order[0]!] ?? null : null;
     }
 
     larger(caller: Counter, other: Counter | null): Counter | null {
@@ -64,12 +68,16 @@ class AlternativeCounter implements CounterBehavior {
         return 100 * amount;
     }
 
-    label(caller: Counter, prefix: string | null): string | null {
+    label(caller: Counter, prefix: string | null = "counter"): string | null {
         return `${prefix}@${caller.start}`;
     }
 
     sum(_caller: Counter, values: readonly number[] | null): number {
         return values?.length ?? 0;
+    }
+
+    labelAt(_caller: Counter, _labels: readonly (string | null)[] | null, _order: readonly number[] | null): string {
+        return "alternate";
     }
 
     larger(caller: Counter): Counter | null {

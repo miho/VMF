@@ -209,6 +209,8 @@ edit that triggered them.
 
 ## Reflection (F)
 
+Use `ModelSnapshot.TypeCatalog.TypeOf(value)!.FindMethod("sum")` to look up a [delegated method](../reflective-methods.md#c) by logical name (F6–F7).
+
 For [dynamic construction](../reflective-construction.md#c), use `ModelSnapshot.TypeCatalog.TypeOf(x)`
 or `Find(typeof(Station))`. A concrete declaration exposes `CanInstantiate`, `NewInstance()` and
 `NewBuilder().With("name", "a").Build()`.

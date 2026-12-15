@@ -20,7 +20,7 @@ export { SnapshotJson } from "./snapshot-json.js";
 export type { ReferenceMode } from "./snapshot-json.js";
 export { declareSupertypes, isInstance } from "./model-types.js";
 export { declareModelType, modelTypeOf } from "./reflection.js";
-export type { AnnotationPairs, ModelAnnotation, ModelBuilder, ModelProperty, ModelType } from "./reflection.js";
+export type { AnnotationPairs, ModelAnnotation, ModelBuilder, ModelMethod, ModelProperty, ModelType } from "./reflection.js";
 export {
     isReadOnlyView, readOnly, ReadOnlyList, ReadOnlyMap, ReadOnlyModelChanges, ReadOnlySet, ReadOnlyView, rejectEdit,
     unwrapReadOnly,

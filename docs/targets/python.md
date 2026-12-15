@@ -212,6 +212,8 @@ the starting state (H4).
 
 ## Reflection (F)
 
+Use `model_type_of(value).method("sum")` to look up a [delegated method](../reflective-methods.md#python) by logical name (F6–F7).
+
 `model_type_of(Station)` accepts the generated class directly. Use `can_instantiate`, `new_instance()`
 or `new_builder().with_value("name", "a").build()` for [dynamic construction](../reflective-construction.md#python).
 

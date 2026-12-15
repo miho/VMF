@@ -64,6 +64,7 @@ OPERATIONS = (
     "undoAll",
     "redoAll",
     "properties",
+    "methods",
     "annotations",
     "vmfAnnotation",
     "write",
@@ -477,6 +478,10 @@ class Execution:
                 )
         elif op == "validate":
             self.check_issues(node["validate"], node["issues"])
+        elif op == "methods":
+            names = sorted(m.name for m in self.reflect(node["methods"]).methods)
+            if names != node["are"]:
+                raise ScenarioFailure(f"found methods {names}")
         elif op == "call":
             self.do_call(node["call"], node)
         elif op == "replaceBehavior":
@@ -858,12 +863,18 @@ class Execution:
 
     def do_call(self, path: str, node: dict[str, Any]) -> None:
         owner, name, _ = self.split_owner(path)
-        py_name = "__str__" if name == "toString" else py_member(name)
-        fn = getattr(owner, py_name, None)
-        if not callable(fn):
-            raise ScenarioFailure(f"{path} is not a method")
         args = [self.convert(v, None) for v in node.get("args", ())]
-        result = fn(*args)
+        if node.get("reflect"):
+            method = vmf.model_type_of(owner).method(name, node.get("arity"))
+            if method is None:
+                raise ScenarioFailure(f"Missing method {path}")
+            result = method.invoke(owner, *args)
+        else:
+            py_name = "__str__" if name == "toString" else py_member(name)
+            fn = getattr(owner, py_name, None)
+            if not callable(fn):
+                raise ScenarioFailure(f"{path} is not a method")
+            result = fn(*args)
         if "result" in node and not same_scalar(result, node["result"]):
             raise ScenarioFailure(f"{path}: expected {json.dumps(node['result'])}, returned {self.render(result)}")
         if "resultObj" in node and result is not self.resolve_obj(node["resultObj"]):

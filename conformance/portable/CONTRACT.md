@@ -54,7 +54,7 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
 | views | portable | modeling | V (read-only views, immutable types) | all four |
 | events | portable | modeling | E (change listeners, hierarchy delivery, reentrant edits) | all four |
 | history | portable | modeling | H (recording, undo, redo, causal recording order) | all four |
-| reflection | portable | modeling | F (property order, annotations, construction) | all four |
+| reflection | portable | modeling | F (property order, annotations, construction, delegated methods) | all four |
 | equality-modes | portable | modeling | N1, N2 (the language's own equality follows `@VMFEquals` and `@VMFModel(equality = ...)`) | Java, C#, Python |
 | identity-equality | portable | modeling | N1, N3 (the language compares objects by identity only) | TypeScript |
 | validation | portable | modeling | L (declared multiplicities and value constraints) | all four |
@@ -247,6 +247,16 @@ exercise these rules independently of the timing checks.
   where allowed, collection semantics and opposites. Unknown names, including serialization aliases that
   are not logical names, are rejected. Targets may use a native initializer for the build step.
   See [creating models through reflection](../../docs/reflective-construction.md).
+- **F6** A target supporting reflection and behavior exposes the effective delegated instance methods
+  by logical name. Signatures retain the return type, ordered argument types and whether the last
+  parameter takes variable arguments. Include inherited operations and distinct overloads. Exclude
+  construction hooks, accessors, compiler bridges and runtime helpers. An ambiguous name alone
+  cannot select an overload. A read-only view exposes the same declarations as its source.
+- **F7** Invoking a selected operation follows the generated method's dispatch, including inherited
+  bindings and the current per-object replacement (B1, B4, B5). A method call needs a compatible
+  model instance. Reject read-only views of mutable objects and incorrect argument counts before
+  calling a behavior. An ordinary array occupies one argument. Only a variadic tail can take extra
+  arguments. See [calling delegated methods](../../docs/reflective-methods.md).
 
 ## Equality modes (optional)
 

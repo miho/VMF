@@ -33,6 +33,9 @@
 #end## is documented   
    * <p><b>Note:</b> The default behavior of this method is defined by '{@link ${delegate.fullTypeName}}'.</p>
    */
+#if($delegate.instanceMethod)
+  @${VMFPKG}.ModelMethod.Declaration
+#end
   $delegate.methodDeclaration;
 #end## #if($delegate.methodName != "clone")
 #end## for each delegate

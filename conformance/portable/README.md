@@ -113,6 +113,8 @@ host value's codec.
 | `{"read": d or {"json": ...}, "type": T, "as": l, "plain": true?}` | read a written or a literal document |
 | `{"document": d, "is": json}` | compare a written document; key order is ignored, numbers compare by value |
 | `{"validate": path, "issues": [{"code": c, "path": p}]}` | validate an object and compare its issues, code and JSON pointer, in reported order (L) |
+| `{"methods": x, "are": [name]}` | check effective logical method names in sorted order, including one entry for each overload (F6) |
+| `{"call": path, "reflect": true, "args": [v], "result": v}` | invoke through VMF reflection (F7). Supply `"arity": n` to select one of the model's distinct argument counts |
 | `{"call": path, "args": [v], "result": v}` | call a delegated method (B); optional `"resultObj": label`; the last arguments fill a variable-argument parameter |
 | `{"replaceBehavior": path, "with": name}` | replace an object's behavior with the host's behavior of that name (B4) |
 | `{"traverse": path, "strategy": s, "objs": [labels], "readOnly": true?}` | traverse `path` under `"containmentTree"`, `"uniqueNode"`, or `"uniqueProperty"` and check exact object order (G1, G2) |
@@ -175,7 +177,7 @@ How the runners reach the generated code (for users, the [language mappings](../
 
 Host code: Java finds enums, value types and delegation classes on the classpath and converts external values
 with Jackson; `replaceBehavior` instantiates the named class of the model's package and calls
-`vmf().behavior().set(...)`. C# implements the generated partial methods (`CreateExternalValueCodecs`,
+`vmf().reflect().behavior().set(...)`. C# implements the generated partial methods (`CreateExternalValueCodecs`,
 `CreateDefault<Property>`, `CreateDefaultBehavior`) in `csharp/Hosts` and replaces behaviors with
 `ReplaceBehavior(new Vmf.Portable.Hosts.<name>())`. The TypeScript runner calls the generated
 `installModelBindings` with the `bindings` that `hosts/<model>.ts` exports, converts external values with the
@@ -185,14 +187,14 @@ installed codecs, and takes replacement behaviors from its `replacements`.
 
 | Target | Models generated | Scenarios passed | Known failures |
 |---|---|---|---|
-| Java | 25 of 25 | 268 of 268 (the 2 identity-equality scenarios do not apply) | none |
-| C# | 25 of 25 | 268 of 268 (the 2 identity-equality scenarios do not apply) | none |
-| TypeScript | 25 of 25 | 266 of 266 (the 4 equality-mode scenarios do not apply) | none |
-| Python | 25 of 25 | 268 of 268 (the 2 identity-equality scenarios do not apply) | none |
+| Java | 25 of 25 | 273 of 273 (the 2 identity-equality scenarios do not apply) | none |
+| C# | 25 of 25 | 273 of 273 (the 2 identity-equality scenarios do not apply) | none |
+| TypeScript | 25 of 25 | 271 of 271 (the 4 equality-mode scenarios do not apply) | none |
+| Python | 25 of 25 | 273 of 273 (the 2 identity-equality scenarios do not apply) | none |
 
 Each reader also runs 99 scenarios from its three peers, for 468 cross-language JSON reads in total.
 
-Every one of the 89 portable rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all
+Every one of the 91 portable rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all
 applicable targets. Paired Java and C# tests check the extended modules (`edits`, `reference-usages`, `typed-properties`, `incremental-queries`, `sync`, `xml`, `yaml`, `journal`).
 The contract lists the tests for each rule (`./gradlew :vmf:verifyCSharpConformance`).
 

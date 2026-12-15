@@ -114,7 +114,7 @@ final class CSharpBehaviorRenderModel {
             arguments.add(localName);
         }
         String parameterArguments = String.join(", ", arguments);
-        return Map.of("name", name, "returnType", typeName(owner, method.getReturnType()),
+        return Map.of("name", name, "logicalName", method.getName(), "returnType", typeName(owner, method.getReturnType()),
                 "parameters", String.join(", ", publicParameters),
                 "bindingParameters", String.join(", ", bindingParameters), "parameterArguments", parameterArguments,
                 "arguments", arguments.isEmpty() ? "this" : "this, " + parameterArguments,

@@ -32,6 +32,7 @@ Counts below refer to that classification, including each case of a theory.
 | Test class | Scope |
 |---|---|
 | [ModelTypeCatalogTests](csharp/ModelTypeCatalogTests.cs) and [ReflectionConformance](java/ReflectionConformance.java) | [Portable reflection](portable/scenarios/reflection.json) (F4–F5) covers fresh instances and named builder inputs. The paired tests also check native builder types, ownership, maps and invalid arguments. |
+| [BehaviorTests](behavior-csharp/BehaviorTests.cs) and [BehaviorConformance](behavior-java/BehaviorConformance.java) | [Portable reflection](portable/scenarios/reflection.json) (F6–F7) covers delegated operations, overloads, inheritance, replacements and read-only views. The [Java](applied-call-java/AppliedCallsConformance.java) and [C#](applied-call-csharp/AppliedCallsTests.cs) tests exercise generic signatures and jagged arrays. |
 | [EditTests](csharp/EditTests.cs) | Extended preview `edits` (U1–U5), paired with [EditConformance](java/EditConformance.java) |
 | [ReferenceUsageTests](csharp/ReferenceUsageTests.cs) | Extended preview `reference-usages` (I1–I3), paired with [ReferenceUsageConformance](java/ReferenceUsageConformance.java) |
 | [SyncScenarios.cs](sync/SyncScenarios.cs) and [SyncCost.cs](sync/SyncCost.cs) | Extended preview `sync` (S1–S6), paired with [SyncScenarios.java](sync/SyncScenarios.java) and [SyncCost.java](sync/SyncCost.java) using the [same edits](sync/scenarios.json) |

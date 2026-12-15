@@ -25,7 +25,11 @@ namespace Vmf.Portable.Hosts
             return caller.Start + amount;
         }
 
+        public string? Label(Counter caller) => Label(caller, "counter");
         public string? Label(Counter caller, string? prefix) => prefix + ":" + caller.Note;
+
+        public string? LabelAt(Counter caller, IList<string?>? labels, int[]? order) =>
+            order is { Length: > 0 } ? labels?[order[0]] : null;
 
         public int Sum(Counter caller, int[] values) => values.Sum();
 
@@ -48,7 +52,10 @@ namespace Vmf.Portable.Hosts
 
         public int Add(Counter caller, int amount) => 100 * amount;
 
+        public string? Label(Counter caller) => Label(caller, "counter");
         public string? Label(Counter caller, string? prefix) => prefix + "@" + caller.Start;
+
+        public string? LabelAt(Counter caller, IList<string?>? labels, int[]? order) => "alternate";
 
         public int Sum(Counter caller, int[] values) => values.Length;
 

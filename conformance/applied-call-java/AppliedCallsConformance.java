@@ -7,6 +7,7 @@ import eu.mihosoft.vmf.jackson.VMFJacksonModule;
 import eu.mihosoft.vmf.runtime.core.DelegatedBehavior;
 
 import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.GenericArrayType;
 import java.math.BigInteger;
 import java.net.URI;
 import java.nio.file.Files;
@@ -36,7 +37,18 @@ public final class AppliedCallsConformance {
         var method = ReverseQueryImpl.class.getMethod("forward", Holder.class);
         var result = (ParameterizedType) method.getGenericReturnType();
         check(result.getActualTypeArguments()[0] == SpecialEntry.class
-                && method.getGenericParameterTypes()[0] == Holder.class, "Java applies the result and erases the input ABI");
+                && method.getGenericParameterTypes()[0].equals(result), "Java retains the closed input and result types");
+        var metadata = reverse.vmf().reflect();
+        var forward = metadata.method("forward", Holder.class).orElseThrow();
+        check(forward.getArgumentTypes().equals(java.util.List.of(result)) && forward.getReturnType().equals(result)
+                && forward.invoke(holder) == holder, "A reflected inherited call keeps its generic signature and identity");
+        var collect = metadata.method("collect", Holder[].class).orElseThrow();
+        check(collect.isVarArgs() && collect.getReturnType().equals(collect.getArgumentTypes().get(0))
+                && ((GenericArrayType) collect.getReturnType()).getGenericComponentType().equals(result),
+                "The generic array retains its component application");
+        Holder<?>[] reflected = (Holder<?>[]) collect.invoke(holder, null, other);
+        check(reflected.length == 3 && reflected[0] == other && reflected[1] == null && reflected[2] == holder,
+                "Reflected varargs dispatch to the rebound operation");
         check(ReverseQueryImpl.class.getMethod("collect", Holder[].class).getReturnType() == Holder[].class
                 && ReverseQueryImpl.class.getMethod("collect", Holder[].class).isVarArgs(), "Java erases the array carrier");
         check(base.forward(holder) == holder && reverse.forward(holder).getItem().getRank() == 7,
@@ -109,6 +121,13 @@ public final class AppliedCallsConformance {
         check(host.countRows(shared, null, shared) == 13
                         && JaggedCallHost.class.getMethod("countRows", int[][].class).isVarArgs(),
                 "Jagged varargs pass rows without flattening them");
+        var reflect = host.vmf().reflect();
+        check(reflect.methodByName("first").orElseThrow().invoke((Object) entries) == entry,
+                "An ordinary jagged array stays one argument");
+        var rows = reflect.methodByName("countRows").orElseThrow();
+        check(rows.isVarArgs() && rows.invoke(shared, null, shared).equals(13)
+                && rows.invoke((Object) new int[][] {shared, null, shared}).equals(13),
+                "Expanded and packed rows share the same semantics");
     }
 
     private static void check(boolean condition, String message) {

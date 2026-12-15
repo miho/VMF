@@ -433,6 +433,8 @@ public class ModelType {
 
         List<Method> list = new ArrayList<Method>();
         for (Method m : clazz.getDeclaredMethods()) {
+            // A covariant override can have an extra compiler bridge with the same arguments.
+            if (m.isBridge() || m.isSynthetic()) continue;
             if (!m.getName().startsWith("get")
                     && !m.getName().startsWith("is")
                     &&  !m.getName().startsWith("vmf")) {

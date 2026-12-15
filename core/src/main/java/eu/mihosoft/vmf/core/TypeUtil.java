@@ -61,7 +61,8 @@ public final class TypeUtil {
         } else if (Collection.class.isAssignableFrom(cls)) {
             if(delegated) {
                 throw new RuntimeException(
-                        "Collections can currently not be used as params in delegated methods. This will be fixed.");
+                        "Unsupported delegated collection parameter " + cls.getTypeName()
+                                + ". Use java.util.List<T> with a concrete element type or an array.");
             } else {
                 throw new RuntimeException(
                         "Collections can only be specified with array syntax, i.e., '<Type>[]'");
@@ -88,6 +89,32 @@ public final class TypeUtil {
         } else {
             return typeName;
         }
+    }
+
+    /** Preserve applied types and array rank on both sides of a delegated method signature. */
+    static String callableType(Model model, java.lang.reflect.Type type, boolean vararg) {
+        if (type instanceof java.lang.reflect.GenericArrayType) {
+            var element = ((java.lang.reflect.GenericArrayType) type).getGenericComponentType();
+            return callableType(model, element, false) + (vararg ? "..." : "[]");
+        }
+        if (type instanceof ParameterizedType) {
+            var applied = (ParameterizedType) type;
+            String raw = applied.getRawType() == List.class ? "java.util.List"
+                    : callableType(model, applied.getRawType(), false);
+            return raw + Arrays.stream(applied.getActualTypeArguments())
+                            .map(argument -> callableType(model, argument, false))
+                            .collect(Collectors.joining(", ", "<", ">"));
+        }
+        if (type instanceof java.lang.reflect.WildcardType) {
+            var wildcard = (java.lang.reflect.WildcardType) type;
+            if (wildcard.getLowerBounds().length > 0) {
+                return "? super " + callableType(model, wildcard.getLowerBounds()[0], false);
+            }
+            var bound = wildcard.getUpperBounds()[0];
+            return bound == Object.class ? "?" : "? extends " + callableType(model, bound, false);
+        }
+        if (type instanceof Class<?>) return getTypeAsString(model, (Class<?>) type, true, vararg);
+        throw new IllegalArgumentException("Expected a closed delegated method type: " + type);
     }
 
     /**
@@ -162,17 +189,10 @@ public final class TypeUtil {
 
                 genericTypeName = containedClazz.getSimpleName();
             } else {
-                return getTypeAsString(model, propClass, true, false);
+                return callableType(model, m.getGenericReturnType(), false);
             }
         } else {
-            typeName = propClass.getSimpleName();
-            packageName = model.convertModelPackageToDestination(typeName, TypeUtil.getPackageName(propClass));
-            if (m.getGenericReturnType() instanceof ParameterizedType) {
-                ParameterizedType applied = (ParameterizedType) m.getGenericReturnType();
-                typeName += Arrays.stream(applied.getActualTypeArguments())
-                        .map(Class.class::cast).map(model::convertModelTypeToDestination)
-                        .collect(Collectors.joining(", ", "<", ">"));
-            }
+            return callableType(model, m.getGenericReturnType(), false);
         }
 
         if (!packageName.isEmpty()) {

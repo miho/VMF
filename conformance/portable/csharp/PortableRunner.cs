@@ -277,7 +277,7 @@ internal sealed class Execution(string model)
     [
         "new", "set", "add", "insert", "remove", "clear", "check", "let", "equal", "notEqual", "nativeEqual",
         "nativeNotEqual", "same", "notSame", "copy", "readOnly", "instanceOf", "notInstanceOf", "listen", "unlisten",
-        "events", "record", "recorded", "undoAll", "redoAll", "properties", "annotations", "vmfAnnotation", "write", "read", "calls",
+        "events", "record", "recorded", "undoAll", "redoAll", "properties", "methods", "annotations", "vmfAnnotation", "write", "read", "calls",
         "document", "validate", "put", "putAll", "removeKey", "find", "call", "replaceBehavior",
         "traverse", "visit", "openCursor", "cursorNext", "cursorReplace", "cursorInsert", "cursorRejectReadOnly",
     ];
@@ -592,6 +592,14 @@ internal sealed class Execution(string model)
             case "validate":
                 CheckIssues(Json.Text(node["validate"]), node["issues"]!.AsArray());
                 break;
+            case "methods":
+            {
+                var methods = Catalog.TypeOf(Resolve(Json.Text(node["methods"]))!)!.Methods;
+                var actual = methods.Select(m => m.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+                if (!actual.SequenceEqual(node["are"]!.AsArray().Select(n => Json.Text(n))))
+                    throw new ScenarioFailure("found methods " + List(actual));
+                break;
+            }
             case "call":
                 Call(Json.Text(node["call"]), node);
                 break;
@@ -869,9 +877,11 @@ internal sealed class Execution(string model)
         return value is IImmutableModel && view is not null && IsInstanceOf(view, value);
     }
 
+    private ModelTypeCatalog Catalog => (ModelTypeCatalog)ModelType("ModelSnapshot").GetProperty("TypeCatalog")!.GetValue(null)!;
+
     private object CreateReflected(JsonObject node)
     {
-        var catalog = (ModelTypeCatalog)ModelType("ModelSnapshot").GetProperty("TypeCatalog")!.GetValue(null)!;
+        var catalog = Catalog;
         var type = (node.ContainsKey("typeOf") ? catalog.TypeOf(Object(node["typeOf"])!)
             : catalog.Find(ModelType(Json.Text(node["type"]))))
             ?? throw new ScenarioFailure("Missing reflected type");
@@ -1289,6 +1299,17 @@ internal sealed class Execution(string model)
             throw new ScenarioFailure("null before " + name + " in " + path);
         }
         var args = node["args"]?.AsArray() ?? new JsonArray();
+        if (Json.Bool(node["reflect"]))
+        {
+            var type = Catalog.TypeOf(owner)!;
+            var operation = node["arity"] is JsonNode arity
+                ? type.Methods.Single(m => m.Name == name && m.ArgumentTypes.Count == arity.GetValue<int>())
+                : type.FindMethod(name) ?? throw new ScenarioFailure("Missing method " + path);
+            var values = args.Select((a, i) => a is JsonArray && i < operation.ArgumentTypes.Count
+                ? a.Deserialize(operation.ArgumentTypes[i]) : ToClr(a, typeof(object))).ToArray();
+            CheckCallResult(path, node, operation.InvokeArguments(owner, values));
+            return;
+        }
         string member = char.ToUpperInvariant(name[0]) + name[1..];
         MethodInfo method = owner.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
             .FirstOrDefault(candidate => candidate.Name == member && Accepts(candidate, args.Count))
@@ -1322,6 +1343,11 @@ internal sealed class Execution(string model)
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error.InnerException).Throw();
             throw;
         }
+        CheckCallResult(path, node, result);
+    }
+
+    private void CheckCallResult(string path, JsonObject node, object? result)
+    {
         if (node.ContainsKey("result") && !SameScalar(result, node["result"]))
         {
             throw new ScenarioFailure(path + ": expected " + Json.Show(node["result"]) + ", returned " + Render(result));

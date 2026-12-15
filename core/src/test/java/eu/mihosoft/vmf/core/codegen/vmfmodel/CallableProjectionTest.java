@@ -154,6 +154,10 @@ interface CallableRawCollectionResult {
     @DelegateTo(className = "example.AppliedBehavior") java.util.List find();
 }
 
+interface CallableRawCollectionParameter {
+    @DelegateTo(className = "example.AppliedBehavior") void accept(java.util.List input);
+}
+
 interface CallableCollectionParameter {
     @DelegateTo(className = "example.AppliedBehavior") void accept(java.util.List<CallableResult> input);
 }
@@ -422,12 +426,16 @@ public class CallableProjectionTest {
     }
 
     @Test
-    public void csharpRejectsRawListReturnsAndCollectionParameters() {
+    public void csharpPreservesTypedListInputsAndRejectsRawLists() throws IOException {
+        var typed = new MemoryResourceSet();
+        VMF.generate(GenerationTarget.CSHARP, typed, CallableCollectionParameter.class, CallableResult.class);
+        assertTrue(typed.getMemSet().elements().nextElement().asString()
+                .contains("Accept(global::System.Collections.Generic.IList<CallableResult?>? "));
         rejectGeneration("CallableRawCollectionResult.find needs portable scalars", CallableRawCollectionResult.class);
         var output = new MemoryResourceSet();
         var error = assertThrows(RuntimeException.class, () -> VMF.generate(GenerationTarget.CSHARP, output,
-                CallableCollectionParameter.class, CallableResult.class));
-        assertTrue(error.getMessage(), error.getMessage().contains("Collections can currently not be used as params"));
+                CallableRawCollectionParameter.class, CallableResult.class));
+        assertTrue(error.getMessage(), error.getMessage().contains("Use java.util.List<T> with a concrete element type"));
         assertTrue(output.getMemSet().isEmpty());
     }
 

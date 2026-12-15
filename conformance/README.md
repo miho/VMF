@@ -767,8 +767,9 @@ repeated what other tests detect was removed.
 - Delegated methods can take and return closed model applications with one
   supported type argument, including one-dimensional arrays and variable
   arguments. The C# signatures preserve the model argument and nullable boxed
-  scalars through inherited method slots. Java erases applied inputs and array
-  types in its generated bindings.
+  scalars through inherited method slots. Java keeps the closed generic signatures of
+  parameters, results and array components. JVM method lookup still uses erased classes.
+  [Reflective calls](../docs/reflective-methods.md) exercise those signatures in both runtimes.
 - A singular delegated argument or result can use a named mutable abstract model.
   Stock `parentcontainment01` uses a typed C# binding for `CodeEntity.Root()`
   and returns the original concrete model instance.
