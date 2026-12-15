@@ -110,6 +110,9 @@ host value's codec.
 | `{"annotations": path, "are": [[key, value]]}` | user annotations of an object, or of a property if the path ends in one (F2; excludes `vmf:*`) |
 | `{"vmfAnnotation": path, "key": k, "value": v}` / `"absent": true` | checks a reserved `vmf:*` reflection annotation (or its absence) on an object or property (F3) |
 | `{"write": path, "as": d, "plain": true?, "references": "omit"?}` | write a snapshot document (J), plain without metadata, optionally leaving references out |
+| `{"writeProto": path, "as": d, "references": "ids" / "reject" / "omit"?}` | encode a Protobuf snapshot (P) |
+| `{"protoBytes": d, "type": t, "text": text, "hex": hex}` | compare the bytes with the checked-in hex produced by protoc from the text fixture |
+| `{"readProto": d or hex, "type": t, "as": label}` | decode a named snapshot or literal hex bytes as the declared model type |
 | `{"read": d or {"json": ...}, "type": T, "as": l, "plain": true?}` | read a written or a literal document |
 | `{"document": d, "is": json}` | compare a written document; key order is ignored, numbers compare by value |
 | `{"validate": path, "issues": [{"code": c, "path": p}]}` | validate an object and compare its issues, code and JSON pointer, in reported order (L) |

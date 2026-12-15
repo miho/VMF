@@ -1,0 +1,123 @@
+{
+  "model": "documents",
+  "scenarios": [
+    {
+      "id": "explicit-defaults-and-int64",
+      "requires": ["protobuf"],
+      "rules": ["P2", "P3", "P4", "P9"],
+      "steps": [
+        {"new": "root", "type": "Catalog", "with": {"optional": 0, "title": "", "serial": 9007199254740993, "serials": [-9223372036854775808, -1, 0, 9223372036854775807]}},
+        {"writeProto": "root", "as": "saved"},
+        {"protoBytes": "saved", "type": "Catalog", "text": "active:false count:0 optional:0 ratio:0 serial:9007199254740993 serials:[-9223372036854775808,-1,0,9223372036854775807] title:\"\"", "hex": "080010003000390000000000000000488180808080808010521e80808080808080808001ffffffffffffffffff0100ffffffffffffffff7f6200"},
+        {"readProto": "saved", "type": "Catalog", "as": "copy"},
+        {"check": "copy.optional", "value": 0},
+        {"check": "copy.serials", "values": [-9223372036854775808, -1, 0, 9223372036854775807]},
+        {"check": "copy.title", "value": ""}
+      ]
+    },
+    {
+      "id": "variant-and-repeated-forward-reference",
+      "requires": ["protobuf"],
+      "rules": ["P1", "P5", "P6"],
+      "steps": [
+        {"new": "item", "type": "Tool", "with": {"name": "µm", "size": 1}},
+        {"new": "section", "type": "Section", "with": {"items": [{"obj": "item"}]}},
+        {"new": "root", "type": "Catalog", "with": {"main": {"obj": "section"}, "favorite": {"obj": "item"}, "highlights": [{"obj": "item"}, {"obj": "item"}]}},
+        {"writeProto": "root", "as": "saved"},
+        {"protoBytes": "saved", "type": "Catalog", "text": "active:false count:0 favorite:\"1\" highlights:[\"1\",\"1\"] main:{items:{tool:{name:\"µm\" size:1 _vmf_id:\"1\"}}} ratio:0 serial:0", "hex": "080010001a01312201312201312a0f0a0d2a0b0a03c2b56d1001f27f01313900000000000000004800"},
+        {"readProto": "saved", "type": "Catalog", "as": "copy"},
+        {"same": ["copy.favorite", "copy.main.items[0]"]},
+        {"same": ["copy.highlights[0]", "copy.highlights[1]"]},
+        {"writeProto": "root", "as": "rejected", "references": "reject", "fails": true},
+        {"writeProto": "root", "as": "plain", "references": "omit"},
+        {"readProto": "plain", "type": "Catalog", "as": "plainCopy"},
+        {"check": "plainCopy.favorite", "value": null}
+      ]
+    },
+    {
+      "id": "absent-and-cleared",
+      "model": "values",
+      "requires": ["protobuf"],
+      "rules": ["P3"],
+      "steps": [
+        {"readProto": "", "type": "WithDefaultValues", "as": "root"},
+        {"check": "root.name", "value": "my name"},
+        {"set": "root.name", "value": null},
+        {"writeProto": "root", "as": "saved"},
+        {"protoBytes": "saved", "type": "WithDefaultValues", "text": "answer:42 visible:true _vmf_cleared:2", "hex": "082a1801fa7f0102"},
+        {"readProto": "saved", "type": "WithDefaultValues", "as": "copy"},
+        {"check": "copy.name", "value": null},
+        {"readProto": "1200fa7f0102", "type": "WithDefaultValues", "fails": true}
+      ]
+    },
+    {
+      "id": "nullable-wrappers",
+      "model": "scalars",
+      "requires": ["protobuf"],
+      "rules": ["P4"],
+      "steps": [
+        {"new": "root", "type": "NullableSamples", "with": {"labels": ["", null, "λ"], "samples": [0, null, -1]}},
+        {"writeProto": "root", "as": "saved"},
+        {"protoBytes": "saved", "type": "NullableSamples", "text": "labels:{value:\"\"} labels:{} labels:{value:\"λ\"} samples:{value:0} samples:{} samples:{value:-1}", "hex": "0a020a000a000a040a02cebb120208001200120b08ffffffffffffffffff01"},
+        {"readProto": "saved", "type": "NullableSamples", "as": "copy"},
+        {"check": "copy.samples", "values": [0, null, -1]},
+        {"check": "copy.labels", "values": ["", null, "λ"]}
+      ]
+    },
+    {
+      "id": "stable-ids-and-opposites",
+      "model": "stableid",
+      "requires": ["protobuf"],
+      "rules": ["P6"],
+      "steps": [
+        {"new": "slot", "type": "Slot", "with": {"code": "s1"}},
+        {"new": "root", "type": "Board", "with": {"id": "b1", "slots": [{"obj": "slot"}], "activeSlot": {"obj": "slot"}}},
+        {"writeProto": "root", "as": "saved"},
+        {"readProto": "saved", "type": "Board", "as": "copy"},
+        {"same": ["copy.activeSlot", "copy.slots[0]"]},
+        {"same": ["copy.activeSlot.activeOn", "copy"]},
+        {"same": ["copy.activeSlot.board", "copy"]}
+      ]
+    },
+    {
+      "id": "enum-numbers",
+      "model": "externals",
+      "requires": ["protobuf", "externals"],
+      "rules": ["P7"],
+      "steps": [
+        {"new": "root", "type": "Sensor", "with": {"level": "HIGH", "history": ["LOW", "HIGH"]}},
+        {"writeProto": "root", "as": "saved"},
+        {"protoBytes": "saved", "type": "Sensor", "text": "history:[LEVEL_LOW,LEVEL_HIGH] level:LEVEL_HIGH threshold:LEVEL_MEDIUM", "hex": "0a02010318035002"},
+        {"readProto": "saved", "type": "Sensor", "as": "copy"},
+        {"check": "copy.level", "value": "HIGH"},
+        {"readProto": "1800", "type": "Sensor", "fails": true},
+        {"readProto": "1804", "type": "Sensor", "fails": true}
+      ]
+    },
+    {
+      "id": "unknown-fields-and-unpacked-numbers",
+      "requires": ["protobuf"],
+      "rules": ["P8"],
+      "steps": [
+        {"readProto": "5001520202035004a006011081000800", "type": "Catalog", "as": "copy"},
+        {"check": "copy.count", "value": 1},
+        {"check": "copy.serials", "values": [1, 2, 3, 4]}
+      ]
+    },
+    {
+      "id": "invalid-input",
+      "requires": ["protobuf"],
+      "rules": ["P2", "P5", "P6", "P8"],
+      "steps": [
+        {"readProto": "00", "type": "Catalog", "fails": true},
+        {"readProto": "08000801", "type": "Catalog", "fails": true},
+        {"readProto": "6201ff", "type": "Catalog", "fails": true},
+        {"readProto": "6205ff", "type": "Catalog", "fails": true},
+        {"readProto": "1a0178", "type": "Catalog", "fails": true},
+        {"readProto": "2a020a00", "type": "Catalog", "fails": true},
+        {"readProto": "2a040a023200", "type": "Catalog", "fails": true},
+        {"readProto": "08ffffffffffffffffff02", "type": "Catalog", "fails": true}
+      ]
+    }
+  ]
+}

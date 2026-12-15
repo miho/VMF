@@ -29,9 +29,12 @@ def check_results(root, target, cases):
     if len(rows) != len(results) or results.keys() != cases.keys():
         raise ValueError(f"{target}: missing, extra or duplicate results {results.keys() ^ cases.keys()}")
     # Only the host language's native equality operator has mutually exclusive contracts.
-    excluded = "equality-modes" if target == "typescript" else "identity-equality"
+    excluded = {"equality-modes" if target == "typescript" else "identity-equality"}
+    # Protobuf is an extended, draft module. Require its tests on each implemented target.
+    if target != "java":
+        excluded.add("protobuf")
     for name, row in results.items():
-        expected = "skipped" if excluded in cases[name].get("requires", []) else "passed"
+        expected = "skipped" if excluded.intersection(cases[name].get("requires", [])) else "passed"
         if row["status"] != expected:
             raise ValueError(f"{target} {name}: expected {expected}, got {row['status']} {row['message']}")
     return results

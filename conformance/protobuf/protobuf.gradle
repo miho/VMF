@@ -47,5 +47,48 @@ tasks.register('verifyProtobufSchemas', Exec) {
     }
 }
 tasks.named('verifyPortableContract') {
-    dependsOn 'verifyProtobufSchemas'
+    dependsOn 'verifyProtobufJava'
+}
+
+['updateProtobufFixtures': 'update', 'verifyProtobufFixtures': 'verify'].each { name, mode ->
+    tasks.register(name, Exec) {
+        group = mode == 'verify' ? 'verification' : 'vmf'
+        dependsOn 'verifyProtobufSchemas'
+        commandLine resolvePythonExecutable(), new File(pb, 'fixtures.py'), bin.get().asFile, out.get().asFile, mode
+    }
+}
+tasks.named('runPortableJava') { dependsOn 'verifyProtobufFixtures' }
+
+def portableClasses = tasks.named('compilePortableJava', JavaCompile)
+def oracle = configurations.detachedConfiguration(dependencies.create('com.google.protobuf:protobuf-java:3.25.5'))
+def compileChecks = tasks.register('compileProtobufChecks', JavaCompile) {
+    source new File(pb, 'java')
+    destinationDirectory = layout.buildDirectory.dir('protobuf/checks')
+    classpath = files(portableClasses.flatMap { it.destinationDirectory }) +
+            files({ portableClasses.get().classpath }) + oracle
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
+    options.release = 11
+    options.encoding = 'UTF-8'
+}
+
+def exchange = layout.buildDirectory.dir('protobuf').get().asFile
+['verifyProtobufJava': 'check', 'verifyProtobufCppReply': 'reply'].each { name, mode ->
+    tasks.register(name, JavaExec) {
+        group = 'verification'
+        dependsOn 'verifyProtobufSchemas'
+        classpath = files(compileChecks.flatMap { it.destinationDirectory }) + files({ compileChecks.get().classpath })
+        mainClass = 'eu.mihosoft.vmf.protobuf.checks.InteropChecks'
+        args mode, exchange, pb
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
+    }
+}
+def nativeExchange = tasks.register('runProtobufCpp', Exec) {
+    dependsOn 'verifyProtobufJava'
+    commandLine 'bash', new File(pb, 'cpp/run.sh'), exchange
+}
+tasks.named('verifyProtobufCppReply') { mustRunAfter nativeExchange }
+tasks.register('verifyProtobufCpp') {
+    group = 'verification'
+    description = 'Exchange a model with a C++17 client (requires bash, protoc and matching libprotobuf).'
+    dependsOn nativeExchange, 'verifyProtobufCppReply'
 }

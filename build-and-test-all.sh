@@ -9,6 +9,9 @@ sh ./gradlew clean test compilePerformanceBenchmarks publishToMavenLocal --no-da
 echo "Building and testing the Maven plugin"
 (cd maven-plugin && sh ./maven.sh clean install "$@")
 
+echo "Building and testing the Protobuf codec"
+sh ./gradlew -p protobuf clean test publishToMavenLocal --no-daemon "$@"
+
 echo "Testing generated models"
 (cd test-suite && sh ./gradlew clean test --no-daemon "$@")
 

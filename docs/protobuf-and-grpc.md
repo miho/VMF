@@ -67,6 +67,49 @@ Use `--wire-lock <file>` for an explicit path. The file options
 change names only. For compiled declarations pass a `GenerationOptions` with
 the same lock path to every generation target.
 
+## Send a snapshot from Java
+
+The standalone JDK 11 module `eu.mihosoft.vmf:vmf-protobuf` depends on
+`vmf-runtime`. For a local checkout, build with `./gradlew publishToMavenLocal`
+and then `./gradlew -p protobuf test publishToMavenLocal`. Use the same
+snapshot version for the plugin, runtime and codec.
+
+```java
+import demo.shop.Item;
+import demo.shop.Shop;
+import eu.mihosoft.vmf.protobuf.VMFProtobuf;
+import eu.mihosoft.vmf.runtime.core.ModelRegistry;
+import java.util.List;
+
+Item item = Item.newBuilder().withName("Caliper").withStock(2).build();
+Shop shop = Shop.newBuilder().withItems(item).withFavorite(item).build();
+var models = new ModelRegistry(List.of(Shop.type().reflect().allTypes()));
+var codec = new VMFProtobuf(models);
+byte[] bytes = codec.write(Shop.class, shop);
+Shop loaded = codec.read(Shop.class, bytes);
+assert loaded.getFavorite() == loaded.getItems().get(0);
+```
+
+In C++ use `ParseFromArray` or `ParseFromIstream` and `SerializeToOstream`
+on the agreed root. A root declared as `Item` above uses `ItemVariant`.
+When the root could be a subtype, use `write(Base.class, value)` and
+`read(Base.class, bytes)` consistently. The single-argument writer takes
+the concrete type as the root. Frame multiple messages in the transport.
+
+The codec defaults to a 16 MiB message limit, a depth of 100 including wrappers,
+and in-document reference IDs. Derive a codec with `withLimits(bytes, depth)`
+or `withReferences(VMFProtobuf.References.REJECT)`. `OMIT` drops mutable
+references. Unrecognized fields are skipped and discarded on re-encoding.
+Immutable values are inline. Repeated uses of the same immutable object can
+return as distinct instances.
+
+For external values implement `ExternalValueCodec<T>` and register it with
+`withCodec(T.class, adapter)`. An application already using Jackson can pass
+`new JacksonValueCodec<>(mapper, T.class)`. UUIDs and the supported untyped
+value tree work directly. Declare a host enum's names on its external stub
+with `@Annotation(key = "vmf:protobuf:enum", value = "LOW,MEDIUM,HIGH")`.
+The generated number table must match the host constants.
+
 ## Evolve a model
 
 - Re-run the update after adding or removing fields. Review the diff just like
@@ -95,3 +138,16 @@ In the VMF checkout, `./gradlew :vmf:verifyProtobufSchemas` generates the portab
 schemas, compiles them together with a pinned protoc and checks independent
 wire fixtures. `./gradlew :vmf:updatePortableWireLocks` is the explicit
 maintenance task for the checked-in conformance models.
+
+Run `./gradlew :vmf:verifyPortableContract` for the shared scenarios, byte
+fixtures, Java model tests and comparisons against Google's DynamicMessage.
+Update byte fixtures deliberately via `:vmf:updateProtobufFixtures` and
+review the hex diff.
+
+On Linux with a C++17 compiler and matching protoc and libprotobuf, run
+`./gradlew :vmf:verifyProtobufCpp`. The [native client](../conformance/protobuf/cpp/catalog.cpp)
+receives a VMF catalog, edits a tool, adds a new part and redirects a
+reference. Java checks the reply including reference identity. When using
+Windows and WSL on one checkout, run `gradlew.bat :vmf:verifyProtobufJava`,
+then `bash conformance/protobuf/cpp/run.sh` from the repository root in WSL,
+then `gradlew.bat :vmf:verifyProtobufCppReply`.

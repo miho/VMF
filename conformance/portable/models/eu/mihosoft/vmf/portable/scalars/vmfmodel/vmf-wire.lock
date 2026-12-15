@@ -1,6 +1,9 @@
 vmf-wire-lock 1
 model eu.mihosoft.vmf.portable.scalars
 
+field.NullableSamples 1 labels nullable/string
+field.NullableSamples 2 samples nullable/int32
+
 field.Scalars 1 letter single/char
 field.Scalars 2 letters list/char
 field.Scalars 3 optionalLetter single/char
@@ -13,3 +16,4 @@ field.Scalars 9 smalls list/int16
 field.Scalars 10 tiny single/int8
 
 type 1 Scalars direct
+type 2 NullableSamples direct

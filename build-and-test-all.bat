@@ -13,6 +13,10 @@ if errorlevel 1 goto finish
 call maven.bat clean install %*
 if errorlevel 1 goto finish
 
+echo Building and testing the Protobuf codec
+call ..\gradlew.bat -p ..\protobuf clean test publishToMavenLocal --no-daemon %*
+if errorlevel 1 goto finish
+
 echo Testing generated models
 cd ..\test-suite
 if errorlevel 1 goto finish

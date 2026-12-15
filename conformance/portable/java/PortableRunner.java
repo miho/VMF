@@ -12,6 +12,8 @@ import eu.mihosoft.vmf.runtime.core.OrderedRefSet;
 import eu.mihosoft.vmf.runtime.core.Property;
 import eu.mihosoft.vmf.runtime.core.RefSet;
 import eu.mihosoft.vmf.jackson.VMFJacksonModule;
+import eu.mihosoft.vmf.protobuf.VMFProtobuf;
+import eu.mihosoft.vmf.runtime.core.ModelRegistry;
 import eu.mihosoft.vmf.runtime.core.Immutable;
 import eu.mihosoft.vmf.runtime.core.ReadOnly;
 import eu.mihosoft.vmf.runtime.core.TraversalListener;
@@ -56,7 +58,7 @@ public final class PortableRunner {
     static final String BASE_PACKAGE = "eu.mihosoft.vmf.portable.";
     static final Set<String> CAPABILITIES = Set.of(
             "core", "views", "events", "history", "reflection", "equality-modes", "json", "validation",
-            "collections", "externals", "behavior", "traversal");
+            "collections", "externals", "behavior", "traversal", "protobuf");
     /** Converts host values (enums, UUIDs, untyped values, external types) as documents do. */
     static final ObjectMapper JSON = new ObjectMapper();
     /** Modules that do not apply to the language, with the reason. */
@@ -298,7 +300,7 @@ public final class PortableRunner {
                 "redoAll", "properties", "annotations", "vmfAnnotation", "write", "read", "document", "calls", "validate", "put",
                 "putAll", "removeKey", "find", "methods", "call", "replaceBehavior",
                 "traverse", "visit", "openCursor", "cursorNext", "cursorReplace", "cursorInsert",
-                "cursorRejectReadOnly");
+                "cursorRejectReadOnly", "writeProto", "protoBytes", "readProto");
 
         final String model;
         final Map<String, Object> labels = new LinkedHashMap<>();
@@ -308,6 +310,7 @@ public final class PortableRunner {
         final Map<String, Subscription> subscriptions = new HashMap<>();
         final Map<String, List<Change>> undone = new HashMap<>();
         final Map<String, String> documents = new HashMap<>();
+        final Map<String, byte[]> messages = new HashMap<>();
         final Map<String, VIterator> cursors = new HashMap<>();
         int step;
 
@@ -518,6 +521,35 @@ public final class PortableRunner {
                 case "vmfAnnotation":
                     checkVmfAnnotation(node.get("vmfAnnotation").asText(), node.get("key").asText(), node);
                     break;
+                case "writeProto": {
+                    var root = vobject(resolve(node.get("writeProto").asText()));
+                    var codec = protobuf(root.vmf().reflect().type(), node);
+                    messages.put(node.get("as").asText(), codec.write(root));
+                    break;
+                }
+                case "protoBytes": {
+                    byte[] data = messages.get(node.get("protoBytes").asText());
+                    var text = new StringBuilder();
+                    for (byte b : data) text.append(String.format("%02x", b & 255));
+                    if (!text.toString().equals(node.get("hex").asText()))
+                        throw new ScenarioFailure("expected " + node.get("hex").asText() + ", written " + text);
+                    break;
+                }
+                case "readProto": {
+                    var api = modelClass(node.get("type").asText()).asSubclass(VObject.class);
+                    var declared = (eu.mihosoft.vmf.runtime.core.Type) api.getMethod("type").invoke(null);
+                    String source = node.get("readProto").asText();
+                    byte[] data = messages.get(source);
+                    if (data == null) {
+                        if (!source.matches("([0-9a-fA-F]{2})*")) throw new ScenarioFailure("invalid hex " + source);
+                        data = new byte[source.length() / 2];
+                        for (int i = 0; i < data.length; i++)
+                            data[i] = (byte) Integer.parseInt(source.substring(2 * i, 2 * i + 2), 16);
+                    }
+                    var result = protobuf(declared, node).read(api, data);
+                    labels.put(node.path("as").asText(), result);
+                    break;
+                }
                 case "write": {
                     Object root = resolve(node.get("write").asText());
                     documents.put(node.get("as").asText(), mapper(modelInterface(root), node.path("plain").asBoolean(false),
@@ -779,6 +811,12 @@ public final class PortableRunner {
         }
 
         // ---------------------------------------------------------------------------------------- object access
+
+        VMFProtobuf protobuf(eu.mihosoft.vmf.runtime.core.Type type, JsonNode node) {
+            var registry = new ModelRegistry(List.of(type.reflect().allTypes()));
+            var mode = node.path("references").asText("ids").toUpperCase(java.util.Locale.ROOT);
+            return new VMFProtobuf(registry).withReferences(VMFProtobuf.References.valueOf(mode));
+        }
 
         Class<?> modelClass(String type) throws ClassNotFoundException {
             return Class.forName(BASE_PACKAGE + model + "." + type);
