@@ -1,0 +1,19 @@
+syntax = "proto3";
+package spike.documents;
+
+message Item {
+  optional string name = 1;
+  optional string _vmf_id = 2046;
+}
+message Tool {
+  optional string name = 1;
+  optional int32 size = 2;
+  optional string _vmf_id = 2046;
+}
+message ItemVariant { oneof value { Item item = 2; Tool tool = 4; } }
+message Section { repeated ItemVariant items = 1; }
+message Catalog {
+  optional string favorite = 1;
+  repeated string highlights = 2;
+  Section main = 3;
+}

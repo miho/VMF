@@ -1,0 +1,17 @@
+syntax = "proto3";
+package spike.values;
+
+message WithDefaultValues {
+  optional int32 answer = 1;   // VMF default 42
+  optional string name = 2;    // VMF default "my name"
+  optional bool visible = 3;   // VMF default true
+  reserved 2040 to 2046;
+  repeated uint32 _vmf_cleared = 2047;
+}
+message Numbers {
+  optional sint32 narrow = 1;
+  optional int64 count = 2;
+  optional uint32 code_unit = 3;
+  optional float ratio = 4;
+  optional double distance = 5;
+}

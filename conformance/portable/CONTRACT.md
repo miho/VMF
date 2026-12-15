@@ -18,7 +18,7 @@ The contract has two tiers.
   scenarios.
 - **Extended modules** state rules for features beyond the minimum, including edit completion, incoming references,
   further document formats and change journals. A target is free to claim an extended module, and once it does, the rules bind it like portable
-  rules. Java and C# claim all of them, TypeScript and Python none. A further target can take them one module at a
+  rules. The table below lists claims. A further target can take them one module at a
   time.
 
 An extended module can be a **preview**. Its rules say what the claiming targets do today, and those targets must
@@ -70,6 +70,7 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
 | reference-usages | extended, preview | modeling | I (incoming references within a root) | Java, C# |
 | xml | extended | serialization | M (XML snapshot documents) | Java, C# |
 | yaml | extended | serialization | Y (YAML snapshot documents) | Java, C# |
+| protobuf | extended, draft | serialization | P (binary snapshots and schema evolution) | under qualification |
 | journal | extended, preview | serialization | D (change journals: recording, documents, replay) | Java, C# |
 
 "All four" are Java, C#, TypeScript and Python. Only `core` is required. A target claims the other modules it
@@ -493,7 +494,7 @@ strategies, enter/exit visitors, and writable cursors: Java `VIterator`/`content
 ## Extended modules
 
 The modules below go beyond the minimum ([Portable and extended modules](#portable-and-extended-modules)). Java and
-C# claim them. None has shared scenarios yet, so each module ends with a table that names, for every rule, the paired
+C# claim the non-draft modules. For those without shared scenarios a table names, for every rule, the paired
 tests that check it. Most pairs run in `./gradlew :vmf:verifyCSharpConformance`. A Java program and a C# test
 class use the same model declarations and check the same statements. For document exchanges each reads what the other wrote
 (`conformance/build/interchange`). Java tests under `jackson/` and `test-suite/` run in the Java build
@@ -645,6 +646,69 @@ See [finding incoming references](../../docs/reference-usages.md) for examples.
 | Rules | Java | C# |
 |---|---|---|
 | I1–I3 | [`ReferenceUsageConformance`](../java/ReferenceUsageConformance.java) | [`ReferenceUsageTests`](../csharp/ReferenceUsageTests.cs) |
+
+## Protobuf (extended, draft)
+
+The unit of exchange is a self-contained snapshot with a declared root type. The caller and
+reader agree on that type out of band. J1–J7, K11, K12 and X1–X5 govern the reconstructed
+graph. These rules remain draft until independent Java and C# implementations pass.
+
+- **P1** Commit one `vmf-wire.lock` with the declarations of each participating package.
+  Tags belong to the concrete message, including flattened inherited properties. Type IDs
+  belong to the package and enum numbers to their enum. Allocate from 1 through 536870911,
+  excluding 19000–19999 and 2040–2047. Retire removed numbers permanently. Pin a number
+  with `@WireTag`. Changing an encoding requires explicit approval or a fresh tag.
+  Only `@WireName(format = "protobuf", ...)` overrides a schema identifier.
+- **P2** Singular scalar fields have proto3 presence. Map booleans to bool, bytes and
+  shorts to sint32, int and long to int32 and int64, char to uint32, float and double to
+  their IEEE widths, strings and UUIDs to string. Boxed forms use the same encoding.
+  Reject out-of-range values, invalid UTF-8 and unpaired surrogates in strings. A char
+  represents one UTF-16 code unit. Preserve signed zero and write canonical quiet NaNs.
+  Write UUIDs in lowercase, accepting either case.
+- **P3** Write primitives including zero and false, and all non-null singles. An absent
+  field keeps its VMF default. For a nullable single cleared to null or an emptied
+  collection with a declared default, write its number in packed uint32
+  `_vmf_cleared` (2047). Ignore unknown clear numbers. Reject a known field both
+  present and cleared. Adding a default leaves its property's encoding unchanged.
+- **P4** Use repeated fields for lists and sets. Pack numeric, boolean and enum values.
+  Preserve sequence order, enforce scalar bounds and uniqueness, and check keyed
+  entries after reference resolution. Ordinary scalar lists accept null items only
+  with `@WireNullElements`, where each element is a wrapper and an absent value
+  represents null. Reject null model elements. Maps are repeated entry messages in
+  insertion order with key 1 and value 2. Require a unique key and omit a null value.
+- **P5** Each concrete type has one message with effective properties, substituted
+  generic arguments and no inverse container fields. A concrete leaf is direct unless
+  marked `@WireExtensible`. Otherwise use a variant containing exactly one known
+  oneof member, numbered by concrete type ID. Apply this to roots and nested values.
+  An interface-only type has no data message. Reject unknown or empty variants.
+- **P6** Embed contained and immutable values. Encode mutable references as strings,
+  preserving order and repeats. Use declared IDs or `_vmf_id` (2046) on a referenced
+  target without a declared ID. Allocate synthetic decimal IDs in containment order
+  skipping all declared IDs. Resolve after construction, restore opposites and reject
+  duplicate, unresolved, incompatible or external targets. Writer modes `ids` (default),
+  `reject` and `omit` affect content only. Immutable values are embedded by value in
+  this draft. Shared immutable identity needs a separate wire decision before freeze.
+- **P7** For an external enum stub with `@Annotation(key = "vmf:protobuf:enum", value = "LOW,HIGH")`,
+  lock each constant by name. Prefix generated values with the enum name, reserve 0 for
+  unspecified and reject 0 and unknown values. Other external values use the host codec's
+  JSON tree. `vmf.Value` represents null by an empty message or one of bool, signed 64-bit
+  zigzag integer, double, string, list and ordered string-key map. Reject unsupported
+  values and integers outside that range.
+- **P8** Accept arbitrary field order, interleaved repetitions, unpacked or packed numeric
+  sequences and non-minimal varints of at most ten bytes. Skip unknown fields, dropping
+  them on rewrite. Reject groups, malformed tags, invalid wire types, repeated single
+  fields or oneof selections, truncation and overflow. Check sizes before allocating.
+  Enforce configurable byte and depth limits, counting each message including wrappers
+  (default depth 100). A failed read returns no model.
+- **P9** Emit fields in ascending number order, clear numbers sorted, and no unknown fields.
+  Use shortest encodings and one packed block per packed field. Sets follow iteration
+  order. Compare unordered sets semantically. Failed writes expose no partial document.
+
+Run `./gradlew :vmf:verifyProtobufSpike` for the [three handwritten schemas](../protobuf/spike)
+and byte fixtures. The pinned compiler reproduced explicit zero, false and empty string,
+signed and fixed widths, metadata tags, packed lists, an absent map value, a native map
+entry with a zero value, a variant and repeated references. Native map order is outside
+the fixture guarantee. VMF defines its own writer order under P9.
 
 ## XML (extended)
 

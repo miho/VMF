@@ -1,0 +1,19 @@
+// protoc is a test oracle. Generated VMF applications do not need it.
+def pb = rootProject.file('conformance/protobuf')
+def bin = layout.buildDirectory.file("protobuf/tools/protoc" + (File.separator == '\\' ? '.exe' : ''))
+def os = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+def platform = os.contains('windows') ? 'windows' : os.contains('mac') ? 'osx' : 'linux'
+def arch = System.getProperty('os.arch') in ['aarch64', 'arm64'] ? 'aarch_64' : 'x86_64'
+def compiler = configurations.detachedConfiguration(dependencies.create(
+        "com.google.protobuf:protoc:3.25.5:${platform}-${arch}@exe"))
+def install = tasks.register('prepareProtoc', Copy) {
+    from compiler
+    into layout.buildDirectory.dir('protobuf/tools')
+    rename { bin.get().asFile.name }
+    filePermissions { unix('755') }
+}
+tasks.register('verifyProtobufSpike', Exec) {
+    group = 'verification'
+    dependsOn install
+    commandLine resolvePythonExecutable(), new File(pb, 'spike/verify.py'), bin.get().asFile
+}

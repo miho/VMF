@@ -1,0 +1,14 @@
+syntax = "proto3";
+package spike.collections;
+
+message Catalog {
+  message PortsEntry { optional string key = 1; optional int32 value = 2; }
+  repeated PortsEntry ports = 1;
+  repeated int32 samples = 2;
+  repeated string stages = 3;
+}
+message Native { map<string, int32> ports = 1; }
+message Presets {
+  repeated int64 limits = 1;
+  repeated uint32 _vmf_cleared = 2047;
+}
