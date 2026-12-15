@@ -22,6 +22,10 @@ For unreleased changes, run `./gradlew :vmf:packCSharpRuntime` in the matching V
 
 ## What's included
 
+The current snapshot includes [Protobuf data exchange](https://github.com/miho/VMF/blob/main/docs/protobuf-and-grpc.md)
+for models with a wire lock. Use `SnapshotProtobuf.Read<T>(bytes, ModelSnapshot.Registry)` and
+`SnapshotProtobuf.Write(model, ModelSnapshot.Registry)` with a matching snapshot generator.
+
 - Managed containment, bidirectional opposite references, cycle checks, builders (`NewBuilder`), and `INotifyPropertyChanged`.
 - Managed collections (`ScalarList`, `ScalarSet`, `ScalarMap`, `ContainmentList`, `ContainmentSet`, `ReferenceList`, `ReferenceSet`, `OrderedReferenceSet`) and keyed lookups.
 - The 0.5.1 snapshot adds [native .NET collection binding](https://github.com/miho/VMF/blob/main/docs/targets/csharp.md#native-collection-binding) on live ordered collections and their read-only views.

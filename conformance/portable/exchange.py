@@ -1,10 +1,11 @@
-"""Cross-read portable JSON using the same generated models and assertions as the local runs."""
+"""Cross-read portable JSON and Protobuf using the local scenario assertions."""
 
 import json
 import sys
 from pathlib import Path
 
 TARGETS = ("java", "csharp", "typescript", "python")
+PROTOBUF = ("java", "csharp")
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build"
 EXCHANGE = BUILD / "exchange"
@@ -31,7 +32,7 @@ def check_results(root, target, cases):
     # Only the host language's native equality operator has mutually exclusive contracts.
     excluded = {"equality-modes" if target == "typescript" else "identity-equality"}
     # Protobuf is an extended, draft module. Require its tests on each implemented target.
-    if target != "java":
+    if target not in PROTOBUF:
         excluded.add("protobuf")
     for name, row in results.items():
         expected = "skipped" if excluded.intersection(cases[name].get("requires", [])) else "passed"
@@ -48,6 +49,20 @@ def prepare(pattern):
     for reader in TARGETS:
         copies = []
         for name, case in cases.items():
+            if "protobuf" in case.get("requires", []):
+                labels = {s["as"] for s in case["steps"] if "writeProto" in s and not s.get("fails")}
+                if reader not in PROTOBUF or not any(s.get("readProto") in labels for s in case["steps"]):
+                    continue
+                for writer in PROTOBUF:
+                    if writer == reader:
+                        continue
+                    documents = outputs[writer][name]["documents"]
+                    steps = [
+                        {**s, "readProto": documents[s["readProto"]], "peer": writer}
+                        if s.get("readProto") in labels else s for s in case["steps"]
+                    ]
+                    copies.append({**case, "id": f"{writer}/{name}", "steps": steps})
+                continue
             reads = [s["read"] for s in case["steps"] if isinstance(s.get("read"), str)]
             if not reads:
                 continue
@@ -73,13 +88,16 @@ def prepare(pattern):
 
 def verify():
     total = 0
+    binary = 0
     for reader in TARGETS:
         cases = load(EXCHANGE / reader / "peers.json")["scenarios"]
         check_results(EXCHANGE, reader, {"peers/" + c["id"]: c for c in cases})
         reads = sum(isinstance(s.get("read"), dict) and "text" in s["read"] for c in cases for s in c["steps"])
         print(f"{reader}: {len(cases)} peer scenarios, {reads} JSON reads")
         total += reads
+        binary += sum("readProto" in s and "peer" in s for c in cases for s in c["steps"])
     print(f"Verified {total} cross-language JSON reads")
+    print(f"Verified {binary} cross-language Protobuf reads")
 
 
 if __name__ == "__main__":

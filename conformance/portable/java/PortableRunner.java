@@ -524,14 +524,16 @@ public final class PortableRunner {
                 case "writeProto": {
                     var root = vobject(resolve(node.get("writeProto").asText()));
                     var codec = protobuf(root.vmf().reflect().type(), node);
-                    messages.put(node.get("as").asText(), codec.write(root));
+                    String label = node.get("as").asText();
+                    var bytes = codec.write(root);
+                    messages.put(label, bytes);
+                    documents.put(label, hex(bytes));
                     break;
                 }
                 case "protoBytes": {
                     byte[] data = messages.get(node.get("protoBytes").asText());
-                    var text = new StringBuilder();
-                    for (byte b : data) text.append(String.format("%02x", b & 255));
-                    if (!text.toString().equals(node.get("hex").asText()))
+                    String text = hex(data);
+                    if (!text.equals(node.get("hex").asText()))
                         throw new ScenarioFailure("expected " + node.get("hex").asText() + ", written " + text);
                     break;
                 }
@@ -811,6 +813,12 @@ public final class PortableRunner {
         }
 
         // ---------------------------------------------------------------------------------------- object access
+
+        static String hex(byte[] data) {
+            var text = new StringBuilder();
+            for (byte b : data) text.append(String.format("%02x", b & 255));
+            return text.toString();
+        }
 
         VMFProtobuf protobuf(eu.mihosoft.vmf.runtime.core.Type type, JsonNode node) {
             var registry = new ModelRegistry(List.of(type.reflect().allTypes()));

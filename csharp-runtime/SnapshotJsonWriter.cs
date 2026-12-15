@@ -7,7 +7,7 @@ namespace Mihosoft.Vmf.Runtime;
 
 public static partial class SnapshotJson
 {
-    private sealed class SnapshotWriter(SnapshotRegistry registry, Profile profile, ReferenceMode referenceMode, string format = JsonFormat)
+    private sealed partial class SnapshotWriter(SnapshotRegistry registry, Profile profile, ReferenceMode referenceMode, string format = JsonFormat)
     {
         private readonly Dictionary<object, Definition> definitions = new(ReferenceEqualityComparer.Instance);
         private readonly List<Definition> mutableOrder = new();
@@ -20,7 +20,7 @@ public static partial class SnapshotJson
         private readonly HashSet<object> syntheticIdFields = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<object> writtenIds = new(ReferenceEqualityComparer.Instance);
 
-        internal string Write(object root, Type expectedType)
+        private Definition Prepare(object root, Type expectedType)
         {
             var definition = Capture(root, expectedType, "$", 1);
             foreach (var reference in references)
@@ -84,6 +84,12 @@ public static partial class SnapshotJson
                 }
             }
 
+            return definition;
+        }
+
+        internal string Write(object root, Type expectedType)
+        {
+            var definition = Prepare(root, expectedType);
             var buffer = new ArrayBufferWriter<byte>();
             using var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { MaxDepth = MaxDocumentDepth });
             WriteDefinition(writer, definition, expectedType);

@@ -319,6 +319,10 @@ final class CSharpRenderModel {
                     setterInput = guard + "(value)";
                 }
                 accessor.put("setterInput", setterInput);
+                var kind = property.getValueType().getKind();
+                boolean exact = (kind == ValueType.Kind.FLOAT32 || kind == ValueType.Kind.FLOAT64)
+                        && property.getAnnotations().stream().anyMatch(a -> a.getKey().equals("vmf:wire:protobuf"));
+                accessor.put("binaryAssignment", exact ? ", preserveSignedZero: true" : "");
                 if (defaultInitializers.getOrDefault(type, Set.of()).contains(property.getName())) {
                     accessor.put("defaultInitializer", defaultInitializer(member));
                 }

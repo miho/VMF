@@ -24,7 +24,7 @@ public static class PortableRunner
     private static readonly HashSet<string> Capabilities = new(StringComparer.Ordinal)
     {
         "core", "views", "events", "history", "reflection", "equality-modes", "json", "validation", "collections",
-        "externals", "behavior", "traversal",
+        "externals", "behavior", "traversal", "protobuf",
     };
 
     /// <summary>Modules that do not apply to the language, with the reason.</summary>
@@ -35,6 +35,11 @@ public static class PortableRunner
 
     public static int Main(string[] args)
     {
+        if (args is ["--protobuf", var directory, var vectors, var producer])
+        {
+            ProtobufChecks.Run(directory, vectors, producer == "cpp");
+            return 0;
+        }
         string scenarios = args[0];
         var unsupported = ReadUnsupported(args[1]);
         var expectedFailures = ReadExpectedFailures(args[2]);
@@ -280,6 +285,7 @@ internal sealed class Execution(string model)
         "events", "record", "recorded", "undoAll", "redoAll", "properties", "methods", "annotations", "vmfAnnotation", "write", "read", "calls",
         "document", "validate", "put", "putAll", "removeKey", "find", "call", "replaceBehavior",
         "traverse", "visit", "openCursor", "cursorNext", "cursorReplace", "cursorInsert", "cursorRejectReadOnly",
+        "writeProto", "readProto", "protoBytes",
     ];
 
     private static readonly Dictionary<string, ModelReflectionRegistry> Registries = new(StringComparer.Ordinal);
@@ -291,6 +297,8 @@ internal sealed class Execution(string model)
     private readonly Dictionary<string, IDisposable> subscriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<ModelChange>> undone = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> documents = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, byte[]> messages = new(StringComparer.Ordinal);
+    private SnapshotRegistry Snapshots => (SnapshotRegistry)ModelType("ModelSnapshot").GetProperty("Registry")!.GetValue(null)!;
     internal IReadOnlyDictionary<string, string> Documents => documents;
     private readonly Dictionary<string, ModelGraphCursor> cursors = new(StringComparer.Ordinal);
     private int step;
@@ -558,6 +566,30 @@ internal sealed class Execution(string model)
             case "vmfAnnotation":
                 CheckVmfAnnotation(Json.Text(node["vmfAnnotation"]), Json.Text(node["key"]), node);
                 break;
+            case "writeProto":
+            {
+                var mode = Enum.Parse<ReferenceMode>(node["references"]?.GetValue<string>() ?? "ids", true);
+                var root = Resolve(Json.Text(node["writeProto"])) ?? throw new ScenarioFailure("cannot write null");
+                string label = Json.Text(node["as"]);
+                messages[label] = SnapshotProtobuf.Write(root, Snapshots, mode);
+                documents[label] = Convert.ToHexStringLower(messages[label]);
+                break;
+            }
+            case "protoBytes":
+            {
+                string actual = Convert.ToHexStringLower(messages[Json.Text(node["protoBytes"])]);
+                if (actual != Json.Text(node["hex"])) throw new ScenarioFailure($"different Protobuf bytes {actual}");
+                break;
+            }
+            case "readProto":
+            {
+                string source = Json.Text(node["readProto"]);
+                var bytes = messages.GetValueOrDefault(source) ?? Convert.FromHexString(source);
+                var mode = Enum.Parse<ReferenceMode>(node["references"]?.GetValue<string>() ?? "ids", true);
+                var value = SnapshotProtobuf.Read(bytes, ModelType(Json.Text(node["type"])), Snapshots, mode);
+                Put(node["as"]?.GetValue<string>() ?? "", value);
+                break;
+            }
             case "write":
             {
                 object root = Resolve(Json.Text(node["write"])) ?? throw new ScenarioFailure("cannot write null");

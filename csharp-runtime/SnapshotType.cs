@@ -161,6 +161,8 @@ public sealed class SnapshotProperty
     internal Action<object, object, object?>? Put { get; }
     /// <summary>True when this property is marked with {@code @Id} as the stable identifier of the object.</summary>
     public bool IsIdProperty { get; init; }
+    /// <summary>Locked field number and encoding, when generated for Protobuf.</summary>
+    public ProtobufField? Protobuf { get; init; }
     /// <summary>Optional format-specific wire field names (e.g. "json", "xml", "yaml", "journal").</summary>
     public IReadOnlyDictionary<string, string>? FormatWireNames { get; init; }
     internal string WireNameFor(string? format) =>
@@ -283,6 +285,8 @@ public sealed class SnapshotType
 
     internal string WireName { get; }
     internal Type RuntimeType { get; }
+    /// <summary>Locked concrete type ID and encoding, when generated for Protobuf.</summary>
+    public ProtobufType? Protobuf { get; init; }
     internal Func<object>? Create { get; }
     internal Func<IReadOnlyDictionary<string, object?>, object>? CreateImmutable { get; }
     /// <summary>Creates an immutable snapshot's builder before resolving its supplied fields.</summary>

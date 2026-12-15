@@ -4,7 +4,8 @@ This snapshot preview gives each participating VMF model package a proto3 schema
 A C++ program can use ordinary generated messages and exchange the bytes of a
 declared root message. VMF still owns construction, containment, references and
 behavior. Service definitions and transport are separate. The [wire rules P1–P9](../conformance/portable/CONTRACT.md#protobuf-extended-draft)
-are draft pending independent Java and C# qualification.
+are a snapshot preview. Java and C# share the conformance fixtures.
+Shared immutable identity remains an open question before freezing the format.
 
 ## Generate a schema
 
@@ -110,6 +111,29 @@ value tree work directly. Declare a host enum's names on its external stub
 with `@Annotation(key = "vmf:protobuf:enum", value = "LOW,MEDIUM,HIGH")`.
 The generated number table must match the host constants.
 
+## Exchange the same bytes with C#
+
+Generate `csharp` and `protobuf` from the same package and wire lock. Reference the
+matching snapshot of `Mihosoft.Vmf.Runtime`. The generated C# registry has the
+type IDs, field numbers and accessors needed to read the Java or C++ message.
+
+```csharp
+using Demo.Shop;
+using Mihosoft.Vmf.Runtime;
+
+var registry = ModelSnapshot.Registry;
+Shop shop = SnapshotProtobuf.Read<Shop>(bytes, registry);
+shop.Items[0].Stock += 1;
+byte[] reply = SnapshotProtobuf.Write(shop, registry);
+```
+
+For a polymorphic root, specify the same declared type on each side with
+`SnapshotProtobuf.WriteAs(item, typeof(Item), registry)` and
+`SnapshotProtobuf.Read<Item>(bytes, registry)`. The optional `references`,
+`maxBytes` and `maxDepth` arguments follow the Java defaults. C# reuses
+`ExternalSnapshotCodecs` and its own snapshot factories. Neither data codec
+requires a generated gRPC service.
+
 ## Evolve a model
 
 - Re-run the update after adding or removing fields. Review the diff just like
@@ -151,3 +175,7 @@ reference. Java checks the reply including reference identity. When using
 Windows and WSL on one checkout, run `gradlew.bat :vmf:verifyProtobufJava`,
 then `bash conformance/protobuf/cpp/run.sh` from the repository root in WSL,
 then `gradlew.bat :vmf:verifyProtobufCppReply`.
+
+`:vmf:verifyProtobufNet` checks Java → C# → Java and runs with the portable
+suite. After the C++ step, `:vmf:verifyProtobufCppNet` reads the C++ reply in
+.NET, edits the model again and has Java verify the combined changes.

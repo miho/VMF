@@ -24,6 +24,8 @@
 package eu.mihosoft.vmf.csharp;
 
 import eu.mihosoft.vmf.core.codegen.CSharpCapabilities;
+import eu.mihosoft.vmf.core.VmfReflectionAnnotations;
+import eu.mihosoft.vmf.core.codegen.ResolvedModel.MetadataAnnotation;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.Property;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.Type;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.ValueType;
@@ -64,6 +66,7 @@ final class CSharpSnapshotRenderModel {
                 .map(property -> prepareProperty(source, type, property, staged))
                 .collect(Collectors.toUnmodifiableList());
         var typeInitializers = new java.util.ArrayList<String>();
+        addWirePlan(typeInitializers, type.getAnnotations());
         String builderStage = type.isImmutable() ? source.getImmutable().snapshotBuilderStage(type) : "";
         if (!builderStage.isEmpty()) {
             String trimmed = builderStage.trim();
@@ -103,6 +106,7 @@ final class CSharpSnapshotRenderModel {
         String evaluate = "static () => " + source.typeName(type) + "."
                 + CSharpExecutableDefaultRenderModel.accessor(name) + "()";
         var initializers = new java.util.ArrayList<String>();
+        addWirePlan(initializers, property.getAnnotations());
         if (property.isIdProperty()) {
             initializers.add("IsIdProperty = true");
         }
@@ -132,6 +136,15 @@ final class CSharpSnapshotRenderModel {
                 Map.entry("mutator", (type.isImmutable() ? "" : ", " + prepareMutator(source, property, member, valueType))
                         + collectionMetadata(source, property)),
                 Map.entry("stagedDefault", stagedDefault));
+    }
+
+    private static void addWirePlan(List<String> initializers, List<MetadataAnnotation> annotations) {
+        annotations.stream().filter(a -> a.getKey().equals(VmfReflectionAnnotations.WIRE_TAG))
+                .findFirst().ifPresent(tag -> {
+                    var plan = annotations.stream().filter(a -> a.getKey().equals(VmfReflectionAnnotations.PROTOBUF))
+                            .findFirst().orElseThrow().getValue();
+                    initializers.add("Protobuf = new(" + Integer.parseInt(tag.getValue()) + ", " + literal(plan) + ")");
+                });
     }
 
     private static String formatWireNamesLiteral(Map<String, String> formatWireNames) {

@@ -42,8 +42,10 @@ lists stay accurate.
 exact text of each named JSON document. The other three runners load that text into the same generated
 model and execute the same checks, including identity, mutation, notifications, validation and undo/redo.
 The exchange preserves the original number tokens. Results are in `build/exchange/results/`.
-The combined task fails on missing, duplicate, skipped or failing cases, except for the mutually exclusive
-native equality rules in the table below. Use distinct labels for each write in a scenario.
+Java and C# also exchange exact hex for named Protobuf messages. The combined task requires
+each case to pass on its declared targets, checks the language-specific equality exclusions
+and requires an explicit skip for Protobuf on targets without a codec. Use distinct labels
+for each write in a scenario.
 
 ## Scenario format
 
@@ -190,12 +192,13 @@ installed codecs, and takes replacement behaviors from its `replacements`.
 
 | Target | Models generated | Scenarios passed | Known failures |
 |---|---|---|---|
-| Java | 25 of 25 | 273 of 273 (the 2 identity-equality scenarios do not apply) | none |
-| C# | 25 of 25 | 273 of 273 (the 2 identity-equality scenarios do not apply) | none |
-| TypeScript | 25 of 25 | 271 of 271 (the 4 equality-mode scenarios do not apply) | none |
-| Python | 25 of 25 | 273 of 273 (the 2 identity-equality scenarios do not apply) | none |
+| Java | 25 of 25 | 281 of 281 (2 identity-equality scenarios excluded) | none |
+| C# | 25 of 25 | 281 of 281 (2 identity-equality scenarios excluded) | none |
+| TypeScript | 25 of 25 | 271 of 271 (4 equality-mode and 8 Protobuf scenarios excluded) | none |
+| Python | 25 of 25 | 273 of 273 (2 identity-equality and 8 Protobuf scenarios excluded) | none |
 
 Each reader also runs 99 scenarios from its three peers, for 468 cross-language JSON reads in total.
+Java and C# also perform 14 cross-language Protobuf reads in total.
 
 Every one of the 91 portable rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all
 applicable targets. Paired Java and C# tests check the extended modules (`edits`, `reference-usages`, `typed-properties`, `incremental-queries`, `sync`, `xml`, `yaml`, `journal`).

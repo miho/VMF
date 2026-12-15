@@ -69,6 +69,16 @@ public final class InteropChecks {
     public static void main(String[] args) throws Exception {
         Path dir = Path.of(args[1]);
         var codec = codec(Catalog.type());
+        if (args[0].endsWith("net")) {
+            boolean cpp = args[0].equals("cpp-net");
+            var reply = codec.read(Catalog.class, Files.readAllBytes(dir.resolve(args[0] + "-reply.pb")));
+            check("Workshop / .NET".equals(reply.getTitle()) && reply.getCount() == 123, "C# edits");
+            reply.setTitle(cpp ? "Workshop / C++" : "Workshop");
+            reply.setCount(0);
+            verify(reply, cpp);
+            System.out.println("Java verified the .NET reply including variant and reference identity.");
+            return;
+        }
         if (args[0].equals("reply")) {
             verify(codec.read(Catalog.class, Files.readAllBytes(dir.resolve("cpp-reply.pb"))), true);
             System.out.println("Java verified C++ edits, variant and shared reference identity.");

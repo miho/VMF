@@ -270,7 +270,7 @@ ${type.declaration}
         ${property.setter} => global::Mihosoft.Vmf.Runtime.ModelChanges.SetProperty<${property.ownerType}, ${property.type}>(
             this, __vmfContainerLink, ${property.modelName}, ref ${property.storage}, ${property.setterInput},
             static owner => owner.${property.name}, static (owner, newValue) => owner.${property.name} = newValue,
-            isModelReference: ${property.reference});
+            isModelReference: ${property.reference}${property.binaryAssignment});
     }
 #if($property.containsKey("boxedGuard"))
 

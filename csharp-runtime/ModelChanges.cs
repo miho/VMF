@@ -149,11 +149,18 @@ public sealed partial class ModelChanges
     /// <summary>Applies a generated scalar or reference setter and publishes the change to the live model.</summary>
     public static bool SetProperty<TOwner, TValue>(TOwner owner, ContainmentLink link, string modelName,
         ref TValue field, TValue value, Func<TOwner, TValue> get, Action<TOwner, TValue> set, bool isModelReference)
+        where TOwner : class => SetProperty(owner, link, modelName, ref field, value, get, set, isModelReference, false);
+
+    /// <summary>Generated binary snapshot models can preserve the sign of IEEE zero on assignment.</summary>
+    public static bool SetProperty<TOwner, TValue>(TOwner owner, ContainmentLink link, string modelName,
+        ref TValue field, TValue value, Func<TOwner, TValue> get, Action<TOwner, TValue> set,
+        bool isModelReference, bool preserveSignedZero)
         where TOwner : class
     {
         TValue oldValue = field;
         link.RequireKeyChange(owner, modelName, value);
-        if (ModelPropertyValues<TValue>.AreEqualForAssignment(oldValue, value, isModelReference)) return false;
+        if (preserveSignedZero ? ModelPropertyValues<TValue>.AreEqual(oldValue, value, isModelReference)
+            : ModelPropertyValues<TValue>.AreEqualForAssignment(oldValue, value, isModelReference)) return false;
         field = value;
 
         // The link keeps the observation state of its object: an unobserved setter looks nothing up.

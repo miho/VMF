@@ -6,15 +6,16 @@ namespace Mihosoft.Vmf.Runtime;
 
 public static partial class SnapshotJson
 {
-    private sealed class SnapshotReader(SnapshotRegistry registry, Profile profile, Func<object, bool>? isLiveInstance = null, string format = JsonFormat)
+    private sealed partial class SnapshotReader(SnapshotRegistry registry, Profile profile, Func<object, bool>? isLiveInstance = null, string format = JsonFormat)
     {
         private readonly Dictionary<string, Definition> definitions = new(StringComparer.Ordinal);
         private readonly List<PendingField> pending = new();
         private readonly List<PendingKeyedContainment> keyed = new();
 
-        internal object Read(JsonElement json, Type rootType)
+        internal object Read(JsonElement json, Type rootType) => Restore(ReadDefinition(json, rootType, "$"));
+
+        private object Restore(Definition definition)
         {
-            var definition = ReadDefinition(json, rootType, "$");
             var root = Build(definition);
             var resolved = new List<object?>(pending.Count);
             // Inline mutable values can introduce their own pending references when constructed.

@@ -92,3 +92,21 @@ tasks.register('verifyProtobufCpp') {
     description = 'Exchange a model with a C++17 client (requires bash, protoc and matching libprotobuf).'
     dependsOn nativeExchange, 'verifyProtobufCppReply'
 }
+
+['Net': 'net', 'CppNet': 'cpp-net'].each { suffix, mode ->
+    def run = tasks.register("runProtobuf${suffix}", Exec) {
+        dependsOn 'runPortableCSharp', 'verifyProtobufJava'
+        if (mode == 'cpp-net') mustRunAfter nativeExchange
+        commandLine 'dotnet', new File(portable, 'csharp/bin/Release/net10.0/PortableRunner.dll'),
+                '--protobuf', exchange, new File(pb, 'primitives.json'), mode == 'net' ? 'java' : 'cpp'
+    }
+    tasks.register("verifyProtobuf${suffix}", JavaExec) {
+        group = 'verification'
+        dependsOn run
+        classpath = files(compileChecks.flatMap { it.destinationDirectory }) + files({ compileChecks.get().classpath })
+        mainClass = 'eu.mihosoft.vmf.protobuf.checks.InteropChecks'
+        args mode, exchange, pb
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
+    }
+}
+tasks.named('verifyPortableContract') { dependsOn 'verifyProtobufNet' }
