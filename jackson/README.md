@@ -47,12 +47,30 @@ The checks compare both factory overloads, exercise caller-owned JSON streams an
 existing [reference](../conformance/fixtures/archive-references.json) and
 [XML](../conformance/fixtures/xml-additive-fields.xml) documents.
 
-Run `./gradlew verifyJacksonCompatibility` for a separate check against the published
-**0.5.0** generator, runtime and Jackson module from Maven Central. Each version generates
-and compiles its own models. The 0.5.0 experimental factory and the preview factory
-exchange plain and reference-aware JSON, YAML and XML in both directions. The task also
-runs the unchanged 0.5.0 consumer bytecode against the new libraries. Documents stay in
-`build/consumer/work/exchange/`. This check covers the selected snapshot models only.
+### Compatibility with VMF 0.5.0
+
+Run `./gradlew verifyJacksonCompatibility` to exchange JSON, YAML and XML in both
+directions with the published **0.5.0** generator, runtime and Jackson module from
+Maven Central. Add `-PvmfJacksonTestVersion=2.22.1` to change the candidate's Jackson
+version. The 0.5.0 side stays on Jackson 2.17.2 and uses the experimental factory.
+Each side generates and compiles its own models. A separate JVM also runs the
+unchanged consumer and model bytecode compiled against 0.5.0 with the new libraries.
+
+| Document | What the consumer checks |
+|---|---|
+| [Settings](../conformance/models/src/main/vmf/eu/mihosoft/vmf/conformance/values/vmfmodel/DefaultSettings.java) | Plain values, renamed fields and inherited defaults |
+| [Archive](../conformance/models/src/main/vmf/eu/mihosoft/vmf/conformance/values/vmfmodel/ArchiveRoot.java) | Shared references, null slots, list order and containment opposites |
+| [Board](../conformance/portable/models/eu/mihosoft/vmf/portable/stableid/vmfmodel/StableId.java) | Explicit root alias, canonical UUIDs, repeated references and synthetic IDs that avoid declared string IDs |
+| [Catalog](../conformance/portable/models/eu/mihosoft/vmf/portable/wirenames/vmfmodel/WireNames.java) | Base and derived entries, format-specific type and field names, legacy annotations and a reference to the derived instance |
+
+Inspect the files under `build/consumer/work/exchange/<version>/`. The
+[consumer checks](consumer/src/shared/java/IdentitySnapshots.java) also exercise
+malformed and duplicate UUIDs, conflicting IDs, unresolved and incompatible
+references, unknown and incompatible subtypes, and repeated JSON or YAML fields.
+After a rejected read, the same mapper must still load a valid graph. Both
+snapshot factory overloads run these checks with and without the XML dependency.
+This coverage applies to the models and formats above. Schema generation, custom
+formats and journals remain separate compatibility decisions.
 
 ## Model constraints
 

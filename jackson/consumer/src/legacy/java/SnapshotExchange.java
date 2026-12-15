@@ -35,8 +35,12 @@ public final class SnapshotExchange {
                 var settings = plain.readValue(input.resolve("settings." + format.getKey()).toFile(), DefaultSettings.class);
                 var archive = references.readValue(input.resolve("archive." + format.getKey()).toFile(), ArchiveRoot.class);
                 verify(settings, archive, producer);
+                var identities = new IdentitySnapshots(format.getValue().get(), modules.get());
+                identities.verify(producer, Files.readString(input.resolve("board." + format.getKey())),
+                        Files.readString(input.resolve("catalog." + format.getKey())));
             }
-            System.out.printf("VMF %s read plain and reference JSON, YAML and XML written by %s.%n", version, producer);
+            System.out.printf("VMF %s verified defaults, references, UUIDs, subtypes, aliases and invalid inputs "
+                    + "in JSON, YAML and XML from %s.%n", version, producer);
         }
 
         if (operation.equals("write") || operation.equals("exchange")) {
@@ -52,6 +56,9 @@ public final class SnapshotExchange {
                 var references = format.getValue().get().registerModule(modules.get().withReferences(true));
                 plain.writeValue(output.resolve("settings." + format.getKey()).toFile(), settings);
                 references.writeValue(output.resolve("archive." + format.getKey()).toFile(), archive);
+                var identities = new IdentitySnapshots(format.getValue().get(), modules.get());
+                Files.writeString(output.resolve("board." + format.getKey()), identities.board(version));
+                Files.writeString(output.resolve("catalog." + format.getKey()), identities.catalog(version));
             }
         }
     }

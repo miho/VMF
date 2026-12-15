@@ -81,6 +81,11 @@ public final class PackagedSnapshots {
         check(oldDocument.equals(newDocument), "Reference snapshot changed across factories");
         verifyArchive(references.readValue(oldDocument, ArchiveRoot.class));
         verifyArchive(previous.readValue(newDocument, ArchiveRoot.class));
+
+        var preview = new IdentitySnapshots(factory.get(), VMFJacksonModule.newInstance());
+        var experimental = new IdentitySnapshots(factory.get(), VMFJacksonModule.newInstance(EXPERIMENTAL));
+        preview.verify("experimental", experimental.board("experimental"), experimental.catalog("experimental"));
+        experimental.verify("preview", preview.board("preview"), preview.catalog("preview"));
     }
 
     private static void verifyArchive(ArchiveRoot archive) {

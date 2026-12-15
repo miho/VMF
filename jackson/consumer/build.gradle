@@ -28,11 +28,14 @@ repositories {
 }
 
 sourceSets {
+    main.java.srcDir('src/shared/java')
     xml {
         compileClasspath += main.output
         runtimeClasspath += main.output
     }
-    legacy
+    legacy {
+        java.srcDir('src/shared/java')
+    }
     candidate {
         java.srcDir('src/legacy/java')
         compileClasspath += main.output
@@ -70,20 +73,28 @@ dependencies {
 
 def conformance = file('../../conformance')
 def models = new File(conformance, 'models/src/main/vmf/eu/mihosoft/vmf/conformance/values/vmfmodel')
-def declarations = ['ArchiveRoot.java', 'DefaultSettings.java'].collect { new File(models, it) }
-def generate = { String taskName, compiler, String folder ->
+def portable = new File(conformance, 'portable/models/eu/mihosoft/vmf/portable')
+// Each VMF invocation generates one model package. Keep their output directories independent.
+def declarations = [
+    Models: ['ArchiveRoot.java', 'DefaultSettings.java'].collect { new File(models, it) },
+    StableId: [new File(portable, 'stableid/vmfmodel/StableId.java')],
+    WireNames: [new File(portable, 'wirenames/vmfmodel/WireNames.java')]
+]
+def generate = { String taskName, compiler, String folder, sources ->
     def generated = layout.buildDirectory.dir(folder)
     tasks.register(taskName, JavaExec) {
         classpath = compiler
         mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
         args 'java', generated.get().asFile.absolutePath
-        args declarations*.absolutePath
-        inputs.files declarations
+        args sources*.absolutePath
+        inputs.files sources
         outputs.dir generated
     }
 }
-sourceSets.main.java.srcDir(generate('generateConsumerModels', configurations.generator, 'models/current'))
-sourceSets.legacy.java.srcDir(generate('generateReleaseModels', configurations.legacyGenerator, 'models/release'))
+declarations.each { name, sources ->
+    sourceSets.main.java.srcDir(generate("generateConsumer${name}", configurations.generator, "models/current/${name}", sources))
+    sourceSets.legacy.java.srcDir(generate("generateRelease${name}", configurations.legacyGenerator, "models/release/${name}", sources))
+}
 tasks.withType(JavaCompile).configureEach {
     options.release = 11
     options.encoding = 'UTF-8'
