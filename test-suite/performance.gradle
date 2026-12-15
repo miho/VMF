@@ -82,6 +82,17 @@ def compilePerformanceBenchmarks = tasks.register('compilePerformanceBenchmarks'
 
 def performanceBaselines = layout.projectDirectory.dir('.gradle/vmf-performance')
 
+// Keep Gradle and the coordinator on the normal scheduler. Only the workers use the optional CPU list.
+def configureWorkerPlacement = { JavaExec task ->
+    def limit = providers.gradleProperty('performanceMaxCpuPercent')
+    if (limit.isPresent()) task.systemProperty 'vmf.performance.maxCpuPercent', limit.get()
+    def cpus = providers.gradleProperty('performanceCpus')
+    if (cpus.isPresent()) {
+        task.systemProperty 'vmf.performance.cpus', cpus.get()
+        task.systemProperty 'vmf.performance.windowsLauncher', new File(performanceDir, 'worker.ps1').absolutePath
+    }
+}
+
 def performanceTask = { String name, String mode, String purpose ->
     tasks.register(name, JavaExec) {
         group = 'verification'
@@ -89,6 +100,7 @@ def performanceTask = { String name, String mode, String purpose ->
         dependsOn compilePerformanceBenchmarks
         classpath = files(benchmarkClasses) + configurations.performanceRuntime
         mainClass = 'perf.PerformanceGate'
+        configureWorkerPlacement(delegate)
         args mode, performanceBaselines.file('baseline.json').asFile.absolutePath,
                 performanceReports.get().file("${mode}.json").asFile.absolutePath
     }
@@ -99,6 +111,66 @@ performanceTask('performanceBaseline', 'baseline', "Measure the Java runtime and
 performanceTask('performanceReport', 'report', 'Measure the Java runtime without comparing or replacing the saved baseline.')
 performanceTask('performanceObserverReport', 'observer-report', 'Measure selective observer latency and allocation.')
 performanceTask('performanceFrameReport', 'frame-report', 'Measure native and verified journal frame publication.')
+
+// Match the single classes directory of the calibrated lane. A second directory
+// on just the control classpath changed replay times even with identical bytecode.
+def control = providers.gradleProperty('performanceControl')
+def controlClasses = performanceBuild.map { it.dir('control') }
+def stageControl = tasks.register('stagePerformanceControl', Sync) {
+    dependsOn compilePerformanceBenchmarks
+    from(benchmarkClasses) { include 'perf/**' }
+    from({
+        if (!control.isPresent()) throw new GradleException('Pass -PperformanceControl=<separate checkout>')
+        new File(file(control.get()), 'build/performance/classes')
+    }) { exclude 'perf/**' }
+    into controlClasses
+}
+def pairedTask = { String name, String mode ->
+    tasks.register(name, JavaExec) {
+        group = 'verification'
+        description = "Alternate fresh Java $mode forks with a prepared -PperformanceControl checkout."
+        dependsOn stageControl
+        classpath = files(benchmarkClasses) + configurations.performanceRuntime
+        mainClass = 'perf.PerformanceGate'
+        configureWorkerPlacement(delegate)
+        def runtimeJar = project(':vmf-runtime').tasks.named('jar', Jar).flatMap { it.archiveFile }
+        def candidate = rootProject.projectDir.canonicalFile
+        def destination = performanceReports.get().dir("paired/$mode")
+        doFirst {
+            def root = file(control.get()).canonicalFile
+            if (java.nio.file.Files.isSameFile(root.toPath(), candidate.toPath())) {
+                throw new GradleException('Use a separate control checkout')
+            }
+            def definitions = { File checkout ->
+                def model = new File(checkout, 'test-suite/src/performance/vmf')
+                fileTree(model) { include '**/*.java' }.collectEntries { source ->
+                    [(model.toPath().relativize(source.toPath())): source.getText('UTF-8').replace('\r\n', '\n')]
+                }
+            }
+            if (definitions(root) != definitions(candidate)) {
+                throw new GradleException('The control must use the same performance model declarations')
+            }
+            def properties = new Properties()
+            new File(root, 'config/common.properties').withInputStream { properties.load(it) }
+            def runtime = new File(root, "runtime/build/libs/vmf-runtime-${properties['publication.version']}.jar")
+            def classes = new File(root, 'build/performance/classes')
+            if (!runtime.isFile() || !new File(classes, 'eu/mihosoft/vmftest/performance').isDirectory()) {
+                throw new GradleException("Run compilePerformanceBenchmarks in $root first")
+            }
+            if (java.nio.file.Files.isSameFile(runtime.toPath(), runtimeJar.get().asFile.toPath())
+                    || java.nio.file.Files.isSameFile(classes.toPath(), benchmarkClasses.get().asFile.toPath())) {
+                throw new GradleException('Candidate and control must have independent build outputs')
+            }
+            def external = configurations.performanceRuntime - files(runtimeJar)
+            def staged = controlClasses.get().asFile
+            def controlPath = files(staged, runtime) + external
+            args "paired-$mode", performanceBaselines.file('baseline.json').asFile.absolutePath,
+                    destination.file('candidate.json').asFile.absolutePath, controlPath.asPath, runtime.absolutePath, staged.absolutePath
+        }
+    }
+}
+pairedTask('performancePairedTest', 'test')
+pairedTask('performancePairedObserverReport', 'observer-report')
 
 if (providers.gradleProperty('withPerformanceTests').isPresent()) {
     tasks.named('check') { dependsOn performanceTestTask }
@@ -132,6 +204,7 @@ def performanceLane = { String title, String lane, List<String> worker, Map<Stri
             dependsOn compilePerformanceBenchmarks, buildWorker
             classpath = files(benchmarkClasses) + configurations.performanceRuntime
             mainClass = 'perf.PerformanceGate'
+            configureWorkerPlacement(delegate)
             environment settings
             args mode, performanceBaselines.file("baseline-${lane}.json").asFile.absolutePath,
                     performanceReports.get().file("${lane}/${mode}.json").asFile.absolutePath, lane
@@ -141,6 +214,15 @@ def performanceLane = { String title, String lane, List<String> worker, Map<Stri
     laneTask("performanceTest${title}", 'test', "Fail on performance regressions of the ${title} runtime against this machine's saved baseline.")
     laneTask("performanceBaseline${title}", 'baseline', "Measure the ${title} runtime and explicitly replace this machine's saved performance baseline.")
     laneTask("performanceReport${title}", 'report', "Measure the ${title} runtime without comparing or replacing the saved baseline.")
+    if (lane == 'csharp') {
+        tasks.register('checkPerformanceObserversCSharp', Exec) {
+            group = 'verification'
+            description = 'Checks the C# observer scenarios once without measuring.'
+            dependsOn buildWorker
+            commandLine worker + ['observer-check']
+        }
+        laneTask('performanceObserverReportCSharp', 'observer-report', 'Measure C# selective observer latency and allocation.')
+    }
     tasks.register("checkPerformance${title}", Exec) {
         group = 'verification'
         description = "Builds the ${title} performance lane and runs every case once, without measuring."
@@ -202,8 +284,34 @@ performanceLane('TypeScript', 'typescript', ['node', new File(typescriptLane, 'w
         dependsOn "performance${step}", "performance${step}CSharp", "performance${step}TypeScript"
     }
 }
+tasks.register('checkPerformanceObserversJava', JavaExec) {
+    group = 'verification'
+    description = 'Checks the Java observer scenarios once without measuring.'
+    dependsOn compilePerformanceBenchmarks
+    classpath = files(benchmarkClasses) + configurations.performanceRuntime
+    mainClass = 'perf.PerformanceGate'
+    args 'observer-check'
+}
+def gateCheckClasses = performanceBuild.map { it.dir('gate-checks') }
+def compileGateChecks = tasks.register('compilePerformanceGateChecks', JavaCompile) {
+    dependsOn compilePerformanceBenchmarks
+    source fileTree("${performanceDir}/check") { include '**/*.java' }
+    classpath = files(benchmarkClasses) + configurations.performanceRuntime
+    destinationDirectory = gateCheckClasses
+    options.encoding = 'UTF-8'
+    options.release = 11
+}
+tasks.register('checkPerformanceGate', JavaExec) {
+    group = 'verification'
+    description = 'Checks paired performance decisions with synthetic samples, without timing the host.'
+    dependsOn compileGateChecks
+    classpath = files(gateCheckClasses, benchmarkClasses) + configurations.performanceRuntime
+    mainClass = 'perf.PerformanceGateCheck'
+    args temporaryDir.absolutePath
+}
 tasks.register('checkPerformanceTargets') {
     group = 'verification'
-    description = 'Builds the C# and TypeScript performance lanes and runs every case once, without measuring.'
-    dependsOn 'checkPerformanceCSharp', 'checkPerformanceTypeScript'
+    description = 'Checks performance gate decisions, target workers and observer scenarios without measuring.'
+    dependsOn 'checkPerformanceGate', 'checkPerformanceCSharp', 'checkPerformanceTypeScript',
+            'checkPerformanceObserversCSharp', 'checkPerformanceObserversJava'
 }

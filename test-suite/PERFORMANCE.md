@@ -17,6 +17,91 @@ Each operation is the unit in its case name. For example, a listener lifecycle o
 
 The ordered journal cases vary node count and retained tags independently and exercise one, eight, and 32 frames per sealed session on the large graph. Every frame includes a write followed by restoration of the old value. The report includes median and p99 for the sealed session and for ticks from opening a transaction through verified publication. Tick samples exclude opening and finishing the recorder.
 
+## Comparing two Java checkouts
+
+For a noisy failure, keep the original baseline. Compile a separate, known-good
+checkout with the same JDK, then run the comparison from the candidate checkout.
+
+```sh
+./gradlew -p ../VMF-control compilePerformanceBenchmarks --rerun-tasks
+./gradlew performancePairedTest -PperformanceControl=../VMF-control
+```
+
+The two checkouts must have the same performance model declarations. Recompile
+the control after changing its sources. Both use the candidate's measurement
+code and external dependencies. Each uses its own generated model, Jackson
+implementation and runtime JAR. The control's classes are staged with the
+current driver in a single directory. Both classpaths then have the same layout,
+including the cost of looking for optional classes that are absent.
+
+The coordinator alternates which checkout runs first and uses the same workload
+order within each pair of fresh JVMs. Both builds must independently meet every
+original limit. A slow control leaves qualification open even when the candidate
+is faster. Any failed gate still exits with an error.
+
+### Reducing scheduling noise
+
+First close competing builds and keep the power settings, JDK and dependencies
+constant. On Windows or Linux, `-PperformanceCpus` optionally restricts the workers
+to a comma-separated list of logical CPU numbers. Choose four quiet physical
+cores, using one logical CPU per core from the same shared cache when possible.
+Check the topology on the actual machine. For example, on a machine where CPUs
+2, 4, 6 and 8 meet those conditions, run
+
+```sh
+./gradlew performancePairedTest -PperformanceControl=../VMF-control -PperformanceCpus=2,4,6,8
+```
+
+This applies to Java, C# and TypeScript measurement tasks. It leaves Gradle and
+other applications alone. Windows uses Windows PowerShell and the current
+processor group. Linux requires `taskset`. Without the option, the OS schedules
+workers normally. A baseline saved with an explicit CPU list requires the same
+list. Older baselines retain their original environment checks and limits.
+
+On a shared workstation, add `-PperformanceMaxCpuPercent=15` to wait for three
+consecutive one-second host CPU samples at or below 15% before each measured
+process. Choose a ceiling appropriate for the machine in advance. This optional
+check accepts integer percentages from 1 to 100. If the JVM cannot read host
+load or the load stays too high for 60 samples, the command fails without
+qualifying the build. A partial run keeps any completed forks. CPU selection
+does not reserve those processors, and a competing job can still start during
+measurement. The coordinator never retries timed forks or drops slow samples.
+
+### Reading a paired run
+
+Each invocation prints its own directory below `build/reports/performance/paired/test/`.
+Keep the run directories for both good and bad results before running `clean`.
+
+- `inputs.json` identifies the baseline and both classpaths by SHA-256. A build or
+  baseline change during measurement invalidates the run. Rebuilding a JAR may
+  change its checksum through manifest timestamps.
+- `candidate.json` and `control.json` compare each build to the same saved limits.
+- `comparison.json` separates failures on both builds from failures on just one.
+  `control_failed` means the reference missed a limit. `candidate_failed` means
+  the reference passed but the candidate missed a limit. Only `passed` qualifies
+  both. Observer reports have status `diagnostic`.
+- For each case the medians are listed in fork order. Each ratio divides the
+  candidate time by the matched control time. A value above one means the candidate
+  took longer. `control_end_to_start` and `candidate_end_to_start` divide the
+  median of the final quarter of each fork's samples by that of the first quarter.
+  Values well below one can indicate continued warm-up. Inspect the raw samples
+  in `test-forks/` to see the full trend. The ratios and number of slower pairs
+  never change the limits.
+
+When investigating a noisy result, choose the CPU list, start ceiling and number
+of complete comparisons in advance. Keep them fixed across repetitions. Compare
+like positions in the rotation. For example, the 13-node, 256-tag ordered session
+runs first in the third JVM on both builds. A slowdown there on both sides,
+with faster samples toward the end of each run, is a reason to check JVM
+compilation. A slowdown across unrelated cases within one process suggests
+checking for competing work on the host.
+
+Profile a candidate-only failure that repeats across pairs and runs. Preserve
+each complete result even if the next one passes. An isolated measurement helps
+explain the result but cannot qualify the suite. `checkPerformanceGate` exercises
+the noise budget, failure exits, paired ordering, input changes and report retention
+using synthetic timings without measuring the CI host.
+
 ## C# and TypeScript lanes
 
 The tasks above measure the Java runtime. The C# and the TypeScript runtime have a lane each. A lane generates the gate's model for its language and builds a worker program that runs the model cases of the Java lane against the generated code. The coordinator of the Java lane starts the worker, so the protocol, the failure threshold, the baseline and the report are the same for every language.
@@ -39,20 +124,29 @@ A case has the same name, graph and operation count in every lane that has it, s
 - The journal cases exist only in Java.
 - C# and TypeScript have two more cases. `scalar-set-listener-elsewhere` sets scalars of objects that nobody observes while a listener observes another tree; `containment-append-1024` appends to a growing list. Both runtimes had exactly these costs: a listener anywhere made every setter slower, and appending got slower with the size of the list.
 
-`checkPerformanceTargets` builds both workers and runs every case once with its checks, without measuring. CI runs it, so that these lanes stay runnable as well.
+CI runs `checkPerformanceTargets` to build both workers and check each case once.
+It also checks the Java and C# observer scenarios. All timing runs stay local.
 
 A lane for another language is a worker with the commands `check`, `describe` and `measure` (see `WorkerLane` in `PerformanceGate`), registered with `performanceLane` in `performance.gradle`. When a case of a worker changes what it measures, bump the lane protocol in that worker.
 
 ## Observer and verified-frame diagnostics
 
-Run `performanceObserverReport` for selective scalar and containment observation. Run
-`performanceFrameReport` to compare native publication with `JournalRecorder.publishFrame()`
+Run `performanceObserverReport` for Java or `performanceObserverReportCSharp` for
+C#. These reports cover exact-name, predicate and mixed listeners, matching
+and unrelated edits, recording and observed reparenting. The sparse workload
+matches one in eight assignments. The distinct-name workload registers one
+listener for `id` and 15 for `value`, then edits either `value` or `weight`.
+The runtime's direct callbacks (JavaBeans or .NET) have their own cases.
+Use `performancePairedObserverReport -PperformanceControl=../VMF-control` for
+the same two-checkout comparison without a baseline or pass/fail limits.
+
+Run `performanceFrameReport` to compare native publication with `JournalRecorder.publishFrame()`
 over 32 ticks on each of the 13-node and 101-node fixtures. The frame report measures
 the edit and publication together for each tick, with the recorder open throughout the
 session. The session measurements also include opening and finishing the recorder.
 
 These tasks write separate reports next to the gate report. They measure thread-allocated
-bytes per operation on supporting JVMs in a separate pass after the latency samples. The
+bytes per operation on supporting JVMs and on .NET in a separate pass after the latency samples. The
 observer report counts one edit as an operation. The frame report counts one session as
 an operation. Both use the same fork settings as the gate.
 

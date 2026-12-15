@@ -11,9 +11,11 @@ using Vmf.Performance;
 // Bump this when a case of this lane changes what it measures.
 const int LaneProtocol = 1;
 
-var cases = ModelScenarios.Cases();
+bool observerReport = args.Length > 0 && args[0].StartsWith("observer-", StringComparison.Ordinal);
+var cases = observerReport ? ModelScenarios.ObserverCases() : ModelScenarios.Cases();
 switch (args.Length == 0 ? "" : args[0])
 {
+    case "observer-check" when args.Length == 1:
     case "check" when args.Length == 1:
         foreach (var scenario in cases)
         {
@@ -21,6 +23,7 @@ switch (args.Length == 0 ? "" : args[0])
             Console.WriteLine($"passed {scenario.Name}");
         }
         break;
+    case "observer-describe" when args.Length == 2:
     case "describe" when args.Length == 2:
         Write(args[1], json =>
         {
@@ -34,15 +37,17 @@ switch (args.Length == 0 ? "" : args[0])
             json.WriteEndObject();
         });
         break;
+    case "observer-report":
     case "measure":
-        Measure(cases, Protocol.Parse(args.Skip(1)));
+        Measure(cases, Protocol.Parse(args.Skip(1)), observerReport);
         break;
     default:
-        throw new ArgumentException("Expected check, describe <file> or measure fork=<n> forks=<n> warmup_ns=<n> "
+        throw new ArgumentException("Expected check, describe <file>, observer-check, observer-describe <file>, "
+            + "or measure / observer-report fork=<n> forks=<n> warmup_ns=<n> "
             + "measure_ns=<n> min_samples=<n> max_samples=<n> output=<file>.");
 }
 
-static void Measure(IReadOnlyList<Scenario> cases, Protocol protocol)
+static void Measure(IReadOnlyList<Scenario> cases, Protocol protocol, bool observerReport)
 {
     int offset = protocol.Fork * cases.Count / protocol.Forks;
     var results = new List<(string Name, double[] Sorted, List<double> Samples)>();
@@ -66,6 +71,8 @@ static void Measure(IReadOnlyList<Scenario> cases, Protocol protocol)
         results.Add((scenario.Name, samples.Order().ToArray(), samples));
     }
 
+    // Keep allocation instrumentation out of the latency samples and the ordinary gate.
+    var allocation = observerReport ? cases.ToDictionary(scenario => scenario.Name, AllocatedBytesPerOperation) : null;
     Write(protocol.Output, json =>
     {
         foreach (var (name, sorted, samples) in results)
@@ -74,12 +81,29 @@ static void Measure(IReadOnlyList<Scenario> cases, Protocol protocol)
             json.WriteNumber("median", Median(sorted));
             json.WriteNumber("p95", Percentile(sorted, .95));
             json.WriteNumber("p99", Percentile(sorted, .99));
+            if (allocation is not null) json.WriteNumber("allocated_bytes_per_op", allocation[name]);
             json.WriteStartArray("samples_ns_per_op");
             foreach (double sample in samples) json.WriteNumberValue(sample);
             json.WriteEndArray();
             json.WriteEndObject();
         }
     });
+}
+
+static double AllocatedBytesPerOperation(Scenario scenario)
+{
+    var samples = new double[32];
+    for (int i = 0; i < samples.Length; i++)
+    {
+        var batch = scenario.Setup();
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        batch.Run(scenario.Operations);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        batch.Verify(scenario.Operations);
+        samples[i] = (double)bytes / scenario.Operations;
+    }
+    Array.Sort(samples);
+    return Median(samples);
 }
 
 static void Qualify(Scenario scenario)

@@ -90,11 +90,19 @@ final class ModelScenarios {
                 observer("native-named-1", Observer.NATIVE_NAMED, 1, Selection.MATCH, true),
                 new Scenario("observer-reparent-named-match", 255, () -> reparent(true, "children", false)),
                 new Scenario("observer-reparent-named-miss", 255, () -> reparent(true, "value", false)),
-                new Scenario("observer-reparent-named-miss-recording", 255, () -> reparent(true, "value", true))
+                new Scenario("observer-reparent-named-miss-recording", 255, () -> reparent(true, "value", true)),
+                observer("native-named-1", Observer.NATIVE_NAMED, 1, Selection.MISS, false),
+                observer("native-named-1", Observer.NATIVE_NAMED, 1, Selection.MISS, true),
+                observer("native-named-16", Observer.NATIVE_NAMED, OBSERVER_FANOUT, Selection.SPARSE, true),
+                observer("native-named-16", Observer.NATIVE_NAMED, OBSERVER_FANOUT, Selection.MATCH, true),
+                observer("native-named-16", Observer.NATIVE_NAMED, OBSERVER_FANOUT, Selection.MISS, true),
+                new Scenario("observer-reparent-named-match-recording", 255, () -> reparent(true, "children", true)),
+                observer("native-distinct-16", Observer.NATIVE_DISTINCT, OBSERVER_FANOUT, Selection.MATCH, false),
+                observer("native-distinct-16", Observer.NATIVE_DISTINCT, OBSERVER_FANOUT, Selection.MISS, false)
         );
     }
 
-    private enum Observer { NONE, BEANS_MANUAL, BEANS_NAMED, NATIVE_MANUAL, NATIVE_NAMED, NATIVE_PREDICATE, NATIVE_MIXED }
+    private enum Observer { NONE, BEANS_MANUAL, BEANS_NAMED, NATIVE_MANUAL, NATIVE_NAMED, NATIVE_PREDICATE, NATIVE_MIXED, NATIVE_DISTINCT }
 
     private enum Selection {
         SPARSE, MATCH, MISS;
@@ -124,7 +132,9 @@ final class ModelScenarios {
         for (int i = 0; i < subscribers; i++) {
             var counter = new Count();
             counters.add(counter);
-            if (isBroadObserver(method, i)) {
+            if (method == Observer.NATIVE_DISTINCT && i == 0) {
+                subscriptions.add(changes.addPropertyListener("id", change -> counter.unexpected++, Changes.Scope.RECURSIVE));
+            } else if (isBroadObserver(method, i)) {
                 subscriptions.add(changes.addListener(change -> counter.observe(change, leaf, Change.ChangeType.PROPERTY), true));
             } else {
                 subscriptions.add(subscribeObserver(method, changes, leaf, counter));
@@ -142,7 +152,8 @@ final class ModelScenarios {
             int lastWeight = selection == Selection.MATCH ? 0 : iterations - (selection.writesValue(iterations) ? 1 : 0);
             require(leaf.getValue() == lastValue && leaf.getWeight() == lastWeight, "Observer workload lost a scalar edit");
             for (int i = 0; i < counters.size(); i++) {
-                counters.get(i).verify(isBroadObserver(method, i) ? iterations : selection.matches(iterations));
+                int expected = isBroadObserver(method, i) ? iterations : selection.matches(iterations);
+                counters.get(i).verify(method == Observer.NATIVE_DISTINCT && i == 0 ? 0 : expected);
             }
             subscriptions.forEach(Subscription::unsubscribe);
             if (record) {
@@ -181,6 +192,7 @@ final class ModelScenarios {
                     if ("value".equals(change.propertyName())) handler.onChange(change);
                 }, true);
             case NATIVE_NAMED:
+            case NATIVE_DISTINCT:
             case NATIVE_MIXED:
                 return changes.addPropertyListener("value", handler, Changes.Scope.RECURSIVE);
             case NATIVE_PREDICATE:

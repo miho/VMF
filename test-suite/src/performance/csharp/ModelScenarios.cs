@@ -5,7 +5,7 @@ using Mihosoft.Vmf.Runtime;
 
 namespace Vmf.Performance;
 
-static class ModelScenarios
+static partial class ModelScenarios
 {
     const int Scalars = 64;
     const int Siblings = 32;
@@ -100,7 +100,7 @@ static class ModelScenarios
         });
     }
 
-    private static Batch Reparent(bool observed)
+    private static Batch Reparent(bool observed, string? propertyName = null, bool record = false)
     {
         TreeNode root = Node("root", 0);
         TreeNode left = Node("left", 0);
@@ -115,14 +115,19 @@ static class ModelScenarios
         left.Children.Insert(middle, moved);
         int listEvents = 0;
         int leafEvents = 0;
-        IDisposable? subscription = observed
-            ? root.VmfChanges.AddListener(change =>
+        IDisposable? subscription = null;
+        if (observed)
+        {
+            void Observe(ModelChange change)
             {
                 if (change.Kind == ModelChangeKind.List
                         && (ReferenceEquals(change.Source, left) || ReferenceEquals(change.Source, right))) listEvents++;
                 if (ReferenceEquals(change.Source, leaf)) leafEvents++;
-            }, ModelChangeScope.Recursive)
-            : null;
+            }
+            subscription = propertyName is null ? root.VmfChanges.AddRecursiveListener(Observe)
+                : root.VmfChanges.AddPropertyListener(propertyName, Observe, ModelChangeScope.Recursive);
+        }
+        if (record) root.VmfChanges.Start();
 
         return new(iterations =>
         {
@@ -146,15 +151,17 @@ static class ModelScenarios
                 descendant = child;
             }
             Require(ReferenceEquals(descendant, leaf), "Moved subtree lost its original leaf");
+            if (record) VerifyHistory(root.VmfChanges, 2 * iterations);
             if (subscription is not null)
             {
-                Require(listEvents == 2 * iterations,
-                    $"Expected two containment notifications per operation, got {listEvents} for {iterations}");
+                int expectedList = propertyName is null or "children" ? 2 * iterations : 0;
+                int expectedLeaf = propertyName is null or "value" ? 1 : 0;
+                Require(listEvents == expectedList, $"Expected {expectedList} containment notifications, got {listEvents}");
                 leaf.Value = 1;
-                Require(leafEvents == 1, "Moved descendant must remain observed exactly once");
+                Require(leafEvents == expectedLeaf, "Incorrect delivery from the reparented descendant");
                 subscription.Dispose();
                 leaf.Value = 2;
-                Require(leafEvents == 1, "Unsubscribed listener still observed changes");
+                Require(leafEvents == expectedLeaf, "Unsubscribed listener still observed changes");
             }
         });
     }
