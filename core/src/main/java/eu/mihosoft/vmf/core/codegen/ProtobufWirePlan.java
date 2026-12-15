@@ -112,6 +112,7 @@ public final class ProtobufWirePlan {
         wanted.put("type", types);
         for (Type type : concrete) {
             String name = type.getName();
+            if (type.isImmutable()) synthetic.add(name);
             if (!type.getTypeParameters().isEmpty())
                 throw new IllegalArgumentException("Protobuf needs a closed concrete type: " + name);
             types.add(new WireLock.Slot(name, variants.containsKey(name) ? "variant" : "direct",

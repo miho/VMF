@@ -1,5 +1,6 @@
 // An ordinary Protobuf client. Only the generated message types are needed.
 #include "eu/mihosoft/vmf/portable/documents/model.pb.h"
+#include "eu/mihosoft/vmf/portable/generics/model.pb.h"
 
 #include <cmath>
 #include <cstdint>
@@ -9,7 +10,7 @@
 using eu::mihosoft::vmf::portable::documents::Catalog;
 
 int main(int argc, char** argv) {
-    if (argc != 3) return 2;
+    if (argc != 5) return 2;
     std::ifstream in(argv[1], std::ios::binary);
     Catalog catalog;
     if (!in || !catalog.ParseFromIstream(&in)) {
@@ -48,4 +49,19 @@ int main(int argc, char** argv) {
     std::ofstream out(argv[2], std::ios::binary);
     if (!out || !catalog.SerializeToOstream(&out) || !out.flush()) return 1;
     std::cout << "C++ read the VMF catalog, edited the tool and added a referenced part.\n";
+
+    std::ifstream input(argv[3], std::ios::binary);
+    eu::mihosoft::vmf::portable::generics::CodeSlot slot;
+    if (!input || !slot.ParseFromIstream(&input) || slot.history_size() != 3
+        || slot.history(0)._vmf_id() != "1" || slot.history(1).has__vmf_id()
+        || slot.history(2)._vmf_ref() != "1" || slot.value()._vmf_ref() != "1") {
+        std::cerr << "Shared immutable value lost its identity\n";
+        return 1;
+    }
+    // Edit the single definition and move it after its first reference.
+    slot.mutable_history(0)->set_name("ruby");
+    slot.mutable_history()->SwapElements(0, 2);
+    std::ofstream reply(argv[4], std::ios::binary);
+    if (!reply || !slot.SerializeToOstream(&reply) || !reply.flush()) return 1;
+    std::cout << "C++ preserved a distinct equal value and sent a forward alias.\n";
 }

@@ -23,6 +23,8 @@
 package eu.mihosoft.vmf.protobuf.checks;
 
 import eu.mihosoft.vmf.portable.documents.*;
+import eu.mihosoft.vmf.portable.generics.Code;
+import eu.mihosoft.vmf.portable.generics.CodeSlot;
 import eu.mihosoft.vmf.protobuf.VMFProtobuf;
 import eu.mihosoft.vmf.runtime.core.ModelRegistry;
 import eu.mihosoft.vmf.runtime.core.Type;
@@ -81,12 +83,20 @@ public final class InteropChecks {
         }
         if (args[0].equals("reply")) {
             verify(codec.read(Catalog.class, Files.readAllBytes(dir.resolve("cpp-reply.pb"))), true);
+            var codes = codec(CodeSlot.type()).read(CodeSlot.class, Files.readAllBytes(dir.resolve("cpp-codes.pb")));
+            check(codes.getValue() == codes.getHistory().get(0) && codes.getValue() == codes.getHistory().get(2)
+                    && "ruby".equals(codes.getValue().getName()) && "red".equals(codes.getHistory().get(1).getName()),
+                    "immutable forward alias and separate equal value");
             System.out.println("Java verified C++ edits, variant and shared reference identity.");
             return;
         }
         byte[] bytes = codec.write(catalog());
         verify(codec.read(Catalog.class, bytes), false);
         Files.write(dir.resolve("catalog.pb"), bytes);
+        var a = Code.newBuilder().withName("red").build();
+        var b = Code.newBuilder().withName("red").build();
+        var slot = CodeSlot.newBuilder().withHistory(a, b, a).withValue(a).build();
+        Files.write(dir.resolve("codes.pb"), codec(CodeSlot.type()).write(slot));
         DifferentialChecks.run(dir);
         ModelChecks.run();
         System.out.println("Java wrote and read the " + bytes.length + "-byte catalog.");

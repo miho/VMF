@@ -34,12 +34,16 @@ final class Writer {
     private final Map<VObject, String> ids = new IdentityHashMap<>();
     private final Set<String> occupied = new HashSet<>();
     private final List<VObject> order = new ArrayList<>();
+    private final List<VObject> immutableOrder = new ArrayList<>();
+    private final Set<VObject> indexed = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<VObject> written = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<VObject> referenced = Collections.newSetFromMap(new IdentityHashMap<>());
 
     Writer(VMFProtobuf codec) { this.codec = codec; }
 
     byte[] write(Plan declared, VObject root) {
         index(root, codec.maxDepth);
+        order.addAll(immutableOrder);
         long next = 1;
         for (VObject object : order) {
             if (!referenced.remove(object) || ids.containsKey(object)) continue;
@@ -57,7 +61,15 @@ final class Writer {
     private void index(VObject object, int depth) {
         require(depth > 0, "Protobuf depth limit exceeded");
         Plan plan = codec.actual(object);
-        order.add(object);
+        if (plan.immutable) {
+            if (!indexed.add(object)) {
+                if (codec.references == VMFProtobuf.References.IDS) referenced.add(object);
+                return;
+            }
+            immutableOrder.add(object);
+        } else {
+            order.add(object);
+        }
         if (plan.id != null) {
             Object value = plan.id.on(object).get();
             if (value != null) {
@@ -70,10 +82,14 @@ final class Writer {
         for (var field : plan.traversal) {
             Object data = field.on(object).get();
             if (data == null) continue;
-            Collection<?> values = field.repeated ? (Collection<?>) data : List.of(data);
+            Iterable<?> values = field.repeated ? (Iterable<?>) data : List.of(data);
             for (Object value : values) {
                 require(value instanceof VObject, "Null model element in " + field.name);
-                if (field.embedded) index((VObject) value, depth - 1);
+                if (field.embedded) {
+                    if (field.unique && codec.references == VMFProtobuf.References.IDS
+                            && codec.actual((VObject) value).immutable) referenced.add((VObject) value);
+                    index((VObject) value, depth - 1);
+                }
                 else if (codec.references == VMFProtobuf.References.IDS) referenced.add((VObject) value);
                 else require(codec.references == VMFProtobuf.References.OMIT, "Reference in " + field.name);
             }
@@ -94,13 +110,17 @@ final class Writer {
     }
 
     private void body(Output out, Plan plan, VObject object) {
+        if (plan.immutable && ids.containsKey(object) && !written.add(object)) {
+            out.string(REF, ids.get(object));
+            return;
+        }
         Output clears = null;
         var values = new LinkedHashMap<Plan.Field, Object>();
         for (Plan.Field f : plan.fields.values()) {
             if (f.reference && codec.references == VMFProtobuf.References.OMIT) continue;
             Object value = f.on(object).get();
             if (value == null || f.repeated && (f.map ? ((Map<?, ?>) value).isEmpty()
-                    : ((Collection<?>) value).isEmpty())) {
+                    : !((Iterable<?>) value).iterator().hasNext())) {
                 if (f.clearable) {
                     if (clears == null) clears = out.packed();
                     clears.varint(f.tag);
@@ -133,7 +153,7 @@ final class Writer {
             } else if (!f.repeated) {
                 element(out, f.tag, f, f.value, value);
             } else if (encoding(f.value) == BYTES) {
-                for (Object item : (Collection<?>) value) element(out, f.tag, f, f.value, item);
+                for (Object item : (Iterable<?>) value) element(out, f.tag, f, f.value, item);
             } else {
                 Output packed = out.packed();
                 for (Object item : (Collection<?>) value) element(packed, 0, f, f.value, item);

@@ -2,6 +2,52 @@
   "model": "documents",
   "scenarios": [
     {
+      "id": "shared-immutable-identity",
+      "model": "generics",
+      "requires": ["protobuf", "views"],
+      "rules": ["P5", "P6", "J2", "T8"],
+      "steps": [
+        {"new": "a", "type": "Code", "with": {"name": "red"}},
+        {"new": "b", "type": "Code", "with": {"name": "red"}},
+        {"new": "root", "type": "CodeSlot"},
+        {"set": "root.value", "obj": "a"},
+        {"add": "root.history", "objs": ["a", "b", "a"]},
+        {"writeProto": "root", "as": "saved"},
+        {"protoBytes": "saved", "type": "CodeSlot", "text": "history:{name:\"red\" _vmf_id:\"1\"} history:{name:\"red\"} history:{_vmf_ref:\"1\"} value:{_vmf_ref:\"1\"}", "hex": "0a090a03726564f27f01310a050a037265640a04ea7f01311204ea7f0131"},
+        {"readProto": "saved", "type": "CodeSlot", "as": "copy"},
+        {"same": ["copy.value", "copy.history[0]"]},
+        {"same": ["copy.value", "copy.history[2]"]},
+        {"equal": ["copy.value", "copy.history[1]"]},
+        {"notSame": ["copy.value", "copy.history[1]"]},
+        {"readProto": "0a04ea7f016b12090a03726564f27f016b", "type": "CodeSlot", "as": "forward"},
+        {"same": ["forward.value", "forward.history[0]"]},
+        {"readProto": "0a04ea7f016b", "type": "CodeSlot", "fails": true},
+        {"readProto": "0a04f27f016b1204f27f016b", "type": "CodeSlot", "fails": true},
+        {"readProto": "0a06ea7f016b0a00", "type": "CodeSlot", "fails": true}
+      ]
+    },
+    {
+      "id": "immutable-dependencies-and-identity-sets",
+      "model": "immutable",
+      "requires": ["protobuf", "collections"],
+      "rules": ["P4", "P6", "J2", "K11"],
+      "steps": [
+        {"new": "red", "type": "ImmutableType", "with": {"name": "red"}},
+        {"new": "blue", "type": "ImmutableType", "with": {"name": "blue"}},
+        {"new": "tint", "type": "Tint", "with": {"base": {"obj": "red"}}},
+        {"new": "root", "type": "Swatches", "with": {"accent": {"obj": "tint"}, "base": {"obj": "red"}}},
+        {"add": "root.choices", "obj": "blue"},
+        {"writeProto": "root", "as": "saved"},
+        {"readProto": "saved", "type": "Swatches", "as": "copy"},
+        {"same": ["copy.base", "copy.accent.base"]},
+        {"check": "copy.choices", "size": 1},
+        {"readProto": "0a060a04ea7f016b12090a03726564f27f016b", "type": "Swatches", "as": "forward"},
+        {"same": ["forward.base", "forward.accent.base"]},
+        {"readProto": "0a04f27f016b1204ea7f016b", "type": "Swatches", "fails": true},
+        {"readProto": "1a04f27f016b1a04ea7f016b", "type": "Swatches", "fails": true}
+      ]
+    },
+    {
       "id": "explicit-defaults-and-int64",
       "requires": ["protobuf"],
       "rules": ["P2", "P3", "P4", "P9"],

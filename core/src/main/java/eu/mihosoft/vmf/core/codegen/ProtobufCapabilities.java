@@ -56,7 +56,7 @@ public final class ProtobufCapabilities {
             for (var f : plan.fields(type.getName())) {
                 String label = type.getName() + "." + f.property.getName();
                 String key = f.name.replace("_", "").toLowerCase(Locale.ROOT);
-                if (f.name.matches("_?vmf_.*") || key.equals("vmfid") || key.equals("vmfcleared")
+                if (f.name.matches("_?vmf_.*") || key.equals("vmfid") || key.equals("vmfref") || key.equals("vmfcleared")
                         || !normalized.add(key)) throw invalid(label, f.name);
                 claim(names, f.name, label);
                 if (f.key != null || f.shape.equals("nullable")) {

@@ -690,8 +690,12 @@ graph. These rules remain draft until independent Java and C# implementations pa
   target without a declared ID. Allocate synthetic decimal IDs in containment order
   skipping all declared IDs. Resolve after construction, restore opposites and reject
   duplicate, unresolved, incompatible or external targets. Writer modes `ids` (default),
-  `reject` and `omit` affect content only. Immutable values are embedded by value in
-  this draft. Shared immutable identity needs a separate wire decision before freeze.
+  `reject` and `omit` affect content only. For J2 in `ids` mode, embed a shared immutable
+  instance or immutable identity-set member once with `_vmf_id` (2046). Allocate these
+  IDs after mutable targets. Further uses are messages of the same concrete type
+  containing only `_vmf_ref` (2045), a string. Forward references are valid. Reject
+  unresolved, cyclic or mistyped aliases, extra alias fields and duplicate definitions.
+  Equal, distinct values remain distinct. Ordinary immutable values stay inline.
 - **P7** For an external enum stub with `@Annotation(key = "vmf:protobuf:enum", value = "LOW,HIGH")`,
   lock each constant by name. Prefix generated values with the enum name, reserve 0 for
   unspecified and reject 0 and unknown values. Other external values use the host codec's

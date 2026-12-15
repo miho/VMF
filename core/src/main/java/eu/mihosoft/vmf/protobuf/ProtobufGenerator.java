@@ -134,7 +134,7 @@ public final class ProtobufGenerator {
         out.append('\n');
         doc(out, type.getAnnotations(), "");
         out.append("message ").append(plan.name(type)).append(" {\n");
-        out.append("  reserved 2040 to ").append(ids ? 2045 : clears ? 2046 : 2047).append(";\n");
+        out.append("  reserved 2040 to ").append(type.isImmutable() ? 2044 : ids ? 2045 : clears ? 2046 : 2047).append(";\n");
         if (ids && !clears) out.append("  reserved 2047;\n");
         reserve(out, "field." + owner);
         for (var f : fields) {
@@ -157,6 +157,8 @@ public final class ProtobufGenerator {
             out.append("  ").append(f.property.isCollection() ? "repeated " + wire : single(f.value))
                     .append(' ').append(f.name).append(" = ").append(plan.tag(owner, f)).append(";\n");
         }
+        if (type.isImmutable()) out.append("  // An alias contains only _vmf_ref. Its target carries _vmf_id.\n")
+                .append("  optional string _vmf_ref = 2045;\n");
         if (ids) out.append("  optional string _vmf_id = 2046;\n");
         if (clears) out.append("  repeated uint32 _vmf_cleared = 2047;\n");
         out.append("}\n");

@@ -8,15 +8,18 @@ public static partial class SnapshotJson
     private sealed partial class SnapshotReader
     {
         private ReferenceMode protoReferences;
+        private int immutableDepthLimit;
+        private int immutableDepth;
 
         internal object Decode(Input input, Type declared, ReferenceMode mode)
         {
             protoReferences = mode;
+            immutableDepthLimit = input.Depth;
             var definition = DecodeModel(input, declared, VariantRoot(registry, declared), "$");
-            return Restore(definition);
+            return Restore(definition as Definition ?? throw new InvalidDataException("A root cannot be an alias."));
         }
 
-        private Definition DecodeModel(Input input, Type declared, bool variant, string path)
+        private object DecodeModel(Input input, Type declared, bool variant, string path)
         {
             SnapshotType type;
             if (variant)
@@ -38,9 +41,18 @@ public static partial class SnapshotJson
             var values = new Dictionary<SnapshotProperty, object?>();
             var cleared = new HashSet<int>();
             string? explicitId = null;
+            bool first = true;
             while (input.More)
             {
                 var (number, wire) = input.Tag();
+                if (number == Ref && type.IsImmutable)
+                {
+                    Require(first && wire == Bytes, "Invalid immutable alias.");
+                    string alias = input.Text();
+                    Require(alias.Length != 0 && !input.More, "Immutable alias must be the only field.");
+                    return new ReferenceId(alias, type);
+                }
+                first = false;
                 if (number == Id && layout.Synthetic)
                 {
                     Require(explicitId == null && wire == Bytes, "Invalid synthetic ID.");

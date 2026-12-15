@@ -5,7 +5,8 @@ A C++ program can use ordinary generated messages and exchange the bytes of a
 declared root message. VMF still owns construction, containment, references and
 behavior. Service definitions and transport are separate. The [wire rules P1–P9](../conformance/portable/CONTRACT.md#protobuf-extended-draft)
 are a snapshot preview. Java and C# share the conformance fixtures.
-Shared immutable identity remains an open question before freezing the format.
+The [portable tests](../conformance/portable/scenarios/protobuf.json) cover shared
+mutable and immutable identities, defaults and malformed data.
 
 ## Generate a schema
 
@@ -101,8 +102,10 @@ The codec defaults to a 16 MiB message limit, a depth of 100 including wrappers,
 and in-document reference IDs. Derive a codec with `withLimits(bytes, depth)`
 or `withReferences(VMFProtobuf.References.REJECT)`. `OMIT` drops mutable
 references. Unrecognized fields are skipped and discarded on re-encoding.
-Immutable values are inline. Repeated uses of the same immutable object can
-return as distinct instances.
+Ordinary immutable values are inline. In ID mode the first use of a shared
+immutable instance carries `_vmf_id`. Subsequent uses contain only `_vmf_ref`
+with that ID. A native reader must resolve these aliases to preserve identity.
+Regenerate schemas and update both peers together when using this draft feature.
 
 For external values implement `ExternalValueCodec<T>` and register it with
 `withCodec(T.class, adapter)`. An application already using Jackson can pass
@@ -171,9 +174,12 @@ review the hex diff.
 On Linux with a C++17 compiler and matching protoc and libprotobuf, run
 `./gradlew :vmf:verifyProtobufCpp`. The [native client](../conformance/protobuf/cpp/catalog.cpp)
 receives a VMF catalog, edits a tool, adds a new part and redirects a
-reference. Java checks the reply including reference identity. When using
+reference. It also edits a shared immutable definition and returns an alias
+before its target. Java checks the replies including reference identity.
+The same task checks all generated C++ translation units. When using
 Windows and WSL on one checkout, run `gradlew.bat :vmf:verifyProtobufJava`,
-then `bash conformance/protobuf/cpp/run.sh` from the repository root in WSL,
+then `bash conformance/protobuf/cpp/check-schemas.sh` and
+`bash conformance/protobuf/cpp/run.sh` from the repository root in WSL,
 then `gradlew.bat :vmf:verifyProtobufCppReply`.
 
 `:vmf:verifyProtobufNet` checks Java → C# → Java and runs with the portable

@@ -25,6 +25,12 @@ public static partial class SnapshotJson
                 return;
             }
 
+            if (model.Type.IsImmutable && syntheticIdFields.Contains(model.Instance) && !writtenIds.Add(model.Instance))
+            {
+                output.Tag(Ref, Bytes);
+                output.Text(ids[model.Instance]);
+                return;
+            }
             var fields = model.Fields.OrderBy(f => FieldPlan(f.Property).Number).ToArray();
             Output? clears = null;
             foreach (var field in fields)

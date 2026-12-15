@@ -192,13 +192,13 @@ installed codecs, and takes replacement behaviors from its `replacements`.
 
 | Target | Models generated | Scenarios passed | Known failures |
 |---|---|---|---|
-| Java | 25 of 25 | 281 of 281 (2 identity-equality scenarios excluded) | none |
-| C# | 25 of 25 | 281 of 281 (2 identity-equality scenarios excluded) | none |
-| TypeScript | 25 of 25 | 271 of 271 (4 equality-mode and 8 Protobuf scenarios excluded) | none |
-| Python | 25 of 25 | 273 of 273 (2 identity-equality and 8 Protobuf scenarios excluded) | none |
+| Java | 25 of 25 | 283 of 283 (2 identity-equality scenarios excluded) | none |
+| C# | 25 of 25 | 283 of 283 (2 identity-equality scenarios excluded) | none |
+| TypeScript | 25 of 25 | 271 of 271 (4 equality-mode and 10 Protobuf scenarios excluded) | none |
+| Python | 25 of 25 | 273 of 273 (2 identity-equality and 10 Protobuf scenarios excluded) | none |
 
 Each reader also runs 99 scenarios from its three peers, for 468 cross-language JSON reads in total.
-Java and C# also perform 14 cross-language Protobuf reads in total.
+Java and C# also perform 18 cross-language Protobuf reads in total.
 
 Every one of the 91 portable rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all
 applicable targets. Paired Java and C# tests check the extended modules (`edits`, `reference-usages`, `typed-properties`, `incremental-queries`, `sync`, `xml`, `yaml`, `journal`).

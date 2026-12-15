@@ -87,10 +87,15 @@ def nativeExchange = tasks.register('runProtobufCpp', Exec) {
     commandLine 'bash', new File(pb, 'cpp/run.sh'), exchange
 }
 tasks.named('verifyProtobufCppReply') { mustRunAfter nativeExchange }
+tasks.register('verifyProtobufCppSchemas', Exec) {
+    group = 'verification'
+    dependsOn 'verifyProtobufSchemas'
+    commandLine 'bash', new File(pb, 'cpp/check-schemas.sh'), exchange
+}
 tasks.register('verifyProtobufCpp') {
     group = 'verification'
     description = 'Exchange a model with a C++17 client (requires bash, protoc and matching libprotobuf).'
-    dependsOn nativeExchange, 'verifyProtobufCppReply'
+    dependsOn nativeExchange, 'verifyProtobufCppReply', 'verifyProtobufCppSchemas'
 }
 
 ['Net': 'net', 'CppNet': 'cpp-net'].each { suffix, mode ->

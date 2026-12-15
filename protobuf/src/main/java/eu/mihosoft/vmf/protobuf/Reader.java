@@ -23,6 +23,7 @@
 package eu.mihosoft.vmf.protobuf;
 
 import eu.mihosoft.vmf.runtime.core.VObject;
+import eu.mihosoft.vmf.runtime.core.RefSet;
 
 import java.util.*;
 
@@ -32,19 +33,36 @@ import static eu.mihosoft.vmf.protobuf.Wire.*;
 final class Reader {
     private final VMFProtobuf codec;
     private final Map<String, VObject> ids = new HashMap<>();
+    private final Map<String, Definition> immutable = new HashMap<>();
     private final List<Runnable> references = new ArrayList<>();
     private final List<Runnable> keyed = new ArrayList<>();
 
     Reader(VMFProtobuf codec) { this.codec = codec; }
 
     VObject read(Plan root, byte[] bytes) {
-        VObject result = model(new Input(bytes, 0, bytes.length, codec.maxDepth), root);
+        var parsed = model(new Input(bytes, 0, bytes.length, codec.maxDepth), root);
+        VObject result = build(parsed, codec.maxDepth);
         references.forEach(Runnable::run);
         keyed.forEach(Runnable::run);
         return result;
     }
 
-    private VObject model(Input in, Plan declared) {
+    // Collect immutable definitions before invoking builders. An alias can precede its target.
+    private static final class Definition {
+        final Plan plan;
+        final String id;
+        final Map<Plan.Field, Object> values;
+        VObject instance;
+        boolean building;
+
+        Definition(Plan plan, String id, Map<Plan.Field, Object> values) {
+            this.plan = plan;
+            this.id = id;
+            this.values = values;
+        }
+    }
+
+    private Definition model(Input in, Plan declared) {
         if (!declared.variant) return body(in, declared);
         require(in.more(), "Empty variant");
         int tag = in.tag();
@@ -55,14 +73,22 @@ final class Reader {
         return body(concrete, actual);
     }
 
-    private VObject body(Input in, Plan plan) {
+    private Definition body(Input in, Plan plan) {
         Map<Plan.Field, Object> values = new HashMap<>();
         Set<Integer> cleared = new HashSet<>();
         String id = null;
+        boolean first = true;
         while (in.more()) {
             int tag = in.tag();
             int number = tag >>> 3, wire = tag & 7;
             Plan.Field field = plan.fields.get(number);
+            if (number == REF && plan.immutable) {
+                require(first && wire == BYTES, "Invalid immutable alias");
+                String alias = in.text();
+                require(!alias.isEmpty() && !in.more(), "Immutable alias must be the only field");
+                return new Definition(plan, alias, null);
+            }
+            first = false;
             if (number == ID && plan.synthetic) {
                 require(id == null && wire == BYTES, "Invalid synthetic ID");
                 id = in.text();
@@ -89,11 +115,47 @@ final class Reader {
             if (field.clearable) values.put(field, field.map ? Map.of() : field.repeated ? List.of() : null);
         }
 
+        var definition = new Definition(plan, id, values);
+        if (plan.immutable && id != null)
+            require(immutable.putIfAbsent(id, definition) == null, "Duplicate immutable ID " + id);
+        return definition;
+    }
+
+    private VObject build(Definition node, int depth) {
+        require(depth > 0, "Maximum embedded value depth exceeded");
+        Plan plan = node.plan;
+        if (node.values == null) {
+            var target = immutable.get(node.id);
+            require(target != null && target.plan == plan, "Missing or incompatible immutable ID " + node.id);
+            node = target;
+        }
+        if (node.instance != null) return node.instance;
+        require(!node.building, "Cyclic immutable value");
+        node.building = true;
+        var values = node.values;
+        String id = node.id;
         var builder = plan.type.newBuilder();
         for (Plan.Field f : plan.fields.values()) {
-            if (values.containsKey(f) && !f.reference && !f.keyed) builder.with(f.name, values.get(f));
+            if (!values.containsKey(f) || f.reference) continue;
+            Object value = values.get(f);
+            if (f.embedded && value != null) {
+                if (f.repeated) {
+                    var members = new ArrayList<VObject>();
+                    Set<VObject> seen = f.unique ? Collections.newSetFromMap(new IdentityHashMap<>()) : null;
+                    for (Object child : (Collection<?>) value) {
+                        var member = build((Definition) child, depth - 1);
+                        require(seen == null || seen.add(member), "Duplicate identity in " + f.name);
+                        members.add(member);
+                    }
+                    value = members;
+                } else value = build((Definition) value, depth - 1);
+                values.put(f, value);
+            }
+            if (!f.keyed) builder.with(f.name, value);
         }
         VObject result = builder.build();
+        node.instance = result;
+        node.building = false;
         if (plan.id != null) {
             Object value = plan.id.on(result).get();
             if (value != null) id = value.toString();
@@ -135,7 +197,15 @@ final class Reader {
 
     @SuppressWarnings("unchecked")
     private void replace(VObject object, Plan.Field field, Collection<?> values) {
-        var collection = (Collection<Object>) field.on(object).get();
+        Object current = field.on(object).get();
+        if (current instanceof RefSet) {
+            var set = (RefSet<VObject>) current;
+            set.clear();
+            set.addAll((Collection<VObject>) values);
+            require(set.size() == values.size(), "Duplicate reference in " + field.name);
+            return;
+        }
+        var collection = (Collection<Object>) current;
         collection.clear();
         collection.addAll(values);
         require(collection.size() == values.size(), "Duplicate entry in " + field.name);

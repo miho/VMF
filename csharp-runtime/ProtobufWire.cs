@@ -7,7 +7,7 @@ namespace Mihosoft.Vmf.Runtime;
 /// <summary>Wire primitives for the Protobuf snapshot format. Slices share their original input.</summary>
 internal static class ProtobufWire
 {
-    internal const int Id = 2046, Cleared = 2047;
+    internal const int Ref = 2045, Id = 2046, Cleared = 2047;
     internal const int Varint = 0, Fixed64 = 1, Bytes = 2, Fixed32 = 5;
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
@@ -90,6 +90,7 @@ internal static class ProtobufWire
     {
         private int position;
         internal bool More => position < data.Length;
+        internal int Depth => depth;
 
         private ReadOnlyMemory<byte> Take(int length)
         {

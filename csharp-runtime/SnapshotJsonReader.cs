@@ -330,6 +330,8 @@ public static partial class SnapshotJson
                     throw Invalid(definition.Path, $"Cyclic immutable definition '{definition.Id}'");
                 }
                 definition.Building = true;
+                if (immutableDepthLimit > 0 && ++immutableDepth > immutableDepthLimit)
+                    throw new InvalidDataException("Maximum immutable value depth exceeded.");
                 var complete = definition.Type.StageImmutableBuilder?.Invoke() ?? definition.Type.CreateImmutable!;
                 var fields = new Dictionary<string, object?>(StringComparer.Ordinal);
                 foreach (var field in definition.Fields)
@@ -338,6 +340,7 @@ public static partial class SnapshotJson
                 }
                 definition.Instance = CheckFactory(definition, complete(new ReadOnlyDictionary<string, object?>(fields)));
                 definition.Building = false;
+                if (immutableDepthLimit > 0) immutableDepth--;
                 return definition.Instance;
             }
 
@@ -438,6 +441,8 @@ public static partial class SnapshotJson
                     throw Invalid(path, $"Unresolved reference '{reference.Id}'");
                 }
                 target = resolved;
+                if (reference.Concrete != null && reference.Concrete != target.Type)
+                    throw Invalid(path, $"Wrong immutable type for reference '{reference.Id}'");
                 if (!property.ValueType.IsAssignableFrom(target.Type.RuntimeType))
                 {
                     throw Invalid(path, $"Wrong target type for reference '{reference.Id}'. Expected '{property.ValueType}', "
@@ -511,7 +516,7 @@ public static partial class SnapshotJson
         }
 
         private sealed record FieldValue(SnapshotProperty Property, string Path, object? Value, bool UsesStagedDefault = false);
-        private sealed record ReferenceId(string Id);
+        private sealed record ReferenceId(string Id, SnapshotType? Concrete = null);
         private sealed record PendingKeyedContainment(IKeyedContainment Collection, IReadOnlyList<object?> Members, string Path);
 
         private sealed record PendingField(object Owner, FieldValue Field);

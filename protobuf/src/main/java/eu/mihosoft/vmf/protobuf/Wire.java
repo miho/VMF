@@ -30,7 +30,7 @@ import java.nio.charset.StandardCharsets;
 /** Bounded wire primitives. A submessage reader is a slice of the original input. */
 final class Wire {
     static final int VARINT = 0, FIXED64 = 1, BYTES = 2, FIXED32 = 5;
-    static final int ID = 2046, CLEARED = 2047;
+    static final int REF = 2045, ID = 2046, CLEARED = 2047;
 
     private Wire() {}
 

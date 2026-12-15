@@ -23,6 +23,7 @@
 package eu.mihosoft.vmf.protobuf;
 
 import eu.mihosoft.vmf.runtime.core.Annotation;
+import eu.mihosoft.vmf.runtime.core.Immutable;
 import eu.mihosoft.vmf.runtime.core.Property;
 import eu.mihosoft.vmf.runtime.core.Type;
 import eu.mihosoft.vmf.runtime.core.VObject;
@@ -37,7 +38,7 @@ final class Plan {
     final Type type;
     final Class<? extends VObject> api;
     final int number;
-    final boolean variant, synthetic;
+    final boolean variant, synthetic, immutable;
     final Map<Integer, Field> fields = new TreeMap<>();
     final List<Field> traversal = new ArrayList<>();
     Field id;
@@ -45,6 +46,7 @@ final class Plan {
     Plan(Type type, Class<? extends VObject> api) {
         this.type = type;
         this.api = api;
+        immutable = Immutable.class.isAssignableFrom(api);
         var reflect = type.reflect();
         String layout = reflect.annotationByKey(PROTOBUF).map(Annotation::getValue).orElseThrow(() ->
                 new IllegalArgumentException(type.getName() + " needs regeneration with vmf-wire.lock"));
