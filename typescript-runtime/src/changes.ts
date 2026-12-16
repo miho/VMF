@@ -25,6 +25,23 @@ export interface ModelChange {
 
 export type ModelChangeListener = (change: ModelChange) => void;
 
+/** A completed synchronous scope. A failed action still leaves its applied changes in the model. */
+export interface EditBatch {
+    readonly changes: readonly ModelChange[];
+    /** Also distinguishes a thrown undefined from a successful action. */
+    readonly failed: boolean;
+    readonly failure: unknown;
+}
+
+interface Completion {
+    readonly listener: (batch: EditBatch) => void;
+}
+
+interface EditEntry {
+    readonly order: number;
+    readonly change: ModelChange;
+}
+
 /** "local" observes one object; "recursive" also observes everything the object contains at the time of a change. */
 export type ListenerScope = "local" | "recursive";
 
@@ -55,6 +72,11 @@ interface WatchCounts {
 /** @internal The listeners and the recording of one model object. Every {@link ModelChanges} of the object uses them. */
 export interface Watch {
     listeners: readonly Registration[];
+    completions: readonly Completion[];
+    /** Undefined outside a scope, null inside one without subscribers at entry. */
+    pending?: EditEntry[] | null;
+    /** A primitive throw cannot key a WeakMap. Keep its secondary failures until the next scope. */
+    primitiveFailure?: { first: unknown; later: unknown[] };
     recorder: ModelChanges | undefined;
     handle: ModelChanges | undefined;
     /** @internal Tracks this object's share of `listening`/`recording` so GC can release it without unsubscribing. */
@@ -70,6 +92,9 @@ export interface WatchedLink {
 
 let active: Frame | undefined;
 let replaying = false;
+// Defined only during observed scopes. Overlapping roots use the same delivery order.
+let deliveryOrder: number | undefined;
+const suppressed = new WeakMap<object, unknown[]>();
 /** The number of listeners and of recordings. While both are zero, nobody can observe a change. */
 let listening = 0;
 let recording = 0;
@@ -178,7 +203,7 @@ export function __vmfWatched(model: object): boolean {
     for (let current: object | undefined = model; current !== undefined;) {
         const link = linkOf(current);
         const watch = watchAt(current, link);
-        if (watch !== undefined && (watch.listeners.length > 0 || watch.recorder !== undefined)) {
+        if (watch !== undefined && (watch.listeners.length > 0 || watch.recorder !== undefined || watch.pending != null)) {
             return true;
         }
         current = link?.owner;
@@ -221,6 +246,92 @@ export class ModelChanges {
 
     constructor(readonly model: object) {
         this.#watch = watchOf(model);
+    }
+
+    /** Observe nonempty explicit scopes on this root. The returned function unsubscribes. */
+    afterEdit(listener: (batch: EditBatch) => void): () => void {
+        const watch = this.#watch;
+        const registration = { listener };
+        watch.completions = [...watch.completions, registration];
+        return () => {
+            watch.completions = watch.completions.filter(entry => entry !== registration);
+        };
+    }
+
+    get isEditing(): boolean {
+        return this.#watch.pending !== undefined;
+    }
+
+    /**
+     * Group recursive notifications for a synchronous action. Live listeners and undo history stay
+     * independent. Use the top-level edit(origin, body) inside this scope for atomic rollback.
+     */
+    edit<T>(body: () => T): T {
+        const watch = this.#watch;
+        if (watch.pending !== undefined) return body();
+        watch.primitiveFailure = undefined;
+        const initial = watch.completions;
+        if (initial.length === 0) {
+            watch.pending = null;
+            try {
+                return body();
+            } finally {
+                watch.pending = undefined;
+            }
+        }
+
+        const entries: EditEntry[] = [];
+        watch.pending = entries;
+        const outermost = deliveryOrder === undefined;
+        if (outermost) {
+            deliveryOrder = 0;
+            listening++; // Keep the ordinary event path active for the lifetime of the scopes.
+        }
+        let result!: T;
+        let failed = false;
+        let failure: unknown;
+        let later: unknown[] | undefined;
+        try {
+            result = body();
+        } catch (error) {
+            failed = true;
+            failure = error;
+        } finally {
+            watch.pending = undefined;
+            if (outermost) {
+                deliveryOrder = undefined;
+                listening--;
+            }
+        }
+
+        if (entries.length > 0) {
+            const recipients = initial === watch.completions ? initial
+                : initial.filter(entry => watch.completions.includes(entry));
+            const changes = entries.sort((a, b) => a.order - b.order).map(entry => entry.change);
+            const batch: EditBatch = Object.freeze({ changes: Object.freeze(changes), failed, failure });
+            for (const { listener } of recipients) {
+                try {
+                    listener(batch);
+                } catch (error) {
+                    if (failed) (later ??= []).push(error);
+                    else failure = error;
+                    failed = true;
+                }
+            }
+        }
+        if (later) {
+            if (isObject(failure)) suppressed.set(failure, [...(suppressed.get(failure) ?? []), ...later]);
+            else watch.primitiveFailure = { first: failure, later };
+        }
+        if (failed) throw failure;
+        return result;
+    }
+
+    /** Later failures from the same notification, including when the primary Error is frozen. */
+    suppressedErrors(error: unknown): readonly unknown[] {
+        if (isObject(error)) return [...(suppressed.get(error) ?? [])];
+        const record = this.#watch.primitiveFailure;
+        return record && Object.is(record.first, error) ? [...record.later] : [];
     }
 
     /** Adds a listener and returns a function that removes it again. */
@@ -307,6 +418,7 @@ function watchOf(model: object): Watch {
     if (watch === undefined) {
         watch = {
             listeners: [],
+            completions: [],
             recorder: undefined,
             handle: undefined,
             counts: { listeners: 0, recording: 0, registered: false, collected: false },
@@ -369,11 +481,14 @@ function notify(effects: readonly Effect[], undone: boolean): void {
     const count = effects.length;
     for (let index = 0; index < count; index++) {
         const change = undone ? invert(effects[count - 1 - index].change) : effects[index].change;
+        // Stamp before the nearest listener can cause another notification on the same path.
+        const order = deliveryOrder === undefined ? 0 : deliveryOrder++;
         let own = true;
         for (let current: object | undefined = change.source; current !== undefined;) {
             const link = linkOf(current);
             const watch = watchAt(current, link);
             if (watch !== undefined) {
+                watch.pending?.push({ order, change: snapshotChange(change) });
                 const registrations = watch.listeners;
                 for (let position = 0; position < registrations.length; position++) {
                     const registration = registrations[position];
@@ -397,6 +512,19 @@ function notify(effects: readonly Effect[], undone: boolean): void {
     if (failed) {
         throw failure;
     }
+}
+
+function snapshotChange(change: ModelChange): ModelChange {
+    const snapshot = { ...change };
+    for (const key of ["values", "replaced", "indices", "keys"] as const) {
+        const items = change[key];
+        if (items) Object.assign(snapshot, { [key]: Object.freeze([...items]) });
+    }
+    return Object.freeze(snapshot);
+}
+
+function isObject(error: unknown): error is object {
+    return (typeof error === "object" && error !== null) || typeof error === "function";
 }
 
 function replay(effects: readonly Effect[], backwards: boolean): void {

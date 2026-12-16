@@ -1,10 +1,11 @@
-"""Change observation, atomic edit blocks, and undo/redo history (Rules E1-E9, H1-H4)."""
+"""Change observation, atomic blocks, edit completion and undo/redo (E1-E9, U1-U5, H1-H4)."""
 
 from __future__ import annotations
 
 import weakref
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Callable, Literal, TypeVar, overload
+from typing import Any, Callable, ContextManager, Iterator, Literal, TypeVar, overload
 
 from ._identity import WeakIdentityDict
 
@@ -30,6 +31,23 @@ class ModelChange:
 
 
 ModelChangeListener = Callable[[ModelChange], None]
+
+
+@dataclass(frozen=True, slots=True)
+class EditBatch:
+    """Recursive changes from one completed scope, including writes made before a failure."""
+
+    changes: tuple[ModelChange, ...]
+    failure: BaseException | None
+
+    @property
+    def failed(self) -> bool:
+        return self.failure is not None
+
+
+@dataclass(eq=False)
+class _Completion:
+    listener: Callable[[EditBatch], None]
 
 
 class _Effect:
@@ -66,16 +84,19 @@ class _WatchCounts:
         self.listeners = 0
         self.recording = 0
         self.collected = False
-        self.finalizer: weakref.finalize | None = None
+        self.finalizer: weakref.finalize[[_WatchCounts], object] | None = None
 
 
 class Watch:
     """Internal listener and recording state attached to a model object's containment link."""
 
-    __slots__ = ("listeners", "recorder", "handle", "counts")
+    __slots__ = ("listeners", "recorder", "handle", "counts", "completions", "editing", "pending")
 
     def __init__(self) -> None:
         self.listeners: tuple[_Registration, ...] = ()
+        self.completions: tuple[_Completion, ...] = ()
+        self.editing = False
+        self.pending: list[tuple[int, ModelChange]] | None = None
         self.recorder: ModelChanges | None = None
         self.handle: ModelChanges | None = None
         self.counts = _WatchCounts()
@@ -83,6 +104,8 @@ class Watch:
 
 _active: Frame | None = None
 _replaying = False
+# Only observed scopes need a clock. Overlapping roots share the delivery order.
+_delivery_order: int | None = None
 _listening = 0
 _recording = 0
 _link_of: Callable[[object], Any] = lambda _model: None
@@ -201,7 +224,7 @@ def _vmf_watched(model: object) -> bool:
     while current is not None:
         link = _link_of(current)
         watch = _watch_at(current, link)
-        if watch is not None and (len(watch.listeners) > 0 or watch.recorder is not None):
+        if watch is not None and (watch.listeners or watch.recorder is not None or watch.pending is not None):
             return True
         current = link.owner if link is not None else None
     return False
@@ -242,6 +265,92 @@ class ModelChanges:
         self.model = model
         self._history: list[ModelEdit] = []
         self._watch = _watch_of(model)
+
+    def after_edit(self, listener: Callable[[EditBatch], None]) -> Callable[[], None]:
+        """Observe nonempty explicit scopes on this root. Call the result to unsubscribe."""
+        watch = self._watch
+        registration = _Completion(listener)
+        watch.completions += (registration,)
+
+        def unsubscribe() -> None:
+            watch.completions = tuple(c for c in watch.completions if c is not registration)
+
+        return unsubscribe
+
+    @property
+    def is_editing(self) -> bool:
+        return self._watch.editing
+
+    @overload
+    def edit(self, body: Callable[[], T]) -> T: ...
+
+    @overload
+    def edit(self, body: None = None) -> ContextManager[None]: ...
+
+    def edit(self, body: Callable[[], T] | None = None) -> T | ContextManager[None]:
+        """Group recursive notifications for a synchronous action or with block.
+
+        Live listeners and undo history stay independent. Use the top-level
+        vmf.edit(origin) inside this scope for atomic rollback.
+        """
+        if body is None:
+            return self._edit_scope()
+        with self._edit_scope():
+            return body()
+
+    @contextmanager
+    def _edit_scope(self) -> Iterator[None]:
+        global _delivery_order, _listening
+        watch = self._watch
+        if watch.editing:
+            yield
+            return
+        initial = watch.completions
+        watch.editing = True
+        if not initial:
+            try:
+                yield
+            finally:
+                watch.editing = False
+            return
+
+        entries: list[tuple[int, ModelChange]] = []
+        watch.pending = entries
+        outermost = _delivery_order is None
+        if outermost:
+            _delivery_order = 0
+            _listening += 1  # Keep the ordinary event path active while scopes collect changes.
+        failure: BaseException | None = None
+        try:
+            yield
+        except BaseException as error:
+            failure = error
+        finally:
+            watch.editing = False
+            watch.pending = None
+            if outermost:
+                _delivery_order = None
+                _listening -= 1
+
+        if entries:
+            recipients = initial
+            if initial is not watch.completions:
+                active = set(watch.completions)
+                recipients = tuple(c for c in initial if c in active)
+            entries.sort(key=lambda entry: entry[0])
+            batch = EditBatch(tuple(change for _, change in entries), failure)
+            for registration in recipients:
+                try:
+                    registration.listener(batch)
+                except BaseException as error:
+                    failure = _add_failure(failure, error)
+        if failure is not None:
+            raise failure
+
+    @staticmethod
+    def suppressed_errors(error: BaseException) -> tuple[BaseException, ...]:
+        """Later errors when an action or another observer already failed."""
+        return tuple(vars(error).get("_vmf_suppressed_errors", ()))
 
     def add_listener(
         self, listener: ModelChangeListener, scope: ListenerScope = "recursive"
@@ -320,9 +429,8 @@ def changes_of(model: object) -> ModelChanges:
 
 
 def _watch_at(model: object, link: Any) -> Watch | None:
-    if link is None:
-        return _unlinked.get(model)
-    return link._vmf_watch
+    watch: Watch | None = _unlinked.get(model) if link is None else link._vmf_watch
+    return watch
 
 
 def _watch_of(model: object) -> Watch:
@@ -367,17 +475,31 @@ def _record_for(model: object, completed: ModelEdit) -> bool:
     return recorded
 
 
+def _add_failure(first: BaseException | None, later: BaseException) -> BaseException:
+    if first is None:
+        return later
+    vars(first).setdefault("_vmf_suppressed_errors", []).append(later)
+    return first
+
+
 def _notify(effects: tuple[_Effect, ...], undone: bool) -> None:
+    global _delivery_order
     failure: BaseException | None = None
     count = len(effects)
     for index in range(count):
         change = _invert(effects[count - 1 - index].change) if undone else effects[index].change
+        # A listener on the child can trigger another notification before we reach its parent.
+        order = _delivery_order
+        if order is not None:
+            _delivery_order = order + 1
         own = True
         current: object | None = change.source
         while current is not None:
             link = _link_of(current)
             watch = _watch_at(current, link)
             if watch is not None:
+                if watch.pending is not None and order is not None:
+                    watch.pending.append((order, change))
                 registrations = watch.listeners
                 for registration in registrations:
                     if own or registration.recursive:

@@ -145,22 +145,25 @@ registerRunner('Python', Exec) {
     commandLine resolvePythonExecutable(), 'runner.py'
 }
 
-def typedTs = tasks.register('verifyTypeScriptProperties', Exec) {
-    dependsOn compilePortableTypeScript
-    workingDir portableTypeScript.asFile
-    commandLine 'node', 'build/js/properties.js'
-}
-def typedPy = tasks.register('verifyPythonProperties', Exec) {
-    dependsOn portableGeneration['python']
-    workingDir portablePython.asFile
-    environment 'PYTHONPATH', [pythonRuntimeSrc.asFile.absolutePath,
-            portableOutput('python').asFile.absolutePath].join(File.pathSeparator)
-    environment 'PYTHONDONTWRITEBYTECODE', '1'
-    commandLine resolvePythonExecutable(), 'properties.py'
+def modelingChecks = ['properties', 'edits'].collectMany { name ->
+    def ts = tasks.register("verifyTypeScript${name.capitalize()}", Exec) {
+        dependsOn compilePortableTypeScript
+        workingDir portableTypeScript.asFile
+        commandLine 'node', "build/js/${name}.js"
+    }
+    def py = tasks.register("verifyPython${name.capitalize()}", Exec) {
+        dependsOn portableGeneration['python']
+        workingDir portablePython.asFile
+        environment 'PYTHONPATH', [pythonRuntimeSrc.asFile.absolutePath,
+                portableOutput('python').asFile.absolutePath].join(File.pathSeparator)
+        environment 'PYTHONDONTWRITEBYTECODE', '1'
+        commandLine resolvePythonExecutable(), "${name}.py"
+    }
+    [ts, py]
 }
 
 tasks.register('verifyPortableContract') {
     group = 'verification'
     description = 'Runs the portable contract scenarios for every target and fails on unexpected results.'
-    dependsOn verifyExchange, typedTs, typedPy
+    dependsOn verifyExchange, modelingChecks
 }

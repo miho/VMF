@@ -12,6 +12,7 @@ from .bindings import (
 )
 from .changes import (
     ChangeKind,
+    EditBatch,
     ListenerScope,
     ModelChange,
     ModelChangeListener,
@@ -126,6 +127,7 @@ __all__ = [
     "ContainmentList",
     "ContainmentSet",
     "ContainmentSlot",
+    "EditBatch",
     "EqualityMode",
     "ExternalCodec",
     "ID_FIELD",

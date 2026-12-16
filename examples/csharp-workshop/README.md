@@ -28,6 +28,11 @@ The [reflection example](../../docs/reflective-construction.md) constructs a sec
 initializes the site's containment list through the reflected builder. All four snapshot writers
 exercise that path before exchanging the documents.
 
+The [TypeScript](typescript/scenarios.ts) and [Python](python/scenarios.py) writers
+also demonstrate [edit completion](../../docs/observing-models.md#explicit-edit-completion).
+One callback sees both stations in their destination and the original favorite
+still pointing to the moved station.
+
 ## Reference-aware snapshots
 
 The Workshop fixture contains both workshops under one site. A favorite

@@ -63,10 +63,9 @@ between workshops while another workshop still lists it as a favorite.
    edit to indexed notifications and bulk edits to a WPF-compatible reset. The reset belongs
    to the binding layer. VMF still exposes the full delta.
 2. A consumer that needs the settled graph can use [edit completion](observing-models.md#explicit-edit-completion)
-   on targets that implement U1–U5. Immediate notifications remain visible throughout the edit.
-   Existing TypeScript `vmf.edit(origin, body)` and Python `with vmf.edit(origin)` roll back on
-   failure. Preserve those APIs when adding completion. Use a separate operation that can report
-   partial writes, as required by U4.
+   on all four targets. TypeScript `site.vmfChanges.edit(body)` and Python `with site.vmf_changes.edit()`
+   preserve immediate delivery and report partial writes (U4). The separate `vmf.edit` API in those
+   runtimes groups writes atomically and rolls them back if its body fails.
 3. [Incoming references](reference-usages.md) use the original target identity, including through
    a read-only view. A target can implement a scan with reflection and containment traversal,
    then add a disposable index using recursive changes. Compare lookups after edits to fresh scans.

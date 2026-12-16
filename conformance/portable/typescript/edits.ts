@@ -1,0 +1,177 @@
+import { edit, type EditBatch, type ModelChange } from "@mihosoft/vmf-runtime";
+import { ListChild, ListChildProperties, ListModel, Reference } from "./build/generated/eu/mihosoft/vmf/portable/equality/model.g.js";
+
+function check(ok: boolean, message: string): void {
+    if (!ok) throw new Error(message);
+}
+
+function expectFailure(action: () => void, expected: unknown): void {
+    try {
+        action();
+    } catch (error) {
+        check(error === expected, "first failure must propagate");
+        return;
+    }
+    throw new Error("Missing failure");
+}
+
+function values(batch: EditBatch): string {
+    return batch.changes.map(change => change.newValue).join(",");
+}
+
+// U1-U2. A move can expose different inverse events to each recursive observer.
+function move(): void {
+    const left = new ListModel(), right = new ListModel(), child = new ListChild(), external = new Reference();
+    child.parent = left;
+    child.reference = external;
+    const roots = [left, right, child];
+    const live = roots.map((): ModelChange[] => []);
+    const batches = roots.map((): EditBatch[] => []);
+    for (const [i, root] of roots.entries()) {
+        root.vmfChanges.addListener(event => live[i].push(event));
+        root.vmfChanges.afterEdit(batch => {
+            check(!root.vmfChanges.isEditing && child.parent === right && child.name === "Final", "settled state");
+            batches[i].push(batch);
+        });
+    }
+    left.vmfChanges.edit(() => right.vmfChanges.edit(() => {
+        child.vmfChanges.edit(() => {
+            child.parent = right;
+            child.name = "Final";
+            external.name = "Outside";
+        });
+        check(batches[2].length === 1 && !batches[0].length && !batches[1].length, "independent roots");
+    }));
+    for (const i of roots.keys()) {
+        const events = batches[i][0].changes;
+        check(batches[i].length === 1 && events.length === live[i].length, "one full batch");
+        check(events.every((e, j) => e.source !== external && e.source === live[i][j].source
+            && e.property === live[i][j].property && e.kind === live[i][j].kind), "recursive visibility");
+        check(Object.isFrozen(batches[i][0]) && Object.isFrozen(events) && events.every(Object.isFrozen), "read-only");
+    }
+    const removal = batches[0][0].changes[0];
+    check(removal.kind === "remove" && removal.values?.[0] === child && Object.isFrozen(removal.values), "old owner");
+    check(batches[1][0].changes.some(e => e.kind === "add" && e.values?.[0] === child), "new owner");
+    check(batches[2][0].changes.some(e => e.property === "parent" && e.newValue === right), "inverse");
+}
+
+// U1, U2, U5. Ancestor delivery can be nested even though the batch is causal.
+function causal(record: boolean): void {
+    const root = new ListModel(), child = new ListChild(), changes = root.vmfChanges;
+    child.parent = root;
+    child.name = "A";
+    const live: unknown[] = [], batches: EditBatch[] = [];
+    const stop = changes.afterEdit(batch => batches.push(batch));
+    changes.addListener(event => live.push(event.newValue));
+    const off = child.vmfChanges.addListener(event => {
+        if (event.newValue === "B") child.name = "A";
+    });
+    if (record) changes.start();
+    const result = changes.edit(() => changes.edit(() => {
+        child.name = "B";
+        check(changes.isEditing && !batches.length, "nested scope");
+        return 42;
+    }));
+    off();
+    check(result === 42 && live.join(",") === "A,B" && values(batches[0]) === "B,A", "causal order");
+    const selected = ListChildProperties.name.select(batches[0].changes[0]);
+    check(selected?.source === child && selected.newValue === "B", "typed selection from a batch");
+    check(changes.isRecording === record && changes.history.length === (record ? 2 : 0), "independent recording");
+    if (record) {
+        changes.stop();
+        const [first, second] = changes.history;
+        changes.edit(() => { second.undo(); first.undo(); });
+        changes.edit(() => { first.redo(); second.redo(); });
+        check(batches.length === 3 && batches.every(b => values(b) === "B,A"), "undo/redo");
+    }
+    stop();
+    changes.edit(() => { child.name = "Unobserved"; });
+    check(batches.length === (record ? 3 : 1), "closed");
+}
+
+// U3. Distinguish duplicate registrations and snapshot recipients before dispatch.
+function subscriptions(): void {
+    const root = new ListModel(), changes = root.vmfChanges, batches: EditBatch[] = [];
+    const collect = (batch: EditBatch) => batches.push(batch);
+    let cancel = () => {};
+    changes.edit(() => {
+        changes.afterEdit(batch => { cancel(); collect(batch); });
+        changes.edit(() => { root.name = "Too early"; });
+    });
+    root.name = "Unscoped";
+    changes.edit(() => {});
+    check(!batches.length, "no late, empty or unscoped batch");
+    const off = changes.afterEdit(collect);
+    cancel = changes.afterEdit(collect);
+    changes.edit(() => {
+        root.name = "First";
+        off(); off();
+        changes.afterEdit(collect);
+    });
+    check(batches.length === 2 && batches[0] === batches[1], "fixed recipients");
+    changes.edit(() => { root.name = "Second"; });
+    check(batches.length === 4 && batches[2] === batches[3], "late subscription");
+}
+
+// A successful atomic block contributes its committed events and one existing undo unit.
+function atomic(): void {
+    const root = new ListModel(), changes = root.vmfChanges, batches: EditBatch[] = [];
+    changes.start();
+    changes.afterEdit(batch => batches.push(batch));
+    changes.edit(() => {
+        edit(root, () => {
+            root.name = "A";
+            root.name = "B";
+        });
+        try {
+            changes.edit(() => { root.name = "C"; throw new Error("handled"); });
+        } catch {
+            check(root.name === "C", "caught failure keeps the applied change");
+        }
+    });
+    changes.stop();
+    check(batches.length === 1 && !batches[0].failed && values(batches[0]) === "A,B,C", "handled failure");
+    check(changes.history.length === 2 && changes.history[0].changes.length === 2, "atomic history grouping");
+}
+
+// U4. Live failures, completion failures, partial state, reentry and atomic rollback.
+function failures(): void {
+    const root = new ListModel(), changes = root.vmfChanges, batches: EditBatch[] = [];
+    const live = Object.freeze(new Error("live")), completion = new Error("completion");
+    const off = changes.addListener(() => { throw live; });
+    const first = changes.afterEdit(() => { throw completion; });
+    changes.afterEdit(batch => batches.push(batch));
+    expectFailure(() => changes.edit(() => { root.name = "Partial"; }), live);
+    check(root.name === "Partial" && batches[0].failure === live && batches[0].failed, "partial action");
+    check(changes.suppressedErrors(live)[0] === completion, "later failure");
+    off();
+    expectFailure(() => changes.edit(() => { root.name = "Success"; }), completion);
+    check(!batches[1].failed && !changes.isEditing, "completion failure does not revise status");
+    first();
+    expectFailure(() => changes.edit(() => edit(root, () => {
+        root.name = "Rolled back";
+        throw live;
+    })), live);
+    check(root.name === "Success" && batches.length === 2, "atomic rollback stays silent");
+    changes.afterEdit(batch => {
+        if (root.name === "Outer") {
+            root.name = "Unscoped";
+            changes.edit(() => { root.name = "Inner"; });
+            check(values(batch) === "Outer", "immutable in-flight batch");
+        }
+    });
+    changes.edit(() => { root.name = "Outer"; });
+    check(batches.length === 4 && values(batches[3]) === "Inner", "fresh scope");
+    const last = changes.afterEdit(() => { throw completion; });
+    expectFailure(() => changes.edit(() => { root.name = "Applied"; throw undefined; }), undefined);
+    check(changes.suppressedErrors(undefined)[0] === completion, "primitive throw retains later failures");
+    last();
+    check(batches[4].failed && root.name === "Applied", "primitive failure");
+}
+
+move();
+causal(false);
+causal(true);
+subscriptions();
+atomic();
+failures();

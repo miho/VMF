@@ -158,6 +158,54 @@ site.Edit(() =>
 });
 ```
 
+In TypeScript and Python the completion scope belongs to the mutable root's
+change handle. The [TypeScript](../examples/csharp-workshop/typescript/scenarios.ts)
+and [Python](../examples/csharp-workshop/python/scenarios.py) Workshop examples
+use it to refresh once after a station moves and a second station arrives.
+
+```ts
+const changes = site.vmfChanges;
+const stop = changes.afterEdit(batch => {
+    if (batch.failed) showError(batch.failure);
+    refresh(site, batch.changes);
+});
+try {
+    changes.edit(() => {
+        station.workshop = right;
+        station.name = "Inspection";
+    });
+} finally {
+    stop();
+}
+```
+
+```python
+changes = site.vmf_changes
+
+def completed(batch):
+    if batch.failed:
+        show_error(batch.failure)
+    refresh(site, batch.changes)
+
+stop = changes.after_edit(completed)
+try:
+    with changes.edit():
+        station.workshop = right
+        station.name = "Inspection"
+finally:
+    stop()
+```
+
+Python also accepts `changes.edit(action)`. Both languages return the result
+of a synchronous action. Keep asynchronous work outside the scope. Read
+`changes.isEditing` or `changes.is_editing` to check the selected root.
+
+The top-level TypeScript and Python `vmf.edit` APIs still group writes into
+one undoable operation and roll back if the body fails. To observe an atomic
+operation, put it **inside** the completion scope. Committed events arrive
+when the atomic block exits. A rollback contributes no events. A completion
+scope opened and closed inside an atomic block ends before those events arrive.
+
 Use one writer and a synchronous action. Place the scope around the whole operation.
 Opening a scope inside a listener covers only its own action. An unscoped write still reaches immediate
 listeners and active recorders. Only explicit, nonempty edits produce completion
@@ -183,11 +231,16 @@ an unscoped write. Guard against feedback loops. Subscribers active both at
 entry and completion run in registration order from a fixed snapshot. If one
 throws, later subscribers still run and see the original batch status. The
 caller receives the first failure, including any action failure, and can inspect
-later ones with `getSuppressed()` or `ModelChanges.GetSuppressedObserverExceptions`.
+later completion errors with Java `getSuppressed()`, C# `ModelChanges.GetSuppressedObserverExceptions`,
+TypeScript `changes.suppressedErrors(error)` or Python `changes.suppressed_errors(error)`.
+TypeScript also supports primitive throws. Use `batch.failed` to distinguish a
+thrown `undefined` from success. Inspect secondary errors for a primitive on
+the same root before starting its next scope.
 
-The first subscription activates ordinary recursive observation for its lifetime.
-The last removal releases that observation unless another listener or recorder
-needs it. Only an observed edit buffers events. Validation, rollback, undo groups,
+Java and C# activate recursive observation with the first subscription and release
+it with the last unless a listener or recorder still needs it. TypeScript and
+Python collect events during observed scopes using their existing containment
+links. Only an observed edit buffers events. Validation, rollback, undo groups,
 and verified journal frames have separate APIs. An edit never starts, clears or
 publishes recording. Undo and redo performed inside the action contribute their
 ordinary live events to the batch.

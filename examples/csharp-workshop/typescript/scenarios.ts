@@ -12,10 +12,21 @@ export function writeSnapshots() {
     left.stations.add(station("left"));
     left.stations.add(shared);
     left.favorites.add(shared);
-    shared.workshop = right;
-    right.stations.add(station("right"));
-    check(right.stations.at(0) === shared && left.stations.count === 1 && left.favorites.contains(shared),
-        "Native reparenting changes both collections and retains the reference");
+    let refreshes = 0;
+    const unsubscribe = site.vmfChanges.afterEdit(batch => {
+        check(!batch.failed && right.stations.count === 2 && right.stations.at(0) === shared
+            && left.stations.count === 1 && left.favorites.contains(shared), "Completed move preserves the favorite");
+        refreshes++;
+    });
+    try {
+        site.vmfChanges.edit(() => {
+            shared.workshop = right;
+            right.stations.add(station("right"));
+        });
+    } finally {
+        unsubscribe();
+    }
+    check(refreshes === 1, "One refresh for both changes");
 
     const thermometer = new Thermometer();
     thermometer.sku = "T-1";

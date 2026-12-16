@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any, Callable
 
-from vmf_runtime import model_type_of
+from vmf_runtime import EditBatch, model_type_of
 
 from eu.mihosoft.vmf.example.workshops.model import (
     Catalog,
@@ -30,12 +30,25 @@ def write_snapshots() -> dict[str, str]:
     left.stations.add(_station("left"))
     left.stations.add(shared)
     left.favorites.add(shared)
-    shared.workshop = right
-    right.stations.add(_station("right"))
-    _check(
-        right.stations.at(0) is shared and left.stations.count == 1 and left.favorites.contains(shared),
-        "Native reparenting changes both collections and retains the reference",
-    )
+    refreshes = 0
+
+    def refresh(batch: EditBatch) -> None:
+        nonlocal refreshes
+        _check(
+            not batch.failed and right.stations.count == 2 and right.stations.at(0) is shared
+            and left.stations.count == 1 and left.favorites.contains(shared),
+            "Completed move preserves the favorite",
+        )
+        refreshes += 1
+
+    unsubscribe = site.vmf_changes.after_edit(refresh)
+    try:
+        with site.vmf_changes.edit():
+            shared.workshop = right
+            right.stations.add(_station("right"))
+    finally:
+        unsubscribe()
+    _check(refreshes == 1, "One refresh for both changes")
 
     thermometer = Thermometer(sku="T-1", unit="C")
     instrument = Instrument(sku="I-1")

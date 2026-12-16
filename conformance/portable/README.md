@@ -201,9 +201,10 @@ Each reader also runs 135 scenarios from its three peers. Across the 12 directed
 that gives 468 cross-language JSON reads and 156 cross-language Protobuf reads.
 
 Every one of the 91 portable rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all
-applicable targets. All four targets also check `typed-properties` and `sync` with
-`:vmf:verifyPortableContract :vmf:verifySync`. Paired Java and C# tests check the other extended
-modules (`edits`, `reference-usages`, `incremental-queries`, `xml`, `yaml`, `journal`).
+applicable targets. All four targets check `edits`, `typed-properties` and `sync` across
+`:vmf:verifyPortableContract` and `:vmf:verifyCSharpConformance`. For just the TypeScript and Python
+edit traces, run `./gradlew :vmf:verifyTypeScriptEdits :vmf:verifyPythonEdits`. Paired Java and C# tests
+check the other extended modules (`reference-usages`, `incremental-queries`, `xml`, `yaml`, `journal`).
 The contract lists the tests for each rule (`./gradlew :vmf:verifyCSharpConformance`).
 
 The first runs found three bugs that are fixed now: clearing a many-to-one reference notified the owner twice

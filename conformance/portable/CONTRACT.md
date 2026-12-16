@@ -73,7 +73,7 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
 | sync | extended, preview | modeling | S (local model synchronization) | all four |
 | incremental-queries | extended, preview | modeling | W (live filters and property warnings) | Java, C# |
 | typed-properties | extended, preview | modeling | A (typed property descriptors) | all four |
-| edits | extended, preview | modeling | U (synchronous edit completion) | Java, C# |
+| edits | extended, preview | modeling | U (synchronous edit completion) | all four |
 | reference-usages | extended, preview | modeling | I (incoming references within a root) | Java, C# |
 | xml | extended | serialization | M (XML snapshot documents) | Java, C# |
 | yaml | extended | serialization | Y (YAML snapshot documents) | Java, C# |
@@ -636,9 +636,9 @@ for the native APIs.
   clear, finish or publish a recording or journal frame. Undo and redo performed inside a scope contribute
   their live events like other writes.
 
-| Rules | Java | C# |
-|---|---|---|
-| U1–U5 | [`EditConformance`](../java/EditConformance.java) | [`EditTests`](../csharp/EditTests.cs) |
+| Rules | Java | C# | TypeScript | Python |
+|---|---|---|---|---|
+| U1–U5 | [`EditConformance`](../java/EditConformance.java) | [`EditTests`](../csharp/EditTests.cs) | [edits.ts](typescript/edits.ts) | [edits.py](python/edits.py) |
 
 ## Incoming references (extended, preview)
 

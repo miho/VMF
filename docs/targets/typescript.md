@@ -183,6 +183,11 @@ the contract rejects throws (`TypeError`, `RangeError` or `Error`) and leaves th
 or collection checks everything before it changes anything. `vmf.edit(origin, body)` makes several changes one
 unit, which is rolled back when the body throws.
 
+For [edit completion (U1–U5, preview)](../observing-models.md#explicit-edit-completion), register
+`site.vmfChanges.afterEdit(batch => refresh(batch.changes))` and wrap synchronous writes in
+`site.vmfChanges.edit(() => { /* writes */ })`. Read `batch.failed` and `batch.failure` for partial
+edits. Live listeners still run as writes occur. Call the returned unsubscribe function when done.
+
 ## Equality and copies (Q, N)
 
 | Rule | TypeScript |

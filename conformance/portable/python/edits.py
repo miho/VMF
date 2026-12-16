@@ -1,0 +1,212 @@
+"""Exercise edit completion U1-U5 against generated models, alongside typescript/edits.ts."""
+
+import vmf_runtime as vmf
+from eu.mihosoft.vmf.portable.equality.model import ListChild, ListChildProperties, ListModel, Reference
+
+if not __debug__:
+    raise RuntimeError("Enable Python assertions for conformance checks")
+
+
+def values(batch: vmf.EditBatch) -> list[str]:
+    return [change.new_value for change in batch.changes]
+
+
+def move() -> None:
+    left, right, child, external = ListModel(), ListModel(), ListChild(), Reference()
+    child.parent = left
+    child.reference = external
+    roots = (left, right, child)
+    live: list[list[vmf.ModelChange]] = [[], [], []]
+    batches: list[list[vmf.EditBatch]] = [[], [], []]
+
+    def settled(i: int, batch: vmf.EditBatch) -> None:
+        assert not roots[i].vmf_changes.is_editing and child.parent is right and child.name == "Final"
+        batches[i].append(batch)
+
+    for i, root in enumerate(roots):
+        root.vmf_changes.add_listener(live[i].append)
+        root.vmf_changes.after_edit(lambda batch, position=i: settled(position, batch))
+
+    with left.vmf_changes.edit(), right.vmf_changes.edit():
+        with child.vmf_changes.edit():
+            child.parent = right
+            child.name = "Final"
+            external.name = "Outside"
+        assert len(batches[2]) == 1 and not batches[0] and not batches[1]
+
+    for i in range(len(roots)):
+        events = batches[i][0].changes
+        assert len(batches[i]) == 1 and isinstance(events, tuple) and len(events) == len(live[i])
+        assert all(e.source is not external and e is original for e, original in zip(events, live[i]))
+    removal = batches[0][0].changes[0]
+    assert removal.kind == "remove" and isinstance(removal.values, tuple) and removal.values[0] is child
+    assert any(e.kind == "add" and e.values and e.values[0] is child for e in batches[1][0].changes)
+    assert any(e.property == "parent" and e.new_value is right for e in batches[2][0].changes)
+
+
+def causal(record: bool) -> None:
+    root, child = ListModel(), ListChild()
+    changes = root.vmf_changes
+    child.parent = root
+    child.name = "A"
+    live: list[str] = []
+    batches: list[vmf.EditBatch] = []
+    stop = changes.after_edit(batches.append)
+    changes.add_listener(lambda event: live.append(event.new_value))
+
+    def restore(event: vmf.ModelChange) -> None:
+        if event.new_value == "B":
+            child.name = "A"
+
+    def rename() -> int:
+        child.name = "B"
+        assert changes.is_editing and not batches
+        return 42
+
+    off = child.vmf_changes.add_listener(restore)
+    if record:
+        changes.start()
+    with changes.edit():
+        result = changes.edit(rename)
+    off()
+    assert result == 42 and live == ["A", "B"] and values(batches[0]) == ["B", "A"]
+    selected = ListChildProperties.name.select(batches[0].changes[0])
+    assert selected is not None and selected.source is child and selected.new_value == "B"
+    assert changes.is_recording == record and len(changes.history) == (2 if record else 0)
+    if record:
+        changes.stop()
+        first, second = changes.history
+        with changes.edit():
+            second.undo()
+            first.undo()
+        with changes.edit():
+            first.redo()
+            second.redo()
+        assert len(batches) == 3 and all(values(b) == ["B", "A"] for b in batches)
+    stop()
+    with changes.edit():
+        child.name = "Unobserved"
+    assert len(batches) == (3 if record else 1)
+
+
+def subscriptions() -> None:
+    root = ListModel()
+    changes = root.vmf_changes
+    batches: list[vmf.EditBatch] = []
+
+    def collect(batch: vmf.EditBatch) -> None:
+        cancel()
+        batches.append(batch)
+
+    with changes.edit():
+        changes.after_edit(collect)
+        with changes.edit():
+            root.name = "Too early"
+    root.name = "Unscoped"
+    with changes.edit():
+        pass
+    assert not batches
+    off = changes.after_edit(batches.append)
+    cancel = changes.after_edit(batches.append)
+    with changes.edit():
+        root.name = "First"
+        off()
+        off()
+        changes.after_edit(batches.append)
+    assert len(batches) == 2 and batches[0] is batches[1]
+    with changes.edit():
+        root.name = "Second"
+    assert len(batches) == 4 and batches[2] is batches[3]
+
+
+def atomic() -> None:
+    root = ListModel()
+    changes = root.vmf_changes
+    batches: list[vmf.EditBatch] = []
+    changes.start()
+    changes.after_edit(batches.append)
+    with changes.edit():
+        with vmf.edit(root):
+            root.name = "A"
+            root.name = "B"
+        try:
+            with changes.edit():
+                root.name = "C"
+                raise RuntimeError("handled")
+        except RuntimeError:
+            assert root.name == "C"
+    changes.stop()
+    assert len(batches) == 1 and not batches[0].failed and values(batches[0]) == ["A", "B", "C"]
+    assert len(changes.history) == 2 and len(changes.history[0].changes) == 2
+
+
+def failures() -> None:
+    root = ListModel()
+    changes = root.vmf_changes
+    batches: list[vmf.EditBatch] = []
+    live, completion = RuntimeError("live"), ValueError("completion")
+
+    def fail_live(event: vmf.ModelChange) -> None:
+        raise live
+
+    def fail_completion(batch: vmf.EditBatch) -> None:
+        raise completion
+
+    off = changes.add_listener(fail_live)
+    first = changes.after_edit(fail_completion)
+    changes.after_edit(batches.append)
+    try:
+        with changes.edit():
+            root.name = "Partial"
+    except RuntimeError as error:
+        assert error is live and vmf.ModelChanges.suppressed_errors(error) == (completion,)
+    else:
+        raise AssertionError("Missing live failure")
+    assert root.name == "Partial" and batches[0].failed and batches[0].failure is live
+    off()
+    try:
+        with changes.edit():
+            root.name = "Success"
+    except ValueError as error:
+        assert error is completion
+    else:
+        raise AssertionError("Missing completion failure")
+    assert not batches[1].failed and not changes.is_editing
+    first()
+    try:
+        with changes.edit(), vmf.edit(root):
+            root.name = "Rolled back"
+            raise RuntimeError("atomic")
+    except RuntimeError as error:
+        assert str(error) == "atomic"
+    else:
+        raise AssertionError("Missing rollback failure")
+    assert root.name == "Success" and len(batches) == 2
+
+    def reenter(batch: vmf.EditBatch) -> None:
+        if root.name == "Outer":
+            root.name = "Unscoped"
+            with changes.edit():
+                root.name = "Inner"
+            assert values(batch) == ["Outer"]
+
+    changes.after_edit(reenter)
+    with changes.edit():
+        root.name = "Outer"
+    assert len(batches) == 4 and values(batches[3]) == ["Inner"]
+    try:
+        with changes.edit():
+            root.name = "Applied"
+            raise RuntimeError("partial")
+    except RuntimeError as error:
+        assert batches[4].failure is error and root.name == "Applied"
+    else:
+        raise AssertionError("Missing action failure")
+
+
+move()
+causal(False)
+causal(True)
+subscriptions()
+atomic()
+failures()
