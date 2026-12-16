@@ -12,13 +12,17 @@ tasks with JDK 11 and 17, .NET 10 and Python 3 available.
 |---|---|
 | `./gradlew :vmf:verifyGrpcInterop` | [Java](java/Workshop.java) and [.NET](csharp/Program.cs) each serve and call the other host. |
 | `./gradlew :vmf:verifyGrpcPolyglot` | Both hosts also serve [Node](../../typescript-grpc/examples/workshop.mjs) and [Python](../../python-grpc/examples/workshop.py) clients, including grpc.aio. |
+| `./gradlew :vmf:verifyPackedGrpc` | [Start without a lock](packed.py), generate the three non-Java models and exercise both servers using the staged NuGet, npm and Python packages. |
 | `./gradlew :vmf:verifyGrpcCpp` | Both hosts also serve a native client generated from the model and service. |
 | `./gradlew :vmf:verifyGrpcAot` | The .NET client and server are published locally as a native executable with analyzer warnings treated as errors. |
 | `./gradlew :vmf:verifyGrpcCppAot` | The generated C++ client calls both Java and the native .NET server. |
 
-The polyglot task uses Node 24 with npm and Python 3.12 with pip in CI. It installs
+The polyglot and packaged tests use Node 24 with npm and Python 3.12 with pip in CI.
+The source test installs
 grpc-js locally under `typescript-grpc` and grpcio under `core/build/grpc/python`.
-Both transports are separate from the model runtimes.
+Both transports are separate from the model runtimes. The packaged test installs
+both VMF packages per language into a temporary consumer project and checks
+the [distribution files](../../docs/RELEASING.md) in `core/build/staged-runtimes`.
 
 The C++ tasks need Bash, C++17, pkg-config, protoc, grpc_cpp_plugin and matching
 development libraries for Protobuf and gRPC. On Ubuntu these are provided by

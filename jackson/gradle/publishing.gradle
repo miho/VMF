@@ -11,7 +11,6 @@ apply from: "gradle/project-info.gradle"
 // not from the publication ("unspecified" otherwise)
 group   = publishingInfo.groupId
 version = publishingInfo.versionId
-apply plugin: 'signing'
 
 // -----------------------------------------------------------------------------
 // Performs publishing
@@ -108,53 +107,7 @@ publishing {
                 password = project.findProperty("gpr.key") ?: System.getenv("GITHUB_TOKEN")
             }
         }
-
-        // --------------------------------------------------------------------------------
-        // Destination Repository 'MavenCentral' (Sonatype Central Portal)
-        // - releases go to the OSSRH staging API and are handed off to the Portal afterwards
-        //   (scripts/publish-central.sh, docs/RELEASING.md)
-        // - -SNAPSHOT versions go to the Central snapshot repository (no hand-off)
-        // -> call task 'publishMavenJavaPublicationToMavenCentralRepository' to publish
-        // --------------------------------------------------------------------------------
-        maven {
-            name = "MavenCentral"
-            def releasesRepoUrl  = "https://ossrh-staging-api.central.sonatype.com/service/local/staging/deploy/maven2/"
-            def snapshotsRepoUrl = "https://central.sonatype.com/repository/maven-snapshots/"
-
-            url = uri(publishingInfo.versionId.endsWith('-SNAPSHOT') ? snapshotsRepoUrl : releasesRepoUrl)
-
-            credentials {
-                username = project.findProperty("mavenCentralUsername") ?: System.getenv("CENTRAL_PORTAL_USERNAME")
-                password = project.findProperty("mavenCentralPassword") ?: System.getenv("CENTRAL_PORTAL_PWD")
-            }
-        }
-
-        // --------------------------------------------------------------------------------
-        // Destination Repository 'BuildDir'
-        // telling gradle to publish artifact to local directory
-        // -> call task 'publishMavenJavaPublicationToBuildDirRepository' to publish
-        // --------------------------------------------------------------------------------
-        maven {
-            name = "BuildDir"
-            url = uri("${layout.buildDirectory.get().asFile}/artifacts")
-        }
     }
 }
 
-if(
-        project.findProperty("signing.secretKeyRingFile")
-        && project.findProperty("signing.password")
-        && project.findProperty("signing.keyId")
-) {
-
-    signing {
-        sign publishing.publications
-    }
-
-} else {
-    println "> skipping signing, provide\n" +
-            "  - 'signing.secretKeyRingFile'\n" +
-            "  - 'signing.password'\n" +
-            "  - 'signing.keyId'\n" +
-            " to activate it\n"
-}
+apply from: '../gradle/standalone-publishing.gradle'

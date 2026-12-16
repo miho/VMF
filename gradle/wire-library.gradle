@@ -1,0 +1,67 @@
+ext.wireProperties = new Properties()
+file('../config/common.properties').withInputStream { wireProperties.load(it) }
+group = 'eu.mihosoft.vmf'
+version = wireProperties.getProperty('publication.version')
+
+repositories {
+    mavenLocal()
+    mavenCentral()
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+    withSourcesJar()
+    withJavadocJar()
+}
+tasks.withType(JavaCompile).configureEach {
+    options.release = 11
+    options.encoding = 'UTF-8'
+}
+
+def revision = providers.exec {
+    workingDir rootDir
+    commandLine 'git', 'rev-parse', 'HEAD'
+}.standardOutput.asText.map { it.trim() }
+
+jar {
+    manifest {
+        attributes('Implementation-Title': project.name,
+                   'Implementation-Version': project.version,
+                   'Build-Revision': revision.get())
+    }
+}
+
+publishing {
+    publications {
+        library(MavenPublication) {
+            from components.java
+            pom {
+                name = project.name
+                description = project.description
+                url = 'https://github.com/miho/VMF'
+                licenses {
+                    license {
+                        name = 'Apache-2.0'
+                        url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
+                        distribution = 'repo'
+                    }
+                }
+                developers {
+                    developer {
+                        id = 'miho'
+                        name = 'Michael Hoffer'
+                        email = 'info@michaelhoffer.de'
+                    }
+                }
+                scm {
+                    url = 'https://github.com/miho/VMF'
+                    connection = 'scm:git:https://github.com/miho/VMF.git'
+                    developerConnection = 'scm:git:ssh://git@github.com/miho/VMF.git'
+                }
+            }
+        }
+    }
+}
+
+apply from: '../gradle/standalone-publishing.gradle'

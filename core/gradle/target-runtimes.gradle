@@ -23,6 +23,7 @@ tasks.register('packCSharpGrpc', Exec) {
     inputs.property 'version', runtimeVersion
     inputs.property 'generatorRevision', rootProject.buildRevision
     outputs.file new File(output, "Mihosoft.Vmf.Grpc.${runtimeVersion}.nupkg")
+    outputs.file new File(output, "Mihosoft.Vmf.Grpc.${runtimeVersion}.snupkg")
 }
 
 tasks.register('packCSharpRuntime', Exec) {
@@ -37,6 +38,7 @@ tasks.register('packCSharpRuntime', Exec) {
     inputs.property 'version', runtimeVersion
     inputs.property 'generatorRevision', rootProject.buildRevision
     outputs.file new File(output, "Mihosoft.Vmf.Runtime.${runtimeVersion}.nupkg")
+    outputs.file new File(output, "Mihosoft.Vmf.Runtime.${runtimeVersion}.snupkg")
     doFirst {
         if (explicitRuntimeVersion != null && !explicitRuntimeVersion.contains('-')) {
             throw new GradleException("vmfRuntimeVersion override must be a SemVer prerelease (containing '-'), got '${explicitRuntimeVersion}'")
@@ -208,5 +210,46 @@ tasks.register('packPythonRuntime', Exec) {
             throw new GradleException("vmfRuntimeVersion override must be a SemVer prerelease (containing '-'), got '${explicitRuntimeVersion}'")
         }
         output.mkdirs()
+    }
+}
+
+// Only stage the requested version, even when older packages are still present.
+def stagedPackages = layout.buildDirectory.dir('staged-runtimes')
+def packageVersion = explicitRuntimeVersion ?: project.version.toString()
+def stagePackages = tasks.register('stageTargetPackages', Sync) {
+    dependsOn 'packCSharpGrpc', 'packTypeScriptGrpc', 'packPythonGrpc'
+    into stagedPackages
+    ['Runtime', 'Grpc'].each { library ->
+        def suffix = library.toLowerCase(Locale.ROOT)
+        from(runtimePackages) {
+            include "Mihosoft.Vmf.${library}.${packageVersion}.nupkg", "Mihosoft.Vmf.${library}.${packageVersion}.snupkg"
+            into 'nuget'
+        }
+        from(runtimePackages) {
+            include "mihosoft-vmf-${suffix}-${packageVersion}.tgz"
+            into 'npm'
+        }
+        from(runtimePackages) {
+            include "mihosoft_vmf_${suffix}-${semverToPep440(packageVersion)}-py3-none-any.whl"
+            into 'pypi'
+        }
+    }
+}
+
+tasks.register('verifyPackedGrpc', Exec) {
+    group = 'verification'
+    description = 'Generate a fresh wire lock and exercise staged NuGet, npm and PyPI packages against the Java host.'
+    def server = tasks.named('compileGrpcWorkshop', JavaCompile)
+    dependsOn stagePackages, server, 'verifyGrpcSchema', 'installPythonGrpc', 'classes'
+    workingDir rootProject.projectDir
+    environment 'PYTHONDONTWRITEBYTECODE', '1'
+    def java = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
+    def generator = sourceSets.main.runtimeClasspath
+    doFirst {
+        def classes = server.get()
+        commandLine resolvePythonExecutable(), 'examples/grpc-polyglot/packed.py',
+                stagedPackages.get().asFile, packageVersion, java.get().executablePath.asFile,
+                generator.asPath, (files(classes.destinationDirectory) + classes.classpath).asPath
+        if (gradle.startParameter.offline) args '--offline'
     }
 }

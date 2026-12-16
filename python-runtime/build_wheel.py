@@ -162,7 +162,7 @@ def build_wheel(root: Path, output_dir: Path, version: str, check_declared: bool
     return wheel_path
 
 
-def verify_wheel(wheel_path: Path, expected_version: str | None = None) -> None:
+def verify_wheel(wheel_path: Path, expected_version: str | None = None, *, grpc: bool = False) -> None:
     """Validates PEP 427 structure, RECORD SHA-256 digests, required PyPI metadata, and py.typed."""
     if not wheel_path.is_file():
         raise RuntimeError(f"Wheel not found: {wheel_path}")
@@ -171,23 +171,31 @@ def verify_wheel(wheel_path: Path, expected_version: str | None = None) -> None:
         if bad is not None:
             raise RuntimeError(f"Corrupt entry in wheel {wheel_path}: {bad}")
         names = set(zf.namelist())
-        if "vmf_runtime/__init__.py" not in names or "vmf_runtime/py.typed" not in names:
-            raise RuntimeError(f"Wheel {wheel_path} is missing vmf_runtime package files or py.typed")
+        package = "vmf_grpc" if grpc else "vmf_runtime"
+        if f"{package}/__init__.py" not in names or f"{package}/py.typed" not in names:
+            raise RuntimeError(f"Wheel {wheel_path} is missing {package} package files or py.typed")
         record_files = [n for n in names if n.endswith(".dist-info/RECORD")]
         if len(record_files) != 1:
             raise RuntimeError(f"Expected exactly one RECORD file in {wheel_path}, found {record_files}")
         dist_info = record_files[0].rsplit("/", 1)[0]
-        for required in ("METADATA", "WHEEL", "LICENSE"):
+        license_path = "licenses/LICENSE" if f"{dist_info}/licenses/LICENSE" in names else "LICENSE"
+        for required in ("METADATA", "WHEEL", license_path):
             if f"{dist_info}/{required}" not in names:
                 raise RuntimeError(f"Wheel {wheel_path} is missing {dist_info}/{required}")
 
-        meta_text = zf.read(f"{dist_info}/METADATA").decode("utf-8")
-        for prefix in ("Metadata-Version: 2.1", f"Name: {DIST_NAME}", "Requires-Python: >=3.10"):
-            if prefix not in meta_text:
-                raise RuntimeError(f"Wheel {wheel_path} METADATA missing '{prefix}'")
+        from email.parser import BytesParser
+        meta = BytesParser().parsebytes(zf.read(f"{dist_info}/METADATA"))
+        distribution = "mihosoft-vmf-grpc" if grpc else DIST_NAME
+        if (meta["Name"] != distribution or meta["Requires-Python"] != ">=3.10"
+                or not meta["Metadata-Version"] or (not grpc and meta["Metadata-Version"] != "2.1")):
+            raise RuntimeError(f"Incorrect metadata for {distribution} in {wheel_path}")
         if expected_version is not None:
             expected_pep440 = semver_to_pep440(expected_version)
-            if f"Version: {expected_pep440}\n" not in meta_text:
+            if grpc:
+                requires = [r.replace(" ", "") for r in meta.get_all("Requires-Dist", [])]
+                if f"{DIST_NAME}=={expected_pep440}" not in requires or not any(r.startswith("grpcio") for r in requires):
+                    raise RuntimeError(f"Incorrect adapter dependencies in {wheel_path}")
+            if meta["Version"] != expected_pep440:
                 raise RuntimeError(
                     f"Wheel {wheel_path} METADATA version does not match {expected_pep440}"
                 )

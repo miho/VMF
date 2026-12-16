@@ -3,39 +3,13 @@ plugins {
     id 'maven-publish'
 }
 
-def common = new Properties()
-file('../config/common.properties').withInputStream { common.load(it) }
-group = 'eu.mihosoft.vmf'
-version = common.getProperty('publication.version')
-
-repositories {
-    mavenLocal()
-    mavenCentral()
-}
-
-java {
-    sourceCompatibility = JavaVersion.VERSION_11
-    targetCompatibility = JavaVersion.VERSION_11
-    withSourcesJar()
-    withJavadocJar()
-}
-tasks.withType(JavaCompile).configureEach {
-    options.release = 11
-    options.encoding = 'UTF-8'
-}
+description = 'Protobuf snapshots for generated VMF models.'
+apply from: '../gradle/wire-library.gradle'
 
 dependencies {
     api "eu.mihosoft.vmf:vmf-runtime:${project.version}"
-    compileOnly "com.fasterxml.jackson.core:jackson-databind:${common.getProperty('deps.jackson.version')}"
+    compileOnly "com.fasterxml.jackson.core:jackson-databind:${wireProperties.getProperty('deps.jackson.version')}"
     testImplementation 'junit:junit:4.13.2'
-    testImplementation "com.fasterxml.jackson.core:jackson-databind:${common.getProperty('deps.jackson.version')}"
+    testImplementation "com.fasterxml.jackson.core:jackson-databind:${wireProperties.getProperty('deps.jackson.version')}"
 }
 test { inputs.file '../conformance/protobuf/primitives.json' }
-
-publishing {
-    publications {
-        library(MavenPublication) {
-            from components.java
-        }
-    }
-}

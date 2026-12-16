@@ -8,6 +8,37 @@ the [wire rules P1–P9](../conformance/portable/CONTRACT.md#protobuf-extended-p
 Their [portable tests](../conformance/portable/scenarios/protobuf.json) cover shared
 mutable and immutable identities, defaults and malformed data.
 
+## Make a first call from an unlocked model
+
+From the VMF checkout, use JDKs 17 and 11, .NET 10, Node 24 with npm and
+Python 3.12 with pip. Start Gradle with JDK 17. Allow downloads for dependencies
+and the pinned schema compiler on the first run.
+
+```sh
+./gradlew :vmf:verifyPackedGrpc
+```
+
+On Windows run `gradlew.bat :vmf:verifyPackedGrpc`. The
+[example driver](../examples/grpc-polyglot/packed.py) performs the following steps.
+
+1. Copy just [Documents.java](../conformance/portable/models/eu/mihosoft/vmf/portable/documents/vmfmodel/Documents.java)
+   into a temporary directory, create its first `vmf-wire.lock` and generate
+   C#, TypeScript and Python models from that lock.
+2. Install the local VMF runtime and gRPC packages from
+   `core/build/staged-runtimes/{nuget,npm,pypi}`. The Java host uses the
+   checked-in lock for the same declarations.
+3. Call [Workshop](../examples/grpc-polyglot/workshop_service.proto) on
+   Java from .NET, then on .NET from Java. Node and Python call both servers.
+   In the unary `Edit` call the favorite tool's size changes from 17 to 18.
+   The clients check that the favorite still refers to the same contained
+   tool. They also exercise all three streaming modes.
+
+Look for `Verified the six staged VMF runtime and gRPC packages`. The task
+leaves the packages available locally and removes its temporary project.
+For a [generated C++ client](../examples/grpc-polyglot/README.md) run
+`./gradlew :vmf:verifyGrpcCpp` with the native prerequisites installed.
+For your own application, create the lock once and share it with every target.
+
 ## Generate a schema
 
 In a Gradle project using the VMF plugin, keep your Java declarations in
@@ -68,6 +99,34 @@ Use `--wire-lock <file>` for an explicit path. The file options
 `--proto-package`, `--java-package`, `--csharp-namespace` and `--go-package`
 change names only. For compiled declarations pass a `GenerationOptions` with
 the same lock path to every generation target.
+
+## Read and write the generated messages
+
+Use the generated `model.proto` for field numbers and message types. A native
+client also needs to follow the [snapshot rules](../conformance/portable/CONTRACT.md#protobuf-extended-preview).
+
+| VMF declaration | Protobuf encoding |
+|---|---|
+| Boolean, byte or short, int, long, char | `bool`, `sint32`, `int32`, `int64`, `uint32` respectively. A char is one UTF-16 code unit. |
+| Float, double, string, UUID | `float` and `double` preserve signed zero. Strings use UTF-8. Write UUIDs as lowercase strings. |
+| List or set | Repeated elements in iteration order. Pack numbers, booleans and enums. Sets require unique elements. With `@WireNullElements`, an empty scalar wrapper represents null. |
+| Map | Repeated entries in insertion order. Each has a unique key at field 1 and a value at field 2. Omit the value for null. |
+| Containment or immutable value | Inline message. A variant must select exactly one known concrete type. Inverse containers are reconstructed. |
+| Mutable reference | String matching the target's declared ID or synthetic `_vmf_id` (2046). Shared immutable values use a definition and aliases containing only `_vmf_ref` (2045). Forward references are allowed within a message. |
+
+Check presence before reading an optional field. An absent field keeps the
+**receiver's VMF default**. Explicit zero, false and empty string override it.
+For example, if field 5 defaults to a nonempty list, omitting it restores
+that list. To return an empty list, omit the entries and include 5 in
+`_vmf_cleared` (packed field 2047). Use the same rule to reset a defaulted
+nullable single to null. Sort the cleared numbers and never send a value
+and a clear for the same field.
+
+Readers accept arbitrary field order and both packed and unpacked numeric
+sequences. They skip unknown fields and unknown clear numbers. Those fields
+are lost on a VMF rewrite. Duplicate singular fields, empty or unknown
+variants, unknown or zero enum values, unresolved references, invalid UTF-8,
+overflow and truncated input fail the entire read.
 
 ## Send a snapshot from Java
 
@@ -284,6 +343,11 @@ external codecs separately.
 
 ## Evolve a model
 
+Adding a field at a fresh number lets old readers skip it and new readers
+use their default for old messages. Removing a field retires its number.
+Changing a default can change how old messages are interpreted. A new
+subtype or enum constant requires upgrading readers before sending it.
+
 - Re-run the update after adding or removing fields. Review the diff just like
   a public API change. Retired numbers stay reserved. When merging independent
   additions that chose the same free number, start from the already accepted
@@ -305,6 +369,11 @@ external codecs separately.
   itself cannot make those root bytes compatible.
 
 ## Verify the contract
+
+Set `VMF_TEST_GRPC=1` when running `sh ./build-and-test-all.sh` or
+`build-and-test-all.bat` to include the schema checks and both the source and
+packaged Workshop tests in the Java build. CI runs these steps separately
+after setting up .NET, Node and Python.
 
 In the VMF checkout, `./gradlew :vmf:verifyProtobufSchemas` generates the portable
 schemas, compiles them together with a pinned protoc and checks independent

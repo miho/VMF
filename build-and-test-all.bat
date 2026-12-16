@@ -21,6 +21,13 @@ echo Building and testing the gRPC adapter
 call ..\gradlew.bat -p ..\grpc clean test publishToMavenLocal --no-daemon %*
 if errorlevel 1 goto finish
 
+rem CI runs this separately after installing the non-Java toolchains.
+if "%VMF_TEST_GRPC%"=="1" (
+    echo Checking Protobuf schemas and gRPC interoperability from sources and packages
+    call ..\gradlew.bat -p .. :vmf:verifyGrpcPolyglot :vmf:verifyPackedGrpc --no-daemon %*
+    if errorlevel 1 goto finish
+)
+
 echo Testing generated models
 cd ..\test-suite
 if errorlevel 1 goto finish

@@ -3,37 +3,11 @@ plugins {
     id 'maven-publish'
 }
 
-def common = new Properties()
-file('../config/common.properties').withInputStream { common.load(it) }
-group = 'eu.mihosoft.vmf'
-version = common.getProperty('publication.version')
-
-repositories {
-    mavenLocal()
-    mavenCentral()
-}
-
-java {
-    sourceCompatibility = JavaVersion.VERSION_11
-    targetCompatibility = JavaVersion.VERSION_11
-    withSourcesJar()
-    withJavadocJar()
-}
-tasks.withType(JavaCompile).configureEach {
-    options.release = 11
-    options.encoding = 'UTF-8'
-}
+description = 'gRPC marshallers and method descriptors for VMF Protobuf snapshots.'
+apply from: '../gradle/wire-library.gradle'
 
 dependencies {
     api "eu.mihosoft.vmf:vmf-protobuf:${project.version}"
-    api "io.grpc:grpc-api:${common.getProperty('deps.grpc.version')}"
+    api "io.grpc:grpc-api:${wireProperties.getProperty('deps.grpc.version')}"
     testImplementation 'junit:junit:4.13.2'
-}
-
-publishing {
-    publications {
-        library(MavenPublication) {
-            from components.java
-        }
-    }
 }

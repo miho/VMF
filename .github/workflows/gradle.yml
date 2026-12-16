@@ -96,12 +96,12 @@ jobs:
       - name: Check generated C#, TypeScript, and Python models on Linux
         if: matrix.jdk == 17 && runner.os == 'Linux'
         shell: bash
-        run: ./gradlew --console=plain :vmf:verifyCSharpConformance :vmf:verifyTypeScriptWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonWorkshop :vmf:verifyPythonStockModels :vmf:verifyPortableContract :vmf:verifyGrpcPolyglot :vmf:packCSharpGrpc :vmf:packTypeScriptGrpc :vmf:packPythonGrpc checkPerformanceTargets
+        run: ./gradlew --console=plain :vmf:verifyCSharpConformance :vmf:verifyTypeScriptWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonWorkshop :vmf:verifyPythonStockModels :vmf:verifyPortableContract :vmf:verifyGrpcPolyglot :vmf:verifyPackedGrpc checkPerformanceTargets
 
       - name: Check generated C#, TypeScript, and Python models on Windows
         if: matrix.jdk == 17 && runner.os == 'Windows'
         shell: cmd
-        run: call gradlew.bat --console=plain :vmf:verifyCSharpConformance :vmf:verifyTypeScriptWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonWorkshop :vmf:verifyPythonStockModels :vmf:verifyPortableContract :vmf:verifyGrpcPolyglot :vmf:packCSharpGrpc :vmf:packTypeScriptGrpc :vmf:packPythonGrpc checkPerformanceTargets
+        run: call gradlew.bat --console=plain :vmf:verifyCSharpConformance :vmf:verifyTypeScriptWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonWorkshop :vmf:verifyPythonStockModels :vmf:verifyPortableContract :vmf:verifyGrpcPolyglot :vmf:verifyPackedGrpc checkPerformanceTargets
 
       - name: Check native WPF collection views
         if: matrix.jdk == 17 && runner.os == 'Windows'

@@ -11,7 +11,14 @@ echo "Building and testing the Maven plugin"
 
 echo "Building and testing the Protobuf codec"
 sh ./gradlew -p protobuf clean test publishToMavenLocal --no-daemon "$@"
+echo "Building and testing the gRPC adapter"
 sh ./gradlew -p grpc clean test publishToMavenLocal --no-daemon "$@"
+
+# CI runs this separately after installing the non-Java toolchains.
+if [ "${VMF_TEST_GRPC:-0}" = 1 ]; then
+    echo "Checking Protobuf schemas and gRPC interoperability from sources and packages"
+    sh ./gradlew :vmf:verifyGrpcPolyglot :vmf:verifyPackedGrpc --no-daemon "$@"
+fi
 
 echo "Testing generated models"
 (cd test-suite && sh ./gradlew clean test --no-daemon "$@")

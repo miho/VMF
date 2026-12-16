@@ -215,11 +215,19 @@ Navigate to the `VMF`[Gradle](http://www.gradle.org/) project (i.e., `path/to/VM
 From the repository root, run `sh ./build-and-test-all.sh` on Linux or macOS, or
 `build-and-test-all.bat` on Windows. These are the same commands that CI uses.
 They build VMF into your local Maven repository and test the generator, both
-build plugins, generated models and Jackson integration.
+build plugins, generated models, Jackson, the Protobuf codec and the gRPC adapter.
 
 Once dependencies are cached, append `--offline` to either command. This lets
 you run the full suite during a repository outage without requesting dependencies
 or publishing artifacts to Maven Central.
+
+On Linux and Windows, CI also runs the
+[Workshop example](docs/protobuf-and-grpc.md#make-a-first-call-from-an-unlocked-model)
+against local NuGet, npm and Python packages. Run `./gradlew :vmf:verifyPackedGrpc`
+or `gradlew.bat :vmf:verifyPackedGrpc` to compile the schemas with `protoc`,
+generate clients from an unlocked model and call both Java and .NET servers.
+Set `VMF_TEST_GRPC=1` before running either full-build script to include
+both the source and packaged Workshop tests. See the [toolchain requirements](examples/grpc-polyglot/README.md).
 
 ### Viewing the Report
 

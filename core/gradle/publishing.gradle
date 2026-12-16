@@ -141,7 +141,7 @@ publishing {
         // --------------------------------------------------------------------------------
         maven {
             name = "BuildDir"
-            url = uri("${layout.buildDirectory.get().asFile}/artifacts").toURL()
+            url = layout.buildDirectory.dir('artifacts').get().asFile.toURI()
         }
     }
 //    publications {

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Native Windows PowerShell script to pack and publish VMF's C# (NuGet), TypeScript (npm), and Python (PyPI) runtimes.
+Native Windows PowerShell script to pack and publish VMF's C# (NuGet), TypeScript (npm), and Python (PyPI) runtimes and gRPC adapters.
 
 .DESCRIPTION
 Defaults to dry-run (packs and verifies without uploading). Pass -Version <semver-prerelease>
@@ -82,52 +82,33 @@ try {
         if ($targetVersion.EndsWith('-SNAPSHOT')) {
             throw "Refusing to publish -SNAPSHOT version '$targetVersion' to npm/NuGet/PyPI; pass -Version 0.5.0-preview.1 or run from a release tag."
         }
-        if ($targetVersion.Contains('-') -and -not $NpmTag) {
-            $NpmTag = 'next'
-        }
     }
 
-    Write-Host '==> packing C#, TypeScript, and Python runtimes'
+    Write-Host '==> staging and testing the six packages'
     if ($Mode -in 'dry-run', 'nuget', 'all') {
         $gradleArgs.Add(':vmf:verifyPackedCSharpRuntime')
     }
-    & .\gradlew.bat --no-daemon :vmf:packCSharpRuntime :vmf:packTypeScriptRuntime :vmf:packPythonRuntime @gradleArgs
+    & .\gradlew.bat --no-daemon :vmf:verifyPackedGrpc @gradleArgs
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    $outDir = Join-Path $repoRoot 'core\build\target-runtimes'
-    $nupkg = Join-Path $outDir "Mihosoft.Vmf.Runtime.$targetVersion.nupkg"
-    $snupkg = Join-Path $outDir "Mihosoft.Vmf.Runtime.$targetVersion.snupkg"
-    $tgz = Join-Path $outDir "mihosoft-vmf-runtime-$targetVersion.tgz"
-    $whl = Join-Path $outDir "mihosoft_vmf_runtime-$pep440Version-py3-none-any.whl"
-
-    if (-not (Test-Path -LiteralPath $nupkg)) { throw "Missing NuGet package: $nupkg" }
-    if (-not (Test-Path -LiteralPath $tgz)) { throw "Missing npm tarball: $tgz" }
-    if (-not (Test-Path -LiteralPath $whl)) { throw "Missing Python wheel: $whl" }
+    $outDir = Join-Path $repoRoot 'core\build\staged-runtimes'
+    $tarballs = @('runtime', 'grpc') | ForEach-Object { Join-Path $outDir "npm\mihosoft-vmf-$_-$targetVersion.tgz" }
+    $wheels = @('runtime', 'grpc') | ForEach-Object { Join-Path $outDir "pypi\mihosoft_vmf_$_-$pep440Version-py3-none-any.whl" }
+    if (-not $NpmTag) {
+        $NpmTag = if ($targetVersion.Contains('-')) { 'next' } else { 'latest' }
+    }
 
     if ($Mode -eq 'dry-run') {
-        Write-Host '==> NuGet packages ready:'
-        Get-Item $nupkg | Format-Table Name, Length -AutoSize
-        if (Test-Path -LiteralPath $snupkg) {
-            Get-Item $snupkg | Format-Table Name, Length -AutoSize
-        }
-        Write-Host '==> Python wheel ready:'
-        Get-Item $whl | Format-Table Name, Length -AutoSize
-        & $pythonExe $wheelScript --verify $whl --version $targetVersion
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        & $pythonExe -m twine --version 2>$null | Out-Null
+        Get-ChildItem -LiteralPath $outDir -File -Recurse | Format-Table Name, Length -AutoSize
+        & $pythonExe -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('twine') is None)"
         if ($LASTEXITCODE -eq 0) {
-            & $pythonExe -m twine check --strict $whl
+            & $pythonExe -m twine check --strict @wheels
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         }
-        Write-Host '==> npm publish --dry-run:'
-        $dryTag = $NpmTag
-        if (-not $dryTag -and $targetVersion.Contains('-')) { $dryTag = 'next' }
-        if ($dryTag) {
-            & npm publish $tgz --access public --tag $dryTag --dry-run
-        } else {
-            & npm publish $tgz --access public --dry-run
+        foreach ($tarball in $tarballs) {
+            & npm publish $tarball --access public --tag $NpmTag --dry-run
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         }
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         Write-Host '==> dry-run complete (nothing uploaded).'
         return
     }
@@ -145,7 +126,7 @@ try {
 
     if ($Mode -eq 'npm' -or $Mode -eq 'all') {
         $token = if ($env:NPM_TOKEN) { $env:NPM_TOKEN } elseif ($propMap.ContainsKey('npm.token')) { $propMap['npm.token'] } else { '' }
-        Write-Host "==> publishing @mihosoft/vmf-runtime@$targetVersion to npmjs.org (tag=$(if ($NpmTag) { $NpmTag } else { 'latest' }))"
+        Write-Host "==> publishing the runtime and gRPC adapter to npmjs.org (tag=$NpmTag)"
         $tmpNpmrc = $null
         try {
             $prevConfig = $env:NPM_CONFIG_USERCONFIG
@@ -154,12 +135,10 @@ try {
                 [System.IO.File]::WriteAllText($tmpNpmrc, "//registry.npmjs.org/:_authToken=$token`n", [System.Text.UTF8Encoding]::new($false))
                 $env:NPM_CONFIG_USERCONFIG = $tmpNpmrc
             }
-            if ($NpmTag) {
-                & npm publish $tgz --access public --tag $NpmTag
-            } else {
-                & npm publish $tgz --access public
+            foreach ($tarball in $tarballs) {
+                & npm publish $tarball --access public --tag $NpmTag
+                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             }
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         } finally {
             if ($tmpNpmrc) {
                 $env:NPM_CONFIG_USERCONFIG = $prevConfig
@@ -173,11 +152,10 @@ try {
         if (-not $apiKey) {
             throw "Missing NuGet API key: set NUGET_API_KEY, add nuget.apiKey=... to '$PropsPath', or use GitHub Actions Trusted Publishing (.github/workflows/publish-runtimes.yml)."
         }
-        Write-Host "==> pushing Mihosoft.Vmf.Runtime.$targetVersion.nupkg (+ symbols if present) to NuGet.org"
-        & dotnet nuget push $nupkg --api-key $apiKey --source https://api.nuget.org/v3/index.json --skip-duplicate
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        if (Test-Path -LiteralPath $snupkg) {
-            & dotnet nuget push $snupkg --api-key $apiKey --source https://api.nuget.org/v3/index.json --skip-duplicate
+        foreach ($library in 'Runtime', 'Grpc') {
+            # dotnet also sends the adjacent .snupkg to the symbol server.
+            $package = Join-Path $outDir "nuget\Mihosoft.Vmf.$library.$targetVersion.nupkg"
+            & dotnet nuget push $package --api-key $apiKey --source https://api.nuget.org/v3/index.json --skip-duplicate
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         }
     }
@@ -187,15 +165,13 @@ try {
         if (-not $pypiToken) {
             throw "Missing PyPI API token: set PYPI_API_TOKEN, add pypi.token=... to '$PropsPath', or use GitHub Actions Trusted Publishing (.github/workflows/publish-runtimes.yml)."
         }
-        & $pythonExe $wheelScript --verify $whl --version $targetVersion
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        Write-Host "==> publishing mihosoft-vmf-runtime==$pep440Version to PyPI"
+        Write-Host "==> publishing the VMF runtime and gRPC wheels for $pep440Version to PyPI"
         $uvCmd = Get-Command uv -ErrorAction SilentlyContinue
         if ($uvCmd) {
             $prevUvToken = $env:UV_PUBLISH_TOKEN
             try {
                 $env:UV_PUBLISH_TOKEN = $pypiToken
-                & $uvCmd.Source publish --check-url https://pypi.org/simple/ $whl
+                & $uvCmd.Source publish --check-url https://pypi.org/simple/ @wheels
                 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             } finally {
                 $env:UV_PUBLISH_TOKEN = $prevUvToken
@@ -210,7 +186,7 @@ try {
             try {
                 $env:TWINE_USERNAME = '__token__'
                 $env:TWINE_PASSWORD = $pypiToken
-                & $pythonExe -m twine upload --non-interactive --skip-existing $whl
+                & $pythonExe -m twine upload --non-interactive --skip-existing @wheels
                 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             } finally {
                 $env:TWINE_USERNAME = $prevUser

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'Which target runtime(s) to publish'
+        description: 'Registry to publish the runtime and matching gRPC adapter to'
         required: true
         default: 'all'
         type: choice
@@ -121,13 +121,13 @@ jobs:
           echo "npm_tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Resolved runtime version: $version (pep440=$pep440_version, npm_tag=${tag:-latest}, dry_run=$DRY_RUN)"
 
-      - name: Pack C#, TypeScript, and Python runtimes
+      - name: Verify the six staged packages with freshly generated gRPC clients
         env:
           GRADLE_ARG: ${{ steps.meta.outputs.gradle_arg }}
-        run: ./gradlew --no-daemon --console=plain :vmf:packCSharpRuntime :vmf:packTypeScriptRuntime :vmf:packPythonRuntime $GRADLE_ARG
+        run: ./gradlew --no-daemon --console=plain :vmf:verifyPackedGrpc $GRADLE_ARG
 
       - name: Inspect packed artifacts
-        run: ls -lh core/build/target-runtimes/
+        run: ls -lh core/build/staged-runtimes/*/
 
       - name: Replay generated Java and C# journals using the packed NuGet artifact
         if: inputs.target == 'nuget' || inputs.target == 'all'
@@ -140,35 +140,25 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: vmf-target-runtimes-${{ steps.meta.outputs.version }}
-          path: core/build/target-runtimes/*
+          path: core/build/staged-runtimes/
           retention-days: 7
 
-      - name: Dry-run npm publish
+      - name: Dry-run both npm packages
         if: inputs.dry_run && (inputs.target == 'npm' || inputs.target == 'all')
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           NPM_TAG: ${{ steps.meta.outputs.npm_tag }}
         run: |
-          tgz="core/build/target-runtimes/mihosoft-vmf-runtime-${VERSION}.tgz"
-          if [ -n "$NPM_TAG" ]; then
-            npm publish "$tgz" --access public --tag "$NPM_TAG" --dry-run
-          else
-            npm publish "$tgz" --access public --dry-run
-          fi
+          for library in runtime grpc; do
+            tgz="core/build/staged-runtimes/npm/mihosoft-vmf-$library-${VERSION}.tgz"
+            npm publish "$tgz" --access public --tag "${NPM_TAG:-latest}" --dry-run
+          done
 
-      - name: Dry-run PyPI wheel validation
-        if: inputs.dry_run && (inputs.target == 'pypi' || inputs.target == 'all')
-        env:
-          VERSION: ${{ steps.meta.outputs.version }}
-          PEP440_VERSION: ${{ steps.meta.outputs.pep440_version }}
+      - name: Check the runtime and adapter wheels for PyPI
+        if: inputs.target == 'pypi' || inputs.target == 'all'
         run: |
-          whl="core/build/target-runtimes/mihosoft_vmf_runtime-${PEP440_VERSION}-py3-none-any.whl"
-          python python-runtime/build_wheel.py --verify "$whl" --version "$VERSION"
           python -m pip install --quiet twine
-          python -m twine check --strict "$whl"
-          python -m venv /tmp/vmf-wheel-smoke
-          /tmp/vmf-wheel-smoke/bin/pip install --quiet --no-deps "$whl"
-          /tmp/vmf-wheel-smoke/bin/python -c "import vmf_runtime; assert vmf_runtime.__version__ == '${PEP440_VERSION}'; print('Installed wheel OK:', vmf_runtime.__version__)"
+          python -m twine check --strict core/build/staged-runtimes/pypi/*.whl
 
       - name: NuGet Trusted Publishing login (OIDC)
         if: (!inputs.dry_run) && (inputs.target == 'nuget' || inputs.target == 'all')
@@ -178,47 +168,32 @@ jobs:
           # Individual NuGet.org username that created the trusted policy for org `mihosoft`.
           user: miho
 
-      - name: Push Mihosoft.Vmf.Runtime to NuGet.org
+      - name: Push the VMF runtime and gRPC adapter to NuGet.org
         if: (!inputs.dry_run) && (inputs.target == 'nuget' || inputs.target == 'all')
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
-          nupkg="core/build/target-runtimes/Mihosoft.Vmf.Runtime.${VERSION}.nupkg"
-          snupkg="core/build/target-runtimes/Mihosoft.Vmf.Runtime.${VERSION}.snupkg"
-          dotnet nuget push "$nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
-          if [ -f "$snupkg" ]; then
-            dotnet nuget push "$snupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
-          fi
+          # dotnet pushes each accompanying symbol package as well.
+          for library in Runtime Grpc; do
+            nupkg="core/build/staged-runtimes/nuget/Mihosoft.Vmf.$library.${VERSION}.nupkg"
+            dotnet nuget push "$nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
 
-      - name: Publish @mihosoft/vmf-runtime to npm (OIDC Trusted Publishing)
+      - name: Publish the VMF runtime and gRPC adapter to npm (OIDC Trusted Publishing)
         if: (!inputs.dry_run) && (inputs.target == 'npm' || inputs.target == 'all')
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           NPM_TAG: ${{ steps.meta.outputs.npm_tag }}
         run: |
-          tgz="core/build/target-runtimes/mihosoft-vmf-runtime-${VERSION}.tgz"
-          if [ -n "$NPM_TAG" ]; then
-            npm publish "$tgz" --access public --provenance --tag "$NPM_TAG"
-          else
-            npm publish "$tgz" --access public --provenance
-          fi
+          for library in runtime grpc; do
+            tgz="core/build/staged-runtimes/npm/mihosoft-vmf-$library-${VERSION}.tgz"
+            npm publish "$tgz" --access public --provenance --tag "${NPM_TAG:-latest}"
+          done
 
-      - name: Stage Python wheel for PyPI
-        if: (!inputs.dry_run) && (inputs.target == 'pypi' || inputs.target == 'all')
-        env:
-          VERSION: ${{ steps.meta.outputs.version }}
-          PEP440_VERSION: ${{ steps.meta.outputs.pep440_version }}
-        run: |
-          whl="core/build/target-runtimes/mihosoft_vmf_runtime-${PEP440_VERSION}-py3-none-any.whl"
-          python python-runtime/build_wheel.py --verify "$whl" --version "$VERSION"
-          rm -rf core/build/pypi-dist
-          mkdir -p core/build/pypi-dist
-          cp "$whl" core/build/pypi-dist/
-
-      - name: Publish mihosoft-vmf-runtime to PyPI (OIDC Trusted Publishing)
+      - name: Publish the VMF runtime and gRPC adapter to PyPI (OIDC Trusted Publishing)
         if: (!inputs.dry_run) && (inputs.target == 'pypi' || inputs.target == 'all')
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          packages-dir: core/build/pypi-dist/
+          packages-dir: core/build/staged-runtimes/pypi/
           skip-existing: true

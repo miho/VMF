@@ -1,0 +1,35 @@
+// Standalone Java libraries use the same credentials, staging destination and signing policy.
+apply plugin: 'signing'
+
+publishing {
+    repositories {
+        // Hand off releases through the staging API. Snapshots go directly to Central.
+        maven {
+            name = "MavenCentral"
+            def releasesRepoUrl  = "https://ossrh-staging-api.central.sonatype.com/service/local/staging/deploy/maven2/"
+            def snapshotsRepoUrl = "https://central.sonatype.com/repository/maven-snapshots/"
+
+            url = uri(project.version.toString().endsWith('-SNAPSHOT') ? snapshotsRepoUrl : releasesRepoUrl)
+
+            credentials {
+                username = project.findProperty("mavenCentralUsername") ?: System.getenv("CENTRAL_PORTAL_USERNAME")
+                password = project.findProperty("mavenCentralPassword") ?: System.getenv("CENTRAL_PORTAL_PWD")
+            }
+        }
+
+        maven {
+            name = "BuildDir"
+            url = layout.buildDirectory.dir('artifacts').get().asFile.toURI()
+        }
+    }
+}
+
+if (project.findProperty('signing.secretKeyRingFile') &&
+        project.findProperty('signing.password') &&
+        project.findProperty('signing.keyId')) {
+    signing {
+        sign publishing.publications
+    }
+} else {
+    logger.lifecycle('Skipping signing. Set signing.secretKeyRingFile, signing.password and signing.keyId to enable it.')
+}

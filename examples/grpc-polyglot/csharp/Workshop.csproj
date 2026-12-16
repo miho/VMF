@@ -7,7 +7,8 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../csharp-grpc/Mihosoft.Vmf.Grpc.csproj" />
+    <ProjectReference Condition="'$(VmfPackageVersion)' == ''" Include="../../../csharp-grpc/Mihosoft.Vmf.Grpc.csproj" />
+    <PackageReference Condition="'$(VmfPackageVersion)' != ''" Include="Mihosoft.Vmf.Grpc" Version="[$(VmfPackageVersion)]" />
     <Compile Include="../../../conformance/portable/build/generated/csharp/Eu/Mihosoft/Vmf/Portable/Documents/Model.g.cs" />
     <PackageReference Include="Grpc.AspNetCore.Server" Version="2.85.0" />
     <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
