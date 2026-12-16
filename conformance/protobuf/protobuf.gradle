@@ -102,7 +102,7 @@ def nativeExchange = tasks.register('runProtobufCpp', Exec) {
     workingDir rootProject.projectDir
     commandLine cppCommand('run.sh')
 }
-tasks.named('verifyProtobufCppReply') { mustRunAfter nativeExchange }
+tasks.named('verifyProtobufCppReply') { dependsOn nativeExchange }
 tasks.register('verifyProtobufCppSchemas', Exec) {
     group = 'verification'
     dependsOn 'verifyProtobufSchemas'
@@ -118,7 +118,7 @@ tasks.register('verifyProtobufCpp') {
 ['Net': 'net', 'CppNet': 'cpp-net'].each { suffix, mode ->
     def run = tasks.register("runProtobuf${suffix}", Exec) {
         dependsOn 'runPortableCSharp', 'verifyProtobufJava'
-        if (mode == 'cpp-net') mustRunAfter nativeExchange
+        if (mode == 'cpp-net') dependsOn nativeExchange
         commandLine 'dotnet', new File(portable, 'csharp/bin/Release/net10.0/PortableRunner.dll'),
                 '--protobuf', exchange, new File(pb, 'primitives.json'), mode == 'net' ? 'java' : 'cpp'
     }
@@ -153,3 +153,68 @@ tasks.register('verifyProtobufCpp') {
 }
 
 tasks.named('verifyPortableContract') { dependsOn 'verifyProtobufNet' }
+
+// Identical packages in two schema revisions require separate class paths and processes.
+def revisions = new File(pb, 'evolution')
+def models = layout.buildDirectory.dir('protobuf/evolution/models')
+def generatorClasses = tasks.register('compileProtobufEvolutionGenerator', JavaCompile) {
+    source new File(revisions, 'GenerateVersions.java')
+    classpath = sourceSets.main.runtimeClasspath
+    destinationDirectory = layout.buildDirectory.dir('protobuf/evolution/generator')
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
+    options.release = 11
+}
+def generateVersions = tasks.register('generateProtobufEvolution', JavaExec) {
+    classpath = files(generatorClasses.flatMap { it.destinationDirectory }) + sourceSets.main.runtimeClasspath
+    mainClass = 'GenerateVersions'
+    args revisions, models.get().asFile
+    inputs.dir new File(revisions, 'v1')
+    inputs.dir new File(revisions, 'v2')
+    outputs.dir models
+    doFirst { models.get().asFile.deleteDir() }
+}
+
+// Compile two independent clients for every language. No class loader ever sees both revisions.
+def evolution = layout.buildDirectory.dir('protobuf/evolution').get().asFile
+def javaPeers = ['v1', 'v2'].collect { version ->
+    tasks.register("compileProtobufEvolution${version.capitalize()}", JavaCompile) {
+        dependsOn generateVersions
+        source new File(revisions, 'Editor.java'), new File(evolution, "models/$version/java")
+        classpath = files(portableClasses.flatMap { it.destinationDirectory }) +
+                files({ portableClasses.get().classpath })
+        destinationDirectory = new File(evolution, "classes/$version")
+        javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
+        options.release = 11
+        options.encoding = 'UTF-8'
+    }
+}
+def buildNativePeers = tasks.register('buildProtobufEvolutionCpp', Exec) {
+    dependsOn generateVersions
+    workingDir rootProject.projectDir
+    def launch = File.separator == '\\' ? ['wsl.exe', '--exec', 'bash'] : ['bash']
+    commandLine launch + ['conformance/protobuf/evolution/build-cpp.sh',
+            rootProject.relativePath(evolution).replace('\\', '/')]
+}
+['': 'verifyPortableContract', 'Cpp': 'verifyProtobufCpp'].each { suffix, gate ->
+    def testVersions = tasks.register("verifyProtobufEvolution${suffix}", Exec) {
+        group = 'verification'
+        description = "Exchange two revisions of the same model across all VMF targets${suffix ? ' and C++' : ''}."
+        dependsOn javaPeers, install, 'installPortableTypeScript', 'buildWorkshopTypeScriptRuntime'
+        if (suffix) dependsOn buildNativePeers
+        workingDir rootProject.projectDir
+        environment 'PYTHONDONTWRITEBYTECODE', '1'
+        def jdk = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
+        doFirst {
+            commandLine resolvePythonExecutable(), new File(revisions, 'verify.py'), evolution, bin.get().asFile,
+                    jdk.get().executablePath.asFile, javaPeers.first().get().classpath.asPath
+            if (suffix) args '--cpp'
+        }
+    }
+    tasks.named(gate) { dependsOn testVersions }
+}
+
+tasks.register('verifyProtobufNative') {
+    group = 'verification'
+    description = 'Check native schema evolution, C++ snapshot exchange and gRPC with .NET NativeAOT.'
+    dependsOn 'verifyProtobufCpp', 'verifyProtobufCppNet', 'verifyGrpcCppAot'
+}

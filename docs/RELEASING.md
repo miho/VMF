@@ -229,7 +229,10 @@ The journal grammar remains a [feature preview](change-journal.md), including in
    known control in the same environment. Keep the results and failure status. When other work
    affects both builds, shared timing misses alone do not block a release. Investigate repeatable
    slowdowns specific to the candidate. A correctness failure still blocks the release.
-5. Test the packaged runtimes with newly generated models, including JSON documents containing
+5. For Protobuf and gRPC, run [native qualification](protobuf-and-grpc.md#verify-the-contract)
+   with `./gradlew :vmf:verifyProtobufNative`. Check the two model revisions in both directions
+   and the C++ client with the Java and NativeAOT .NET hosts.
+6. Test the packaged runtimes with newly generated models, including JSON documents containing
    shared immutable values. Check the staged dependency metadata again after pinning VCollections.
 
 ### Publishing a release

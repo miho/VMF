@@ -1,0 +1,20 @@
+vmf-wire-lock 1
+model demo.stock
+
+field.Inventory 1 count single/int32
+field.Inventory 2 items list/var:Item
+field.Inventory 3 label single/string
+retired field.Inventory 4 note single/string
+retired field.Inventory 5 price single/int32
+field.Inventory 6 selected single/ref:Item
+field.Inventory 7 active single/boolean
+field.Inventory 8 price single/string
+
+field.Item 1 id single/string/id
+
+field.Sensor 1 id single/string/id
+field.Sensor 2 range single/int32
+
+type 1 Inventory direct
+type 2 Item variant
+type 3 Sensor direct

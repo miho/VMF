@@ -106,6 +106,32 @@ public class ProtobufWireTest {
         rejected("retired");
     }
 
+    @Test public void independentAdditionsKeepTheAcceptedBranchNumbers() throws Exception {
+        model("interface Shop { int getStock(); }");
+        String base = update();
+        model("interface Shop { int getStock(); int getSold(); }");
+        String accepted = update();
+        assertTrue(accepted.contains("field.Shop 2 sold single/int32"));
+
+        // An independent editor allocated the same tag for another integer.
+        Files.writeString(lock, base);
+        model("interface Shop { int getStock(); int getAvailable(); }");
+        String other = update();
+        String added = "field.Shop 2 available single/int32";
+        assertTrue(other.contains(added));
+
+        model("interface Shop { int getAvailable(); int getSold(); int getStock(); }");
+        Files.writeString(lock, accepted + "\n" + added + "\n");
+        rejected("duplicate tag 2");
+
+        Files.writeString(lock, accepted);
+        String merged = update();
+        assertTrue(merged.contains("field.Shop 1 stock single/int32"));
+        assertTrue(merged.contains("field.Shop 2 sold single/int32"));
+        assertTrue(merged.contains("field.Shop 3 available single/int32"));
+        assertEquals(merged, update());
+    }
+
     @Test public void changesNeedAnExplicitPolicy() throws Exception {
         model("interface Shop { int getStock(); }");
         var original = update();

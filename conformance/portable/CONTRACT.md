@@ -714,6 +714,10 @@ graph. All four targets exchange bytes in the [shared scenarios](scenarios/proto
 
 Run `./gradlew :vmf:verifyPortableContract` for all four codecs and `:vmf:verifyProtobufCpp`
 for a [native consumer](../../docs/protobuf-and-grpc.md#verify-the-contract) using generated messages.
+The [two-revision test](../../docs/protobuf-and-grpc.md#test-both-directions-before-deploying-a-schema-change)
+checks both directions of P1, P3, P5, P6, P8 and P9 with the same model package and
+independently compiled readers. `:vmf:verifyProtobufEvolution` runs in the portable
+suite. `:vmf:verifyProtobufEvolutionCpp` also runs in `:vmf:verifyProtobufCpp`.
 Run `./gradlew :vmf:verifyProtobufSpike` for the [three handwritten schemas](../protobuf/spike)
 and byte fixtures. The pinned compiler reproduced explicit zero, false and empty string,
 signed and fixed widths, metadata tags, packed lists, an absent map value, a native map

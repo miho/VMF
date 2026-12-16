@@ -368,6 +368,35 @@ subtype or enum constant requires upgrading readers before sending it.
   to variant also needs a new agreement with its readers. A tag change by
   itself cannot make those root bytes compatible.
 
+### Test both directions before deploying a schema change
+
+Run `./gradlew :vmf:verifyProtobufEvolution` for Java, C#, TypeScript and
+Python. Add a C++17 compiler, protoc and matching libprotobuf and run
+`./gradlew :vmf:verifyProtobufEvolutionCpp` to include a native editor built
+from each schema. On Windows use `gradlew.bat` with the native tools in WSL.
+
+The [inventory example](../conformance/protobuf/evolution/) runs
+[v1](../conformance/protobuf/evolution/v1/Inventory.java) and
+[v2](../conformance/protobuf/evolution/v2/Inventory.java) in separate processes
+under the same package name. It checks the original saved bytes, the locks
+and every pair of editors, including two versions of the same language.
+Both revisions use the current runtime for their respective target.
+
+| Change | What the receiving application sees |
+|---|---|
+| Rename `name` to `label` with `@WireTag(3)` | Both readers see the same value. Clearing the default still clears field 3. |
+| Remove `note` and add `active` | Field 4 stays reserved. An old document has no field 7, so the v2 VMF reader gets its default `true`. |
+| Change `price` from integer to string | Ordinary update fails. With `RETIRE_CHANGED`, field 5 stays reserved and the string uses field 8. Neither version converts the other's price. |
+| Add `Sensor` as a new `Item` subtype | The old VMF reader rejects this item. The old C++ parser returns a variant with no selected alternative, which the application must reject. |
+
+**An edit through an older application can lose data.** If the v2 document
+contains `active=false`, an older VMF editor skips that field when loading
+and omits it on save. Reopening in v2 then gives `true`. The example's
+C++ editor modifies the parsed message in place, preserving unknown fields,
+so the original `false` survives. Upgrade all applications that rewrite
+snapshots before relying on new fields. Use an explicit migration when
+a changed representation must preserve its old value.
+
 ## Verify the contract
 
 Set `VMF_TEST_GRPC=1` when running `sh ./build-and-test-all.sh` or
@@ -386,7 +415,7 @@ numbers, wire signatures and enum tables through `ProtobufMetadata`. Run
 
 Run `./gradlew :vmf:verifyPortableContract` for the shared scenarios, byte
 fixtures, all 12 directions of exchange between four runtimes, malformed inputs,
-mutation tests and comparisons against Google's DynamicMessage.
+mutation tests, model evolution and comparisons against Google's DynamicMessage.
 Update byte fixtures deliberately via `:vmf:updateProtobufFixtures` and
 review the hex diff.
 
@@ -400,5 +429,11 @@ identity. The same task checks all generated C++ translation units. On Windows,
 distribution. Set `PROTOC` and `CXX` in the native environment to select specific tools.
 
 `:vmf:verifyProtobufNet` checks Java → C# → Java and runs with the portable
-suite. After the C++ step, `:vmf:verifyProtobufCppNet` reads the C++ reply in
+suite. Running `:vmf:verifyProtobufCppNet` creates a fresh C++ reply, reads it in
 .NET, edits the model again and has Java verify the combined changes.
+
+For local native qualification, run `./gradlew :vmf:verifyProtobufNative`.
+It combines C++ schema compilation, the two-revision tests, C++ snapshot
+exchange including .NET, and the generated gRPC client against Java and
+a NativeAOT .NET host. Install the [native prerequisites](../examples/grpc-polyglot/README.md)
+before running it.

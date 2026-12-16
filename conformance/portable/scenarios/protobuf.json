@@ -202,6 +202,21 @@
       ]
     },
     {
+      "id": "canonical-rewrite-of-locked-enum-numbers",
+      "model": "externals",
+      "requires": ["protobuf", "externals"],
+      "rules": ["P1", "P7", "P8", "P9"],
+      "steps": [
+        {"readProto": "50010803a006011882000a020102", "type": "Sensor", "as": "root"},
+        {"check": "root.level", "value": "MEDIUM"},
+        {"check": "root.threshold", "value": "LOW"},
+        {"writeProto": "root", "as": "canonical"},
+        {"protoBytes": "canonical", "type": "Sensor", "text": "history:[LEVEL_HIGH,LEVEL_LOW,LEVEL_MEDIUM] level:LEVEL_MEDIUM threshold:LEVEL_LOW", "hex": "0a0303010218025001"},
+        {"readProto": "canonical", "type": "Sensor", "as": "copy"},
+        {"check": "copy.history", "values": ["HIGH", "LOW", "MEDIUM"]}
+      ]
+    },
+    {
       "id": "unknown-fields-and-unpacked-numbers",
       "requires": ["protobuf"],
       "rules": ["P8"],

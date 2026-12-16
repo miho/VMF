@@ -1,4 +1,5 @@
 """Verify the documented bytes against independent text-format messages."""
+from collections import Counter
 import json
 from pathlib import Path
 import re
@@ -9,6 +10,12 @@ compiler, generated, mode = sys.argv[1:]
 path = Path(__file__).resolve().parents[1] / "portable/scenarios/protobuf.json"
 original = path.read_text(encoding="utf-8")
 suite = json.loads(original)
+# Require two distinct scenarios for every wire rule, including numbering and canonical writes.
+coverage = Counter(rule for case in suite["scenarios"] for rule in set(case["rules"]))
+for i in range(1, 10):
+    if coverage[f"P{i}"] < 2:
+        raise SystemExit(f"P{i} needs at least two portable Protobuf scenarios")
+
 results = []
 for scenario in suite["scenarios"]:
     package = "eu.mihosoft.vmf.portable." + scenario.get("model", suite["model"])
