@@ -8,7 +8,11 @@ namespace Mihosoft.Vmf.Runtime;
 public static class SnapshotSchema
 {
     private const string Draft = "http://json-schema.org/draft-07/schema#";
-    private static readonly JsonSerializerOptions Indented = new(JsonSerializerOptions.Default) { WriteIndented = true };
+    private static readonly JsonSerializerOptions Indented = new()
+    {
+        WriteIndented = true,
+        TypeInfoResolver = SnapshotValueJsonContext.Default
+    };
 
     public static string Generate<T>(SnapshotRegistry registry, SnapshotSchemaProfile profile = SnapshotSchemaProfile.TypedValues,
         IReadOnlyDictionary<Type, IReadOnlyList<JsonElement>>? typeConstraints = null) where T : class =>
@@ -54,10 +58,10 @@ public static class SnapshotSchema
             {
                 // The declared concrete root is the reader's fallback for an untagged object.
                 var alternatives = new JsonArray();
-                if (root is not null) alternatives.Add(Definition(root));
+                if (root is not null) alternatives.Add((JsonNode)Definition(root));
                 foreach (var subtype in rootTypes.Where(type => type != root))
                 {
-                    alternatives.Add(new JsonObject
+                    alternatives.Add((JsonNode)new JsonObject
                     {
                         ["title"] = registry.OutputName(subtype, SnapshotJson.JsonFormat),
                         ["allOf"] = new JsonArray(Definition(subtype), Required(SnapshotJson.TypeField)),
@@ -110,14 +114,14 @@ public static class SnapshotSchema
                 var field = PropertySchema(property);
                 if (!field.ContainsKey("propertyOrder")) field["propertyOrder"] = order;
                 properties[fieldName] = field;
-                if (RequiresPresence(property)) required.Add(fieldName);
+                if (RequiresPresence(property)) required.Add((JsonNode?)fieldName);
                 order++;
             }
             if (required.Count > 0) schema["required"] = required;
             if (excludedReferences.Count > 0)
             {
                 // Keep omitted relationships out of the advertised projection while rejecting populated mutable references.
-                AllOf(schema).Add(new JsonObject { ["properties"] = excludedReferences });
+                AllOf(schema).Add((JsonNode)new JsonObject { ["properties"] = excludedReferences });
             }
             if (typeConstraints is not null && typeConstraints.TryGetValue(type.RuntimeType, out var assertions) && assertions.Count > 0)
             {
@@ -185,7 +189,7 @@ public static class SnapshotSchema
                         var properties = (JsonObject)assertion["properties"]!;
                         properties[SnapshotJson.TypeField] = new JsonObject { ["const"] = registry.OutputName(target, SnapshotJson.JsonFormat) };
                     }
-                    keyAssertions.Add(assertion);
+                    keyAssertions.Add((JsonNode)assertion);
                 }
                 var shape = new JsonObject { ["anyOf"] = keyAssertions };
                 if (keyAssertions.Count == 0) shape = Impossible();
@@ -259,14 +263,14 @@ public static class SnapshotSchema
         {
             var candidates = Candidates(declaredType);
             var options = new JsonArray();
-            if (profile == SnapshotSchemaProfile.References) options.Add(IdSchema(nullable));
+            if (profile == SnapshotSchemaProfile.References) options.Add((JsonNode)IdSchema(nullable));
             foreach (var type in candidates.Where(type => type.IsImmutable))
             {
                 options.Add(candidates.Length == 1 && type.RuntimeType == declaredType
-                    ? Definition(type)
+                    ? (JsonNode)Definition(type)
                     : ModelOption(type, type.RuntimeType != declaredType));
             }
-            if (profile != SnapshotSchemaProfile.References && nullable) options.Add(TypeSchema("null"));
+            if (profile != SnapshotSchemaProfile.References && nullable) options.Add((JsonNode)TypeSchema("null"));
             return options.Count switch
             {
                 0 => Impossible(),
@@ -457,7 +461,7 @@ public static class SnapshotSchema
         // Draft-07 ignores sibling keywords of a reference.
         if (schema.Remove("$ref", out var reference))
         {
-            AllOf(schema).Add(new JsonObject { ["$ref"] = reference });
+            AllOf(schema).Add((JsonNode)new JsonObject { ["$ref"] = reference });
         }
     }
 

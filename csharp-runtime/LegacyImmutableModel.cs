@@ -1,11 +1,16 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
 namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>Recognizes immutable model contracts generated before the native marker was emitted.</summary>
+[RequiresUnreferencedCode(ReflectionRequirement)]
 internal static class LegacyImmutableModel
 {
+    internal const string ReflectionRequirement =
+        "Recognizing immutable models generated before IImmutableModel needs untrimmed model and builder metadata.";
+
     private const BindingFlags DeclaredPublic = BindingFlags.Public | BindingFlags.DeclaredOnly;
     private static readonly ConditionalWeakTable<Type, Classification> Types = new();
 

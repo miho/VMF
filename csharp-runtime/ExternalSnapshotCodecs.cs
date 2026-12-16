@@ -12,7 +12,7 @@ public sealed class ExternalSnapshotXmlCodec
     /// <summary>Projects a JSON string to the corresponding XML text content.</summary>
     public static ExternalSnapshotXmlCodec Text { get; } = new(
         static (xml, value) => xml.WriteString(value.GetString()),
-        static element => !element.HasElements ? JsonSerializer.SerializeToElement(element.Value)
+        static element => !element.HasElements ? JsonSerializer.SerializeToElement(element.Value, SnapshotValueJsonContext.Default.String)
             : throw new XmlException("A textual external snapshot value cannot contain child elements."));
 
     public ExternalSnapshotXmlCodec(Action<XmlWriter, JsonElement> writeContent, Func<XElement, JsonElement> readContent)
@@ -82,10 +82,11 @@ public sealed class ExternalSnapshotCodecs
         }
         return WithImmutable<T>(externalType,
             static value => JsonSerializer.SerializeToElement(Enum.GetName(value)
-                ?? throw new ArgumentException($"'{value}' is not a declared {typeof(T)} value.")),
+                ?? throw new ArgumentException($"'{value}' is not a declared {typeof(T)} value."), SnapshotValueJsonContext.Default.String),
             value => value.ValueKind == JsonValueKind.String && values.TryGetValue(value.GetString()!, out var known)
                 ? known : throw new JsonException($"Expected a declared {typeof(T)} name."),
-            JsonSerializer.SerializeToElement(new { type = "string", @enum = names }), ExternalSnapshotXmlCodec.Text);
+            JsonSerializer.SerializeToElement(new EnumSchema("string", names), SnapshotValueJsonContext.Default.EnumSchema),
+            ExternalSnapshotXmlCodec.Text);
     }
 
     internal static void RequireHostType(Type type)

@@ -7,12 +7,8 @@ public static partial class SnapshotJson
 {
     private sealed partial class SnapshotWriter
     {
-        internal byte[] Encode(object root, Type declared, int limit, int depth)
-        {
-            var output = new Output(limit, depth);
+        internal void Encode(object root, Type declared, Output output) =>
             EncodeModel(output, Prepare(root, declared), VariantRoot(registry, declared));
-            return output.ToArray();
-        }
 
         private void EncodeModel(Output output, Definition model, bool variant)
         {

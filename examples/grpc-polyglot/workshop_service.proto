@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package vmf.workshop;
+
+import "eu/mihosoft/vmf/portable/documents/model.proto";
+
+// The service is application code. All messages come from the generated VMF schema.
+service Workshop {
+  rpc Edit (.eu.mihosoft.vmf.portable.documents.Catalog) returns (.eu.mihosoft.vmf.portable.documents.Catalog);
+  rpc Watch (.eu.mihosoft.vmf.portable.documents.Catalog) returns (stream .eu.mihosoft.vmf.portable.documents.Catalog);
+  rpc Collect (stream .eu.mihosoft.vmf.portable.documents.Catalog) returns (.eu.mihosoft.vmf.portable.documents.Catalog);
+  rpc Exchange (stream .eu.mihosoft.vmf.portable.documents.Catalog) returns (stream .eu.mihosoft.vmf.portable.documents.Catalog);
+  rpc Adjust (.eu.mihosoft.vmf.portable.documents.ItemVariant) returns (.eu.mihosoft.vmf.portable.documents.ItemVariant);
+}

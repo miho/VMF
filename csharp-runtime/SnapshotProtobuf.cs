@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text.Json;
 
@@ -65,10 +66,23 @@ public static class SnapshotProtobuf
     public static byte[] WriteAs(object root, Type declared, SnapshotRegistry registry, ReferenceMode references = ReferenceMode.Ids,
         int maxBytes = DefaultMaxBytes, int maxDepth = DefaultMaxDepth)
     {
+        var output = new ArrayBufferWriter<byte>();
+        WriteTo(output, root, declared, registry, references, maxBytes, maxDepth);
+        return output.WrittenSpan.ToArray();
+    }
+
+    /// <summary>Writes one declared root directly to a buffer writer. Discard partial output on failure.</summary>
+    public static void WriteTo(IBufferWriter<byte> destination, object root, Type declared, SnapshotRegistry registry,
+        ReferenceMode references = ReferenceMode.Ids, int maxBytes = DefaultMaxBytes, int maxDepth = DefaultMaxDepth)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(declared);
+        ArgumentNullException.ThrowIfNull(registry);
         Validate(references, maxBytes, maxDepth);
         object value = registry.ModelIdentity(root);
         if (!declared.IsInstanceOfType(value)) throw new ArgumentException("Incompatible Protobuf root type.");
-        return SnapshotJson.WriteProtobuf(value, declared, registry, references, maxBytes, maxDepth);
+        SnapshotJson.WriteProtobuf(value, declared, registry, references, new(maxBytes, maxDepth, destination));
     }
 
     public static T Read<T>(ReadOnlyMemory<byte> data, SnapshotRegistry registry, ReferenceMode references = ReferenceMode.Ids,
@@ -101,9 +115,9 @@ public static class SnapshotProtobuf
 // Reuse the native snapshot construction and graph capture paths. No JSON document is created.
 public static partial class SnapshotJson
 {
-    internal static byte[] WriteProtobuf(object root, Type declared, SnapshotRegistry registry, ReferenceMode mode,
-        int limit, int depth) => new SnapshotWriter(registry, mode == ReferenceMode.Ids ? Profile.References
-            : Profile.TypedValues, mode).Encode(root, declared, limit, depth);
+    internal static void WriteProtobuf(object root, Type declared, SnapshotRegistry registry, ReferenceMode mode,
+        ProtobufWire.Output output) => new SnapshotWriter(registry, mode == ReferenceMode.Ids ? Profile.References
+            : Profile.TypedValues, mode).Encode(root, declared, output);
 
     internal static object ReadProtobuf(ReadOnlyMemory<byte> data, Type declared, SnapshotRegistry registry,
         ReferenceMode mode, int depth) =>

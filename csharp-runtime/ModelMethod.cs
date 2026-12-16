@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
 
@@ -26,6 +27,10 @@ public sealed class ModelMethod
         IsVarArgs = parameters.LastOrDefault()?.IsDefined(typeof(ParamArrayAttribute)) == true;
     }
 
+    internal const string ReflectionRequirement =
+        "Discovering model operations needs public and private methods on every generated base type.";
+
+    [RequiresUnreferencedCode(ReflectionRequirement)]
     internal static IReadOnlyList<ModelMethod> Discover(Type owner)
     {
         // An immutable subtype can implement the same explicit interface slot again.
@@ -76,7 +81,7 @@ public sealed class ModelMethod
             else
             {
                 var item = array.GetElementType()!;
-                var tail = Array.CreateInstance(item, arguments.Count - fixedCount);
+                var tail = Array.CreateInstanceFromArrayType(array, arguments.Count - fixedCount);
                 for (var i = fixedCount; i < arguments.Count; i++)
                     tail.SetValue(Check(item, arguments[i]), i - fixedCount);
                 values[^1] = tail;

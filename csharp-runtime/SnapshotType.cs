@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>The wire representation of a modeled property.</summary>
@@ -21,13 +23,15 @@ public enum SnapshotPropertyKind
 /// <summary>Supplies the model's wire name and native accessors for one property.</summary>
 public sealed class SnapshotProperty
 {
-    public SnapshotProperty(string wireName, SnapshotPropertyKind kind, Type valueType,
+    public SnapshotProperty(string wireName, SnapshotPropertyKind kind,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type valueType,
         Func<object, object?> get, Action<object, object?>? set, Action<object, object>? add)
         : this(wireName, kind, valueType, get, set, add, keyType: null)
     {
     }
 
-    public SnapshotProperty(string wireName, SnapshotPropertyKind kind, Type valueType,
+    public SnapshotProperty(string wireName, SnapshotPropertyKind kind,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type valueType,
         Func<object, object?> get, Action<object, object?>? set = null, Action<object, object>? add = null,
         Type? keyType = null, Action<object, object, object?>? put = null,
         bool allowNullElements = false, int upperBound = -1, SnapshotSchemaProperty? schema = null)
@@ -35,7 +39,8 @@ public sealed class SnapshotProperty
     {
     }
 
-    public SnapshotProperty(string wireName, string modelName, SnapshotPropertyKind kind, Type valueType,
+    public SnapshotProperty(string wireName, string modelName, SnapshotPropertyKind kind,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type valueType,
         Func<object, object?> get, Action<object, object?>? set = null, Action<object, object>? add = null,
         Type? keyType = null, Action<object, object, object?>? put = null,
         bool allowNullElements = false, int upperBound = -1, SnapshotSchemaProperty? schema = null,
@@ -45,7 +50,8 @@ public sealed class SnapshotProperty
     {
     }
 
-    public SnapshotProperty(string wireName, string modelName, SnapshotPropertyKind kind, Type valueType,
+    public SnapshotProperty(string wireName, string modelName, SnapshotPropertyKind kind,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type valueType,
         Func<object, object?> get, bool writeExplicitNull, Action<object, object?>? set = null, Action<object, object>? add = null,
         Type? keyType = null, Action<object, object, object?>? put = null,
         bool allowNullElements = false, int upperBound = -1, SnapshotSchemaProperty? schema = null,
@@ -56,7 +62,8 @@ public sealed class SnapshotProperty
     }
 
     /// <summary>Registers a scalar or ordinary scalar list whose value uses an application-provided external codec.</summary>
-    public SnapshotProperty(string wireName, string modelName, SnapshotPropertyKind kind, Type valueType,
+    public SnapshotProperty(string wireName, string modelName, SnapshotPropertyKind kind,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type valueType,
         Func<object, object?> get, string externalType, bool writeExplicitNull = false, Action<object, object?>? set = null,
         Action<object, object>? add = null, bool allowNullElements = false, int upperBound = -1, SnapshotSchemaProperty? schema = null)
         : this(wireName, modelName, kind, valueType, get, writeExplicitNull, set, add, null, null,
@@ -64,7 +71,8 @@ public sealed class SnapshotProperty
     {
     }
 
-    private SnapshotProperty(string wireName, string modelName, SnapshotPropertyKind kind, Type valueType,
+    private SnapshotProperty(string wireName, string modelName, SnapshotPropertyKind kind,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type valueType,
         Func<object, object?> get, bool writeExplicitNull, Action<object, object?>? set, Action<object, object>? add,
         Type? keyType, Action<object, object, object?>? put, bool allowNullElements, int upperBound,
         SnapshotSchemaProperty? schema, Func<object, ReciprocalEndpoint>? reciprocal, string? externalType)
@@ -153,6 +161,7 @@ public sealed class SnapshotProperty
     internal string WireName { get; }
     internal string ModelName { get; }
     internal SnapshotPropertyKind Kind { get; }
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
     internal Type ValueType { get; }
     internal Type? KeyType { get; }
     internal Func<object, object?> Get { get; }

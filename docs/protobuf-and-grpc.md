@@ -1,4 +1,4 @@
-# Protobuf snapshots for native consumers
+# Protobuf snapshots and gRPC for native consumers
 
 This snapshot preview gives each participating VMF model package a proto3 schema.
 A C++ program can use ordinary generated messages and exchange the bytes of a
@@ -105,7 +105,7 @@ references. Unrecognized fields are skipped and discarded on re-encoding.
 Ordinary immutable values are inline. In ID mode the first use of a shared
 immutable instance carries `_vmf_id`. Subsequent uses contain only `_vmf_ref`
 with that ID. A native reader must resolve these aliases to preserve identity.
-Regenerate schemas and update both peers together when using this draft feature.
+Regenerate schemas and update both peers together when using this preview.
 
 For external values implement `ExternalValueCodec<T>` and register it with
 `withCodec(T.class, adapter)`. An application already using Jackson can pass
@@ -136,6 +136,95 @@ For a polymorphic root, specify the same declared type on each side with
 `maxBytes` and `maxDepth` arguments follow the Java defaults. C# reuses
 `ExternalSnapshotCodecs` and its own snapshot factories. Neither data codec
 requires a generated gRPC service.
+
+## Call a service over gRPC
+
+Run `./gradlew :vmf:verifyGrpcInterop` in the VMF checkout with JDK 11 and 17,
+.NET 10 and Python 3 available. This builds the [Workshop example](../examples/grpc-polyglot/README.md)
+and starts a Java server with a .NET client, then a .NET server with a Java
+client. Both use the same [service definition](../examples/grpc-polyglot/workshop_service.proto).
+Run `./gradlew :vmf:verifyGrpcCpp` to call both servers from generated C++ too.
+
+In an application, keep the service outside the model package. For example,
+to exchange the `Shop` defined above, write `api.proto` beside your application code.
+
+```proto
+syntax = "proto3";
+package demo.services;
+import "demo/shop/model.proto";
+
+service Inventory {
+  rpc Restock (.demo.shop.Shop) returns (.demo.shop.Shop);
+}
+```
+
+Generate your native client with the model and service include directories.
+Here the working directory contains `api.proto`. Use matching C++ Protobuf
+and gRPC libraries and link the generated message and service sources.
+
+```sh
+protoc -I. -Ibuild/generated-src/vmf-main-protobuf --cpp_out=build/cpp api.proto
+protoc -I. -Ibuild/generated-src/vmf-main-protobuf --grpc_out=build/cpp \
+    --plugin=protoc-gen-grpc="$(command -v grpc_cpp_plugin)" api.proto
+```
+
+For Java, build `vmf-protobuf` as above, then
+`./gradlew -p grpc test publishToMavenLocal`. Depend on the matching
+`eu.mihosoft.vmf:vmf-grpc` and choose a transport. The adapter exposes
+`grpc-api`. The [example host](../examples/grpc-polyglot/java/Workshop.java)
+also uses `grpc-stub` and `grpc-netty-shaded`. Bind the service path
+`/demo.services.Inventory/Restock` to your typed model and codec.
+
+```java
+import eu.mihosoft.vmf.grpc.VmfMethodDescriptors;
+
+var restock = VmfMethodDescriptors.unary(
+        "demo.services.Inventory", "Restock", Shop.class, Shop.class, codec);
+```
+
+For streams use `serverStreaming`, `clientStreaming` or `bidiStreaming`.
+Use `VmfGrpcMarshallers.forType(Shop.class, codec)` to build a descriptor by hand.
+
+For .NET, `./gradlew :vmf:packCSharpGrpc` packs `Mihosoft.Vmf.Grpc` and
+the matching runtime into `core/build/target-runtimes`. Reference the adapter
+from that local feed. It uses `Grpc.Core.Api`. The
+[example host](../examples/grpc-polyglot/csharp/Program.cs) uses
+`Grpc.Net.Client` and `Grpc.AspNetCore.Server` for transport.
+
+```csharp
+using Grpc.Core;
+using Mihosoft.Vmf.Grpc;
+
+var message = VmfGrpcMarshallers.ForType<Shop>(ModelSnapshot.Registry);
+var restock = new Method<Shop, Shop>(MethodType.Unary,
+    "demo.services.Inventory", "Restock", message, message);
+```
+
+Each message is one complete snapshot. Reference IDs have no meaning in
+another message, including the next message in the same stream. For a polymorphic
+root such as `Item`, use the declared VMF base type on both hosts and the
+generated `ItemVariant` message in the service. Browser transport is outside
+this preview.
+
+### Size limits and native publishing
+
+The default gRPC receive limit is 4 MiB per message. To allow an 8 MiB graph,
+set `maxInboundMessageSize(8 * 1024 * 1024)` on the Java
+[channel](https://grpc.github.io/grpc-java/javadoc/io/grpc/ManagedChannelBuilder.html#maxInboundMessageSize(int))
+and [server](https://grpc.github.io/grpc-java/javadoc/io/grpc/ServerBuilder.html#maxInboundMessageSize(int))
+builders. In .NET set [`MaxReceiveMessageSize`](https://learn.microsoft.com/en-us/aspnet/core/grpc/configuration?view=aspnetcore-10.0)
+to the same byte count on the channel options and in `AddGrpc`.
+The codec's own byte and nesting limits still apply. The adapter checks the
+byte limit before coalescing segmented input in .NET and bounds the stream read in Java.
+
+With a current .NET 10 SDK and the platform's native build tools, run
+`./gradlew :vmf:verifyGrpcAot` to compile the .NET example with trimming and
+AOT analyzers, then run the native client and server against Java.
+To include the generated C++ client in this check run `./gradlew :vmf:verifyGrpcCppAot`.
+This checks the generated model, its metadata and the snapshot marshaller.
+Reflective discovery of delegated operations and replay checks for legacy
+immutable types require preserved metadata. Qualify application-specific
+external codecs separately.
 
 ## Evolve a model
 

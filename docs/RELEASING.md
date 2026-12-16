@@ -22,6 +22,13 @@ Publishing (`.github/workflows/publish-runtimes.yml`, manual
 | `@mihosoft/vmf-runtime` (`.tgz`) | npm | `:vmf:packTypeScriptRuntime` (`typescript-runtime/`) |
 | `mihosoft-vmf-runtime` (`.whl`) | PyPI | `:vmf:packPythonRuntime` (`python-runtime/`) |
 
+The [Protobuf and gRPC preview](protobuf-and-grpc.md) also builds local
+`eu.mihosoft.vmf:vmf-protobuf` and `eu.mihosoft.vmf:vmf-grpc` artifacts with
+`./gradlew -p protobuf publishToMavenLocal` followed by
+`./gradlew -p grpc publishToMavenLocal` after the runtime. Use
+`./gradlew :vmf:packCSharpGrpc` for the local `Mihosoft.Vmf.Grpc` package.
+These three artifacts are outside the current registry publication scripts.
+
 `vmfedit` (`vmf-edit` on Central) has its own publishing and is not covered here.
 
 One version for all of them: `publication.version` in

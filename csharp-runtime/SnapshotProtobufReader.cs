@@ -225,12 +225,14 @@ public static partial class SnapshotJson
                 int code = checked((int)input.UInt());
                 if (!FieldPlan(property).Names!.TryGetValue(code, out var name))
                     throw new InvalidDataException($"Unknown enum code {code} at {path}.");
-                return registry.ExternalValues.Require(property, path).Decode(JsonSerializer.SerializeToElement(name), path);
+                return registry.ExternalValues.Require(property, path).Decode(
+                    JsonSerializer.SerializeToElement(name, SnapshotValueJsonContext.Default.String), path);
             }
             if (kind.StartsWith("external:", StringComparison.Ordinal))
             {
                 object? tree = ProtobufValues.Read(input.Child());
-                return registry.ExternalValues.Require(property, path).Decode(JsonSerializer.SerializeToElement(tree), path);
+                return registry.ExternalValues.Require(property, path).Decode(
+                    JsonSerializer.SerializeToElement(tree, SnapshotValueJsonContext.Default.Object), path);
             }
             return DecodeModel(input.Child(), property.ValueType, kind.StartsWith("var:", StringComparison.Ordinal), path);
         }

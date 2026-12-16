@@ -225,6 +225,10 @@ its logical VMF `name`, Python `member_name`, and `annotations`. See [Stable IDs
 
 ## Documents (J)
 
+In packages with a [wire lock](../protobuf-and-grpc.md), the snapshot registry also
+exposes `protobuf` metadata with `number`, `signature` and `enum_numbers`.
+The Python runtime does not yet include a binary codec or gRPC adapter.
+
 | Document | Python |
 |---|---|
 | with `@Id` / `@vmf-id` and `@vmf-type` | `ModelSnapshot.write(x)`, `ModelSnapshot.read(json_text, X)` |

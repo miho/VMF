@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace Mihosoft.Vmf.Runtime;
@@ -134,6 +135,7 @@ public sealed class ReadOnlyModelChange
 
     /// <summary>Applies an edit with no model payload to an explicitly supplied writable target.</summary>
     /// <remarks>Ordinary list edits containing only null model slots can also be applied.</remarks>
+    [RequiresUnreferencedCode(LegacyImmutableModel.ReflectionRequirement)]
     public void Apply(object target)
     {
         ArgumentNullException.ThrowIfNull(target);
@@ -154,9 +156,11 @@ public sealed class ReadOnlyModelChange
         change.Apply(target);
     }
 
+    [RequiresUnreferencedCode(LegacyImmutableModel.ReflectionRequirement)]
     private static bool CarriesModel(ModelCollectionEntry entry) =>
         IsModelValue(entry.Value) || IsModelValue(entry.Key);
 
+    [RequiresUnreferencedCode(LegacyImmutableModel.ReflectionRequirement)]
     private static bool IsModelValue(object? value) =>
         value is IReadOnlyModelView or IModelReadOnlyProjection || LegacyImmutableModel.IsImmutable(value);
 }

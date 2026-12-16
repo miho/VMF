@@ -25,22 +25,32 @@ internal static class ProtobufWire
         if (!valid) throw new InvalidDataException(message);
     }
 
-    internal sealed class Output(int limit, int depth)
+    internal sealed class Output(int limit, int depth, IBufferWriter<byte>? destination = null)
     {
-        private readonly ArrayBufferWriter<byte> bytes = new();
+        // Only nested length-delimited fields need a private staging buffer.
+        private readonly ArrayBufferWriter<byte>? buffer = destination == null ? new() : null;
+        private IBufferWriter<byte> Writer => destination ?? buffer!;
+        private int written;
+
+        private void Commit(int count)
+        {
+            Writer.Advance(count);
+            written += count;
+        }
+
         private Span<byte> Reserve(int count)
         {
-            Require(count <= limit - bytes.WrittenCount, "Protobuf size limit exceeded.");
-            return bytes.GetSpan(count)[..count];
+            Require(count <= limit - written, "Protobuf size limit exceeded.");
+            return Writer.GetSpan(count)[..count];
         }
 
         internal Output Child(bool message = true)
         {
             Require(!message || depth > 1, "Protobuf depth limit exceeded.");
-            return new(limit - bytes.WrittenCount, message ? depth - 1 : depth);
+            return new(limit - written, message ? depth - 1 : depth);
         }
 
-        internal byte[] ToArray() => bytes.WrittenSpan.ToArray();
+        internal byte[] ToArray() => buffer!.WrittenSpan.ToArray();
 
         internal void UInt(ulong value)
         {
@@ -49,7 +59,7 @@ internal static class ProtobufWire
                 byte part = (byte)(value & 127);
                 value >>= 7;
                 Reserve(1)[0] = value == 0 ? part : (byte)(part | 128);
-                bytes.Advance(1);
+                Commit(1);
             } while (value != 0);
         }
 
@@ -59,13 +69,13 @@ internal static class ProtobufWire
         internal void Word(uint bits)
         {
             BinaryPrimitives.WriteUInt32LittleEndian(Reserve(4), bits);
-            bytes.Advance(4);
+            Commit(4);
         }
 
         internal void Wide(ulong bits)
         {
             BinaryPrimitives.WriteUInt64LittleEndian(Reserve(8), bits);
-            bytes.Advance(8);
+            Commit(8);
         }
 
         internal void Text(string text)
@@ -73,16 +83,16 @@ internal static class ProtobufWire
             int length = Utf8.GetByteCount(text);
             UInt((ulong)length);
             Utf8.GetBytes(text, Reserve(length));
-            bytes.Advance(length);
+            Commit(length);
         }
 
         internal void Message(int number, Output nested)
         {
             Tag(number, Bytes);
-            int length = nested.bytes.WrittenCount;
+            int length = nested.written;
             UInt((ulong)length);
-            nested.bytes.WrittenSpan.CopyTo(Reserve(length));
-            bytes.Advance(length);
+            nested.buffer!.WrittenSpan.CopyTo(Reserve(length));
+            Commit(length);
         }
     }
 

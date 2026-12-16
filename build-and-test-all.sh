@@ -11,6 +11,7 @@ echo "Building and testing the Maven plugin"
 
 echo "Building and testing the Protobuf codec"
 sh ./gradlew -p protobuf clean test publishToMavenLocal --no-daemon "$@"
+sh ./gradlew -p grpc clean test publishToMavenLocal --no-daemon "$@"
 
 echo "Testing generated models"
 (cd test-suite && sh ./gradlew clean test --no-daemon "$@")

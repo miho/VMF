@@ -26,6 +26,8 @@ import eu.mihosoft.vmf.runtime.core.ModelRegistry;
 import eu.mihosoft.vmf.runtime.core.Type;
 import eu.mihosoft.vmf.runtime.core.VObject;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -87,6 +89,16 @@ public final class VMFProtobuf {
     public <T extends VObject> T read(Class<T> declared, byte[] bytes) {
         require(bytes.length <= maxBytes, "Protobuf size limit exceeded");
         return declared.cast(new Reader(this).read(root(declared), bytes));
+    }
+
+    /**
+     * Reads one whole snapshot without closing the caller's stream. At most the
+     * configured limit plus one byte is consumed, even for an unbounded stream.
+     */
+    public <T extends VObject> T readFrom(Class<T> declared, InputStream input) throws IOException {
+        byte[] bytes = input.readNBytes(maxBytes);
+        require(bytes.length < maxBytes || input.read() == -1, "Protobuf size limit exceeded");
+        return read(declared, bytes);
     }
 
     private Plan root(Class<?> api) {

@@ -199,3 +199,4 @@ Draft-07 JSON Schema generation, feature bundles, diff/merge/patches, `ModelVali
 following, shallow copy, list `sort`/`removeIf`, JavaBeans `PropertyChangeListener`, raw VCollections list listeners,
 and native transactions. Java supports the extended XML and YAML snapshot modules and V1 preview change journals.
 The standalone `vmf-protobuf` module adds [Protobuf snapshots](../protobuf-and-grpc.md) in preview.
+The optional `vmf-grpc` module provides [typed gRPC descriptors](../protobuf-and-grpc.md#call-a-service-over-grpc).

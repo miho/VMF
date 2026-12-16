@@ -40,7 +40,7 @@ It generates/supports:
 - [managed map properties](docs/typed-model-properties.md)
 - [generic model interfaces and inherited relationships](docs/generic-model-interfaces.md)
 - [Jackson serialization for existing JSON and reference-aware JSON, YAML, and XML](jackson/README.md)
-- [Protobuf schemas for C++ and other consumers](docs/protobuf-and-grpc.md) with versioned field numbers (snapshot preview)
+- [Protobuf snapshots and gRPC](docs/protobuf-and-grpc.md) with Java and .NET adapters and a [generated C++ client](examples/grpc-polyglot/README.md) (snapshot preview)
 - [model validation and custom rules](docs/model-validation.md)
 - JSON Schema generation for validation and visual editors
 - ...

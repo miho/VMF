@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 
 namespace Mihosoft.Vmf.Runtime;
@@ -115,18 +116,18 @@ public sealed class ModelFieldMetadata
 /// <summary>A generated declaration that can be inspected without constructing a model instance.</summary>
 public sealed class ModelTypeMetadata
 {
-    private readonly Lazy<IReadOnlyList<ModelMethod>> methods;
+    private IReadOnlyList<ModelMethod>? methods;
     private readonly Func<object>? create;
     private readonly Func<IModelBuilder>? builder;
 
-    public ModelTypeMetadata(string name, string wireName, Type runtimeType,
+    public ModelTypeMetadata(string name, string wireName, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] Type runtimeType,
         bool interfaceOnly, bool immutable, IReadOnlyList<ModelTypeParameter> typeParameters,
         IReadOnlyList<ModelTypeUse> directSupertypes, IReadOnlyList<ModelFieldMetadata> properties,
         IReadOnlyList<ModelAnnotation> annotations)
         : this(name, wireName, runtimeType, interfaceOnly, immutable, typeParameters,
             directSupertypes, properties, annotations, null, null) { }
 
-    public ModelTypeMetadata(string name, string wireName, Type runtimeType,
+    public ModelTypeMetadata(string name, string wireName, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] Type runtimeType,
         bool interfaceOnly, bool immutable, IReadOnlyList<ModelTypeParameter> typeParameters,
         IReadOnlyList<ModelTypeUse> directSupertypes, IReadOnlyList<ModelFieldMetadata> properties,
         IReadOnlyList<ModelAnnotation> annotations, Func<object>? create, Func<IModelBuilder>? builder)
@@ -136,7 +137,6 @@ public sealed class ModelTypeMetadata
         Name = name;
         WireName = wireName;
         RuntimeType = runtimeType;
-        methods = new(() => ModelMethod.Discover(runtimeType));
         IsInterfaceOnly = interfaceOnly;
         IsImmutable = immutable;
         TypeParameters = Array.AsReadOnly(typeParameters.ToArray());
@@ -148,6 +148,7 @@ public sealed class ModelTypeMetadata
 
     public string Name { get; }
     public string WireName { get; }
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)]
     public Type RuntimeType { get; }
     public bool IsInterfaceOnly { get; }
     public bool IsImmutable { get; }
@@ -160,12 +161,18 @@ public sealed class ModelTypeMetadata
     public ModelFieldMetadata? FindProperty(string name) => Properties.FirstOrDefault(field => field.Name == name);
 
     /// <summary>Effective delegated operations in the model's logical naming convention.</summary>
-    public IReadOnlyList<ModelMethod> Methods => methods.Value;
+    public IReadOnlyList<ModelMethod> Methods
+    {
+        [RequiresUnreferencedCode(ModelMethod.ReflectionRequirement)]
+        get => LazyInitializer.EnsureInitialized(ref methods, () => ModelMethod.Discover(RuntimeType));
+    }
 
     /// <summary>Returns the unique operation, or null if absent. For overloads use the signature lookup.</summary>
+    [RequiresUnreferencedCode(ModelMethod.ReflectionRequirement)]
     public ModelMethod? FindMethod(string name) => Methods.SingleOrDefault(method => method.Name == name);
 
     /// <summary>Find a signature by CLR parameter types. Use the array type for a params parameter.</summary>
+    [RequiresUnreferencedCode(ModelMethod.ReflectionRequirement)]
     public ModelMethod? FindMethod(string name, params Type[] parameters) =>
         Methods.SingleOrDefault(method => method.Name == name && method.ArgumentTypes.SequenceEqual(parameters));
 
@@ -263,7 +270,7 @@ public sealed class ModelTypeCatalog
         return Array.AsReadOnly(Types.Where(type => MatchesContract(type.RuntimeType, contract)).ToArray());
     }
 
-    private static bool MatchesContract(Type type, Type contract)
+    private static bool MatchesContract([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] Type type, Type contract)
     {
         if (!contract.IsGenericTypeDefinition) return contract.IsAssignableFrom(type);
         if (contract.IsInterface)

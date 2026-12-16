@@ -239,6 +239,10 @@ and reserved `vmf:*` metadata `F3`, such as `vmf:type:id-property`, `vmf:propert
 
 ## Documents (J)
 
+In packages with a [wire lock](../protobuf-and-grpc.md), the snapshot registry also
+exposes `protobuf` metadata with `number`, `signature` and optional `enumNumbers`.
+The TypeScript runtime does not yet include a binary codec or gRPC adapter.
+
 | Document | TypeScript |
 |---|---|
 | with `@Id` / `@vmf-id` and `@vmf-type` | `ModelSnapshot.write(x)`, `ModelSnapshot.read(json, X)` |

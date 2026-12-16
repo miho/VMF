@@ -1,0 +1,43 @@
+# Workshop gRPC example
+
+Exchange a catalog of tools between Java, .NET and C++. The VMF hosts bind
+the same [service](workshop_service.proto) using native model classes. The
+[C++ client](cpp/client.cpp) uses ordinary generated Protobuf and gRPC code.
+
+The [catalog declarations and wire lock](../../conformance/portable/models/eu/mihosoft/vmf/portable/documents/vmfmodel)
+are shared with the portable contract tests. From the VMF checkout, run these
+tasks with JDK 11 and 17, .NET 10 and Python 3 available.
+
+| Task | What runs |
+|---|---|
+| `./gradlew :vmf:verifyGrpcInterop` | [Java](java/Workshop.java) and [.NET](csharp/Program.cs) each serve and call the other host. |
+| `./gradlew :vmf:verifyGrpcCpp` | Both hosts also serve a native client generated from the model and service. |
+| `./gradlew :vmf:verifyGrpcAot` | The .NET client and server are published locally as a native executable with analyzer warnings treated as errors. |
+| `./gradlew :vmf:verifyGrpcCppAot` | The generated C++ client calls both Java and the native .NET server. |
+
+The C++ tasks need Bash, C++17, pkg-config, protoc, grpc_cpp_plugin and matching
+development libraries for Protobuf and gRPC. On Ubuntu these are provided by
+`g++ pkg-config protobuf-compiler protobuf-compiler-grpc libprotobuf-dev libgrpc++-dev`.
+On Windows run Gradle from the checkout using `gradlew.bat`. The native client
+builds and runs in the default WSL distribution and must reach the Windows
+loopback address. The AOT task needs a current .NET 10 SDK and the
+[NativeAOT build tools](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/).
+
+The [test driver](check.py) starts each server on a temporary loopback port,
+runs the clients and closes the server. It uses plaintext for local testing.
+Select a secure transport for a deployed service.
+
+| Method | Message behavior |
+|---|---|
+| `Edit` | Increment the size of the favorite tool and return its catalog. |
+| `Watch` | Return two successive edits on a server stream. |
+| `Collect` | Sum sizes from a client stream and return the last catalog with the total. |
+| `Exchange` | Reply to each input on a bidirectional stream. |
+| `Adjust` | Send a tool as the base `Item` type. The C++ client also checks that a part is rejected. |
+
+Every catalog has one contained tool. Its favorite and two highlights all
+reference that exact tool. The tests also check signed zero, a present zero
+in an optional field and a 64-bit integer above JavaScript's safe integer range.
+
+See the [integration guide](../../docs/protobuf-and-grpc.md) for wire numbering,
+dependencies, message limits and how to define a service for your own model.

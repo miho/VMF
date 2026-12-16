@@ -9,6 +9,22 @@ apply from: rootProject.file('core/gradle/python-toolchain.gradle')
 def runtimePackages = layout.buildDirectory.dir('target-runtimes')
 def explicitRuntimeVersion = providers.gradleProperty('vmfRuntimeVersion').orNull
 
+tasks.register('packCSharpGrpc', Exec) {
+    group = 'vmf'
+    description = 'Packs the optional gRPC adapter alongside the matching VMF runtime.'
+    dependsOn 'packCSharpRuntime'
+    def output = runtimePackages.get().asFile
+    def runtimeVersion = explicitRuntimeVersion ?: project.version.toString()
+    workingDir rootProject.file('csharp-grpc')
+    commandLine 'dotnet', 'pack', 'Mihosoft.Vmf.Grpc.csproj', '--configuration', 'Release', '--nologo',
+            '--output', output.absolutePath, "-p:Version=${runtimeVersion}", '-p:RestoreLockedMode=true'
+    inputs.files fileTree(rootProject.file('csharp-grpc')) { exclude 'bin/**', 'obj/**' }
+    inputs.files tasks.named('packCSharpRuntime')
+    inputs.property 'version', runtimeVersion
+    inputs.property 'generatorRevision', rootProject.buildRevision
+    outputs.file new File(output, "Mihosoft.Vmf.Grpc.${runtimeVersion}.nupkg")
+}
+
 tasks.register('packCSharpRuntime', Exec) {
     group = 'vmf'
     description = 'Packs the C# runtime (Mihosoft.Vmf.Runtime) as a NuGet package in build/target-runtimes.'

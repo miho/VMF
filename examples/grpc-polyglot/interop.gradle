@@ -1,0 +1,66 @@
+// Keep gRPC transports out of the VMF and adapter runtime dependencies.
+def example = rootProject.file('examples/grpc-polyglot')
+def portable = tasks.named('compilePortableJava', JavaCompile)
+def grpcVersion = commonProps.getProperty('deps.grpc.version')
+def transport = configurations.detachedConfiguration(
+        dependencies.create("io.grpc:grpc-netty-shaded:${grpcVersion}"),
+        dependencies.create("io.grpc:grpc-stub:${grpcVersion}"))
+def schema = tasks.register('verifyGrpcSchema', Exec) {
+    group = 'verification'
+    dependsOn 'verifyProtobufSchemas'
+    def generated = layout.buildDirectory.dir('protobuf/generated').get().asFile
+    def compiler = layout.buildDirectory.file('protobuf/tools/protoc' + (File.separator == '\\' ? '.exe' : '')).get().asFile
+    workingDir example
+    commandLine compiler, '-I.', "-I${generated}", '--include_imports',
+            "--descriptor_set_out=${layout.buildDirectory.file('protobuf/workshop.pb').get().asFile}",
+            'workshop_service.proto'
+}
+
+def compileJava = tasks.register('compileGrpcWorkshop', JavaCompile) {
+    source new File(example, 'java'), rootProject.file('grpc/src/main/java')
+    destinationDirectory = layout.buildDirectory.dir('grpc/java')
+    classpath = files(portable.flatMap { it.destinationDirectory }) +
+            project(':vmf-runtime').sourceSets.main.runtimeClasspath + transport
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
+    options.release = 11
+    options.encoding = 'UTF-8'
+}
+
+def compileNet = tasks.register('compileGrpcWorkshopNet', Exec) {
+    dependsOn 'generatePortableCsharp'
+    workingDir example
+    commandLine 'dotnet', 'build', 'csharp', '-c', 'Release', '--nologo', '--warnaserror', '-p:RestoreLockedMode=true'
+}
+def nativeOutput = layout.buildDirectory.dir('grpc/native').get().asFile
+def publishNative = tasks.register('publishGrpcWorkshopAot', Exec) {
+    dependsOn 'generatePortableCsharp'
+    mustRunAfter compileNet
+    workingDir example
+    // Isolate platform-specific compiler packs, lock files and intermediate builds from the portable projects.
+    commandLine 'dotnet', 'publish', 'csharp/Workshop.csproj', '-c', 'Release', '-o', nativeOutput, '--nologo',
+            '--artifacts-path', layout.buildDirectory.dir('grpc/aot').get().asFile,
+            '-p:PublishAot=true', '-p:EnableAotAnalyzer=true', '-p:EnableTrimAnalyzer=true',
+            '-p:NuGetLockFilePath=obj/aot.lock.json', '-p:TrimmerSingleWarn=false',
+            '-p:IlcTreatWarningsAsErrors=true', '-p:TreatWarningsAsErrors=true'
+}
+def launcher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
+def exchange = { String name, boolean cpp, boolean aot ->
+    tasks.register(name, Exec) {
+        group = 'verification'
+        description = 'Exchange VMF snapshots over loopback gRPC on Java and .NET' +
+                (aot ? ' using NativeAOT' : '') + (cpp ? ' with a generated C++ client.' : '.')
+        dependsOn compileJava, (aot ? publishNative : compileNet), schema
+        workingDir rootProject.projectDir
+        doFirst {
+            def classes = compileJava.get()
+            commandLine resolvePythonExecutable(), new File(example, 'check.py'), launcher.get().executablePath.asFile,
+                    (files(classes.destinationDirectory) + classes.classpath).asPath
+            if (cpp) args '--cpp'
+            if (aot) args '--aot'
+        }
+    }
+}
+exchange('verifyGrpcInterop', false, false)
+exchange('verifyGrpcCpp', true, false)
+exchange('verifyGrpcAot', false, true)
+exchange('verifyGrpcCppAot', true, true)
