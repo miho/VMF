@@ -90,12 +90,13 @@ class _WatchCounts:
 class Watch:
     """Internal listener and recording state attached to a model object's containment link."""
 
-    __slots__ = ("listeners", "recorder", "handle", "counts", "completions", "editing", "pending")
+    __slots__ = ("listeners", "recorder", "handle", "counts", "completions", "editing", "pending", "ready")
 
     def __init__(self) -> None:
         self.listeners: tuple[_Registration, ...] = ()
         self.completions: tuple[_Completion, ...] = ()
         self.editing = False
+        self.ready: tuple[Callable[[], None], ...] | None = None
         self.pending: list[tuple[int, ModelChange]] | None = None
         self.recorder: ModelChanges | None = None
         self.handle: ModelChanges | None = None
@@ -281,6 +282,18 @@ class ModelChanges:
             watch.completions = tuple(c for c in watch.completions if c is not registration)
 
         return unsubscribe
+
+    @property
+    def is_in_atomic_edit(self) -> bool:
+        """A rollback block currently defers immediate changes, even on other roots."""
+        return _vmf_in_atomic_edit()
+
+    def when_observation_ready(self, action: Callable[[], None]) -> None:
+        """Run after the outermost listener delivery on this stream, or immediately if idle."""
+        if self._watch.ready is None:
+            action()
+        else:
+            self._watch.ready += (action,)
 
     @property
     def is_editing(self) -> bool:
@@ -505,6 +518,9 @@ def _notify(effects: tuple[_Effect, ...], undone: bool) -> None:
             if watch is not None:
                 if watch.pending is not None and order is not None:
                     watch.pending.append((order, change))
+                outermost = watch.ready is None
+                if outermost:
+                    watch.ready = ()
                 registrations = watch.listeners
                 for registration in registrations:
                     if own or registration.recursive:
@@ -513,6 +529,16 @@ def _notify(effects: tuple[_Effect, ...], undone: bool) -> None:
                         except BaseException as err:
                             if failure is None:
                                 failure = err
+                if outermost:
+                    actions = watch.ready
+                    watch.ready = None
+                    if actions:
+                        for action in actions:
+                            try:
+                                action()
+                            except BaseException as err:
+                                if failure is None:
+                                    failure = err
             own = False
             # Read after listeners ran: a listener may have moved the object.
             current = link.owner if link is not None else None

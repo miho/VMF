@@ -71,7 +71,7 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
 | traversal | portable | modeling | G (depth-first graph traversal, enter/exit visitors, writable cursors) | all four |
 | json | portable | serialization | J (reference-aware and plain JSON snapshot documents shared by every target) | all four |
 | sync | extended, preview | modeling | S (local model synchronization) | all four |
-| incremental-queries | extended, preview | modeling | W (live filters and property warnings) | Java, C# |
+| incremental-queries | extended, preview | modeling | W (live filters and property warnings) | all four |
 | typed-properties | extended, preview | modeling | A (typed property descriptors) | all four |
 | edits | extended, preview | modeling | U (synchronous edit completion) | all four |
 | reference-usages | extended, preview | modeling | I (incoming references within a root) | all four |
@@ -579,10 +579,10 @@ and validation diagnostics (L). See [incremental queries](../../docs/incremental
   Unsubscribing stops delivery to that listener. Closing the observation stops all delivery
   and releases subscriptions, captured predicates, cached objects and findings.
 
-| Rules | Java | C# |
-|---|---|---|
-| W1–W3 | [PanelQuery.java](../query/PanelQuery.java) | [PanelQuery.cs](../query/PanelQuery.cs) |
-| W4 | [QueryCost.java](../query/QueryCost.java) | [QueryCost.cs](../query/QueryCost.cs) |
+| Rules | Java | C# | TypeScript | Python |
+|---|---|---|---|---|
+| W1–W3 | [PanelQuery.java](../query/PanelQuery.java) | [PanelQuery.cs](../query/PanelQuery.cs) | [panel-query.ts](../query/panel-query.ts) | [panel_query.py](../query/panel_query.py) |
+| W4 | [QueryCost.java](../query/QueryCost.java) | [QueryCost.cs](../query/QueryCost.cs) | [cost](../query/panel-query.ts), [retention](../query/retention.mjs) | [cost and lifecycle](../query/panel_query.py) |
 
 ## Typed properties (extended, preview)
 

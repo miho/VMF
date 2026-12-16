@@ -139,13 +139,13 @@ tasks.register('packTypeScriptRuntime', Exec) {
     }
 }
 
-// Stage optional libraries with the matching runtime. Keep sync out of the publication feed.
+// Stage optional libraries with the matching runtime. Keep sync and query out of the publication feed.
 def optionalPackage = { String target, String library ->
     def suffix = library.capitalize()
     def node = target == 'TypeScript'
     def source = rootProject.file(target.toLowerCase(Locale.ROOT) + '-' + library)
     def staged = layout.buildDirectory.dir("tmp/pack${target}${suffix}").get().asFile
-    def output = (library == 'grpc' ? runtimePackages : layout.buildDirectory.dir('sync-packages')).get().asFile
+    def output = (library == 'grpc' ? runtimePackages : layout.buildDirectory.dir("${library}-packages")).get().asFile
     def manifest = node ? 'package.json' : 'pyproject.toml'
     def base = project.version.toString()
     def version = explicitRuntimeVersion ?: base
@@ -191,6 +191,7 @@ def optionalPackage = { String target, String library ->
 ['TypeScript', 'Python'].each { target ->
     optionalPackage(target, 'grpc')
     optionalPackage(target, 'sync')
+    optionalPackage(target, 'query')
 }
 
 tasks.register('packPythonRuntime', Exec) {

@@ -29,9 +29,67 @@ def csharpConsumer = tasks.register('runCSharpQueryConsumer', Exec) {
     commandLine 'dotnet', 'run', '--configuration', 'Release', '--project', 'PanelQuery.csproj'
 }
 
+// Exercise the same generated Panel and Workshop declarations with optional native libraries.
+def journal = rootProject.layout.projectDirectory.dir('examples/journal-interop/build/generated')
+def workshops = rootProject.layout.projectDirectory.dir('examples/csharp-workshop')
+def pythonConsumer = tasks.register('runPythonQueryConsumer', Exec) {
+    dependsOn 'generateJournalInteropPython', 'generatePythonWorkshop'
+    def paths = [rootProject.file('python-runtime/src'), rootProject.file('python-query/src'),
+                 journal.dir('python').asFile, workshops.dir('python/build/generated').asFile]
+    environment 'PYTHONPATH', paths.join(File.pathSeparator)
+    commandLine resolvePythonExecutable(), '-B', examples.file('panel_query.py').asFile.absolutePath
+}
+
+def tsc = rootProject.file('conformance/portable/typescript/node_modules/typescript/bin/tsc')
+def compileTs = tasks.register('buildTypeScriptQuery', Exec) {
+    dependsOn 'installPortableTypeScript', 'buildWorkshopTypeScriptRuntime'
+    workingDir rootProject.file('typescript-query')
+    commandLine 'node', tsc, '-p', 'tsconfig.json'
+}
+def ts = rootProject.layout.projectDirectory.dir('conformance/build/query/typescript')
+def stageTs = tasks.register('stageTypeScriptQueryConsumer', Sync) {
+    dependsOn compileTs, 'generateJournalInteropTypescript', 'generateTypeScriptWorkshop'
+    into ts
+    from journal.dir('typescript'), workshops.dir('typescript/build/generated')
+    from examples.file('panel-query.ts'), examples.file('package.json')
+    ['runtime', 'query'].each { name ->
+        from(rootProject.file("typescript-$name")) {
+            include 'dist/**', 'package.json'
+            into "node_modules/@mihosoft/vmf-$name"
+        }
+    }
+}
+def compileTsConsumer = tasks.register('compileTypeScriptQueryConsumer', Exec) {
+    dependsOn stageTs
+    workingDir ts.asFile
+    commandLine 'node', tsc, '--strict', '--module', 'NodeNext', '--target', 'ES2022',
+            '--noEmitOnError', '--outDir', 'js', 'panel-query.ts'
+}
+def tsConsumer = tasks.register('runTypeScriptQueryConsumer', Exec) {
+    dependsOn compileTsConsumer
+    workingDir ts.asFile
+    commandLine 'node', 'js/panel-query.js'
+}
+
+tasks.register('verifyPackedQueries', Exec) {
+    group = 'verification'
+    description = 'Install the optional npm and Python query packages and run the generated model checks.'
+    def packs = ['TypeScriptRuntime', 'TypeScriptQuery', 'PythonRuntime', 'PythonQuery'].collect {
+        tasks.named("pack${it}")
+    }
+    dependsOn packs, 'installPortableTypeScript', 'generateJournalInteropTypescript', 'generateJournalInteropPython',
+            'generateTypeScriptWorkshop', 'generatePythonWorkshop'
+    doFirst {
+        def artifacts = packs.collect { it.get().outputs.files.singleFile.absolutePath }
+        commandLine resolvePythonExecutable(), examples.file('packed.py').asFile.absolutePath, *artifacts
+    }
+}
+
+tasks.named('verifyPortableContract') { dependsOn tsConsumer, pythonConsumer }
+
 def verify = tasks.register('verifyIncrementalQueries') {
     group = 'verification'
-    description = 'Checks the optional Java and .NET queries against fresh results and full validation.'
-    dependsOn javaConsumer, csharpConsumer
+    description = 'Checks optional incremental queries and diagnostics on all four targets.'
+    dependsOn javaConsumer, csharpConsumer, tsConsumer, pythonConsumer
 }
 tasks.named('verifyCSharpConformance') { dependsOn verify }

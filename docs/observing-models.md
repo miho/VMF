@@ -246,13 +246,16 @@ publishes recording. Undo and redo performed inside the action contribute their
 ordinary live events to the batch.
 
 For a live filtered count and validation warnings, see [incremental queries](incremental-queries.md).
-The optional libraries use `isEditing()` in Java and `IsEditing` in C# to recognize grouped
-writes on their selected root. The flag clears before completion callbacks begin.
+The optional libraries use `isEditing()` in Java, `IsEditing` in C#, `isEditing` in TypeScript
+and `is_editing` in Python to recognize grouped writes on their selected root. The flag clears
+before completion callbacks begin.
 
-During insertion callbacks, recursive observation may still be attaching the new subtree.
-Use `changes.whenObservationReady(action)` or `changes.WhenObservationReady(action)` when
-the action needs that coverage. It runs after the outermost pending containment delivery
-on that stream, even if a listener fails. Outside containment delivery it runs immediately.
+During insertion callbacks, other listeners may still be initializing a child. In Java and C#,
+use `changes.whenObservationReady(action)` or `changes.WhenObservationReady(action)` to wait for
+the outermost containment delivery on that stream and its recursive subscriptions. In TypeScript
+and Python, `changes.whenObservationReady(action)` and `changes.when_observation_ready(action)`
+wait for the outermost live listener delivery on that stream. These callbacks run synchronously
+even if a listener fails. An idle stream invokes them immediately.
 
 ## Reflecting on property declarations
 

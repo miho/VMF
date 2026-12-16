@@ -181,6 +181,11 @@ For [incoming references (I1–I3, preview)](../reference-usages.md), call
 Call `index.find_usages(station)` after a write returns or in `after_edit`. The context manager
 unsubscribes on exit. Pass `site.as_read_only()` to get projected owners.
 
+The optional [incremental query library](../incremental-queries.md#python) (W1–W4, preview)
+uses `ModelQuery(panel, Gauge, ModelSnapshot.registry)` from `vmf_query`. Declare a filter
+with `where` and an independent rule with `warn_when`. Use `with query.observe() as live:`
+to release listeners and cached results on exit.
+
 ## Equality and copies (Q, N)
 
 | Rule | Python |

@@ -73,6 +73,8 @@ interface WatchCounts {
 export interface Watch {
     listeners: readonly Registration[];
     completions: readonly Completion[];
+    /** Undefined outside delivery, null until a listener defers work. */
+    ready?: (() => void)[] | null;
     /** Undefined outside a scope, null inside one without subscribers at entry. */
     pending?: EditEntry[] | null;
     /** A primitive throw cannot key a WeakMap. Keep its secondary failures until the next scope. */
@@ -261,6 +263,18 @@ export class ModelChanges {
         return () => {
             watch.completions = watch.completions.filter(entry => entry !== registration);
         };
+    }
+
+    /** A rollback block currently defers immediate changes, even for writes on other roots. */
+    get isInAtomicEdit(): boolean {
+        return __vmfInAtomicEdit();
+    }
+
+    /** Run after the current outermost listener delivery on this stream, or immediately if idle. */
+    whenObservationReady(action: () => void): void {
+        const watch = this.#watch;
+        if (watch.ready === undefined) action();
+        else (watch.ready ??= []).push(action);
     }
 
     get isEditing(): boolean {
@@ -494,12 +508,28 @@ function notify(effects: readonly Effect[], undone: boolean): void {
             const watch = watchAt(current, link);
             if (watch !== undefined) {
                 watch.pending?.push({ order, change: snapshotChange(change) });
+                const outermost = watch.ready === undefined;
+                if (outermost) watch.ready = null;
                 const registrations = watch.listeners;
                 for (let position = 0; position < registrations.length; position++) {
                     const registration = registrations[position];
                     if (own || registration.recursive) {
                         try {
                             registration.listener(change);
+                        } catch (error) {
+                            if (!failed) {
+                                failed = true;
+                                failure = error;
+                            }
+                        }
+                    }
+                }
+                if (outermost) {
+                    const actions = watch.ready;
+                    watch.ready = undefined;
+                    if (actions) for (const action of actions) {
+                        try {
+                            action();
                         } catch (error) {
                             if (!failed) {
                                 failed = true;

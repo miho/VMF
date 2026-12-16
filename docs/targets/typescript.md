@@ -193,6 +193,11 @@ For [incoming references (I1–I3, preview)](../reference-usages.md), call
 Use `index.findUsages(station)` after a write returns or in `afterEdit`. Call `index.close()` in a
 `finally` block to unsubscribe. Pass `site.asReadOnly()` to get projected owners.
 
+The optional [incremental query library](../incremental-queries.md#typescript) (W1–W4, preview)
+uses `ModelQuery.from(panel, Gauge, ModelSnapshot.registry)` from `@mihosoft/vmf-query`. Declare
+a filter with `where` and an independent rule with `warnWhen`. Call `close()` on the result of
+`observe()` when the editor closes.
+
 ## Equality and copies (Q, N)
 
 | Rule | TypeScript |

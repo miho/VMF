@@ -16,7 +16,7 @@ can be added without copying Java templates.
   and the preview modeling features `edits` (U), `reference-usages` (I), `typed-properties` (A),
   `incremental-queries` (W) and `sync` (S). See the
   [extended part of the contract](../conformance/portable/CONTRACT.md#extended-modules). A target may claim them one
-  at a time. All four targets cover edits, incoming references, typed properties and local sync.
+  at a time. All four targets cover edits, incoming references, typed properties, incremental queries and local sync.
   Paired Java and C# tests also check the other extended modules (`./gradlew :vmf:verifyCSharpConformance`).
 - **Optional & language-specific features:** Draft-07 JSON Schema generation, feature bundles, diff/merge/patches,
   builders, shallow copy, list `sort`/`removeIf`, and native platform notifiers (`INotifyPropertyChanged`, `INotifyCollectionChanged`, JavaBeans

@@ -92,7 +92,7 @@ snapshot version. Their tests and local packages are separate from registry publ
 From the repository root, use `gradlew.bat` on Windows or `./gradlew` on Linux.
 
 ```sh
-./gradlew :vmf:verifyIncrementalQueries :vmf:verifySync :vmf:verifyCSharpGeneration
+./gradlew :vmf:verifyIncrementalQueries :vmf:verifyPackedQueries :vmf:verifySync :vmf:verifyCSharpGeneration
 ./gradlew :vmf-runtime:publishToMavenLocal :vmf-query:publishToMavenLocal :vmf-sync:publishToMavenLocal
 ./gradlew :vmf:packCSharpRuntime :vmf:packCSharpGeneration :vmf:packCSharpQuery :vmf:packCSharpSync
 ```
@@ -103,6 +103,9 @@ NuGet feed, take the matching version of `Mihosoft.Vmf.Runtime` from
 `core/build/sync-packages` and `core/build/generation-tools`. Keep
 `Mihosoft.Vmf.Generation` private to the model library. Use a fresh NuGet cache
 when testing a rebuilt snapshot under the same version.
+
+`:vmf:verifyPackedQueries` builds and tests the local npm package and Python wheel in
+`core/build/query-packages` against their matching runtimes. They stay outside the publication feed.
 
 ## Credentials
 

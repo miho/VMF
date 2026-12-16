@@ -6,8 +6,8 @@ One set of scenario files, one small runner per target language. The rules are i
 ```
 conformance/portable/
   CONTRACT.md                 the rules (T, C, R, Q core; V, E, H, F, N, J, L, K, X, B, G optional portable modules;
-                              P, A, S extended modules checked across all four targets;
-                              U, I, W, M, Y, D extended modules checked by paired Java and C# tests)
+                              P, A, S, U, I, W extended modules checked across all four targets;
+                              M, Y, D extended modules checked by paired Java and C# tests)
   models/                     model declarations, one small package per topic (eu.mihosoft.vmf.portable.<model>);
                               Java host code (enums, value types, delegation classes) next to the vmfmodel package
   scenarios/*.json            the scenarios, each citing the rules it checks and, where one exists, the Java test it came from
@@ -201,11 +201,12 @@ Each reader also runs 135 scenarios from its three peers. Across the 12 directed
 that gives 468 cross-language JSON reads and 156 cross-language Protobuf reads.
 
 Every one of the 91 portable rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all
-applicable targets. All four targets check `edits`, `reference-usages`, `typed-properties` and `sync` across
+applicable targets. All four targets check `edits`, `reference-usages`, `typed-properties`, `incremental-queries` and `sync` across
 `:vmf:verifyPortableContract` and `:vmf:verifyCSharpConformance`. For just the TypeScript and Python
 edit traces, run `./gradlew :vmf:verifyTypeScriptEdits :vmf:verifyPythonEdits`. For incoming references,
-run `./gradlew :vmf:verifyTypeScriptReferences :vmf:verifyPythonReferences`. Paired Java and C# tests
-check the other extended modules (`incremental-queries`, `xml`, `yaml`, `journal`).
+run `./gradlew :vmf:verifyTypeScriptReferences :vmf:verifyPythonReferences`. For queries, run
+`./gradlew :vmf:verifyIncrementalQueries` for all four targets and `:vmf:verifyPackedQueries` for
+local npm and wheel consumers. Paired Java and C# tests check `xml`, `yaml` and `journal`.
 The contract lists the tests for each rule (`./gradlew :vmf:verifyCSharpConformance`).
 
 The first runs found three bugs that are fixed now: clearing a many-to-one reference notified the owner twice
@@ -225,8 +226,8 @@ lines of generator code.
 
 ## Moving an extended module to scenarios
 
-The extended modules are checked by paired Java and C# tests today. A module moves to
-scenarios in three steps:
+Some extended modules use native checks for each participating target. To move a module to
+shared scenarios, follow these steps.
 
 1. Add the steps it needs to the [scenario format](#scenario-format): for a document format, `write` and `read` with
    a format; for journals, steps to record, write, read and replay.

@@ -1,0 +1,12 @@
+{
+  "name": "@mihosoft/vmf-query",
+  "version": "0.5.1-SNAPSHOT",
+  "description": "Incremental containment queries and property warnings for VMF models.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "files": ["dist", "README.md", "LICENSE"],
+  "peerDependencies": { "@mihosoft/vmf-runtime": "0.5.1-SNAPSHOT" },
+  "scripts": { "build": "tsc -p tsconfig.json" },
+  "devDependencies": { "typescript": "5.9.3" }
+}

@@ -64,17 +64,76 @@ panel.Edit(() =>
 foreach (var issue in high.Issues) Console.WriteLine($"{issue.Path} {issue.Message}");
 ```
 
-Both examples start with one high gauge. The edit adds the first gauge and removes
+## TypeScript
+
+```ts
+import { ModelQuery } from "@mihosoft/vmf-query";
+import { Gauge, GaugeProperties, ModelSnapshot, Panel } from "./probe/plant/model.g.js";
+
+const panel = new Panel();
+const first = new Gauge(), second = new Gauge();
+first.levelMm = 70;
+second.levelMm = 90;
+panel.gauges.add(first);
+panel.gauges.add(second);
+const level = GaugeProperties.levelMm;
+const high = ModelQuery.from(panel, Gauge, ModelSnapshot.registry)
+    .where(level, value => value > 80)
+    .warnWhen(level, value => value > 80, "gauge.high", "Above 80 mm")
+    .observe();
+try {
+    console.log(high.count);
+    high.onChanged(delta => console.log(high.count, delta.added, delta.removed));
+    panel.vmfChanges.edit(() => {
+        first.levelMm = 90;
+        second.levelMm = 60;
+    });
+    for (const issue of high.issues) console.log(issue.modelPath, issue.message);
+} finally {
+    high.close();
+}
+```
+
+## Python
+
+```python
+from vmf_query import ModelQuery
+from probe.plant.model import Gauge, GaugeProperties, ModelSnapshot, Panel
+
+first, second = Gauge(level_mm=70), Gauge(level_mm=90)
+panel = Panel(gauges=[first, second])
+level = GaugeProperties.level_mm
+definition = (
+    ModelQuery(panel, Gauge, ModelSnapshot.registry)
+    .where(level, lambda value: value > 80)
+    .warn_when(level, lambda value: value > 80, "gauge.high", "Above 80 mm")
+)
+with definition.observe() as high:
+    print(high.count)
+    high.on_changed(lambda delta: print(high.count, delta.added, delta.removed))
+    with panel.vmf_changes.edit():
+        first.level_mm = 90
+        second.level_mm = 60
+    for issue in high.issues:
+        print(issue.model_path, issue.message)
+```
+
+## Reading the result
+
+All four examples start with one high gauge. The edit adds the first gauge and removes
 the second from the result. The count stays at one. The new warning points to
-`/gauges/0/levelMm`. It uses the model name even though the JSON key is `level_mm`.
+`/gauges/0/levelMm`. It uses the model name even though the JSON key is `level_mm`. The TypeScript and Python
+examples expose this logical pointer as `modelPath` and `model_path`. The native `path` is
+`gauges[0].levelMm` in TypeScript and `gauges[0].level_mm` in Python.
 
 ## What the observer promises
 
 - Select an original model root and a model type. The root itself is eligible.
   Only containment edges extend the scope. Equal-valued instances remain distinct.
   Read-only projections are outside this first version.
-- Read `items()` or `Items` for a snapshot of the matching identities in containment
-  order. The objects themselves remain live. `count()` and `Count` return the cached count.
+- Read `items()` (Java), `Items` (C#) or `items` (TypeScript and Python) for a snapshot of
+  matching identities in containment order. The objects themselves remain live.
+  Use `count()`, `Count` or `count` respectively to read the cached count.
   Observation computes the initial result. Registering a callback delivers future deltas only.
 - An optional filter and an optional warning each declare one typed dependency. A warning
   checks all candidates, even candidates outside the filtered result. The predicates are
@@ -91,11 +150,15 @@ the second from the result. The count stays at one. The new warning points to
   Immediate VMF observers and history still see both writes. A failed edit leaves
   applied writes in place. The query updates for those writes before the failure escapes.
 - A delta contains additions in current order and removals in previous order.
-  `issuesChanged()` or `IssuesChanged` tells callers to reread diagnostics. Moving
+  `issuesChanged()` (Java), `IssuesChanged` (C#), `issuesChanged` (TypeScript) or
+  `issues_changed` (Python) tells callers to reread diagnostics. Moving
   a warning can produce a notification with empty membership lists. A pure reorder
   with unchanged membership and diagnostics produces no membership notification.
 - Start observation outside an edit on the selected root. Use a single writer.
-  Unsubscribe one listener with `unsubscribe()` or `Dispose()`. Closing the query
+  In TypeScript and Python, also start outside any atomic `vmf.edit` block. An existing query
+  sees committed writes when the block returns. Rollback leaves the previous result intact.
+- Unsubscribe one listener with `unsubscribe()` or `Dispose()` in Java or C#. Call the function
+  returned by `onChanged` or `on_changed` in TypeScript or Python. Closing the query
   disconnects all listeners and clears its cached objects and diagnostics. Previously
   returned snapshots and a separately retained query definition can still hold models.
 
@@ -103,13 +166,16 @@ the second from the result. The count stays at one. The new warning points to
 
 Use the query's warnings for feedback that depends on one declared property. They use
 the same `ValidationIssue` in Java and `ValidationDiagnostic` in C# as VMF validation.
-Each issue contains the current object, bound property, severity, code, message and
+In TypeScript and Python, `QueryIssue` extends the native `ValidationIssue` with `object` and
+`property`. The caller's application code (such as `gauge.high`) is also the portable issue code.
+Each issue contains the current object, property metadata, severity, code, message and
 logical JSON Pointer. Obsolete findings disappear when a value changes or an owner leaves.
 
 For a rule that reads another gauge, compares two fields, follows a reference, or reads
-a changing external limit, use a configured `ModelValidator` and run full validation
-at the required boundary. Also run full validation for declared constraints and before
-accepting a document. The optional query reports only the rule registered on it.
+a changing external limit, run the full application rule at the required boundary. Java
+and C# support configured `ModelValidator` rules. TypeScript and Python applications can
+traverse the model and run their own checks alongside `validate()` for declared constraints.
+Run full validation before accepting a document. The optional query reports only the rule registered on it.
 There is no expression analysis, implicit dependency discovery or join operation.
 
 ## Native .NET binding
@@ -127,7 +193,7 @@ on the matching VMF runtime.
 From the checkout, use `gradlew.bat` on Windows or `./gradlew` on Linux.
 
 ```sh
-./gradlew :vmf:verifyIncrementalQueries
+./gradlew :vmf:verifyIncrementalQueries :vmf:verifyPackedQueries
 ./gradlew :vmf-runtime:publishToMavenLocal :vmf-query:publishToMavenLocal
 ./gradlew :vmf:packCSharpRuntime :vmf:packCSharpQuery
 ```
@@ -138,8 +204,17 @@ or restore `Mihosoft.Vmf.Query` from `core/build/query-packages` with its runtim
 from `core/build/target-runtimes`. Generate models using the same snapshot.
 These commands produce local packages.
 
-The paired consumers compare updates with a fresh query and full validation after
-each edit. At 1, 64 and 4,096 gauges, one reading change evaluated one filter and
+`:vmf:verifyPackedQueries` installs the local npm and Python artifacts into a fresh consumer.
+Use `@mihosoft/vmf-query` and `mihosoft-vmf-query` from `core/build/query-packages` with
+the matching `@mihosoft/vmf-runtime` or `mihosoft-vmf-runtime` from `core/build/target-runtimes`.
+The npm package uses the application's runtime as a peer dependency. For packaging alone,
+run `./gradlew :vmf:packTypeScriptQuery :vmf:packPythonQuery`.
+
+The [TypeScript](../conformance/query/panel-query.ts) and [Python](../conformance/query/panel_query.py)
+consumers compare settled results with a fresh filter and a full scan for the warning rule.
+Java and C# use configured validators for that comparison.
+
+At 1, 64 and 4,096 gauges, one reading change evaluated one filter and
 one rule. An unrelated ID change evaluated neither. Three writes to the same
 reading in one edit evaluated each once. Inserting a gauge evaluated only the
 new child. Removing it and changing its reading afterward ran neither predicate.

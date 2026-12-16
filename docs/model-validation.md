@@ -64,7 +64,7 @@ The default scope is the containment tree. Use `withFollowReferences(true)` to i
 If you used the earlier snapshot API that returned a list, recompile the caller and use `report.getMultiplicityViolations()` to recover those diagnostics. The model generator and runtime must have matching versions to pick up new declarations.
 
 For live feedback while editing a single property, see [incremental queries and validation](incremental-queries.md).
-The optional Java and C# libraries keep one warning per affected object and refresh its path
+Optional libraries on all four targets keep one warning per affected object and refresh its path
 when the object moves. Continue to run full validation for document constraints and rules
 with dependencies across properties or objects.
 
