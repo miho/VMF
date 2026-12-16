@@ -97,7 +97,7 @@ public final class InteropChecks {
         var b = Code.newBuilder().withName("red").build();
         var slot = CodeSlot.newBuilder().withHistory(a, b, a).withValue(a).build();
         Files.write(dir.resolve("codes.pb"), codec(CodeSlot.type()).write(slot));
-        DifferentialChecks.run(dir);
+        DifferentialChecks.run(dir, Path.of(args[2]));
         ModelChecks.run();
         System.out.println("Java wrote and read the " + bytes.length + "-byte catalog.");
     }

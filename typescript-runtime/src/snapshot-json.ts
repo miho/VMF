@@ -30,7 +30,7 @@ class EncodedFields {
     }
 }
 
-interface Definition {
+export interface Definition {
     readonly instance: object;
     readonly type: SnapshotType;
     readonly expectedType: ModelConstructor<object>;
@@ -39,7 +39,7 @@ interface Definition {
 }
 
 /** An immutable definition or a repeated use of that definition. */
-class ImmutableValue {
+export class ImmutableValue {
     constructor(readonly definition: Definition) {
     }
 }
@@ -63,10 +63,19 @@ interface ReferenceUse {
     readonly path: string;
 }
 
+/** Model fields with typed scalar values for the same factories used by document reads. */
+export class NativeRecord extends Map<string, JsonValue> {
+    readonly scalars = new Map<string, unknown>();
+}
+
 class Capture {
+    constructor(readonly nativeDepth?: number) {}
+    depth = 0;
     readonly contained = new Set<object>();
     readonly uses: ReferenceUse[] = [];
-    readonly immutable = new Map<object, "visiting" | "inline" | "identified">();
+    // A placeholder keeps traversal order and detects cycles while building a definition.
+    readonly immutable = new Map<object, Definition | null>();
+    readonly identified = new Set<object>();
 }
 
 interface PendingReference {
@@ -115,7 +124,14 @@ export class SnapshotJson {
 
 function write(root: object, rootType: ModelConstructor<object>, registry: SnapshotRegistry, references: boolean,
                omit = false): string {
-    const state = new Capture();
+    const { definition, ids, syntheticIds, orderIndex } = captureSnapshot(root, rootType, registry, references, omit);
+    return stringify(encode(definition, registry, references, ids, syntheticIds, orderIndex));
+}
+
+/** Capture relationships and allocate IDs. Native writers handle their own scalar fields. */
+export function captureSnapshot(root: object, rootType: ModelConstructor<object>, registry: SnapshotRegistry,
+                                references: boolean, omit: boolean, nativeDepth?: number) {
+    const state = new Capture(nativeDepth);
     const definition = capture(root, rootType, "$", registry, references, state, omit);
     const { contained, uses } = state;
     const targets = new Set<object>();
@@ -176,11 +192,11 @@ function write(root: object, rootType: ModelConstructor<object>, registry: Snaps
         for (const node of contained) {
             if (targets.has(node)) allocate(node);
         }
-        for (const [node, mode] of state.immutable) {
-            if (mode === "identified") allocate(node);
+        for (const node of state.immutable.keys()) {
+            if (state.identified.has(node)) allocate(node);
         }
     }
-    return stringify(encode(definition, registry, references, ids, syntheticIds, orderIndex));
+    return { definition, ids, syntheticIds, orderIndex };
 }
 
 function capture(instance: object, expectedType: ModelConstructor<object>, path: string, registry: SnapshotRegistry,
@@ -189,7 +205,10 @@ function capture(instance: object, expectedType: ModelConstructor<object>, path:
     const actualType = nativeType(instance, path);
     const type = registry.typeForClass(actualType, path);
     requireModel(instance, expectedType, path);
-    if (!references && actualType !== expectedType) {
+    if (state.nativeDepth !== undefined && state.depth >= state.nativeDepth) {
+        throw invalid(path, "Protobuf depth limit exceeded");
+    }
+    if (state.nativeDepth === undefined && !references && actualType !== expectedType) {
         throw invalid(path, `Plain JSON requires a discriminator to restore '${type.wireName}' as '${expectedType.name}'`);
     }
     // Immutable values are written where they are used; they are not part of the containment tree.
@@ -200,16 +219,20 @@ function capture(instance: object, expectedType: ModelConstructor<object>, path:
         contained.add(instance);
     } else {
         const previous = state.immutable.get(instance);
-        if (previous === "visiting") throw invalid(path, "Cyclic immutable definition");
+        if (previous === null) throw invalid(path, "Cyclic immutable definition");
         if (references && previous !== undefined) {
-            state.immutable.set(instance, "identified");
+            state.identified.add(instance);
+            // The binary writer chooses the first use in tag order.
+            if (state.nativeDepth !== undefined) return previous;
             return { instance, type, expectedType, fields: [], alias: true };
         }
-        state.immutable.set(instance, "visiting");
+        state.immutable.set(instance, null);
     }
 
+    state.depth++;
     const fields: Field[] = [];
     for (const property of type.properties) {
+        if (state.nativeDepth !== undefined && "scalarType" in property) continue;
         const name = property.wireName;
         const fieldPath = childPath(path, name);
         const value = property.get(instance);
@@ -329,8 +352,13 @@ function capture(instance: object, expectedType: ModelConstructor<object>, path:
             }
         }
     }
-    if (type.immutable === true) state.immutable.set(instance, inSet ? "identified" : "inline");
-    return { instance, type, expectedType, fields };
+    state.depth--;
+    const definition = { instance, type, expectedType, fields };
+    if (type.immutable === true) {
+        state.immutable.set(instance, definition);
+        if (inSet) state.identified.add(instance);
+    }
+    return definition;
 }
 
 function readMembers(value: unknown, type: ModelConstructor<object>, path: string): object[] {
@@ -451,6 +479,11 @@ function read<T extends object>(json: string, rootType: ModelConstructor<T>, reg
         throw new TypeError("Expected a JSON string.");
     }
     const parsed = parseJson(json, references ? undefined : snapshotFields);
+    return restoreSnapshot(parsed, rootType, registry, references);
+}
+
+export function restoreSnapshot<T extends object>(parsed: JsonValue, rootType: ModelConstructor<T>,
+                                                  registry: SnapshotRegistry, references: boolean): T {
     const ids = new DocumentIds(parsed, rootType);
     const pending: PendingReference[] = [];
     const root = decode(parsed, rootType, "$", registry, references, ids, pending) as T;
@@ -493,6 +526,18 @@ function decode(node: JsonValue, expectedType: ModelConstructor<object>, path: s
     const explicitId = idFieldValue !== undefined ? readId(idFieldValue, childPath(path, idField)) : undefined;
 
     for (const property of type.properties) {
+        if (node instanceof NativeRecord && node.scalars.has(property.wireName)) {
+            const native = node.scalars.get(property.wireName);
+            if ("hasDefault" in property && property.hasDefault) clearDefault(property, result);
+            if (property.kind === "scalarMap") {
+                for (const [key, entry] of native as [unknown, unknown][]) property.put(result, key, entry);
+            } else if (property.kind === "scalar") {
+                property.set(result, native);
+            } else if (property.kind === "scalarList" || property.kind === "scalarSet") {
+                for (const item of native as unknown[]) property.add(result, item);
+            }
+            continue;
+        }
         const value = node.get(property.wireName);
         if (value === undefined) {
             continue;
@@ -642,12 +687,16 @@ function decodeImmutable(node: Map<string, JsonValue>, type: SnapshotType, path:
     }
     const values: Record<string, unknown> = Object.create(null);
     for (const property of type.properties) {
+        const name = property.name ?? property.wireName;
+        if (node instanceof NativeRecord && node.scalars.has(property.wireName)) {
+            values[name] = node.scalars.get(property.wireName);
+            continue;
+        }
         const value = node.get(property.wireName);
         if (value === undefined) {
             continue;
         }
         const fieldPath = childPath(path, property.wireName);
-        const name = property.name ?? property.wireName;
         switch (property.kind) {
             case "scalar":
                 values[name] = readValue(value, property, fieldPath);

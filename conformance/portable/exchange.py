@@ -5,7 +5,6 @@ import sys
 from pathlib import Path
 
 TARGETS = ("java", "csharp", "typescript", "python")
-PROTOBUF = ("java", "csharp")
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build"
 EXCHANGE = BUILD / "exchange"
@@ -31,9 +30,6 @@ def check_results(root, target, cases):
         raise ValueError(f"{target}: missing, extra or duplicate results {results.keys() ^ cases.keys()}")
     # Only the host language's native equality operator has mutually exclusive contracts.
     excluded = {"equality-modes" if target == "typescript" else "identity-equality"}
-    # Protobuf is an extended, draft module. Require its tests on each implemented target.
-    if target not in PROTOBUF:
-        excluded.add("protobuf")
     for name, row in results.items():
         expected = "skipped" if excluded.intersection(cases[name].get("requires", [])) else "passed"
         if row["status"] != expected:
@@ -51,9 +47,9 @@ def prepare(pattern):
         for name, case in cases.items():
             if "protobuf" in case.get("requires", []):
                 labels = {s["as"] for s in case["steps"] if "writeProto" in s and not s.get("fails")}
-                if reader not in PROTOBUF or not any(s.get("readProto") in labels for s in case["steps"]):
+                if not any(s.get("readProto") in labels for s in case["steps"]):
                     continue
-                for writer in PROTOBUF:
+                for writer in TARGETS:
                     if writer == reader:
                         continue
                     documents = outputs[writer][name]["documents"]

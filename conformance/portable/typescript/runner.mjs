@@ -8,7 +8,7 @@ import * as vmf from "@mihosoft/vmf-runtime";
 
 const TARGET = "typescript";
 const CAPABILITIES = new Set(["core", "views", "events", "history", "reflection", "identity-equality", "json",
-    "validation", "collections", "externals", "behavior", "traversal"]);
+    "validation", "collections", "externals", "behavior", "traversal", "protobuf"]);
 /** Modules that do not apply to the language, with the reason. */
 const NOT_APPLICABLE = new Map([
     ["equality-modes", "JavaScript compares objects by identity only (===, Map, Set); TypeScript follows N3"],
@@ -16,7 +16,7 @@ const NOT_APPLICABLE = new Map([
 const OPERATIONS = ["new", "set", "add", "insert", "remove", "clear", "check", "let", "equal", "notEqual",
     "nativeEqual", "nativeNotEqual", "same", "notSame", "copy", "readOnly", "instanceOf", "notInstanceOf",
     "listen", "unlisten", "events", "record", "recorded", "undoAll", "redoAll", "properties", "methods", "annotations", "vmfAnnotation", "write",
-    "read", "document", "calls", "validate", "put", "putAll", "removeKey", "find", "call", "replaceBehavior",
+    "writeProto", "readProto", "protoBytes", "read", "document", "calls", "validate", "put", "putAll", "removeKey", "find", "call", "replaceBehavior",
     "traverse", "visit", "openCursor", "cursorNext", "cursorReplace", "cursorInsert", "cursorRejectReadOnly"];
 const generated = join(dirname(fileURLToPath(import.meta.url)), "build", "js", "build", "generated", "eu", "mihosoft",
     "vmf", "portable");
@@ -695,6 +695,24 @@ class Execution {
                 }
                 this.undone.delete(node.redoAll);
                 break;
+            case "writeProto": {
+                const data = vmf.SnapshotProtobuf.write(this.resolve(node.writeProto), this.module.ModelSnapshot.registry,
+                    { references: node.references });
+                this.documents.set(node.as, Buffer.from(data).toString("hex"));
+                break;
+            }
+            case "protoBytes": {
+                const hex = this.documents.get(node.protoBytes);
+                if (hex !== node.hex) throw new ScenarioFailure(`Expected ${node.hex}, got ${hex}`);
+                break;
+            }
+            case "readProto": {
+                const hex = this.documents.get(node.readProto) ?? node.readProto;
+                if (!/^(?:[0-9a-f]{2})*$/i.test(hex)) throw new ScenarioFailure("Invalid hex fixture");
+                this.labels.set(node.as, vmf.SnapshotProtobuf.read(Buffer.from(hex, "hex"), this.module[node.type],
+                    this.module.ModelSnapshot.registry, { references: node.references }));
+                break;
+            }
             case "write": {
                 const root = this.resolve(node.write);
                 const snapshot = this.module.ModelSnapshot;
@@ -1216,6 +1234,8 @@ class Execution {
             return this.object(value.obj);
         }
         if (typeof value === "number" || typeof value === "bigint") {
+            // Untyped payloads also carry exact integers beyond Number.MAX_SAFE_INTEGER.
+            if (scalarType === "object") return value;
             return scalarType === "int64" ? BigInt(value) : Number(value);
         }
         return value;

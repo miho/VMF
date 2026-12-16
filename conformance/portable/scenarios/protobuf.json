@@ -97,6 +97,67 @@
       ]
     },
     {
+      "id": "keyed-relationships-maps-and-sets",
+      "model": "collections",
+      "requires": ["protobuf", "collections"],
+      "rules": ["P4", "P6", "K11"],
+      "steps": [
+        {"new": "item", "type": "Item", "with": {"sku": "a"}},
+        {"new": "binding", "type": "Binding", "with": {"target": {"obj": "item"}}},
+        {"new": "root", "type": "Catalog", "with": {"items": [{"obj": "item"}], "bindings": [{"obj": "binding"}]}},
+        {"add": "root.codes", "value": -42},
+        {"put": "root.labels", "key": 0, "value": null},
+        {"put": "root.labels", "key": -1, "value": "minus"},
+        {"writeProto": "root", "as": "saved"},
+        {"protoBytes": "saved", "type": "Catalog", "text": "bindings:{target:\"1\"} codes:[-42] items:{sku:\"a\" _vmf_id:\"1\"} labels:{key:0} labels:{key:-1 value:\"minus\"}", "hex": "0a03120131120ad6ffffffffffffffff011a07120161f27f013122020800221208ffffffffffffffffff0112056d696e7573"},
+        {"readProto": "saved", "type": "Catalog", "as": "copy"},
+        {"check": "copy.codes", "values": [-42]},
+        {"check": "copy.labels", "entries": [[0, null], [-1, "minus"]]},
+        {"same": ["copy.items[0].catalog", "copy"]},
+        {"find": "copy.bindings", "by": "target", "key": {"obj": "copy.items[0]"}, "obj": "copy.bindings[0]"},
+        {"readProto": "2202080022020800", "type": "Catalog", "fails": true},
+        {"readProto": "12020101", "type": "Catalog", "fails": true}
+      ]
+    },
+    {
+      "id": "empty-and-replaced-collection-defaults",
+      "model": "collections",
+      "requires": ["protobuf", "collections"],
+      "rules": ["P3", "P4", "K12"],
+      "steps": [
+        {"new": "root", "type": "Presets"},
+        {"clear": "root.limits"},
+        {"clear": "root.stages"},
+        {"clear": "root.tags"},
+        {"clear": "root.ports"},
+        {"put": "root.ports", "key": "zero", "value": 0},
+        {"writeProto": "root", "as": "saved"},
+        {"protoBytes": "saved", "type": "Presets", "text": "ports:{key:\"zero\" value:0} _vmf_cleared:[1,3,4]", "hex": "12080a047a65726f1000fa7f03010304"},
+        {"readProto": "saved", "type": "Presets", "as": "copy"},
+        {"check": "copy.limits", "size": 0},
+        {"check": "copy.stages", "size": 0},
+        {"check": "copy.tags", "size": 0},
+        {"check": "copy.ports", "entries": [["zero", 0]]}
+      ]
+    },
+    {
+      "id": "external-codec-and-untyped-tree",
+      "model": "externals",
+      "requires": ["protobuf", "externals"],
+      "rules": ["P2", "P7", "X4", "X5"],
+      "steps": [
+        {"new": "root", "type": "Sensor", "with": {"id": "980E13C6-84A0-49D6-821D-737269635AEF", "range": {"meters": 1.25}, "payload": {"a": [-9223372036854775808, "x", true, null]}}},
+        {"writeProto": "root", "as": "saved"},
+        {"protoBytes": "saved", "type": "Sensor", "text": "id:\"980e13c6-84a0-49d6-821d-737269635aef\" payload:{object:{entries:{key:\"a\" value:{list:{items:{integer:-9223372036854775808} items:{text:\"x\"} items:{boolean:true} items:{}}}}}} range:{object:{entries:{key:\"meters\" value:{number:1.25}}}} threshold:LEVEL_MEDIUM", "hex": "122439383065313363362d383461302d343964362d383231642d3733373236393633356165662a2332210a1f0a0161121a2a180a0b10ffffffffffffffffff010a032201780a0208010a003a1732150a130a066d6574657273120919000000000000f43f5002"},
+        {"readProto": "saved", "type": "Sensor", "as": "copy"},
+        {"check": "copy.id", "value": "980e13c6-84a0-49d6-821d-737269635aef"},
+        {"check": "copy.payload", "value": {"a": [-9223372036854775808, "x", true, null]}},
+        {"check": "copy.range", "value": {"meters": 1.25}},
+        {"set": "root.payload", "value": 9223372036854775808},
+        {"writeProto": "root", "as": "invalid", "fails": true}
+      ]
+    },
+    {
       "id": "nullable-wrappers",
       "model": "scalars",
       "requires": ["protobuf"],

@@ -81,11 +81,23 @@ class _ImmutableValue:
         self.definition = definition
 
 
-class _Capture:
+class _NativeRecord(dict[str, Any]):
+    """Decoded model fields with typed scalars, ready for the normal snapshot factories."""
+
     def __init__(self) -> None:
+        super().__init__()
+        self.scalars: dict[str, Any] = {}
+
+
+class _Capture:
+    def __init__(self, native_depth: int | None = None) -> None:
+        self.native_depth = native_depth
+        self.depth = 0
         self.contained: IdentitySet[object] = IdentitySet()
         self.uses: list[_ReferenceUse] = []
-        self.immutable: IdentityDict[object, str] = IdentityDict()
+        # A placeholder keeps traversal order and detects cycles while building a definition.
+        self.immutable: IdentityDict[object, _Definition | None] = IdentityDict()
+        self.identified: IdentitySet[object] = IdentitySet()
 
 
 @dataclass
@@ -139,7 +151,16 @@ def _write(
     references: bool,
     omit: bool = False,
 ) -> str:
-    state = _Capture()
+    definition, ids, synthetic_ids, order_index = _capture_snapshot(root, root_type, registry, references, omit)
+    return _stringify(_encode(definition, registry, references, ids, synthetic_ids, order_index))
+
+
+def _capture_snapshot(
+    root: object, root_type: type, registry: SnapshotRegistry, references: bool, omit: bool,
+    native_depth: int | None = None,
+) -> tuple[_Definition, IdentityDict[object, str], IdentitySet[object], IdentityDict[object, int]]:
+    """Capture relationships and allocate IDs once. Native writers handle their own scalar fields."""
+    state = _Capture(native_depth)
     definition = _capture(root, root_type, "$", registry, references, state, omit)
     contained, uses = state.contained, state.uses
     targets: IdentitySet[object] = IdentitySet()
@@ -182,7 +203,7 @@ def _write(
         next_id = 1
         # Allocate immutable ids after mutable targets so existing reference numbers stay stable.
         identified = [node for node in contained if node in targets]
-        identified.extend(node for node, mode in state.immutable.items() if mode == "identified")
+        identified.extend(node for node, _ in state.immutable.items() if node in state.identified)
         for node in identified:
             if node not in ids:
                 synthetic = str(next_id)
@@ -194,7 +215,7 @@ def _write(
                 ids.set(node, synthetic)
                 synthetic_ids.add(node)
 
-    return _stringify(_encode(definition, registry, references, ids, synthetic_ids, order_index))
+    return definition, ids, synthetic_ids, order_index
 
 
 def _capture(
@@ -211,7 +232,9 @@ def _capture(
     actual_type = _native_type(instance, path)
     snap_type = registry.type_for_class(actual_type, path)
     _require_model(instance, expected_type, path)
-    if not references and actual_type is not expected_type:
+    if state.native_depth is not None and state.depth >= state.native_depth:
+        raise ValueError("Protobuf depth limit exceeded")
+    if state.native_depth is None and not references and actual_type is not expected_type:
         raise _invalid(
             path,
             f"Plain JSON requires a discriminator to restore '{snap_type.wire_name}' as '{expected_type.__name__}'",
@@ -221,16 +244,22 @@ def _capture(
             raise _invalid(path, "Object occurs more than once in the containment tree")
         contained.add(instance)
     else:
-        previous = state.immutable.get(instance)
-        if previous == "visiting":
-            raise _invalid(path, "Cyclic immutable definition")
-        if references and previous is not None:
-            state.immutable[instance] = "identified"
-            return _Definition(instance, snap_type, expected_type, [], alias=True)
-        state.immutable[instance] = "visiting"
+        if instance in state.immutable:
+            previous = state.immutable[instance]
+            if previous is None:
+                raise _invalid(path, "Cyclic immutable definition")
+            if references:
+                state.identified.add(instance)
+                if state.native_depth is not None:
+                    return previous  # The binary writer chooses the first use in tag order.
+                return _Definition(instance, snap_type, expected_type, [], alias=True)
+        state.immutable[instance] = None
 
+    state.depth += 1
     fields: list[tuple[str, str, Any]] = []
     for prop in snap_type.properties:
+        if state.native_depth is not None and prop.scalar_type is not None:
+            continue
         name = prop.wire_name
         field_path = child_path(path, name)
         value = prop.get(instance)
@@ -360,9 +389,13 @@ def _capture(
                         encoded_members.append(member)
                 fields.append((name, "referenceSet", encoded_members))
 
+    state.depth -= 1
+    definition = _Definition(instance=instance, type=snap_type, expected_type=expected_type, fields=fields)
     if snap_type.immutable:
-        state.immutable[instance] = "identified" if in_set else "inline"
-    return _Definition(instance=instance, type=snap_type, expected_type=expected_type, fields=fields)
+        state.immutable[instance] = definition
+        if in_set:
+            state.identified.add(instance)
+    return definition
 
 
 def _read_members(value: Any, expected_type: type, path: str) -> list[object]:
@@ -495,8 +528,12 @@ class _DocumentIds(dict[str, object]):
 def _read(json_text: str, root_type: type[T], registry: SnapshotRegistry, *, references: bool) -> T:
     if not isinstance(json_text, str):
         raise TypeError("Expected a JSON string.")
-    pending: list[_PendingReference] = []
     parsed = parse_json(json_text, None if references else _SNAPSHOT_FIELDS)
+    return _restore_snapshot(parsed, root_type, registry, references)
+
+
+def _restore_snapshot(parsed: JsonValue, root_type: type[T], registry: SnapshotRegistry, references: bool) -> T:
+    pending: list[_PendingReference] = []
     ids = _DocumentIds(parsed, root_type)
     root = _decode(parsed, root_type, "$", registry, references, ids, pending)
     resolved = [_resolve_reference(ref, ids) for ref in pending]
@@ -537,6 +574,19 @@ def _decode(
     explicit_id = _read_id(node[ID_FIELD], child_path(path, ID_FIELD)) if ID_FIELD in node else None
 
     for prop in snap_type.properties:
+        if isinstance(node, _NativeRecord) and prop.wire_name in node.scalars:
+            native = node.scalars[prop.wire_name]
+            if prop.has_default:
+                prop.get(result).clear()
+            if prop.kind == "scalarMap":
+                for key, entry in native:
+                    prop.put(result, key, entry)  # type: ignore[misc]
+            elif prop.kind == "scalar":
+                prop.set(result, native)  # type: ignore[misc]
+            else:
+                for item in native:
+                    prop.add(result, item)  # type: ignore[misc]
+            continue
         if prop.wire_name not in node:
             continue
         value = node[prop.wire_name]
@@ -687,11 +737,14 @@ def _decode_immutable(
         raise _invalid(path, f"No factory for the immutable type '{snap_type.wire_name}'")
     values: dict[str, Any] = {}
     for prop in snap_type.properties:
+        key_name = prop.member_name or prop.name or prop.wire_name
+        if isinstance(node, _NativeRecord) and prop.wire_name in node.scalars:
+            values[key_name] = node.scalars[prop.wire_name]
+            continue
         if prop.wire_name not in node:
             continue
         value = node[prop.wire_name]
         field_path = child_path(path, prop.wire_name)
-        key_name = prop.member_name or prop.name or prop.wire_name
         kind = prop.kind
         if kind == "scalar":
             values[key_name] = _read_value(value, _spec_of(prop), field_path)

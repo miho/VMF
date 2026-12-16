@@ -17,6 +17,8 @@ export type { ValidatedModel, ValidationIssue, ValidationSeverity, ValidationTas
 export { SnapshotRegistry } from "./snapshot-registry.js";
 export type { ModelConstructor, ProtobufMetadata, ScalarType, SnapshotProperty, SnapshotType } from "./snapshot-registry.js";
 export { SnapshotJson } from "./snapshot-json.js";
+export { SnapshotProtobuf } from "./snapshot-protobuf.js";
+export type { ProtobufOptions, ProtobufWriteOptions } from "./snapshot-protobuf.js";
 export type { ReferenceMode } from "./snapshot-json.js";
 export { declareSupertypes, isInstance } from "./model-types.js";
 export { declareModelType, modelTypeOf } from "./reflection.js";

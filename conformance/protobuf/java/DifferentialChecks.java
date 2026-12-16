@@ -48,7 +48,7 @@ final class DifferentialChecks {
         throw new AssertionError("Missing portable Catalog descriptor");
     }
 
-    static void run(Path dir) throws Exception {
+    static void run(Path dir, Path vectors) throws Exception {
         var codec = codec(Catalog.type());
         var descriptor = catalogDescriptor(dir);
         var random = new Random(136);
@@ -82,9 +82,7 @@ final class DifferentialChecks {
         // Reversed known fields, a non-minimal varint, unknown field and mixed packed/unpacked values.
         Catalog alternate = codec.read(Catalog.class, hex("5001520202035004a006011081000800"));
         check(alternate.getCount() == 1 && alternate.getSerials().equals(List.of(1L, 2L, 3L, 4L)), "alternate encoding");
-        for (String invalid : List.of("00", "03", "0b0c", "0e", "08", "1280", "6202ff", "6201ff", "6201c0",
-                "08ffffffffffffffffff02", "10011002", "108080808010", "1a0178", "520180",
-                "628080808008", "ffffffff1f00", "2a020a00", "2a040a023200", "2a060a042a002a00"))
+        for (String invalid : Files.readAllLines(vectors.resolve("invalid-catalog.txt")))
             reject(() -> codec.read(Catalog.class, hex(invalid)), invalid);
 
         var narrow = codec(Scalars.type());

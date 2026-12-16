@@ -81,6 +81,8 @@ internal static class ProtobufChecks
         Reject(() => SnapshotProtobuf.Read<Scalar.Scalars>(Convert.FromHexString("508002"), Scalar.ModelSnapshot.Registry));
         Reject(() => SnapshotProtobuf.Read<CollectionsModel.Catalog>(Convert.FromHexString("2202080022020800"), collections));
         Reject(() => SnapshotProtobuf.Read<CollectionsModel.Catalog>(Convert.FromHexString("12020101"), collections));
+        foreach (var invalid in File.ReadLines(Path.Combine(Path.GetDirectoryName(vectors)!, "invalid-catalog.txt")))
+            Reject(() => SnapshotProtobuf.Read<Catalog>(Convert.FromHexString(invalid), registry));
         var random = new Random(136);
         for (int i = 0; i < 1000; i++)
         {

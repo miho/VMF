@@ -32,6 +32,7 @@ CAPABILITIES = frozenset(
         "externals",
         "behavior",
         "traversal",
+        "protobuf",
     }
 )
 NOT_APPLICABLE = {
@@ -67,6 +68,7 @@ OPERATIONS = (
     "methods",
     "annotations",
     "vmfAnnotation",
+    "writeProto", "readProto", "protoBytes",
     "write",
     "read",
     "document",
@@ -453,6 +455,21 @@ class Execution:
         elif op == "redoAll":
             for edit in self.undone.pop(node["redoAll"], ()):
                 edit.redo()
+        elif op == "writeProto":
+            root = self.resolve(node["writeProto"])
+            self.documents[node["as"]] = vmf.SnapshotProtobuf.write(
+                root, self.module.ModelSnapshot.registry, references=node.get("references", "ids")
+            ).hex()
+        elif op == "protoBytes":
+            if self.documents[node["protoBytes"]] != node["hex"]:
+                raise ScenarioFailure(f"Expected {node['hex']}, got {self.documents[node['protoBytes']]}")
+        elif op == "readProto":
+            source = node["readProto"]
+            data = bytes.fromhex(self.documents.get(source, source))
+            self.labels[node["as"]] = vmf.SnapshotProtobuf.read(
+                data, getattr(self.module, node["type"]), self.module.ModelSnapshot.registry,
+                references=node.get("references", "ids"),
+            )
         elif op == "write":
             root = self.resolve(node["write"])
             snapshot = self.module.ModelSnapshot

@@ -12,6 +12,8 @@ import eu.mihosoft.vmf.runtime.core.OrderedRefSet;
 import eu.mihosoft.vmf.runtime.core.Property;
 import eu.mihosoft.vmf.runtime.core.RefSet;
 import eu.mihosoft.vmf.jackson.VMFJacksonModule;
+import eu.mihosoft.vmf.portable.externals.Distance;
+import eu.mihosoft.vmf.protobuf.JacksonValueCodec;
 import eu.mihosoft.vmf.protobuf.VMFProtobuf;
 import eu.mihosoft.vmf.runtime.core.ModelRegistry;
 import eu.mihosoft.vmf.runtime.core.Immutable;
@@ -823,7 +825,9 @@ public final class PortableRunner {
         VMFProtobuf protobuf(eu.mihosoft.vmf.runtime.core.Type type, JsonNode node) {
             var registry = new ModelRegistry(List.of(type.reflect().allTypes()));
             var mode = node.path("references").asText("ids").toUpperCase(java.util.Locale.ROOT);
-            return new VMFProtobuf(registry).withReferences(VMFProtobuf.References.valueOf(mode));
+            var codec = new VMFProtobuf(registry).withReferences(VMFProtobuf.References.valueOf(mode));
+            return "externals".equals(model)
+                    ? codec.withCodec(Distance.class, new JacksonValueCodec<>(JSON, Distance.class)) : codec;
         }
 
         Class<?> modelClass(String type) throws ClassNotFoundException {

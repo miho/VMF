@@ -92,15 +92,22 @@ def exchange = layout.buildDirectory.dir('protobuf').get().asFile
         javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
     }
 }
+// Relative POSIX paths also work when Gradle runs on Windows and the native tools live in WSL.
+def cppCommand = { script ->
+    def launch = File.separator == '\\' ? ['wsl.exe', '--exec', 'bash'] : ['bash']
+    launch + ["conformance/protobuf/cpp/$script", rootProject.relativePath(exchange).replace('\\', '/')]
+}
 def nativeExchange = tasks.register('runProtobufCpp', Exec) {
     dependsOn 'verifyProtobufJava'
-    commandLine 'bash', new File(pb, 'cpp/run.sh'), exchange
+    workingDir rootProject.projectDir
+    commandLine cppCommand('run.sh')
 }
 tasks.named('verifyProtobufCppReply') { mustRunAfter nativeExchange }
 tasks.register('verifyProtobufCppSchemas', Exec) {
     group = 'verification'
     dependsOn 'verifyProtobufSchemas'
-    commandLine 'bash', new File(pb, 'cpp/check-schemas.sh'), exchange
+    workingDir rootProject.projectDir
+    commandLine cppCommand('check-schemas.sh')
 }
 tasks.register('verifyProtobufCpp') {
     group = 'verification'
@@ -124,4 +131,25 @@ tasks.register('verifyProtobufCpp') {
         javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
     }
 }
+// The same two clients also read native edits when the C++ toolchain is requested.
+['': 'verifyPortableContract', 'Cpp': 'verifyProtobufCpp'].each { origin, gate ->
+    def source = origin ? nativeExchange : 'verifyProtobufJava'
+    def node = tasks.register("verifyProtobuf${origin}TypeScript", Exec) {
+        group = 'verification'
+        dependsOn source, 'compilePortableTypeScript'
+        commandLine 'node', new File(pb, 'typescript/check.mjs'), exchange
+        if (origin) args '--cpp'
+    }
+    def python = tasks.register("verifyProtobuf${origin}Python", Exec) {
+        group = 'verification'
+        dependsOn source, 'generatePortablePython'
+        environment 'PYTHONPATH', [rootProject.file('python-runtime/src'), new File(portable, 'build/generated/python'),
+                                   new File(portable, 'python')].collect { it.absolutePath }.join(File.pathSeparator)
+        environment 'PYTHONDONTWRITEBYTECODE', '1'
+        commandLine resolvePythonExecutable(), new File(pb, 'python/check.py'), exchange
+        if (origin) args '--cpp'
+    }
+    tasks.named(gate) { dependsOn node, python }
+}
+
 tasks.named('verifyPortableContract') { dependsOn 'verifyProtobufNet' }
