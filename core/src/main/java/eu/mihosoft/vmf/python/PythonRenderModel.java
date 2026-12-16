@@ -135,7 +135,7 @@ final class PythonRenderModel {
         types = ordered.stream().map(this::prepareType).collect(Collectors.toUnmodifiableList());
         readOnlyTypes = ordered.stream().filter(type -> !type.isImmutable()).map(this::prepareReadOnly)
                 .collect(Collectors.toUnmodifiableList());
-        modelTypes = ordered.stream().map(this::modelTypeDeclaration).collect(Collectors.toUnmodifiableList());
+        modelTypes = ordered.stream().map(this::modelMetadata).collect(Collectors.toUnmodifiableList());
         snapshots = new PythonSnapshotRenderModel(this, ordered, model.polymorphicWireTypeNames());
         behaviorDeclarations = behaviors.getDeclarations(ordered);
         behaviorProtocols = behaviors.getProtocols();
@@ -965,6 +965,38 @@ final class PythonRenderModel {
                 "type", name,
                 "declaration", "class " + READ_ONLY_PREFIX + name + "(" + String.join(", ", bases) + "):",
                 "members", List.copyOf(members));
+    }
+
+    private String modelMetadata(Type type) {
+        String metadata = modelTypeDeclaration(type);
+        if (type.getEffectiveProperties().isEmpty()) return metadata;
+        preparing = type;
+        String properties = metadata + "\n\n" + descriptors(type, false);
+        return type.isImmutable() ? properties : properties + "\n\n" + descriptors(type, true);
+    }
+
+    private String descriptors(Type type, boolean view) {
+        String name = typeNames.get(type.getName());
+        String ownerName = view ? READ_ONLY_PREFIX + name : name;
+        String group = ownerName + "Properties";
+        while (!emittedNames.add(group)) group += "_";
+        var params = currentTypeVars();
+        String owner = applyTypeArgs(ownerName, params);
+        String bases = params.isEmpty() ? "" : "(" + applyTypeArgs("_vmf_typing.Generic", params) + ")";
+        var result = new StringBuilder("class " + group + bases + ":");
+        for (Property prop : type.getEffectiveProperties()) {
+            String member = propertyName(type, prop);
+            String descriptor = !view && !type.isImmutable() && !type.isGetterOnlyTrait()
+                    && !prop.isGetterOnly() && !prop.isCollection() ? "WritableProperty" : "PropertyDescriptor";
+            String value = view ? readOnlyType(prop) : valueType(prop, type.isImmutable());
+            result.append("\n    ").append(member).append(": vmf.").append(descriptor)
+                    .append("[").append(owner).append(", ").append(value).append("] = vmf.").append(descriptor)
+                    .append("(").append(name).append(", ").append(PythonNames.quoted(prop.getDeclarationId())).append(", ")
+                    .append(PythonNames.quoted(prop.getName())).append(", ").append(PythonNames.quoted(member))
+                    .append(", ").append(PythonNames.quoted(prop.getKind().name().toLowerCase(java.util.Locale.ROOT)))
+                    .append(view ? ", projected=True)" : ")");
+        }
+        return result.toString();
     }
 
     /** Registers the reflection metadata of a type: name, annotations, and properties in VMF order. */

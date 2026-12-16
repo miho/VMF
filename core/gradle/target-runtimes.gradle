@@ -139,23 +139,24 @@ tasks.register('packTypeScriptRuntime', Exec) {
     }
 }
 
-// Stage the optional adapters separately so packing a preview also pins its matching runtime.
-['TypeScript', 'Python'].each { target ->
+// Stage optional libraries with the matching runtime. Keep sync out of the publication feed.
+def optionalPackage = { String target, String library ->
+    def suffix = library.capitalize()
     def node = target == 'TypeScript'
-    def source = rootProject.file(target.toLowerCase(Locale.ROOT) + '-grpc')
-    def staged = layout.buildDirectory.dir("tmp/pack${target}Grpc").get().asFile
-    def output = runtimePackages.get().asFile
+    def source = rootProject.file(target.toLowerCase(Locale.ROOT) + '-' + library)
+    def staged = layout.buildDirectory.dir("tmp/pack${target}${suffix}").get().asFile
+    def output = (library == 'grpc' ? runtimePackages : layout.buildDirectory.dir('sync-packages')).get().asFile
     def manifest = node ? 'package.json' : 'pyproject.toml'
     def base = project.version.toString()
     def version = explicitRuntimeVersion ?: base
     def declared = node ? base : semverToPep440(base)
     def packed = node ? version : semverToPep440(version)
-    def stage = tasks.register("stage${target}Grpc", Sync) {
+    def stage = tasks.register("stage${target}${suffix}", Sync) {
         dependsOn "pack${target}Runtime"
-        if (node) dependsOn 'buildTypeScriptGrpc'
+        if (node) dependsOn "buildTypeScript${suffix}"
         inputs.property 'version', packed
         from(source) {
-            include manifest, 'LICENSE', 'README.md', node ? 'dist/**' : 'src/vmf_grpc/**'
+            include manifest, 'LICENSE', 'README.md', node ? 'dist/**' : "src/vmf_${library}/**"
             exclude '**/__pycache__/**', '**/*.pyc'
             filteringCharset = 'UTF-8'
             filesMatching(manifest) { filter { String line -> line.replace(declared, packed) } }
@@ -166,15 +167,16 @@ tasks.register('packTypeScriptRuntime', Exec) {
             def own = node ? "\"version\": \"${declared}\"" : "version = \"${declared}\""
             def peer = node ? "\"@mihosoft/vmf-runtime\": \"${declared}\"" : "mihosoft-vmf-runtime==${declared}\""
             if (!text.contains(own) || !text.contains(peer)) {
-                throw new GradleException("${source.name}/$manifest must use ${declared} for the adapter and runtime")
+                throw new GradleException("${source.name}/$manifest must use ${declared} for the library and runtime")
             }
         }
     }
-    tasks.register("pack${target}Grpc", Exec) {
+    tasks.register("pack${target}${suffix}", Exec) {
         group = 'vmf'
-        description = "Pack the optional ${target} gRPC adapter alongside its runtime for local use."
+        description = "Pack the optional ${target} ${library} library for local use."
         dependsOn stage
         workingDir staged
+        doFirst { output.mkdirs() }
         if (node) {
             commandLine npmCommand, 'pack', '--ignore-scripts', '--pack-destination', output.absolutePath
         } else {
@@ -183,8 +185,12 @@ tasks.register('packTypeScriptRuntime', Exec) {
             if (gradle.startParameter.offline) args '--no-index'
         }
         inputs.files stage
-        outputs.file new File(output, node ? "mihosoft-vmf-grpc-${packed}.tgz" : "mihosoft_vmf_grpc-${packed}-py3-none-any.whl")
+        outputs.file new File(output, node ? "mihosoft-vmf-${library}-${packed}.tgz" : "mihosoft_vmf_${library}-${packed}-py3-none-any.whl")
     }
+}
+['TypeScript', 'Python'].each { target ->
+    optionalPackage(target, 'grpc')
+    optionalPackage(target, 'sync')
 }
 
 tasks.register('packPythonRuntime', Exec) {

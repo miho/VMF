@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "noEmitOnError": true,
+    "rootDir": "../build/ts",
+    "outDir": "../build/js"
+  },
+  "include": ["../build/ts/**/*.ts"]
+}

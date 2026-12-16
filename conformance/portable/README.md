@@ -6,7 +6,8 @@ One set of scenario files, one small runner per target language. The rules are i
 ```
 conformance/portable/
   CONTRACT.md                 the rules (T, C, R, Q core; V, E, H, F, N, J, L, K, X, B, G optional portable modules;
-                              U, I, M, Y, D extended modules, which paired Java and C# tests check instead of scenarios)
+                              P, A, S extended modules checked across all four targets;
+                              U, I, W, M, Y, D extended modules checked by paired Java and C# tests)
   models/                     model declarations, one small package per topic (eu.mihosoft.vmf.portable.<model>);
                               Java host code (enums, value types, delegation classes) next to the vmfmodel package
   scenarios/*.json            the scenarios, each citing the rules it checks and, where one exists, the Java test it came from
@@ -191,16 +192,18 @@ installed codecs, and takes replacement behaviors from its `replacements`.
 
 | Target | Models generated | Scenarios passed | Known failures |
 |---|---|---|---|
-| Java | 25 of 25 | 286 of 286 (2 identity-equality scenarios excluded) | none |
-| C# | 25 of 25 | 286 of 286 (2 identity-equality scenarios excluded) | none |
-| TypeScript | 25 of 25 | 284 of 284 (4 equality-mode scenarios excluded) | none |
-| Python | 25 of 25 | 286 of 286 (2 identity-equality scenarios excluded) | none |
+| Java | 25 of 25 | 287 of 287 (2 identity-equality scenarios excluded) | none |
+| C# | 25 of 25 | 287 of 287 (2 identity-equality scenarios excluded) | none |
+| TypeScript | 25 of 25 | 285 of 285 (4 equality-mode scenarios excluded) | none |
+| Python | 25 of 25 | 287 of 287 (2 identity-equality scenarios excluded) | none |
 
-Each reader also runs 132 scenarios from its three peers. Across the 12 directed pairs,
-that gives 468 cross-language JSON reads and 144 cross-language Protobuf reads.
+Each reader also runs 135 scenarios from its three peers. Across the 12 directed pairs,
+that gives 468 cross-language JSON reads and 156 cross-language Protobuf reads.
 
 Every one of the 91 portable rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all
-applicable targets. Paired Java and C# tests check the extended modules (`edits`, `reference-usages`, `typed-properties`, `incremental-queries`, `sync`, `xml`, `yaml`, `journal`).
+applicable targets. All four targets also check `typed-properties` and `sync` with
+`:vmf:verifyPortableContract :vmf:verifySync`. Paired Java and C# tests check the other extended
+modules (`edits`, `reference-usages`, `incremental-queries`, `xml`, `yaml`, `journal`).
 The contract lists the tests for each rule (`./gradlew :vmf:verifyCSharpConformance`).
 
 The first runs found three bugs that are fixed now: clearing a many-to-one reference notified the owner twice

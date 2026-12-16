@@ -49,6 +49,10 @@ interface RecursiveNode {
 
 interface DetailedNode extends RecursiveNode {}
 
+interface RankedBase { int getRank(); }
+interface RankedMiddle extends RankedBase { @Override int getRank(); }
+interface RankedLeaf extends RankedMiddle {}
+
 interface BoxWithSlots {
     @Contains(opposite = "box")
     Slot getOptional();
@@ -118,6 +122,16 @@ interface PortLink {
 }
 
 public class GraphCapabilitiesTest {
+    @Test
+    public void inheritsClosestRedeclarationOfAnEqualSignature() {
+        var projected = model(RankedBase.class, RankedMiddle.class, RankedLeaf.class);
+        var middle = property(projected, "RankedMiddle", "rank");
+        var leaf = property(projected, "RankedLeaf", "rank");
+        assertNotEquals(property(projected, "RankedBase", "rank").getDeclarationId(), middle.getDeclarationId());
+        assertEquals(middle.getDeclarationId(), leaf.getDeclarationId());
+        assertEquals("RankedMiddle", leaf.getDeclaringType());
+    }
+
     @Test
     public void csharpProjectsAbstractRelationshipGettersWithoutIndependentStorage() {
         ResolvedModel projected = model(ConnectorName.class, AbstractPort.class, ConnectedPort.class,

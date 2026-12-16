@@ -1,4 +1,4 @@
-# Typed properties in Java and C#
+# Typed properties in Java, C#, TypeScript and Python
 
 The 0.5.1 snapshot generates a property descriptor for each effective model property.
 Use one descriptor to read a value, write it where allowed, observe changes and inspect
@@ -38,6 +38,50 @@ level.Set(gauge, level.Get(gauge) + 1.0);
 Each example prints the transition from zero to one. The native setter, a typed write
 and a dynamic write use the same event stream. Normal rules for rejected edits,
 inverse links, undo and journal recording apply. A subscription does not start recording.
+
+### TypeScript
+
+```ts
+import { Gauge, GaugeProperties } from "./probe/plant/model.g.js";
+
+const gauge = new Gauge();
+const level = GaugeProperties.levelMm;
+const stop = level.subscribe(gauge, e => console.log(e.oldValue, e.newValue));
+try {
+    level.set(gauge, level.get(gauge) + 1);
+} finally {
+    stop();
+}
+```
+
+### Python
+
+```python
+from probe.plant.model import Gauge, GaugeProperties
+
+gauge = Gauge()
+level = GaugeProperties.level_mm
+stop = level.subscribe(gauge, lambda e: print(e.old_value, e.new_value))
+try:
+    level.set(gauge, level.get(gauge) + 1)
+finally:
+    stop()
+```
+
+These languages export descriptor groups alongside the model classes. If another
+declaration occupies the group name, the generator appends underscores. Use
+`ReadOnlyGaugeProperties` for live projections. Select an existing event with
+`level.select(change)` or subscribe to compatible owners under a root with
+`level.subscribeRecursive(panel, listener)` or `level.subscribe_recursive(panel, listener)`.
+Both calls return a function that disconnects the subscription. Collection events
+retain `values`, `replaced`, `indices` and `keys` from the native observer.
+
+`level.declarationId` and `level.declaration_id` preserve the qualified logical name
+even when the member has a different spelling. `level.bind(gauge)` returns the
+effective reflection property. For an open generic group, use
+`SeriesProperties<string>().latest` or `SeriesProperties[str]().latest`.
+TypeScript and Python erase type arguments at runtime. Use a closed generated
+owner such as `LabelsProperties.latest` to filter a tree with mixed specializations.
 
 ## Select changes across a tree
 
@@ -135,6 +179,19 @@ For recursive observation of a read-only tree, use its read-only descriptor.
   keyword gains an underscore prefix. The logical name stays unchanged.
 
 ## Verification and cost
+
+Run `./gradlew :vmf:verifyTypeScriptProperties :vmf:verifyPythonProperties :vmf:verifySync`
+for inheritance, generics, projected events and the workflow example. The TypeScript
+compiler also checks negative call sites. The Python examples contain corresponding
+[static checks](../conformance/sync/properties.py). With mypy installed, run the following
+from the repository root after generation. On Windows, separate entries in
+`MYPYPATH` with a semicolon.
+
+```sh
+export MYPYPATH=python-runtime/src:python-sync/src:examples/sync/python:examples/sync/build/generated/python/workflow:examples/sync/build/generated/python/diagram:conformance/portable/build/generated/python
+python -m mypy --explicit-package-bases --follow-imports=silent --warn-unused-ignores \
+  conformance/portable/python/properties.py conformance/sync/properties.py
+```
 
 Run `./gradlew :vmf:verifyPropertyDescriptors` from the repository root with the Java
 toolchains and .NET 10 SDK. The [Java](../conformance/descriptors/PanelAccess.java)

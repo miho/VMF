@@ -107,11 +107,15 @@ public final class Implementation {
     }
 
     private void collectAndSetProperties() {
-        List<Prop> implProperties = new ArrayList<>();
-        implProperties.addAll(computeImplementedProperties(type, type));
-
-        // distinct properties ( done via Object.equals() )
-        implProperties = implProperties.stream().distinct().collect(Collectors.toList());
+        // Ancestors are visited first to preserve the original property position. For equal
+        // signatures, keep the most specific declaration (including its defaults and metadata).
+        // Unrelated parents with the same signature still follow declared supertype order.
+        Map<Prop, Prop> inherited = new LinkedHashMap<>();
+        for (Prop prop : computeImplementedProperties(type, type)) {
+            inherited.merge(prop, prop, (first, next) ->
+                    next.getParent().extendsType(first.getParent()) ? next : first);
+        }
+        List<Prop> implProperties = new ArrayList<>(inherited.values());
 
         if (type.isCustomPropertyOrderPresent()) {
 

@@ -8,23 +8,29 @@ receives any changes.
 This example uses the optional **0.5.1-SNAPSHOT** synchronization libraries. The
 [workflow](src/main/vmf/probe/workflow/vmfmodel/Workflow.java) and
 [diagram](src/main/vmf/probe/diagram/vmfmodel/Diagram.java) are independent VMF models.
-The [Java](java/WorkflowDemo.java) and [C#](csharp/WorkflowDemo.cs) applications
+The [Java](java/WorkflowDemo.java), [C#](csharp/WorkflowDemo.cs), [TypeScript](typescript/workflow-demo.ts)
+and [Python](python/workflow_demo.py) applications
 supply the mapping. Each model can be edited, saved and loaded on its own.
 
 ## Run the editors
 
 From the repository root, use `gradlew.bat` on Windows or `./gradlew` on Linux.
-The Java consumer targets Java 11. The C# consumer uses .NET 10.
+The Java consumer targets Java 11. The C# consumer uses .NET 10. The other
+checks use Node 24 with npm and Python 3.12 with pip.
 
 ```sh
 ./gradlew :vmf:runJavaSyncDemo
 ./gradlew :vmf:runCSharpSyncDemo
+./gradlew :vmf:runTypeScriptSyncDemo
+./gradlew :vmf:runPythonSyncDemo
 ./gradlew :vmf:verifySync
 ```
 
-Both console programs export three vertices and one arrow. They also open a second
+The Java and C# programs export three vertices and one arrow. They also open a second
 diagram with a selected vertex at (125, 64), apply edits from each side, reconnect an
-arrow and retry after a conflict. The selection and coordinates survive.
+arrow and retry after a conflict. The TypeScript and Python programs rename a
+step from the diagram. All four run the same [editor scenarios](../../conformance/sync/scenarios.json)
+in `verifySync`, including conflict repair, identity reuse and preserved layout.
 
 ## What agrees
 
@@ -85,6 +91,34 @@ var result = session.Flush();
 foreach (var issue in result.Issues) Console.WriteLine($"{issue.Code} {issue.Key}");
 ```
 
+### TypeScript
+
+```ts
+const rules = mapping(workflow, diagram);
+const initial = rules.reconcile("left-to-right", "reject");
+if (!initial.ok) throw new Error(initial.issues[0].code);
+const session = rules.open("both", "reject");
+try {
+    workflow.steps.at(0).title = "Prepare";
+    for (const issue of session.flush().issues) console.log(issue.code, issue.key);
+} finally {
+    session.close();
+}
+```
+
+### Python
+
+```python
+rules = mapping(workflow, diagram)
+initial = rules.reconcile("left-to-right", "reject")
+if not initial.ok:
+    raise ValueError(initial.issues)
+with rules.open("both", "reject") as session:
+    workflow.steps[0].title = "Prepare"
+    for issue in session.flush().issues:
+        print(issue.code, issue.key)
+```
+
 ## Editing and recovery
 
 - Choose the initial reconciliation direction and the session direction independently.
@@ -133,9 +167,14 @@ mapping operations, while a native setter may emit extra VMF events.
 ```sh
 ./gradlew :vmf-runtime:publishToMavenLocal :vmf-sync:publishToMavenLocal
 ./gradlew :vmf:packCSharpRuntime :vmf:packCSharpSync
+./gradlew :vmf:packTypeScriptSync :vmf:packPythonSync :vmf:verifyPackedSync
 ```
 
 For Java, add `eu.mihosoft.vmf:vmf-sync:0.5.1-SNAPSHOT` from Maven local.
 For .NET, restore `Mihosoft.Vmf.Sync` from `core/build/sync-packages` and
 the matching runtime from `core/build/target-runtimes`. Generate the models
-with the same snapshot. Each optional library depends only on its target's VMF runtime.
+with the same snapshot. Install [`@mihosoft/vmf-sync`](../../typescript-sync/README.md)
+or [`mihosoft-vmf-sync`](../../python-sync/README.md) from `core/build/sync-packages`
+with its matching runtime from `core/build/target-runtimes`. The `verifyPackedSync`
+task installs both pairs into a temporary consumer directory and runs the editors.
+Each optional library depends only on its target's VMF runtime.

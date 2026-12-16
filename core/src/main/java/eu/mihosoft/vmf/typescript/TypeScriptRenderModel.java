@@ -125,7 +125,7 @@ final class TypeScriptRenderModel {
         types = ordered.stream().map(this::prepareType).collect(Collectors.toUnmodifiableList());
         readOnlyTypes = ordered.stream().filter(type -> !type.isImmutable()).map(this::prepareReadOnly)
                 .collect(Collectors.toUnmodifiableList());
-        modelTypes = ordered.stream().map(this::modelTypeDeclaration).collect(Collectors.toUnmodifiableList());
+        modelTypes = ordered.stream().map(this::modelMetadata).collect(Collectors.toUnmodifiableList());
         snapshots = new TypeScriptSnapshotRenderModel(this, ordered, model.polymorphicWireTypeNames());
         behaviorDeclarations = behaviors.getDeclarations(ordered);
         behaviorInterfaces = behaviors.getInterfaces();
@@ -759,6 +759,43 @@ final class TypeScriptRenderModel {
                 "declaration", "export interface " + apply(READ_ONLY_PREFIX + name, declarations)
                         + (parents.isEmpty() ? "" : " extends " + String.join(", ", parents)),
                 "members", List.copyOf(members));
+    }
+
+    private String modelMetadata(Type type) {
+        String metadata = modelTypeDeclaration(type);
+        if (type.getEffectiveProperties().isEmpty()) return metadata;
+        preparing = type;
+        String properties = metadata + "\n\n" + descriptors(type, false);
+        return type.isImmutable() ? properties : properties + "\n\n" + descriptors(type, true);
+    }
+
+    private String descriptors(Type type, boolean view) {
+        String name = typeNames.get(type.getName());
+        String ownerName = view ? READ_ONLY_PREFIX + name : name;
+        String group = ownerName + "Properties";
+        while (!emittedNames.add(group)) group += "_";
+        var params = new ArrayList<String>();
+        var declarations = new ArrayList<String>();
+        for (var parameter : type.getTypeParameters()) {
+            String id = typeIdentifier(parameter.getName(), type.getQualifiedName());
+            params.add(id);
+            declarations.add(parameterDeclaration(id, parameter));
+        }
+        String owner = apply(ownerName, params);
+        String factory = params.isEmpty() ? "" : apply("", declarations) + "() => ";
+        var result = new StringBuilder("export const " + group + " = " + factory + "Object.freeze({");
+        for (Property prop : type.getEffectiveProperties()) {
+            String member = propertyName(type, prop);
+            String descriptor = !view && !type.isImmutable() && !type.isGetterOnlyTrait()
+                    && !prop.isGetterOnly() && !prop.isCollection() ? "WritableProperty" : "PropertyDescriptor";
+            result.append("\n    [").append(quoted(member)).append("]: new vmf.").append(descriptor)
+                    .append("<").append(owner).append(", ").append(owner).append("[").append(quoted(member))
+                    .append("]>(").append(name).append(", ").append(quoted(prop.getDeclarationId())).append(", ")
+                    .append(quoted(prop.getName())).append(", ").append(quoted(member))
+                    .append(", ").append(quoted(prop.getKind().name().toLowerCase(java.util.Locale.ROOT)))
+                    .append(view ? ", true)," : "),");
+        }
+        return result.append("\n});").toString();
     }
 
     /** Registers the reflection data of a type: name, annotations and properties in VMF property order. */

@@ -24,6 +24,7 @@ from .collections import ScalarList, ScalarMap, ScalarSet
 from .content import content_equals, content_hash_code, deep_copy, model_equals, model_hash_code
 from .json_values import ExternalCodec, JsonLike
 from .model_types import declare_supertypes, is_instance, is_subtype
+from .properties import PropertyDescriptor, WritableProperty
 from .reflection import (
     AnnotationPairs,
     ModelAnnotation,
@@ -138,6 +139,8 @@ __all__ = [
     "ModelEdit",
     "ModelGraphCursor",
     "ModelProperty",
+    "PropertyDescriptor",
+    "WritableProperty",
     "ModelTraversalStrategy",
     "ModelType",
     "ModelBuilder",

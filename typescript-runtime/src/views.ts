@@ -445,7 +445,7 @@ function project(value: unknown): unknown {
     return findModelType(value) === undefined ? value : readOnly(value);
 }
 
-function projectChange(change: ModelChange): ModelChange {
+export function projectChange(change: ModelChange): ModelChange {
     const projected: {
         source: object; property: string; kind: ModelChange["kind"]; oldValue?: unknown; newValue?: unknown;
         values?: readonly unknown[]; replaced?: readonly unknown[]; indices?: readonly number[];

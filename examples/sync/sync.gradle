@@ -15,9 +15,11 @@ def generate = { String language ->
 }
 def generateJava = generate('java')
 def generateCSharp = generate('csharp')
+def generatePython = generate('python')
+def generateTypeScript = generate('typescript')
 
 tasks.register('generateSyncModels') {
-    dependsOn generateJava, generateCSharp
+    dependsOn generateJava, generateCSharp, generatePython, generateTypeScript
 }
 
 def library = evaluationDependsOn(':vmf-sync')
@@ -75,9 +77,76 @@ def dotNetChecks = tasks.register('runCSharpSyncScenarios', Exec) {
     commandLine 'dotnet', 'run', '--configuration', 'Release', '--project', 'SyncScenarios.csproj', '--', fixtures
 }
 
+def pythonPaths = [rootProject.file('python-runtime/src'), rootProject.file('python-sync/src'),
+                   generated.dir('python/workflow').asFile, generated.dir('python/diagram').asFile,
+                   example.dir('python').asFile]
+def runPython = { String taskName, script, Object... scriptArgs ->
+    tasks.register(taskName, Exec) {
+        dependsOn generatePython
+        environment 'PYTHONPATH', pythonPaths.join(File.pathSeparator)
+        environment 'PYTHONDONTWRITEBYTECODE', '1'
+        commandLine resolvePythonExecutable(), script.asFile.absolutePath, *scriptArgs
+    }
+}
+def demoPython = runPython('runPythonSyncDemo', example.file('python/workflow_demo.py'))
+def pythonChecks = runPython('runPythonSyncScenarios', tests.file('sync_scenarios.py'), fixtures)
+
+// Compile the optional library separately. The demo consumes its public declarations and a single runtime.
+def tsc = rootProject.file('conformance/portable/typescript/node_modules/typescript/bin/tsc')
+def compileSync = tasks.register('buildTypeScriptSync', Exec) {
+    dependsOn 'installPortableTypeScript', 'buildWorkshopTypeScriptRuntime'
+    workingDir rootProject.file('typescript-sync')
+    commandLine 'node', tsc, '-p', 'tsconfig.json'
+}
+def stageModules = tasks.register('stageTypeScriptSyncModules', Sync) {
+    dependsOn compileSync
+    into example.dir('build/node_modules/@mihosoft')
+    ['runtime', 'sync'].each { name ->
+        from(rootProject.file("typescript-$name")) {
+            include 'dist/**', 'package.json'
+            into "vmf-$name"
+        }
+    }
+}
+def stageDemo = tasks.register('stageTypeScriptSyncDemo', Sync) {
+    dependsOn generateTypeScript
+    into example.dir('build/ts')
+    from generated.dir('typescript')
+    from(example.dir('typescript')) { include '*.ts' }
+    from(tests) { include 'properties.ts' }
+}
+def compileDemoTs = tasks.register('compileTypeScriptSyncDemo', Exec) {
+    dependsOn stageModules, stageDemo
+    workingDir example.asFile
+    commandLine 'node', tsc, '-p', 'typescript/tsconfig.json'
+}
+def demoTs = tasks.register('runTypeScriptSyncDemo', Exec) {
+    dependsOn compileDemoTs
+    workingDir example.asFile
+    commandLine 'node', 'build/js/demo.js'
+}
+def tsChecks = tasks.register('runTypeScriptSyncScenarios', Exec) {
+    dependsOn compileDemoTs
+    workingDir tests.asFile
+    commandLine 'node', 'sync-scenarios.mjs', fixtures
+}
+
+tasks.register('verifyPackedSync', Exec) {
+    group = 'verification'
+    description = 'Install local npm and Python sync packages with their matching runtime and run the editors.'
+    def packs = ['TypeScriptRuntime', 'TypeScriptSync', 'PythonRuntime', 'PythonSync'].collect {
+        tasks.named("pack${it}")
+    }
+    dependsOn packs, generateTypeScript, generatePython, 'installPortableTypeScript'
+    doFirst {
+        def artifacts = packs.collect { it.get().outputs.files.singleFile.absolutePath }
+        commandLine resolvePythonExecutable(), tests.file('packed.py').asFile.absolutePath, *artifacts
+    }
+}
+
 def verify = tasks.register('verifySync') {
     group = 'verification'
-    description = 'Checks Java and C# workflow and diagram synchronization against the same scenarios.'
-    dependsOn demo, demoDotNet, javaChecks, dotNetChecks
+    description = 'Checks Java, C#, TypeScript and Python workflow and diagram synchronization against the same scenarios.'
+    dependsOn demo, demoDotNet, demoPython, demoTs, javaChecks, dotNetChecks, pythonChecks, tsChecks
 }
 tasks.named('verifyCSharpConformance') { dependsOn verify }
