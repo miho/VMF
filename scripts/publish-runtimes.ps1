@@ -87,6 +87,8 @@ try {
     Write-Host '==> staging and testing the six packages'
     if ($Mode -in 'dry-run', 'nuget', 'all') {
         $gradleArgs.Add(':vmf:verifyPackedCSharpRuntime')
+        $gradleArgs.Add(':vmf:verifyCSharpAot')
+        $gradleArgs.Add(':vmf:verifyGrpcAot')
     }
     & .\gradlew.bat --no-daemon :vmf:verifyPackedGrpc @gradleArgs
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

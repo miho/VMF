@@ -1,0 +1,11 @@
+{
+  "reflection": [
+    {"type": "eu.mihosoft.vmf.portable.delegation.AlternativeCounter",
+     "methods": [{"name": "<init>", "parameterTypes": []}]},
+    {"type": "eu.mihosoft.vmf.portable.externals.Distance",
+     "methods": [{"name": "<init>", "parameterTypes": ["double"]}, {"name": "getMeters", "parameterTypes": []}]},
+    {"type": "eu.mihosoft.vmf.portable.externals.Distance[]"},
+    {"type": "eu.mihosoft.vmf.portable.externals.Level"},
+    {"type": "eu.mihosoft.vmf.portable.externals.Level[]"}
+  ]
+}

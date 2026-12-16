@@ -3,6 +3,8 @@
 How the rules of the [portable contract](../../conformance/portable/CONTRACT.md) appear in the generated C#
 API. Rule ids (T1, C2, ...) refer to the contract.
 
+Generated models must also pass the [.NET NativeAOT and trimming checks](../../conformance/aot/README.md).
+
 Claimed modules: core, views, events, history, reflection, equality-modes, json, validation, collections,
 externals, behavior, traversal.
 

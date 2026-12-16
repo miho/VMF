@@ -67,6 +67,7 @@ public class TestVMFMojo {
 		mojo.setProject(new MavenProject());
 		mojo.execute();
 		List<String> compileSourceRoots = mojo.getProject().getCompileSourceRoots();
+		checkNativeImageMetadata(mojo.getProject().getResources(), targetDirectory);
 		assertEquals("Unexpected number of source roots encountered", 1, compileSourceRoots.size());
 		assertEquals("Wrong source directory found", compileSourceRoots.get(0), targetDirectory.getAbsolutePath());
 	}
@@ -86,8 +87,17 @@ public class TestVMFMojo {
 		mojo.setProject(new MavenProject());
 		mojo.execute();
 		List<String> compileSourceRoots = mojo.getProject().getTestCompileSourceRoots();
+		checkNativeImageMetadata(mojo.getProject().getTestResources(), targetDirectory);
 		assertEquals("Unexpected number of source roots encountered", 1, compileSourceRoots.size());
 		assertEquals("Wrong source directory found", compileSourceRoots.get(0), targetDirectory.getAbsolutePath());
+	}
+
+	private void checkNativeImageMetadata(List<org.apache.maven.model.Resource> resources, File directory) {
+		assertEquals(1, resources.size());
+		assertEquals(directory.getAbsolutePath(), resources.get(0).getDirectory());
+		assertEquals(Collections.singletonList("META-INF/native-image/eu.mihosoft.vmf/*/reachability-metadata.json"),
+				resources.get(0).getIncludes());
+		assertTrue(new File(directory, "META-INF/native-image/eu.mihosoft.vmf/eu.mihosoft/reachability-metadata.json").isFile());
 	}
 
 	@Test

@@ -9,6 +9,13 @@ gets there. Naming, API shape, exception types, and platform hooks stay with eac
 the scenarios in [`scenarios/`](scenarios) cite the ids they check, and every target, Java included, runs the same
 scenarios ([README](README.md)).
 
+## Native compilation
+
+Generated Java models and their runtime must work in GraalVM Native Image. Generated C# models and
+their runtime must work with .NET NativeAOT and trimming. The same model rules apply to native executables.
+Changes to either target must preserve [AOT compatibility](../aot/README.md) and pass `:vmf:verifyAot`.
+Model generation itself runs on a build JDK.
+
 ## Portable and extended modules
 
 The contract has two tiers.

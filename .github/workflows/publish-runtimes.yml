@@ -129,11 +129,11 @@ jobs:
       - name: Inspect packed artifacts
         run: ls -lh core/build/staged-runtimes/*/
 
-      - name: Replay generated Java and C# journals using the packed NuGet artifact
+      - name: Check .NET NativeAOT and replay journals using the packed NuGet artifact
         if: inputs.target == 'nuget' || inputs.target == 'all'
         env:
           GRADLE_ARG: ${{ steps.meta.outputs.gradle_arg }}
-        run: ./gradlew --no-daemon --console=plain :vmf:verifyPackedCSharpRuntime $GRADLE_ARG
+        run: ./gradlew --no-daemon --console=plain :vmf:verifyPackedCSharpRuntime :vmf:verifyCSharpAot :vmf:verifyGrpcAot $GRADLE_ARG
 
       - name: Upload packed artifacts for inspection
         if: inputs.dry_run

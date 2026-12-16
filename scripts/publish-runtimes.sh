@@ -128,7 +128,7 @@ GRPC_WHL="$OUT_DIR/pypi/mihosoft_vmf_grpc-$PEP440_VERSION-py3-none-any.whl"
 echo "==> staging and testing the six packages"
 NUGET_CHECK=""
 case "$MODE" in
-  dry-run|nuget|all) NUGET_CHECK=":vmf:verifyPackedCSharpRuntime" ;;
+  dry-run|nuget|all) NUGET_CHECK=":vmf:verifyPackedCSharpRuntime :vmf:verifyCSharpAot :vmf:verifyGrpcAot" ;;
 esac
 sh ./gradlew --no-daemon :vmf:verifyPackedGrpc $NUGET_CHECK $GRADLE_VERSION_ARG
 

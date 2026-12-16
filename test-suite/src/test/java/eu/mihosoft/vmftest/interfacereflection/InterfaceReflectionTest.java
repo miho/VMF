@@ -43,6 +43,18 @@ import static org.junit.Assert.*;
 public class InterfaceReflectionTest {
 
     @Test
+    public void packagesNativeImageMetadataAlongsideTheGeneratedModel() throws Exception {
+        String path = "/META-INF/native-image/eu.mihosoft.vmf/" + Named.class.getPackageName()
+                + "/reachability-metadata.json";
+        try (var input = Named.class.getResourceAsStream(path)) {
+            assertNotNull(path, input);
+            String metadata = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(metadata.contains(Named.class.getName() + "$Builder$__VMF_Named_Metadata"));
+            assertTrue(metadata.contains(RobotArm.class.getPackageName() + ".impl.RobotArmImpl$BuilderImpl"));
+        }
+    }
+
+    @Test
     public void discoveredInterfaceExposesOnlyItsOwnContract() {
         var arm = RobotArm.newInstance();
         var model = arm.vmf().reflect();

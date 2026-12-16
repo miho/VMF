@@ -122,3 +122,15 @@ jobs:
         run: |
           python -m pip install jsonschema==4.26.0
           python conformance/schema/verify.py conformance/build/interchange/schema
+
+      - name: Install GraalVM for Native Image
+        if: matrix.jdk == 17 && runner.os == 'Linux'
+        uses: graalvm/setup-graalvm@v1
+        with:
+          distribution: graalvm-community
+          java-version: '25'
+          set-java-home: 'false'
+
+      - name: Require GraalVM Native Image and .NET NativeAOT compatibility
+        if: matrix.jdk == 17 && runner.os == 'Linux'
+        run: ./gradlew --console=plain :vmf:verifyAot

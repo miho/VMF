@@ -76,6 +76,10 @@ try {
         }
     }
 
+    # Finish the native checks before any publication task can upload an artifact.
+    & .\gradlew.bat --no-daemon :vmf:verifyJavaAot
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
     # Resolve each standalone build against the matching local artifacts from this checkout.
     foreach ($module in @('.', 'jackson', 'protobuf', 'grpc')) {
         $localTasks = @()

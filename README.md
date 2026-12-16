@@ -20,6 +20,7 @@ It generates/supports:
 - default values
 - containment
 - builder API
+- [GraalVM Native Image and .NET NativeAOT](conformance/aot/README.md) for generated Java and C# models
 - [creating models](docs/reflective-construction.md) and [calling delegated methods](docs/reflective-methods.md) through reflection in Java, C#, TypeScript and Python
 - equals() and hashCode()
 - deep and shallow cloning

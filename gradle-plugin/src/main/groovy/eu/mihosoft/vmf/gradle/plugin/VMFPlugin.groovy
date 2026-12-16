@@ -350,6 +350,12 @@ class VMFPlugin implements Plugin<Project> {
                         project.tasks.named(sourceSet.getCompileJavaTaskName()).configure { compileJava ->
                             compileJava.dependsOn(vmfTaskProvider)
                         }
+                        project.tasks.named(sourceSet.getProcessResourcesTaskName()).configure { resources ->
+                            resources.dependsOn(vmfTaskProvider)
+                            resources.from(outputDirectory) {
+                                include 'META-INF/native-image/eu.mihosoft.vmf/*/reachability-metadata.json'
+                            }
+                        }
 
                         final String cleanTaskName = sourceSet.getTaskName("vmfClean", "");
 

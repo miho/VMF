@@ -34,6 +34,9 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "WARNING: tracked files have uncommitted changes, the artifacts will not match commit $REV"
 fi
 
+# Finish the native checks before any publication task can upload an artifact.
+sh ./gradlew --no-daemon :vmf:verifyJavaAot
+
 # Resolve Jackson's plugin, the codec's runtime and the adapter's codec from this build.
 publish_module() {
   if [ "${MODE}" = dry-run ]; then

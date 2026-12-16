@@ -1,0 +1,97 @@
+import java.nio.file.Files
+
+// Compile consumers of the generated models. The generator and its compiler stay on the build JVM.
+def portable = rootProject.file('conformance/portable')
+def checks = rootProject.file('conformance/aot')
+def output = layout.buildDirectory.dir('aot').get().asFile
+def windows = File.separator == '\\'
+def suffix = windows ? '.exe' : ''
+def portableJava = tasks.named('compilePortableJava', JavaCompile)
+def compileChecks = tasks.register('compileJavaAotChecks', JavaCompile) {
+    source new File(checks, 'java')
+    destinationDirectory = layout.buildDirectory.dir('aot/classes')
+    classpath = files(portableJava.flatMap { it.destinationDirectory }) + portableJava.get().classpath
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
+    options.release = 11
+    options.encoding = 'UTF-8'
+}
+
+def modelJar = tasks.register('javaAotModelJar', Jar) {
+    dependsOn 'generatePortableJava'
+    destinationDirectory = layout.buildDirectory.dir('aot')
+    archiveFileName = 'models.jar'
+    from portableJava.flatMap { it.destinationDirectory }
+    from compileChecks.flatMap { it.destinationDirectory }
+    from(new File(portable, 'build/generated/java')) { include 'META-INF/native-image/**' }
+    from(new File(checks, 'host')) { into 'META-INF/native-image/eu.mihosoft.vmf/aot-checks' }
+}
+
+def javaBinary = new File(output, 'vmf-java' + suffix)
+def modelClasspath = files(modelJar.flatMap { it.archiveFile }, rootProject.file('jackson/src/main/resources'),
+        portableJava.map { it.classpath })
+def scenarios = [new File(portable, 'scenarios'), new File(portable, 'build/generated/java-unsupported.txt'),
+        new File(portable, 'expected-failures/java.txt')]
+def referenceReport = new File(output, 'jvm-results.json')
+def nativeReport = new File(output, 'java-results.json')
+def reference = tasks.register('runJavaAotReference', JavaExec) {
+    classpath = modelClasspath
+    mainClass = 'eu.mihosoft.vmf.portable.PortableRunner'
+    args scenarios + [referenceReport]
+}
+def publishJava = tasks.register('publishJavaAot', Exec) {
+    dependsOn modelJar
+    def nativeImage = 'native-image' + (windows ? '.cmd' : '')
+    def home = providers.environmentVariable('GRAALVM_HOME')
+    doFirst {
+        def launcher = home.present ? new File(home.get(), 'bin/' + nativeImage) : nativeImage
+        commandLine launcher, '--no-fallback', '--exact-reachability-metadata', '-Ob',
+                '-cp', modelClasspath.asPath, '-o', new File(output, 'vmf-java'), 'eu.mihosoft.vmf.aot.AotChecks'
+    }
+}
+
+def netDirectory = new File(output, 'dotnet')
+def netBinary = new File(netDirectory, 'AotChecks' + suffix)
+def publishNet = tasks.register('publishCSharpAot', Exec) {
+    dependsOn 'generatePortableCsharp'
+    workingDir checks
+    commandLine 'dotnet', 'publish', 'csharp/AotChecks.csproj', '-c', 'Release', '--nologo', '-o', netDirectory,
+            '--artifacts-path', new File(output, 'artifacts'), '-p:NuGetLockFilePath=obj/aot-checks.lock.json',
+            '-p:PublishAot=true', '-p:EnableAotAnalyzer=true', '-p:EnableTrimAnalyzer=true',
+            '-p:TrimmerSingleWarn=false', '-p:ILLinkTreatWarningsAsErrors=true',
+            '-p:IlcTreatWarningsAsErrors=true', '-p:TreatWarningsAsErrors=true'
+}
+
+def exchange = new File(output, 'exchange')
+def javaCommand = [javaBinary, '-XX:MissingRegistrationReportingMode=Exit', exchange]
+def netCommand = [netBinary, exchange]
+def verifyJava = tasks.register('verifyJavaAot', Exec) {
+    group = 'verification'
+    description = 'Run the Java portable contract and journal replay as a GraalVM native image.'
+    dependsOn publishJava, reference
+    commandLine javaCommand + scenarios + [nativeReport]
+    doLast {
+        if (Files.mismatch(referenceReport.toPath(), nativeReport.toPath()) != -1L) {
+            throw new GradleException("Native Image and JVM reports differ. Compare $referenceReport and $nativeReport.")
+        }
+    }
+}
+def verifyNet = tasks.register('verifyCSharpAot', Exec) {
+    group = 'verification'
+    description = 'Run generated C# models with .NET NativeAOT and trimming.'
+    dependsOn publishNet
+    commandLine netCommand
+}
+
+def javaReader = tasks.register('readCSharpAotDocuments', Exec) {
+    dependsOn verifyJava, verifyNet
+    commandLine javaCommand + ['csharp']
+}
+def netReader = tasks.register('readJavaAotDocuments', Exec) {
+    dependsOn verifyJava, verifyNet
+    commandLine netCommand + ['java']
+}
+tasks.register('verifyAot') {
+    group = 'verification'
+    description = 'Check both native runtimes, their exchange of snapshots and journals, and .NET NativeAOT gRPC.'
+    dependsOn javaReader, netReader, 'verifyGrpcAot'
+}

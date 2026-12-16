@@ -42,6 +42,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import org.apache.maven.artifact.DependencyResolutionRequiredException;
+import org.apache.maven.model.Resource;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
@@ -414,6 +415,13 @@ public abstract class AbstractVMFMojo extends AbstractMojo {
 	 * @param folder the generated folder path.
 	 */
 	protected abstract void addGeneratedFolderToProject(String folder);
+
+	protected static Resource nativeImageMetadata(String folder) {
+		Resource resource = new Resource();
+		resource.setDirectory(folder);
+		resource.addInclude("META-INF/native-image/eu.mihosoft.vmf/*/reachability-metadata.json");
+		return resource;
+	}
 
 	/**
 	 * Gets the Maven project.

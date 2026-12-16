@@ -1,0 +1,109 @@
+package eu.mihosoft.vmf.aot;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import eu.mihosoft.vmf.jackson.VMFJacksonModule;
+import eu.mihosoft.vmf.jackson.VMFJournalCodec;
+import eu.mihosoft.vmf.portable.PortableRunner;
+import eu.mihosoft.vmf.portable.documents.Catalog;
+import eu.mihosoft.vmf.portable.documents.Section;
+import eu.mihosoft.vmf.portable.documents.Tool;
+import eu.mihosoft.vmf.portable.stableid.Board;
+import eu.mihosoft.vmf.portable.stableid.Identified;
+import eu.mihosoft.vmf.portable.stableid.Slot;
+import eu.mihosoft.vmf.protobuf.VMFProtobuf;
+import eu.mihosoft.vmf.runtime.core.ModelRegistry;
+import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
+import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
+import eu.mihosoft.vmf.runtime.core.journal.JournalReplayer;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+
+/** Use the same native executable for the portable suite and for native-to-native interchange. */
+public final class AotChecks {
+    public static void main(String[] args) throws IOException {
+        if (!"runtime".equals(System.getProperty("org.graalvm.nativeimage.imagecode"))) {
+            throw new IllegalStateException("Run the GraalVM native executable.");
+        }
+        Path directory = Path.of(args[0]);
+        if (args.length == 2) {
+            readDocuments(directory, args[1]);
+            System.out.println("GraalVM read .NET JSON, Protobuf and journal.");
+            return;
+        }
+
+        Files.createDirectories(directory);
+        if (Identified.type().reflect().propertyByName("code").isEmpty()) {
+            throw new AssertionError("Missing interface-only metadata");
+        }
+        Tool tool = Tool.newBuilder().withName("gauge").withSize(17).build();
+        Catalog catalog = Catalog.newBuilder().withTitle("Workshop").withOptional(0).withSerial(9007199254740993L)
+                .withMain(Section.newBuilder().withItems(tool).build()).withFavorite(tool)
+                .withHighlights(tool, tool).build();
+        Files.writeString(directory.resolve("java.json"), mapper().writeValueAsString(catalog));
+        Files.write(directory.resolve("java.pb"), protobuf().write(catalog));
+        var journal = JournalRecorder.recordFrame(checkpoint(), binding(), "cp", 0, board -> {
+            board.setTitle("Updated");
+            board.getActiveSlot().setLabel("B");
+        });
+        Files.writeString(directory.resolve("java-journal.json"), VMFJournalCodec.write(journal));
+        readDocuments(directory, "java");
+        System.out.println("GraalVM verified generated snapshots and replay.");
+
+        // The runner returns its normal exit status, including unexpected passes and failures.
+        PortableRunner.main(Arrays.copyOfRange(args, 1, args.length));
+    }
+
+    private static void readDocuments(Path directory, String writer) throws IOException {
+        checkCatalog(mapper().readValue(Files.readString(directory.resolve(writer + ".json")), Catalog.class));
+        checkCatalog(protobuf().read(Catalog.class, Files.readAllBytes(directory.resolve(writer + ".pb"))));
+        Board initial = checkpoint();
+        Board replayed = JournalReplayer.replay(initial, binding(), "cp",
+                VMFJournalCodec.read(Files.readString(directory.resolve(writer + "-journal.json"))));
+        if (!"Initial".equals(initial.getTitle()) || !"A".equals(initial.getActiveSlot().getLabel())
+                || !"Updated".equals(replayed.getTitle()) || !"B".equals(replayed.getActiveSlot().getLabel())
+                || replayed.getSlots().size() != 1 || replayed.getSlots().get(0) != replayed.getActiveSlot()
+                || replayed.getActiveSlot().getBoard() != replayed) {
+            throw new AssertionError("Incorrect replay from " + writer);
+        }
+    }
+
+    private static void checkCatalog(Catalog value) {
+        var items = value.getMain().getItems();
+        var tool = (Tool) value.getFavorite();
+        if (items.size() != 1 || items.get(0) != tool || tool.getSize() != 17 || !"gauge".equals(tool.getName())
+                || value.getHighlights().size() != 2 || value.getHighlights().get(0) != tool
+                || value.getHighlights().get(1) != tool || value.getSerial() != 9007199254740993L
+                || !Integer.valueOf(0).equals(value.getOptional()) || !"Workshop".equals(value.getTitle())) {
+            throw new AssertionError("Incorrect snapshot values or reference identity");
+        }
+    }
+
+    private static ObjectMapper mapper() {
+        return new ObjectMapper().registerModule(VMFJacksonModule.newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL)
+                .withModelRegistry(registry()).withModelWireTypeAliases(Catalog.class).withReferences(true));
+    }
+
+    private static VMFProtobuf protobuf() {
+        return new VMFProtobuf(registry());
+    }
+
+    private static ModelRegistry registry() {
+        return new ModelRegistry(List.of(Catalog.type().reflect().allTypes()));
+    }
+
+    private static Board checkpoint() {
+        Board board = Board.newBuilder().withId("b").withPriority(5).withTitle("Initial").withTag("AA-17").build();
+        Slot slot = Slot.newBuilder().withCode("s").withLabel("A").build();
+        board.getSlots().add(slot);
+        board.setActiveSlot(slot);
+        return board;
+    }
+
+    private static JournalBinding binding() {
+        return JournalBinding.forModel("aot.board", 1, Board.class);
+    }
+}

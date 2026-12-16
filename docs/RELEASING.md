@@ -62,6 +62,10 @@ sh scripts/publish-runtimes.sh dry-run
 .\scripts\publish-runtimes.ps1 -Mode dry-run
 ```
 
+The Central scripts require `:vmf:verifyJavaAot` before staging. The NuGet scripts and
+workflow require `:vmf:verifyCSharpAot` and `:vmf:verifyGrpcAot` before upload.
+Install the [native toolchains](../conformance/aot/README.md) for the corresponding rehearsal.
+
 The Central rehearsal writes to each module's `build/artifacts` and uses
 `build/central-dry-run/maven` for dependencies between builds. The standalone
 builds share the same Maven Central destination and signing configuration.
@@ -234,7 +238,10 @@ The journal grammar remains a [feature preview](change-journal.md), including in
 5. For Protobuf and gRPC, run [native qualification](protobuf-and-grpc.md#verify-the-contract)
    with `./gradlew :vmf:verifyProtobufNative`. Check the two model revisions in both directions
    and the C++ client with the Java and NativeAOT .NET hosts.
-6. Test the packaged runtimes with newly generated models, including JSON documents containing
+6. Require [GraalVM Native Image and .NET NativeAOT compatibility](../conformance/aot/README.md).
+   Run `./gradlew :vmf:verifyAot` on the candidate. A native build failure, missing registration,
+   AOT or trimming warning, or failed native run blocks the release.
+7. Test the packaged runtimes with newly generated models, including JSON documents containing
    shared immutable values. Check the staged dependency metadata again after pinning VCollections.
 
 ### Publishing a release

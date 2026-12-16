@@ -27,11 +27,8 @@ public sealed class ModelMethod
         IsVarArgs = parameters.LastOrDefault()?.IsDefined(typeof(ParamArrayAttribute)) == true;
     }
 
-    internal const string ReflectionRequirement =
-        "Discovering model operations needs public and private methods on every generated base type.";
-
-    [RequiresUnreferencedCode(ReflectionRequirement)]
-    internal static IReadOnlyList<ModelMethod> Discover(Type owner)
+    internal static IReadOnlyList<ModelMethod> Discover(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.AllMethods)] Type owner)
     {
         // An immutable subtype can implement the same explicit interface slot again.
         // Walk from the concrete type up so the most specific implementation wins.

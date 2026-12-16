@@ -178,7 +178,14 @@ public class VMFJacksonModule extends SimpleModule {
         return this;
     }
 
-    VMFJacksonModule withModelRegistry(ModelRegistry registry) {
+    /**
+     * Resolves VMF type discriminators against the given model catalog after applying wire aliases.
+     * Use this for Native Image so an unknown discriminator is rejected without looking up a class
+     * by a name supplied in the document.
+     * @param registry all models accepted for polymorphic values
+     * @return this module
+     */
+    public VMFJacksonModule withModelRegistry(ModelRegistry registry) {
         this.modelRegistry = Objects.requireNonNull(registry, "registry");
         return this;
     }

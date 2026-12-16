@@ -24,6 +24,7 @@
 package eu.mihosoft.vmf.core;
 
 import eu.mihosoft.vmf.VMF;
+import eu.mihosoft.vmf.core.io.FileResourceSet;
 import eu.mihosoft.vmf.core.io.Resource;
 import eu.mihosoft.vmf.core.io.ResourceSet;
 import eu.mihosoft.ext.velocity.legacy.VelocityContext;
@@ -195,6 +196,11 @@ public class CodeGenerator {
         try (Resource res = set.open(TypeUtil.computeFileNameFromJavaFQN(packageName + "." + VMFEngineProperties.VMF_IMPL_PKG_EXT + ".VCloneableInternal"))) {
             Writer out = res.open();
             generateVMFCloneableInterface(out, packageName+ "." + VMFEngineProperties.VMF_IMPL_PKG_EXT);
+        }
+
+        // In-memory source compilers consume every entry as Java. Only file output is packaged.
+        if (set instanceof FileResourceSet) {
+            NativeImageMetadata.write(set, model, packageName + "." + modelSwitchName + "Model__VMF_API");
         }
     }
 

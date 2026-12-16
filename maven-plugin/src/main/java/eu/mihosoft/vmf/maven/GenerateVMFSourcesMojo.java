@@ -77,5 +77,6 @@ public class GenerateVMFSourcesMojo extends AbstractVMFMojo {
 	@Override
 	protected void addGeneratedFolderToProject(String folder) {
 		getProject().addCompileSourceRoot(folder);
+		getProject().addResource(nativeImageMetadata(folder));
 	}
 }

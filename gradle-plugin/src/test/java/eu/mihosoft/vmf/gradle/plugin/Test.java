@@ -101,6 +101,10 @@ public class Test {
         // compileJava depends on the generator, the generator on the model-definition compiler
         assertTrue(project.getTasks().getByName("compileJava").getTaskDependencies()
                 .getDependencies(null).stream().anyMatch(t -> t.getName().equals("vmfGenModelSources")));
+        assertTrue(project.getTasks().getByName("processResources").getTaskDependencies()
+                .getDependencies(null).stream().anyMatch(t -> t.getName().equals("vmfGenModelSources")));
+        assertTrue(project.getTasks().getByName("processTestResources").getTaskDependencies()
+                .getDependencies(null).stream().anyMatch(t -> t.getName().equals("vmfGenModelSourcesTest")));
         assertTrue(project.getTasks().getByName("vmfGenModelSources").getTaskDependencies()
                 .getDependencies(null).stream().anyMatch(t -> t.getName().equals("vmfCompileModelDefCode")));
     }

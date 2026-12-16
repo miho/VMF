@@ -757,8 +757,12 @@ public final class PortableRunner {
             return new ObjectMapper().writeValueAsString(source.get("json"));
         }
 
-        static ObjectMapper mapper(Class<?> modelType, boolean plain, boolean omitReferences) {
+        static ObjectMapper mapper(Class<?> modelType, boolean plain, boolean omitReferences)
+                throws ReflectiveOperationException {
             VMFJacksonModule module = VMFJacksonModule.newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL);
+            // Each scenario uses one generated catalog, including when a document names an unknown type.
+            var type = (eu.mihosoft.vmf.runtime.core.Type) modelType.getMethod("type").invoke(null);
+            module.withModelRegistry(new ModelRegistry(List.of(type.reflect().allTypes())));
             @SuppressWarnings("unchecked")
             Class<? extends VObject> vmfType = (Class<? extends VObject>) modelType;
             return new ObjectMapper().registerModule(plain

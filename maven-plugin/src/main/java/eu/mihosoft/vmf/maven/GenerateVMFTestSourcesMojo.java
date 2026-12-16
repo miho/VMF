@@ -80,6 +80,7 @@ public class GenerateVMFTestSourcesMojo extends AbstractVMFMojo {
 	@Override
 	protected void addGeneratedFolderToProject(String folder) {
 		getProject().addTestCompileSourceRoot(folder);
+		getProject().addTestResource(nativeImageMetadata(folder));
 	}
 
 	@Override
