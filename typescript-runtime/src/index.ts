@@ -5,6 +5,7 @@ export {
 export type { ContainmentKey, ContainmentOptions, ReferenceListOptions } from "./relationships.js";
 export { ScalarList, ScalarMap, ScalarSet } from "./collections.js";
 export type { ScalarListOptions } from "./collections.js";
+export { findUsages, ReferenceIndex, type ReferenceUsage } from "./references.js";
 export { PropertyDescriptor, WritableProperty } from "./properties.js";
 export type { PropertyChange } from "./properties.js";
 export { changesOf, edit, ModelChanges, ModelEdit } from "./changes.js";

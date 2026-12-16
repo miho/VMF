@@ -53,6 +53,14 @@ export class ModelSnapshot {
         vmf.visit(root, this.registry, onEnter, onExit, strategy);
     }
 
+    static findUsages(root: object, target: object): readonly vmf.ReferenceUsage[] {
+        return vmf.findUsages(root, target, this.registry);
+    }
+
+    static indexReferences(root: object): vmf.ReferenceIndex {
+        return new vmf.ReferenceIndex(root, this.registry);
+    }
+
     static openContainmentCursor(root: object): vmf.ModelGraphCursor {
         return vmf.openContainmentCursor(root, this.registry);
     }

@@ -17,6 +17,7 @@ pip install mihosoft-vmf-runtime
 - `root.vmf_changes.after_edit(listener)` delivers one batch for a nonempty `with root.vmf_changes.edit():` scope, including partial edits.
 - Managed containment, bidirectional opposite references, cycle checks, and `with vmf.edit(origin):` atomic rollback blocks.
 - Managed Pythonic collections (`ScalarList`, `ScalarSet`, `ScalarMap`, `ContainmentList`, `ContainmentSet`, `ReferenceList`, `ReferenceSet`) and keyed lookups.
+- `ModelSnapshot.find_usages(root, target)` scans incoming references. `with ModelSnapshot.index_references(root) as index:` keeps an index open for repeated lookups (preview).
 - Live read-only views (`as_read_only()`) and frozen `@Immutable` value objects.
 - Equality modes (`INSTANCE`, `CONTAINMENT_AND_EXTERNAL`, `ALL`) wired to `__eq__` / `__hash__`, plus `content_equals()` / `content_hash_code()` and `deep_copy()`.
 - Local and recursive change listeners, recording, and undo/redo history.

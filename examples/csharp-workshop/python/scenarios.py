@@ -16,6 +16,7 @@ from eu.mihosoft.vmf.example.workshops.model import (
     Station,
     Thermometer,
     Workshop,
+    WorkshopProperties,
     WorkshopSite,
 )
 
@@ -30,6 +31,7 @@ def write_snapshots() -> dict[str, str]:
     left.stations.add(_station("left"))
     left.stations.add(shared)
     left.favorites.add(shared)
+    incoming = ModelSnapshot.index_references(site)
     refreshes = 0
 
     def refresh(batch: EditBatch) -> None:
@@ -38,6 +40,11 @@ def write_snapshots() -> dict[str, str]:
             not batch.failed and right.stations.count == 2 and right.stations.at(0) is shared
             and left.stations.count == 1 and left.favorites.contains(shared),
             "Completed move preserves the favorite",
+        )
+        uses = incoming.find_usages(shared)
+        _check(
+            len(uses) == 1 and uses[0].owner is left and WorkshopProperties.favorites.matches(uses[0]),
+            "The original workshop still refers to the station",
         )
         refreshes += 1
 
@@ -48,6 +55,7 @@ def write_snapshots() -> dict[str, str]:
             right.stations.add(_station("right"))
     finally:
         unsubscribe()
+        incoming.close()
     _check(refreshes == 1, "One refresh for both changes")
 
     thermometer = Thermometer(sku="T-1", unit="C")
@@ -96,6 +104,19 @@ def verify_snapshots(workshop_json: str, catalog_json: str) -> None:
         and right.stations.count == 1,
         "Reparenting from the containment end after loading",
     )
+    before_delete = ModelSnapshot.find_usages(site, shared)
+    _check(
+        len(before_delete) == 1 and before_delete[0].owner is left
+        and WorkshopProperties.favorites.matches(before_delete[0]),
+        "Report the favorite before deletion",
+    )
+    shared.workshop = None
+    _check(
+        left.favorites.contains(shared) and len(ModelSnapshot.find_usages(site, shared)) == 1,
+        "A detached station is still referenced",
+    )
+    _rejects(lambda: ModelSnapshot.write(site), "favorite outside this site")
+    left.stations.add(shared)
     left.stations.add(_station("third"))
     _check(len(left.validate()) > 0, "Collection multiplicity remains active on loaded models")
 

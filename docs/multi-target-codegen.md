@@ -13,11 +13,11 @@ can be added without copying Java templates.
 - **Universal interchange (`json` module):** JSON is the portable cross-language serialization format (reference-aware
   `@vmf-id`/`@vmf-type` snapshots and plain external JSON).
 - **Extended contract modules** cover XML and YAML snapshots, preview change journals (M, Y, D)
-  and the preview modeling features `edits` (U), `reference-usages` (I), `typed-properties` (A)
+  and the preview modeling features `edits` (U), `reference-usages` (I), `typed-properties` (A),
   `incremental-queries` (W) and `sync` (S). See the
   [extended part of the contract](../conformance/portable/CONTRACT.md#extended-modules). A target may claim them one
-  at a time; Java and C# do. Until they have shared scenarios, paired Java and C# tests check them
-  (`./gradlew :vmf:verifyCSharpConformance`).
+  at a time. All four targets cover edits, incoming references, typed properties and local sync.
+  Paired Java and C# tests also check the other extended modules (`./gradlew :vmf:verifyCSharpConformance`).
 - **Optional & language-specific features:** Draft-07 JSON Schema generation, feature bundles, diff/merge/patches,
   builders, shallow copy, list `sort`/`removeIf`, and native platform notifiers (`INotifyPropertyChanged`, `INotifyCollectionChanged`, JavaBeans
   `PropertyChangeListener`) stay target-specific unless promoted to a contract module. See
@@ -67,8 +67,10 @@ between workshops while another workshop still lists it as a favorite.
    preserve immediate delivery and report partial writes (U4). The separate `vmf.edit` API in those
    runtimes groups writes atomically and rolls them back if its body fails.
 3. [Incoming references](reference-usages.md) use the original target identity, including through
-   a read-only view. A target can implement a scan with reflection and containment traversal,
-   then add a disposable index using recursive changes. Compare lookups after edits to fresh scans.
+   a read-only view. All four targets combine reflection and containment traversal for a one-off
+   scan. The optional index listens for recursive changes on the root. TypeScript uses identity
+   keys in `Map` and Python uses identity dictionaries, even for models with content equality.
+   Each target compares indexed results with fresh scans after edits.
 4. [Typed properties](typed-properties.md) pair the declaring model type and logical property
    name with an effective owner and value type. The shared generator exposes that origin as
    `ResolvedModel.Property.getDeclarationId()`. A target can use generated TypeScript generics

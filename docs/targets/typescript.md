@@ -188,6 +188,11 @@ For [edit completion (U1–U5, preview)](../observing-models.md#explicit-edit-co
 `site.vmfChanges.edit(() => { /* writes */ })`. Read `batch.failed` and `batch.failure` for partial
 edits. Live listeners still run as writes occur. Call the returned unsubscribe function when done.
 
+For [incoming references (I1–I3, preview)](../reference-usages.md), call
+`ModelSnapshot.findUsages(site, station)` once or open `const index = ModelSnapshot.indexReferences(site)`.
+Use `index.findUsages(station)` after a write returns or in `afterEdit`. Call `index.close()` in a
+`finally` block to unsubscribe. Pass `site.asReadOnly()` to get projected owners.
+
 ## Equality and copies (Q, N)
 
 | Rule | TypeScript |

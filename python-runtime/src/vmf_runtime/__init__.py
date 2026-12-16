@@ -37,6 +37,7 @@ from .reflection import (
     find_model_type,
     model_type_of,
 )
+from .references import ReferenceIndex, ReferenceUsage, find_usages
 from .relationships import (
     ContainmentKey,
     ContainmentLink,
@@ -153,10 +154,12 @@ __all__ = [
     "ReadOnlyModelChanges",
     "ReadOnlySet",
     "ReadOnlyView",
+    "ReferenceIndex",
     "ReferenceList",
     "ReferenceMode",
     "ReferenceSet",
     "ReferenceSlot",
+    "ReferenceUsage",
     "ScalarList",
     "ScalarMap",
     "ScalarSet",
@@ -207,6 +210,7 @@ __all__ = [
     "did_set",
     "edit",
     "find_model_type",
+    "find_usages",
     "is_instance",
     "is_read_only_view",
     "is_subtype",

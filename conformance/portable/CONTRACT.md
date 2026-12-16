@@ -74,7 +74,7 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
 | incremental-queries | extended, preview | modeling | W (live filters and property warnings) | Java, C# |
 | typed-properties | extended, preview | modeling | A (typed property descriptors) | all four |
 | edits | extended, preview | modeling | U (synchronous edit completion) | all four |
-| reference-usages | extended, preview | modeling | I (incoming references within a root) | Java, C# |
+| reference-usages | extended, preview | modeling | I (incoming references within a root) | all four |
 | xml | extended | serialization | M (XML snapshot documents) | Java, C# |
 | yaml | extended | serialization | Y (YAML snapshot documents) | Java, C# |
 | protobuf | extended, v1 | serialization | P (binary snapshots and schema evolution) | all four |
@@ -660,9 +660,9 @@ See [finding incoming references](../../docs/reference-usages.md) for examples.
   No such guarantee applies during live delivery. Closing releases the subscription and cached objects,
   is idempotent and prevents new lookups. Neither operation modifies references.
 
-| Rules | Java | C# |
-|---|---|---|
-| I1–I3 | [`ReferenceUsageConformance`](../java/ReferenceUsageConformance.java) | [`ReferenceUsageTests`](../csharp/ReferenceUsageTests.cs) |
+| Rules | Java | C# | TypeScript | Python |
+|---|---|---|---|---|
+| I1–I3 | [`ReferenceUsageConformance`](../java/ReferenceUsageConformance.java) | [`ReferenceUsageTests`](../csharp/ReferenceUsageTests.cs) | [references.ts](typescript/references.ts) | [references.py](python/references.py) |
 
 <a id="protobuf-extended-preview"></a>
 

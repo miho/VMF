@@ -16,6 +16,7 @@ npm install @mihosoft/vmf-runtime
 - `root.vmfChanges.afterEdit(listener)` delivers one batch for a nonempty `root.vmfChanges.edit(action)` scope, including partial edits.
 - Managed containment, bidirectional opposite references, cycle checks, and `vmf.edit(...)` rollback blocks.
 - Managed collections (`ScalarList`, `ScalarSet`, `ScalarMap`, `ContainmentList`, `ContainmentSet`, `ReferenceList`, `ReferenceSet`) and keyed lookups.
+- `ModelSnapshot.findUsages(root, target)` scans incoming references. `ModelSnapshot.indexReferences(root)` opens a reusable index with `close()` (preview).
 - Live read-only views (`asReadOnly()`) and `@Immutable` value objects.
 - Local and recursive change listeners, recording, and undo/redo history.
 - Reflection metadata (`vmfType`), including uniform `vmf:*` annotations.

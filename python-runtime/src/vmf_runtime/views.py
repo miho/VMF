@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import weakref
 from collections.abc import Iterable, Iterator, Mapping
-from typing import Any, Callable, Generic, NoReturn, TypeVar
+from typing import Any, Callable, Generic, NoReturn, TypeVar, cast
 
 from ._identity import IdentitySet, WeakIdentityDict
 from .changes import ListenerScope, ModelChange, ModelChangeListener, changes_of
@@ -70,16 +71,16 @@ class _FixedSet(Generic[T]):
         if value is None:
             return False
         if self._identity:
-            return value in self.items  # type: ignore[operator]
+            return value in self.items
         try:
-            return _scalar_key(value) in self.items  # type: ignore[operator]
+            return _scalar_key(value) in self.items
         except TypeError:
             return False
 
     def __iter__(self) -> Iterator[T]:
-        if self._identity:
-            return iter(self.items)  # type: ignore[arg-type]
-        return iter(self.items.values())  # type: ignore[union-attr]
+        if isinstance(self.items, IdentitySet):
+            return iter(self.items)
+        return iter(self.items.values())
 
 
 class _FixedMap(Generic[K, V]):
@@ -125,6 +126,8 @@ class ReadOnlyList(Generic[T]):
     """Read-only ordered list: either fixed (immutable values) or a live view over a mutable list."""
 
     __slots__ = ("_source", "_project", "__weakref__")
+    _source: _FixedList[Any] | ScalarList[Any] | ContainmentList[Any, Any] | ReferenceList[Any]
+    _project: Callable[[Any], T]
 
     def __init__(self, source: Any, project: Callable[[Any], T]) -> None:
         object.__setattr__(self, "_source", source)
@@ -206,6 +209,8 @@ class ReadOnlySet(Generic[T]):
     """Read-only unordered set: either fixed (immutable values) or a live view over a mutable set."""
 
     __slots__ = ("_source", "_project", "__weakref__")
+    _source: _FixedSet[Any] | ScalarSet[Any] | ContainmentSet[Any, Any] | ReferenceSet[Any]
+    _project: Callable[[Any], T]
 
     def __init__(self, source: Any, project: Callable[[Any], T]) -> None:
         object.__setattr__(self, "_source", source)
@@ -276,6 +281,7 @@ class ReadOnlyMap(Generic[K, V]):
     """Read-only insertion-ordered map: either fixed (immutable values) or a live view."""
 
     __slots__ = ("_source", "__weakref__")
+    _source: _FixedMap[K, V] | ScalarMap[K, V]
 
     def __init__(self, source: Any) -> None:
         object.__setattr__(self, "_source", source)
@@ -331,7 +337,7 @@ class ReadOnlyMap(Generic[K, V]):
     def __getitem__(self, key: K) -> V:
         if not self._source.has(key):
             raise KeyError(key)
-        return self._source.get(key)
+        return cast(V, self._source.get(key))
 
     def keys(self) -> Iterator[K]:
         return self._source.keys()
@@ -340,7 +346,7 @@ class ReadOnlyMap(Generic[K, V]):
         return self._source.values()
 
     def items(self) -> Iterator[tuple[K, V]]:
-        if hasattr(self._source, "items_iter"):
+        if isinstance(self._source, _FixedMap):
             return self._source.items_iter()
         return self._source.items()
 
@@ -357,9 +363,11 @@ class ReadOnlyMap(Generic[K, V]):
         return f"ReadOnlyMap({self.to_dict()!r})"
 
 
-_views: WeakIdentityDict[object, ReadOnlyView] = WeakIdentityDict()
+# A live projection keeps its source alive. Its source-to-view cache must not
+# also retain the projection, or the two global caches keep both alive forever.
+_views: WeakIdentityDict[object, weakref.ReferenceType[ReadOnlyView]] = WeakIdentityDict()
 _models: WeakIdentityDict[object, object] = WeakIdentityDict()
-_list_views: WeakIdentityDict[object, object] = WeakIdentityDict()
+_list_views: WeakIdentityDict[object, weakref.ReferenceType[object]] = WeakIdentityDict()
 _view_classes: dict[int, type[ReadOnlyView]] = {}
 
 
@@ -404,11 +412,11 @@ class ReadOnlyView:
 
     def content_equals(self, other: object) -> bool:
         backing: Any = _model_of(self)
-        return backing.content_equals(unwrap_read_only(other))
+        return cast(bool, backing.content_equals(unwrap_read_only(other)))
 
     def content_hash_code(self) -> int:
         backing: Any = _model_of(self)
-        return backing.content_hash_code()
+        return cast(int, backing.content_hash_code())
 
     @property
     def vmf_changes(self) -> ReadOnlyModelChanges:
@@ -443,12 +451,13 @@ def read_only(model: object) -> Any:
     model_type = model_type_of(model)
     if model_type.immutable:
         return model
-    view = _views.get(model)
+    cached = _views.get(model)
+    view = cached() if cached is not None else None
     if view is None:
         view_cls = _view_class(model_type)
         view = object.__new__(view_cls)
         _models.set(view, model)
-        _views.set(model, view)
+        _views.set(model, weakref.ref(view))
     return view
 
 
@@ -457,7 +466,7 @@ def unwrap_read_only(value: T) -> T:
     if value is None:
         return value
     backing = _models.get(value)
-    return value if backing is None else backing  # type: ignore[return-value]
+    return value if backing is None else cast(T, backing)
 
 
 def is_read_only_view(value: object) -> bool:
@@ -514,7 +523,8 @@ def _project(value: Any) -> Any:
         value,
         (ScalarList, ContainmentList, ReferenceList, ReferenceSet, ScalarSet, ContainmentSet, ScalarMap),
     ):
-        view = _list_views.get(value)
+        cached = _list_views.get(value)
+        view = cached() if cached is not None else None
         if view is None:
             if isinstance(value, ScalarMap):
                 view = ReadOnlyMap._vmf_view(value)
@@ -522,7 +532,7 @@ def _project(value: Any) -> Any:
                 view = ReadOnlySet._vmf_view(value, _project)
             else:
                 view = ReadOnlyList._vmf_view(value, _project)
-            _list_views.set(value, view)
+            _list_views.set(value, weakref.ref(view))
         return view
     return value if find_model_type(value) is None else read_only(value)
 

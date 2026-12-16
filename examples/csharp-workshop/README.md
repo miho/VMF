@@ -29,9 +29,11 @@ initializes the site's containment list through the reflected builder. All four 
 exercise that path before exchanging the documents.
 
 The [TypeScript](typescript/scenarios.ts) and [Python](python/scenarios.py) writers
-also demonstrate [edit completion](../../docs/observing-models.md#explicit-edit-completion).
-One callback sees both stations in their destination and the original favorite
-still pointing to the moved station.
+also demonstrate [edit completion](../../docs/observing-models.md#explicit-edit-completion) and
+[incoming references](../../docs/reference-usages.md). One callback sees both stations in their
+destination and uses the index to find the original workshop's favorite after the move.
+The readers scan before deletion and verify that detaching a station leaves the favorite
+intact. The reference-aware writer rejects the resulting link outside the site.
 
 ## Reference-aware snapshots
 

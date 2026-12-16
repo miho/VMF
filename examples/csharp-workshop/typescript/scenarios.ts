@@ -1,7 +1,7 @@
 import { modelTypeOf } from "@mihosoft/vmf-runtime";
 import {
     Catalog, ExternalInventory, Instrument, ModelSnapshot, Shelf, Station, Thermometer,
-    Workshop, WorkshopSite,
+    Workshop, WorkshopProperties, WorkshopSite,
 } from "./build/generated/eu/mihosoft/vmf/example/workshops/model.g.js";
 
 export function writeSnapshots() {
@@ -12,10 +12,14 @@ export function writeSnapshots() {
     left.stations.add(station("left"));
     left.stations.add(shared);
     left.favorites.add(shared);
+    const incoming = ModelSnapshot.indexReferences(site);
     let refreshes = 0;
     const unsubscribe = site.vmfChanges.afterEdit(batch => {
         check(!batch.failed && right.stations.count === 2 && right.stations.at(0) === shared
             && left.stations.count === 1 && left.favorites.contains(shared), "Completed move preserves the favorite");
+        const uses = incoming.findUsages(shared);
+        check(uses.length === 1 && uses[0].owner === left && WorkshopProperties.favorites.matches(uses[0]),
+            "The original workshop still refers to the station");
         refreshes++;
     });
     try {
@@ -25,6 +29,7 @@ export function writeSnapshots() {
         });
     } finally {
         unsubscribe();
+        incoming.close();
     }
     check(refreshes === 1, "One refresh for both changes");
 
@@ -65,6 +70,14 @@ export function verifySnapshots(workshopJson: string, catalogJson: string): void
     left.stations.add(shared);
     check(left.stations.at(1) === shared && shared.workshop === left && left.favorites.contains(shared)
         && right.stations.count === 1, "Reparenting from the containment end after loading");
+    const beforeDelete = ModelSnapshot.findUsages(site, shared);
+    check(beforeDelete.length === 1 && beforeDelete[0].owner === left
+        && WorkshopProperties.favorites.matches(beforeDelete[0]), "Report the favorite before deletion");
+    shared.workshop = null;
+    check(left.favorites.contains(shared) && ModelSnapshot.findUsages(site, shared).length === 1,
+        "A detached station is still referenced");
+    rejects(() => ModelSnapshot.write(site), "favorite outside this site");
+    left.stations.add(shared);
     left.stations.add(station("third"));
     check(left.validate().length > 0, "Collection multiplicity remains active on loaded models");
 

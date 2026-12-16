@@ -156,6 +156,11 @@ export function edit<T>(origin: object, body: () => T): T {
     return result;
 }
 
+/** @internal True while an atomic edit defers notifications and may roll back silently. */
+export function __vmfInAtomicEdit(): boolean {
+    return active !== undefined;
+}
+
 /**
  * @internal Opens the record of a change that a property or collection is about to apply, as an edit of its own
  * unless an edit is open. Without an open edit and without anybody who may observe the change (`watched`) there is

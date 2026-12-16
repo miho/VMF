@@ -7,6 +7,7 @@ from typing import Callable, Generic, TypeVar, cast
 
 from .changes import ListenerScope, ModelChange, changes_of
 from .model_types import is_instance
+from .references import ReferenceUsage
 from .reflection import ModelProperty, model_type_of
 from .views import _project_change, is_read_only_view, read_only, unwrap_read_only
 
@@ -47,6 +48,10 @@ class PropertyDescriptor(Generic[O, V]):
         if prop is None:
             raise TypeError(f"Missing VMF property {self.name}")
         return prop
+
+    def matches(self, usage: ReferenceUsage) -> bool:
+        """Filter by owner and logical declaration without changing the owner projection."""
+        return usage.property.name == self.name and is_instance(unwrap_read_only(usage.owner), self.owner_type)
 
     def select(self, change: ModelChange) -> ModelChange | None:
         if change.property != self.name or not self._accepts(change.source):

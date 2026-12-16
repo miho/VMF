@@ -176,6 +176,11 @@ For [edit completion (U1–U5, preview)](../observing-models.md#explicit-edit-co
 `site.vmf_changes.edit(action)`. The callback receives an `EditBatch` containing `changes` and
 `failure`. Applied writes remain visible on failure. Call the returned unsubscribe function when done.
 
+For [incoming references (I1–I3, preview)](../reference-usages.md), call
+`ModelSnapshot.find_usages(site, station)` once or use `with ModelSnapshot.index_references(site) as index:`.
+Call `index.find_usages(station)` after a write returns or in `after_edit`. The context manager
+unsubscribes on exit. Pass `site.as_read_only()` to get projected owners.
+
 ## Equality and copies (Q, N)
 
 | Rule | Python |

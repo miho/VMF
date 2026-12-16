@@ -145,7 +145,7 @@ registerRunner('Python', Exec) {
     commandLine resolvePythonExecutable(), 'runner.py'
 }
 
-def modelingChecks = ['properties', 'edits'].collectMany { name ->
+def modelingChecks = ['properties', 'edits', 'references'].collectMany { name ->
     def ts = tasks.register("verifyTypeScript${name.capitalize()}", Exec) {
         dependsOn compilePortableTypeScript
         workingDir portableTypeScript.asFile

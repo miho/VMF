@@ -73,6 +73,14 @@ class ModelSnapshot:
         vmf.visit(root, cls.registry, on_enter, on_exit, strategy)
 
     @classmethod
+    def find_usages(cls, root: object, target: object) -> tuple[vmf.ReferenceUsage, ...]:
+        return vmf.find_usages(root, target, cls.registry)
+
+    @classmethod
+    def index_references(cls, root: object) -> vmf.ReferenceIndex:
+        return vmf.ReferenceIndex(root, cls.registry)
+
+    @classmethod
     def open_containment_cursor(cls, root: object) -> vmf.ModelGraphCursor:
         return vmf.open_containment_cursor(root, cls.registry)
 

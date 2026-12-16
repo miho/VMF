@@ -210,6 +210,11 @@ def _vmf_effect(
     frame.effects.append(_Effect(change, undo, redo))
 
 
+def _vmf_in_atomic_edit() -> bool:
+    """An atomic edit defers notifications and may roll back silently."""
+    return _active is not None
+
+
 def _vmf_require_editable() -> None:
     if _replaying and _active is None:
         raise RuntimeError("A model cannot be edited while an edit is undone or redone.")

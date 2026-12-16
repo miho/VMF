@@ -16,6 +16,7 @@
     "build/generated/**/*.ts",
     "hosts/**/*.ts",
     "properties.ts",
-    "edits.ts"
+    "edits.ts",
+    "references.ts"
   ]
 }

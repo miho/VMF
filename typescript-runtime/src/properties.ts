@@ -1,5 +1,6 @@
 import { changesOf, type ListenerScope, type ModelChange } from "./changes.js";
 import { isInstance } from "./model-types.js";
+import type { ReferenceUsage } from "./references.js";
 import { modelTypeOf, type ModelProperty } from "./reflection.js";
 import { isReadOnlyView, projectChange, readOnly, unwrapReadOnly } from "./views.js";
 
@@ -39,6 +40,11 @@ export class PropertyDescriptor<O extends object, V> {
         const property = modelTypeOf(this.receiver(owner)).property(this.name);
         if (!property) throw new TypeError("Missing VMF property " + this.name);
         return property;
+    }
+
+    /** Filter occurrences by owner and logical declaration, preserving either owner projection. */
+    matches(usage: ReferenceUsage): boolean {
+        return usage.property.name === this.name && isInstance(unwrapReadOnly(usage.owner), this.ownerType);
     }
 
     select(change: ModelChange): PropertyChange<O, V> | undefined {
