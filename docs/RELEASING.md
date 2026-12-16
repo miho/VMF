@@ -24,7 +24,9 @@ local `scripts/publish-runtimes.sh` and `scripts/publish-runtimes.ps1` scripts.
 | `@mihosoft/vmf-grpc` (`.tgz`) | npm | `:vmf:packTypeScriptGrpc` (`typescript-grpc/`) |
 | `mihosoft-vmf-grpc` (`.whl`) | PyPI | `:vmf:packPythonGrpc` (`python-grpc/`) |
 
-The [Protobuf and gRPC packages](protobuf-and-grpc.md) are in preview.
+The [Protobuf and gRPC v1 contract](protobuf-and-grpc.md#v1-compatibility) is frozen for testing.
+The current builds remain snapshots. Local sync packages stay in `core/build/sync-packages`
+and are excluded from runtime publication.
 Each target registry receives its runtime and optional gRPC adapter together.
 The scripts reject snapshot uploads to NuGet, npm and PyPI. Those registries
 use immutable versions. A local dry run works with the checkout's snapshot.

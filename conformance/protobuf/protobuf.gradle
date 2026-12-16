@@ -92,6 +92,17 @@ def exchange = layout.buildDirectory.dir('protobuf').get().asFile
         javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
     }
 }
+tasks.register('benchmarkProtobuf', JavaExec) {
+    group = 'benchmark'
+    description = 'Compare graph snapshot sizes, time and allocation. No timing thresholds.'
+    dependsOn 'verifyProtobufSchemas'
+    classpath = files(compileChecks.flatMap { it.destinationDirectory }) + files({ compileChecks.get().classpath })
+    mainClass = 'eu.mihosoft.vmf.protobuf.checks.SnapshotBenchmark'
+    args exchange
+    maxHeapSize = '1g'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
+}
+
 // Relative POSIX paths also work when Gradle runs on Windows and the native tools live in WSL.
 def cppCommand = { script ->
     def launch = File.separator == '\\' ? ['wsl.exe', '--exec', 'bash'] : ['bash']

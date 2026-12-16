@@ -22,7 +22,7 @@ depends only on the zero-dependency `mihosoft-vmf-runtime` package (`python-runt
 `vmf_runtime`). Install the matching version from PyPI (`pip install mihosoft-vmf-runtime==<version>`),
 or pack a local PEP 427 pure-Python wheel with `./gradlew :vmf:packPythonRuntime` into
 `core/build/target-runtimes/mihosoft_vmf_runtime-<pep440-version>-py3-none-any.whl` (includes `py.typed`
-for mypy/pyright; see [Releasing VMF](../RELEASING.md#python-runtime-pypi-mihosoft-vmf-runtime)).
+for mypy/pyright; see [Releasing VMF](../RELEASING.md#python-runtime-and-grpc-adapter-on-pypi)).
 
 Generated code and runtime belong to one VMF version. The generated classes call internal helpers of
 `vmf_runtime` that change between versions: after updating VMF, generate the models again and use the
@@ -196,6 +196,19 @@ registration only (no recording).
 and reject `__setattr__` / `__delattr__` with `AttributeError`. Their collections are `ReadOnlyList`,
 `ReadOnlySet`, or `ReadOnlyMap`. An immutable object is its own read-only view and is shared by `deep_copy()`.
 
+## Typed properties and local synchronization (A, S, preview)
+
+The generator exports `ActivityProperties.title` and `ReadOnlyActivityProperties.title`
+alongside the model classes. Descriptors use the Python spelling, retain the
+logical `declaration_id` and expose `get`, `bind`, `select`, `subscribe` and
+`subscribe_recursive`. Writable single values also expose `set`.
+See [typed properties](../typed-properties.md#python).
+
+The optional [Python sync library](../../python-sync/README.md) pairs two lists
+by key. Use `with rules.open("both", "reject") as session:` and call
+`session.flush()` after editing. [The workflow example](../../examples/sync/python/workflow_demo.py)
+maps a reference to an arrow with generator expressions and a connection writer.
+
 ## Events and history (E, H)
 
 | Rule | Python |
@@ -228,7 +241,7 @@ its logical VMF `name`, Python `member_name`, and `annotations`. See [Stable IDs
 In packages with a [wire lock](../protobuf-and-grpc.md), the snapshot registry also
 exposes `protobuf` metadata with `number`, `signature` and `enum_numbers`.
 Use [`SnapshotProtobuf`](../protobuf-and-grpc.md#typescript-and-python-snapshots) to read
-and write binary snapshots in the preview. The [optional gRPC adapter](../../python-grpc/README.md)
+and write v1 binary snapshots. The [optional gRPC adapter](../../python-grpc/README.md)
 supplies callbacks for grpcio and grpc.aio.
 
 | Document | Python |

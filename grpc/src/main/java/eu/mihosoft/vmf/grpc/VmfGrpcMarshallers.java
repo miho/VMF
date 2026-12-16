@@ -24,7 +24,15 @@ package eu.mihosoft.vmf.grpc;
 
 import eu.mihosoft.vmf.protobuf.VMFProtobuf;
 import eu.mihosoft.vmf.runtime.core.VObject;
+import io.grpc.ForwardingServerCallListener;
+import io.grpc.Metadata;
 import io.grpc.MethodDescriptor;
+import io.grpc.ServerCall;
+import io.grpc.ServerCallHandler;
+import io.grpc.ServerInterceptor;
+import io.grpc.ServerInterceptors;
+import io.grpc.ServerServiceDefinition;
+import io.grpc.StatusRuntimeException;
 import io.grpc.Status;
 
 import java.io.ByteArrayInputStream;
@@ -35,6 +43,47 @@ import java.util.Objects;
 /** Bind a declared VMF root to a single self-contained gRPC message. */
 public final class VmfGrpcMarshallers {
     private VmfGrpcMarshallers() {}
+
+    private static final class InvalidSnapshot extends StatusRuntimeException {
+        private static final long serialVersionUID = 1L;
+        InvalidSnapshot(Throwable cause) {
+            super(Status.INVALID_ARGUMENT.withDescription("Invalid VMF Protobuf snapshot").withCause(cause));
+        }
+    }
+
+    /**
+     * Bind a server so malformed VMF requests reach the client as INVALID_ARGUMENT.
+     * Decode inside the listener since gRPC otherwise handles parser failures before interceptors.
+     * A rejected streaming request cancels the handler without completing a partial aggregate.
+     */
+    public static ServerServiceDefinition forServer(ServerServiceDefinition service) {
+        return ServerInterceptors.intercept(ServerInterceptors.useInputStreamMessages(service), new ServerInterceptor() {
+            @Override
+            public <Q, R> ServerCall.Listener<Q> interceptCall(ServerCall<Q, R> call, Metadata headers,
+                                                               ServerCallHandler<Q, R> next) {
+                return new ForwardingServerCallListener.SimpleForwardingServerCallListener<Q>(
+                        next.startCall(call, headers)) {
+                    private boolean rejected;
+
+                    @Override public void onMessage(Q message) {
+                        if (rejected) return;
+                        try {
+                            super.onMessage(message);
+                        } catch (InvalidSnapshot failure) {
+                            rejected = true;
+                            call.close(failure.getStatus(), new Metadata());
+                            super.onCancel();
+                        }
+                    }
+
+                    @Override public void onHalfClose() { if (!rejected) super.onHalfClose(); }
+                    @Override public void onReady() { if (!rejected) super.onReady(); }
+                    @Override public void onComplete() { if (!rejected) super.onComplete(); }
+                    @Override public void onCancel() { if (!rejected) super.onCancel(); }
+                };
+            }
+        });
+    }
 
     /** The declared type determines the wire layout even when sending a subtype. */
     public static <T extends VObject> MethodDescriptor.Marshaller<T> forType(Class<T> type, VMFProtobuf codec) {
@@ -51,8 +100,7 @@ public final class VmfGrpcMarshallers {
                 try {
                     return codec.readFrom(type, input);
                 } catch (IllegalArgumentException ex) {
-                    throw Status.INVALID_ARGUMENT.withDescription("Invalid VMF Protobuf snapshot")
-                            .withCause(ex).asRuntimeException();
+                    throw new InvalidSnapshot(ex);
                 } catch (IOException ex) {
                     throw Status.INTERNAL.withDescription("Cannot read VMF Protobuf snapshot")
                             .withCause(ex).asRuntimeException();

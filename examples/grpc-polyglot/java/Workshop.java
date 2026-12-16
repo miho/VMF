@@ -22,6 +22,7 @@
  */
 package eu.mihosoft.vmf.examples.grpc;
 
+import eu.mihosoft.vmf.grpc.VmfGrpcMarshallers;
 import eu.mihosoft.vmf.grpc.VmfMethodDescriptors;
 import eu.mihosoft.vmf.portable.documents.Catalog;
 import eu.mihosoft.vmf.portable.documents.Item;
@@ -34,6 +35,7 @@ import io.grpc.Channel;
 import io.grpc.MethodDescriptor;
 import io.grpc.ServerServiceDefinition;
 import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
 import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import io.grpc.stub.ClientCalls;
@@ -80,17 +82,19 @@ public final class Workshop {
         return catalog;
     }
 
+    private static void respond(Catalog request, StreamObserver<Catalog> replies, int count) {
+        try {
+            for (int i = 0; i < count; i++) replies.onNext(edit(request));
+            replies.onCompleted();
+        } catch (StatusRuntimeException invalid) {
+            replies.onError(invalid);
+        }
+    }
+
     private static ServerServiceDefinition service() {
         return ServerServiceDefinition.builder(SERVICE)
-                .addMethod(EDIT, ServerCalls.asyncUnaryCall((request, replies) -> {
-                    replies.onNext(edit(request));
-                    replies.onCompleted();
-                }))
-                .addMethod(WATCH, ServerCalls.asyncServerStreamingCall((request, replies) -> {
-                    replies.onNext(edit(request));
-                    replies.onNext(edit(request));
-                    replies.onCompleted();
-                }))
+                .addMethod(EDIT, ServerCalls.asyncUnaryCall((request, replies) -> respond(request, replies, 1)))
+                .addMethod(WATCH, ServerCalls.asyncServerStreamingCall((request, replies) -> respond(request, replies, 2)))
                 .addMethod(COLLECT, ServerCalls.asyncClientStreamingCall(replies -> stream(replies, false)))
                 .addMethod(EXCHANGE, ServerCalls.asyncBidiStreamingCall(replies -> stream(replies, true)))
                 .addMethod(ADJUST, ServerCalls.asyncUnaryCall((item, replies) -> {
@@ -110,18 +114,26 @@ public final class Workshop {
         return new StreamObserver<>() {
             private Catalog last;
             private int sum;
+            private boolean rejected;
 
             public void onNext(Catalog catalog) {
-                if (duplex) replies.onNext(edit(catalog));
-                else {
-                    sum += tool(catalog).getSize();
-                    last = catalog;
+                if (rejected) return;
+                try {
+                    if (duplex) replies.onNext(edit(catalog));
+                    else {
+                        sum += tool(catalog).getSize();
+                        last = catalog;
+                    }
+                } catch (StatusRuntimeException invalid) {
+                    rejected = true;
+                    replies.onError(invalid);
                 }
             }
 
             public void onError(Throwable error) { /* The caller has already cancelled. */ }
 
             public void onCompleted() {
+                if (rejected) return;
                 if (!duplex) {
                     if (last == null) {
                         replies.onError(Status.INVALID_ARGUMENT.withDescription("Empty stream").asRuntimeException());
@@ -192,7 +204,7 @@ public final class Workshop {
     public static void main(String[] args) throws Exception {
         if ("serve".equals(args[0])) {
             var server = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", 0))
-                    .addService(service()).build().start();
+                    .addService(VmfGrpcMarshallers.forServer(service())).build().start();
             try {
                 Files.writeString(Path.of(args[1]), Integer.toString(server.getPort()));
                 System.in.read();

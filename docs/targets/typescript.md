@@ -208,6 +208,18 @@ read-only view, and deep copies share it. A getter-only trait (an `@InterfaceOnl
 all `@GetterOnly`) is an abstract class that mutable and immutable classes implement; mutable classes can set
 its properties.
 
+## Typed properties and local synchronization (A, S, preview)
+
+The generator exports `ActivityProperties.title` and `ReadOnlyActivityProperties.title`
+alongside the model classes. Descriptors retain the logical `declarationId`
+and expose `get`, `bind`, `select`, `subscribe` and `subscribeRecursive`.
+Writable single values also expose `set`. See [typed properties](../typed-properties.md#typescript).
+
+The optional [TypeScript sync library](../../typescript-sync/README.md) pairs
+two lists by key. Call `session.flush()` at application boundaries and
+`session.close()` in `finally`. [The workflow example](../../examples/sync/typescript/workflow-demo.ts)
+maps a reference to an arrow using generator methods and a connection writer.
+
 ## Events and history (E, H)
 
 | Rule | TypeScript |
@@ -242,7 +254,7 @@ and reserved `vmf:*` metadata `F3`, such as `vmf:type:id-property`, `vmf:propert
 In packages with a [wire lock](../protobuf-and-grpc.md), the snapshot registry also
 exposes `protobuf` metadata with `number`, `signature` and optional `enumNumbers`.
 Use [`SnapshotProtobuf`](../protobuf-and-grpc.md#typescript-and-python-snapshots) to read
-and write binary snapshots in browsers and Node in the preview.
+and write v1 binary snapshots in browsers and Node.
 The [optional Node adapter](../../typescript-grpc/README.md) binds models to grpc-js.
 
 | Document | TypeScript |

@@ -1,12 +1,47 @@
 # Protobuf snapshots and gRPC for native consumers
 
-This snapshot preview gives each participating VMF model package a proto3 schema.
+VMF generates a proto3 schema for each participating model package.
 A C++ program can use ordinary generated messages and exchange the bytes of a
 declared root message. VMF still owns construction, containment, references and
 behavior. Service definitions and transport are separate. Java, C#, TypeScript and Python implement
-the [wire rules P1–P9](../conformance/portable/CONTRACT.md#protobuf-extended-preview).
+the [wire rules P1–P9](../conformance/portable/CONTRACT.md#protobuf-extended-v1).
 Their [portable tests](../conformance/portable/scenarios/protobuf.json) cover shared
 mutable and immutable identities, defaults and malformed data.
+
+## V1 compatibility
+
+The v1 snapshot format and the following public entry points are frozen for
+compatibility testing on the 0.5.1 development line. Packages remain snapshots.
+Applications should generate models and use the matching runtime. Peers can
+use different compatible revisions of the same model.
+
+| Target | Snapshot API | Optional gRPC API |
+|---|---|---|
+| Java | `VMFProtobuf(ModelRegistry)`, `withLimits`, `withReferences`, `withCodec`, `write` with inferred or declared root, `read`, `readFrom` | `VmfGrpcMarshallers.forType`, `forServer`, `VmfMethodDescriptors.unary`, `serverStreaming`, `clientStreaming`, `bidiStreaming` |
+| C# | `SnapshotProtobuf.Write`, `WriteAs`, `WriteTo`, `Read<T>` and `Read` with a declared type | `VmfGrpcMarshallers.ForType<T>` and `ForRequest<T>` |
+| TypeScript | `SnapshotProtobuf.write`, `read`, `ProtobufOptions`, `ProtobufWriteOptions` | Node `marshaller`, `Marshaller<T>` and `methodDefinition` |
+| Python | `SnapshotProtobuf.write` and `read`, including keyword options | `Marshaller`, `serialize` and `deserialize` for synchronous and asynchronous clients |
+| C++ | Generated proto3 messages with the agreed declared root | Generated service stubs |
+
+Changes within v1 must preserve existing calls, defaults and [P1–P9](../conformance/portable/CONTRACT.md#protobuf-extended-v1).
+New entry points can be additive. An incompatible encoding or change to
+existing call semantics needs a separately versioned contract and migration plan.
+The default codec settings are ID references, 16 MiB per snapshot and a nesting
+limit of 100. Transport limits are independent. Each RPC message carries one
+self-contained snapshot. Callers still own service names, paths, streaming
+directions, authentication, deadlines and application error handling.
+
+The [frozen messages](../conformance/protobuf/v1/) check reads and canonical
+writes independently of fixture regeneration. The [two-revision tests](#test-both-directions-before-deploying-a-schema-change)
+compile separate schemas against the current runtimes. They cover schema
+compatibility. Testing previously distributed runtime binaries requires a
+separate package baseline. Unknown fields are discarded on rewrite. Deploy
+readers before writers that emit new enum values or variants.
+
+The compatibility boundary excludes private codec implementations, generated
+storage and registry internals, and native Protobuf library ABIs. C++ consumers
+reconstruct references from IDs themselves. Live synchronization, journal
+transport and browser gRPC are outside this contract.
 
 ## Make a first call from an unlocked model
 
@@ -103,7 +138,7 @@ the same lock path to every generation target.
 ## Read and write the generated messages
 
 Use the generated `model.proto` for field numbers and message types. A native
-client also needs to follow the [snapshot rules](../conformance/portable/CONTRACT.md#protobuf-extended-preview).
+client also needs to follow the [snapshot rules](../conformance/portable/CONTRACT.md#protobuf-extended-v1).
 
 | VMF declaration | Protobuf encoding |
 |---|---|
@@ -164,7 +199,7 @@ references. Unrecognized fields are skipped and discarded on re-encoding.
 Ordinary immutable values are inline. In ID mode the first use of a shared
 immutable instance carries `_vmf_id`. Subsequent uses contain only `_vmf_ref`
 with that ID. A native reader must resolve these aliases to preserve identity.
-Regenerate schemas and update both peers together when using this preview.
+Upgrade a reader that predates alias support before sending a shared immutable value.
 
 For external values implement `ExternalValueCodec<T>` and register it with
 `withCodec(T.class, adapter)`. An application already using Jackson can pass
@@ -299,6 +334,10 @@ var restock = VmfMethodDescriptors.unary(
 
 For streams use `serverStreaming`, `clientStreaming` or `bidiStreaming`.
 Use `VmfGrpcMarshallers.forType(Shop.class, codec)` to build a descriptor by hand.
+Register the service using `serverBuilder.addService(VmfGrpcMarshallers.forServer(service))`.
+This moves request parsing inside an error handler so malformed input reaches the
+client as `INVALID_ARGUMENT`. The wrapper cancels the handler on a rejected stream.
+An application that already processed earlier messages must handle its own rollback.
 
 For .NET, `./gradlew :vmf:packCSharpGrpc` packs `Mihosoft.Vmf.Grpc` and
 the matching runtime into `core/build/target-runtimes`. Reference the adapter
@@ -310,16 +349,25 @@ from that local feed. It uses `Grpc.Core.Api`. The
 using Grpc.Core;
 using Mihosoft.Vmf.Grpc;
 
-var message = VmfGrpcMarshallers.ForType<Shop>(ModelSnapshot.Registry);
+var request = VmfGrpcMarshallers.ForRequest<Shop>(ModelSnapshot.Registry);
+var response = VmfGrpcMarshallers.ForType<Shop>(ModelSnapshot.Registry);
 var restock = new Method<Shop, Shop>(MethodType.Unary,
-    "demo.services.Inventory", "Restock", message, message);
+    "demo.services.Inventory", "Restock", request, response);
 ```
 
 Each message is one complete snapshot. Reference IDs have no meaning in
 another message, including the next message in the same stream. For a polymorphic
 root such as `Item`, use the declared VMF base type on both hosts and the
 generated `ItemVariant` message in the service. Browser transport is outside
-this preview.
+this contract.
+
+The [transport checks](../python-grpc/examples/transport.py) send both damaged
+bytes and an application-invalid catalog to each server. Both produce
+`INVALID_ARGUMENT`, including on the second message of a client stream.
+A stalled stream reaches its deadline, a duplex stream can be cancelled
+after one reply, and 16 concurrent edits succeed on the same channel after
+these failures. The tests also check a 4 MiB request and rejection of the
+next byte with `RESOURCE_EXHAUSTED`.
 
 ### Size limits and native publishing
 
@@ -340,6 +388,22 @@ This checks the generated model, its metadata and the snapshot marshaller.
 Reflective discovery of delegated operations and replay checks for legacy
 immutable types require preserved metadata. Qualify application-specific
 external codecs separately.
+
+## Measure time and allocation
+
+Run `./gradlew :vmf:benchmarkProtobuf` locally. The [benchmark](../conformance/protobuf/java/SnapshotBenchmark.java)
+uses one catalog with alternating tools and parts, 64-bit serials, a favorite and
+repeated references to contained items. It validates restored types, values and
+object identities before timing. Each operation has three warm-up batches and
+seven measured batches. The report shows median time and allocating-thread
+bytes per operation where the JVM exposes them. These bytes count temporary
+objects as well as output. They do not measure peak or retained memory.
+
+The VMF Protobuf and Jackson paths encode or reconstruct the full graph.
+Google Protobuf `DynamicMessage` measures just the schema-driven message work.
+It does not build VMF objects or resolve references. The task has no timing
+thresholds and runs separately from verification. Compare repeated runs on the
+same machine and JVM.
 
 ## Evolve a model
 

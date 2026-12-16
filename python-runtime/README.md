@@ -21,7 +21,7 @@ pip install mihosoft-vmf-runtime
 - Local and recursive change listeners, recording, and undo/redo history.
 - Reflection metadata (`vmf_type`), including uniform `vmf:*` annotations.
 - Constraint validation (`@Multiplicity`, `@Range`, `@Length`, `@Pattern`).
-- [Protobuf snapshots](https://github.com/miho/VMF/blob/main/docs/protobuf-and-grpc.md#typescript-and-python-snapshots) in preview via `SnapshotProtobuf` with a generated registry and wire lock. [gRPC support](https://github.com/miho/VMF/tree/main/python-grpc) is packaged separately.
+- [Protobuf v1 snapshots](https://github.com/miho/VMF/blob/main/docs/protobuf-and-grpc.md#typescript-and-python-snapshots) via `SnapshotProtobuf` with a generated registry and wire lock. [gRPC support](https://github.com/miho/VMF/tree/main/python-grpc) is packaged separately.
 - Reference-aware and plain JSON snapshots (`ModelSnapshot.write` / `read` / `write_plain` / `read_plain`), including `@Id` stable references, `@WireName`, and exact arbitrary-precision integers.
 - Depth-first graph traversal, enter/exit visitors, and writable graph cursors (`ModelGraphCursor`).
 

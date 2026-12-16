@@ -68,6 +68,18 @@ public final class InteropChecks {
         check(catalog.getFavorite() == items.get(edited ? 1 : 0), "favorite identity");
     }
 
+    // Independent of the fixture updater. An upgraded writer and reader must not drift together.
+    private static byte[] baseline(Path fixtures, String name, byte[] written) throws Exception {
+        String hex = Files.readString(fixtures.resolve("v1").resolve(name + ".hex")).strip();
+        check(hex.matches("(?:[0-9a-f]{2})+"), "invalid v1 hex");
+        byte[] expected = new byte[hex.length() / 2];
+        for (int i = 0; i < expected.length; i++) {
+            expected[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
+        }
+        check(Arrays.equals(written, expected), "v1 wire change for " + name);
+        return expected;
+    }
+
     public static void main(String[] args) throws Exception {
         Path dir = Path.of(args[1]);
         var codec = codec(Catalog.type());
@@ -90,7 +102,12 @@ public final class InteropChecks {
             System.out.println("Java verified C++ edits, variant and shared reference identity.");
             return;
         }
-        byte[] bytes = codec.write(catalog());
+        var original = catalog();
+        var fixtures = Path.of(args[2]);
+        byte[] bytes = baseline(fixtures, "catalog", codec.write(original));
+        byte[] variant = baseline(fixtures, "item", codec.write(Item.class, original.getFavorite()));
+        var tool = (Tool) codec.read(Item.class, variant);
+        check(tool.getSize() == 17 && "Caliper".equals(tool.getName()), "v1 declared root");
         verify(codec.read(Catalog.class, bytes), false);
         Files.write(dir.resolve("catalog.pb"), bytes);
         var a = Code.newBuilder().withName("red").build();

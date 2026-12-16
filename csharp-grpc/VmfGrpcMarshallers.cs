@@ -7,6 +7,21 @@ namespace Mihosoft.Vmf.Grpc;
 /// <summary>Bind one declared VMF root type to a self-contained gRPC message.</summary>
 public static class VmfGrpcMarshallers
 {
+    /// <summary>Report malformed inbound requests to clients with InvalidArgument.</summary>
+    public static Marshaller<T> ForRequest<T>(SnapshotRegistry registry, ReferenceMode references = ReferenceMode.Ids,
+        int maxBytes = SnapshotProtobuf.DefaultMaxBytes, int maxDepth = SnapshotProtobuf.DefaultMaxDepth) where T : class
+    {
+        var codec = ForType<T>(registry, references, maxBytes, maxDepth);
+        return Marshallers.Create<T>(codec.ContextualSerializer, context =>
+        {
+            try { return codec.ContextualDeserializer(context); }
+            catch (InvalidDataException)
+            {
+                throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid VMF Protobuf snapshot"));
+            }
+        });
+    }
+
     /// <summary>The declared type determines the wire layout even when sending a subtype.</summary>
     public static Marshaller<T> ForType<T>(SnapshotRegistry registry, ReferenceMode references = ReferenceMode.Ids,
         int maxBytes = SnapshotProtobuf.DefaultMaxBytes, int maxDepth = SnapshotProtobuf.DefaultMaxDepth) where T : class

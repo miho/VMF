@@ -198,5 +198,5 @@ Java is the generator host (Gradle & Maven plugins, IntelliJ integration, `vmfed
 Draft-07 JSON Schema generation, feature bundles, diff/merge/patches, `ModelValidator` application rules & reference
 following, shallow copy, list `sort`/`removeIf`, JavaBeans `PropertyChangeListener`, raw VCollections list listeners,
 and native transactions. Java supports the extended XML and YAML snapshot modules and V1 preview change journals.
-The standalone `vmf-protobuf` module adds [Protobuf snapshots](../protobuf-and-grpc.md) in preview.
+The standalone `vmf-protobuf` module adds [Protobuf v1 snapshots](../protobuf-and-grpc.md).
 The optional `vmf-grpc` module provides [typed gRPC descriptors](../protobuf-and-grpc.md#call-a-service-over-grpc).

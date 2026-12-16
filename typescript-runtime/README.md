@@ -19,7 +19,7 @@ npm install @mihosoft/vmf-runtime
 - Local and recursive change listeners, recording, and undo/redo history.
 - Reflection metadata (`vmfType`), including uniform `vmf:*` annotations.
 - Constraint validation (`@Multiplicity`, `@Range`, `@Length`, `@Pattern`).
-- [Protobuf snapshots](https://github.com/miho/VMF/blob/main/docs/protobuf-and-grpc.md#typescript-and-python-snapshots) in preview via `SnapshotProtobuf` with a generated registry and wire lock. [gRPC support](https://github.com/miho/VMF/tree/main/typescript-grpc) is packaged separately.
+- [Protobuf v1 snapshots](https://github.com/miho/VMF/blob/main/docs/protobuf-and-grpc.md#typescript-and-python-snapshots) via `SnapshotProtobuf` with a generated registry and wire lock. [gRPC support](https://github.com/miho/VMF/tree/main/typescript-grpc) is packaged separately.
 - Reference-aware and plain JSON snapshots (`ModelSnapshot.write` / `read` / `writePlain` / `readPlain`), including `@Id` stable references, `@WireName`, and exact 64-bit `bigint` integers.
 - Depth-first graph traversal, enter/exit visitors, and writable graph cursors (`ModelGraphCursor`).
 

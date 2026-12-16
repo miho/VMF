@@ -39,7 +39,7 @@ import static eu.mihosoft.vmf.protobuf.checks.InteropChecks.*;
 
 /** Google Protobuf is only on this check's classpath. */
 final class DifferentialChecks {
-    private static Descriptor catalogDescriptor(Path dir) throws Exception {
+    static Descriptor catalogDescriptor(Path dir) throws Exception {
         var set = FileDescriptorSet.parseFrom(Files.readAllBytes(dir.resolve("portable.pb")));
         for (var file : set.getFileList()) {
             if (file.getPackage().equals(Catalog.class.getPackageName()))

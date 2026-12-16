@@ -58,6 +58,7 @@ def main():
                 if "--polyglot" in sys.argv:
                     subprocess.run(["node", "typescript-grpc/examples/workshop.mjs", address], check=True, timeout=40)
                     subprocess.run([sys.executable, "python-grpc/examples/workshop.py", address], check=True, timeout=40)
+                    subprocess.run([sys.executable, "python-grpc/examples/transport.py", address], check=True, timeout=55)
                 if cpp:
                     subprocess.run([*native, (OUTPUT / "cpp/client").as_posix(), address], check=True, timeout=40)
 

@@ -17,6 +17,13 @@ tasks with JDK 11 and 17, .NET 10 and Python 3 available.
 | `./gradlew :vmf:verifyGrpcAot` | The .NET client and server are published locally as a native executable with analyzer warnings treated as errors. |
 | `./gradlew :vmf:verifyGrpcCppAot` | The generated C++ client calls both Java and the native .NET server. |
 
+The [transport checks](../../python-grpc/examples/transport.py) test malformed
+payloads, valid messages with invalid application data, cancellation, deadlines,
+the 4 MiB receive boundary and 16 concurrent requests on a reused channel.
+Java wraps its service with `VmfGrpcMarshallers.forServer` and .NET uses
+`ForRequest<T>` for inbound messages. Both return `INVALID_ARGUMENT` on
+bad requests and abort incomplete aggregations.
+
 The polyglot and packaged tests use Node 24 with npm and Python 3.12 with pip in CI.
 The source test installs
 grpc-js locally under `typescript-grpc` and grpcio under `core/build/grpc/python`.

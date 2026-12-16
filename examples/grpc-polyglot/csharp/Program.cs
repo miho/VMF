@@ -30,13 +30,15 @@ else
 internal sealed class Workshop : IServiceMethodProvider<Workshop>
 {
     private const string Service = "vmf.workshop.Workshop";
+    private static readonly Marshaller<Catalog> CatalogRequest = VmfGrpcMarshallers.ForRequest<Catalog>(ModelSnapshot.Registry);
+    private static readonly Marshaller<Item> ItemRequest = VmfGrpcMarshallers.ForRequest<Item>(ModelSnapshot.Registry);
     private static readonly Marshaller<Catalog> CatalogCodec = VmfGrpcMarshallers.ForType<Catalog>(ModelSnapshot.Registry);
     private static readonly Marshaller<Item> ItemCodec = VmfGrpcMarshallers.ForType<Item>(ModelSnapshot.Registry);
-    private static readonly Method<Catalog, Catalog> Edit = new(MethodType.Unary, Service, "Edit", CatalogCodec, CatalogCodec);
-    private static readonly Method<Catalog, Catalog> Watch = new(MethodType.ServerStreaming, Service, "Watch", CatalogCodec, CatalogCodec);
-    private static readonly Method<Catalog, Catalog> Collect = new(MethodType.ClientStreaming, Service, "Collect", CatalogCodec, CatalogCodec);
-    private static readonly Method<Catalog, Catalog> Exchange = new(MethodType.DuplexStreaming, Service, "Exchange", CatalogCodec, CatalogCodec);
-    private static readonly Method<Item, Item> Adjust = new(MethodType.Unary, Service, "Adjust", ItemCodec, ItemCodec);
+    private static readonly Method<Catalog, Catalog> Edit = new(MethodType.Unary, Service, "Edit", CatalogRequest, CatalogCodec);
+    private static readonly Method<Catalog, Catalog> Watch = new(MethodType.ServerStreaming, Service, "Watch", CatalogRequest, CatalogCodec);
+    private static readonly Method<Catalog, Catalog> Collect = new(MethodType.ClientStreaming, Service, "Collect", CatalogRequest, CatalogCodec);
+    private static readonly Method<Catalog, Catalog> Exchange = new(MethodType.DuplexStreaming, Service, "Exchange", CatalogRequest, CatalogCodec);
+    private static readonly Method<Item, Item> Adjust = new(MethodType.Unary, Service, "Adjust", ItemRequest, ItemCodec);
 
     private static Tool SharedTool(Catalog catalog)
     {

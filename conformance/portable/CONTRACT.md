@@ -40,7 +40,7 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
 - **Serialization (`json`)** specifies JSON as the universal cross-language interchange format that every target
   supports (reference-aware snapshots with `@vmf-id`/`@vmf-type`, plus plain external JSON).
 - **Extended serialization (`xml`, `yaml`, `protobuf`, `journal`)** specifies XML and YAML snapshots.
-  All four targets offer Protobuf snapshots in preview. Java and C# also offer change journals in preview.
+  All four targets implement Protobuf snapshot format v1. Java and C# also offer change journals in preview.
 - **Extended modeling (`edits`, `reference-usages`, `typed-properties`, `incremental-queries`, `sync`)** covers edit completion, incoming references, typed property access, live queries and local synchronization.
 - **Other optional and platform features** — Draft-07 JSON Schema generation, feature bundles, model patches, diff and
   merge, builder-specific copy operations, and native UI/platform notifiers (`INotifyPropertyChanged`, JavaBeans `PropertyChangeListener`) —
@@ -63,14 +63,14 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
 | behavior | portable | modeling | B (delegated methods and construction hooks, `@DelegateTo`) | all four |
 | traversal | portable | modeling | G (depth-first graph traversal, enter/exit visitors, writable cursors) | all four |
 | json | portable | serialization | J (reference-aware and plain JSON snapshot documents shared by every target) | all four |
-| sync | extended, preview | modeling | S (local model synchronization) | Java, C# |
+| sync | extended, preview | modeling | S (local model synchronization) | all four |
 | incremental-queries | extended, preview | modeling | W (live filters and property warnings) | Java, C# |
-| typed-properties | extended, preview | modeling | A (typed property descriptors) | Java, C# |
+| typed-properties | extended, preview | modeling | A (typed property descriptors) | all four |
 | edits | extended, preview | modeling | U (synchronous edit completion) | Java, C# |
 | reference-usages | extended, preview | modeling | I (incoming references within a root) | Java, C# |
 | xml | extended | serialization | M (XML snapshot documents) | Java, C# |
 | yaml | extended | serialization | Y (YAML snapshot documents) | Java, C# |
-| protobuf | extended, preview | serialization | P (binary snapshots and schema evolution) | all four |
+| protobuf | extended, v1 | serialization | P (binary snapshots and schema evolution) | all four |
 | journal | extended, preview | serialization | D (change journals: recording, documents, replay) | Java, C# |
 
 "All four" are Java, C#, TypeScript and Python. Only `core` is required. A target claims the other modules it
@@ -238,7 +238,7 @@ exercise these rules independently of the timing checks.
   For a package with a wire lock, `vmf:wire:tag` records each concrete type ID and each
   serialized property's effective field number in that type. `vmf:wire:protobuf` records
   the type's direct or variant encoding and synthetic ID support, or the property's
-  wire signature, clear support and enum table. See [Protobuf](#protobuf-extended-preview).
+  wire signature, clear support and enum table. See [Protobuf](#protobuf-extended-v1).
   Other synthesized keys apart from
   `vmf:property:containment-info` and `vmf:property:reference-opposite` are emitted only when the corresponding
   declaration applies. See [Stable IDs and reflection](../../docs/stable-ids-and-reflection.md).
@@ -547,6 +547,9 @@ conversions, connection adapters and a native way to dispose a session.
 | S1–S5 | [Editor operations and outcomes](../sync/scenarios.json) | [SyncScenarios.java](../sync/SyncScenarios.java) | [SyncScenarios.cs](../sync/SyncScenarios.cs) |
 | S1, S4–S6 | Independent JSON reloads, undo, failures and 1, 64, 4,096 pairs | [SyncCost.java](../sync/SyncCost.java) | [SyncCost.cs](../sync/SyncCost.cs) |
 
+[TypeScript](../sync/sync-scenarios.mjs) and [Python](../sync/sync_scenarios.py) also run S1–S6.
+Run `./gradlew :vmf:verifySync` for all four targets.
+
 ## Incremental queries (extended, preview)
 
 The optional `incremental-queries` module uses typed properties (A), edit completion (U)
@@ -600,6 +603,9 @@ See [typed properties](../../docs/typed-properties.md) for native spellings.
 | A1–A4 | [PropertyDescriptorConformance](../java/PropertyDescriptorConformance.java) | [PropertyDescriptorTests](../csharp/PropertyDescriptorTests.cs) |
 | A1, A2, A4 | [PanelAccess.java](../descriptors/PanelAccess.java) | [PanelAccess.cs](../descriptors/PanelAccess.cs) |
 
+[TypeScript](typescript/properties.ts) and [Python](python/properties.py) check A1–A4 on the portable models.
+Their [sync scenarios](../sync/) also exercise local and recursive subscriptions, projected deltas and unsubscribe.
+
 ## Edit completion (extended, preview)
 
 The `edits` module builds on `events` for a single writer. See [observing models](../../docs/observing-models.md)
@@ -651,7 +657,9 @@ See [finding incoming references](../../docs/reference-usages.md) for examples.
 |---|---|---|
 | I1–I3 | [`ReferenceUsageConformance`](../java/ReferenceUsageConformance.java) | [`ReferenceUsageTests`](../csharp/ReferenceUsageTests.cs) |
 
-## Protobuf (extended, preview)
+<a id="protobuf-extended-preview"></a>
+
+## Protobuf (extended, v1)
 
 The unit of exchange is a self-contained snapshot with a declared root type. The caller and
 reader agree on that type out of band. J1–J7, K11, K12 and X1–X5 govern the reconstructed
@@ -711,6 +719,9 @@ graph. All four targets exchange bytes in the [shared scenarios](scenarios/proto
 - **P9** Emit fields in ascending number order, clear numbers sorted, and no unknown fields.
   Use shortest encodings and one packed block per packed field. Sets follow iteration
   order. Compare unordered sets semantically. Failed writes expose no partial document.
+
+The [v1 compatibility fixtures](../protobuf/v1/) pin canonical bytes outside the generator's update path.
+[Public APIs and compatibility policy](../../docs/protobuf-and-grpc.md#v1-compatibility) describe the scope.
 
 Run `./gradlew :vmf:verifyPortableContract` for all four codecs and `:vmf:verifyProtobufCpp`
 for a [native consumer](../../docs/protobuf-and-grpc.md#verify-the-contract) using generated messages.
