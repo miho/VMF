@@ -27,7 +27,12 @@ The [Protobuf and gRPC preview](protobuf-and-grpc.md) also builds local
 `./gradlew -p protobuf publishToMavenLocal` followed by
 `./gradlew -p grpc publishToMavenLocal` after the runtime. Use
 `./gradlew :vmf:packCSharpGrpc` for the local `Mihosoft.Vmf.Grpc` package.
-These three artifacts are outside the current registry publication scripts.
+Run `./gradlew :vmf:packTypeScriptGrpc :vmf:packPythonGrpc` for the optional
+`@mihosoft/vmf-grpc` and `mihosoft-vmf-grpc` adapters and their matching runtimes.
+These preview artifacts remain outside the current registry publication scripts.
+Keep the adapter versions and runtime pins in `typescript-grpc/package.json` and
+`python-grpc/pyproject.toml` aligned with each runtime when changing versions.
+Refresh `typescript-grpc/package-lock.json` after changing the Node package.
 
 `vmfedit` (`vmf-edit` on Central) has its own publishing and is not covered here.
 
@@ -185,7 +190,7 @@ The journal grammar remains a [feature preview](change-journal.md), including in
 2. Resolve the proposed VCollections artifact and set `VMF_CONFORMANCE_PREPARED_MEMBERSHIP=1` for the
    Java and C# suite. The strict check requires both map and set preparation hooks. The ordinary suite
    alone can pass with earlier snapshots that lack these hooks.
-3. Run `./gradlew :vmf:verifyPortableContract :vmf:verifyCSharpConformance :vmf:verifyPythonWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonStockModels checkPerformanceTargets`.
+3. Run `./gradlew :vmf:verifyPortableContract :vmf:verifyGrpcPolyglot :vmf:verifyCSharpConformance :vmf:verifyPythonWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonStockModels checkPerformanceTargets`.
    The Python workshop includes the TypeScript workshop. Check both the per-language results and the
    [cross-language JSON reads](../conformance/portable/README.md#running).
 4. `checkPerformanceTargets` verifies correctness locally. For timing, use the

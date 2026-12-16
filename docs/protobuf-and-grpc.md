@@ -3,7 +3,7 @@
 This snapshot preview gives each participating VMF model package a proto3 schema.
 A C++ program can use ordinary generated messages and exchange the bytes of a
 declared root message. VMF still owns construction, containment, references and
-behavior. Service definitions and transport are separate. Java and C# implement
+behavior. Service definitions and transport are separate. Java, C#, TypeScript and Python implement
 the [wire rules P1–P9](../conformance/portable/CONTRACT.md#protobuf-extended-preview).
 Their [portable tests](../conformance/portable/scenarios/protobuf.json) cover shared
 mutable and immutable identities, defaults and malformed data.
@@ -137,6 +137,48 @@ For a polymorphic root, specify the same declared type on each side with
 `ExternalSnapshotCodecs` and its own snapshot factories. Neither data codec
 requires a generated gRPC service.
 
+## TypeScript and Python snapshots
+
+Generate the target model from the same package and wire lock used by Java or C++.
+Both runtimes expose the codec directly. Neither requires a Protobuf library or a
+transport. In TypeScript, bytes are a `Uint8Array`. The codec works with standard
+UTF-8 and typed array APIs in browsers and Node.
+
+```ts
+import { SnapshotProtobuf } from "@mihosoft/vmf-runtime";
+import { Shop, ModelSnapshot } from "./demo/shop/model.g.js";
+
+const registry = ModelSnapshot.registry;
+const shop = SnapshotProtobuf.read(bytes, Shop, registry);
+if (shop.favorite) shop.favorite.stock += 1;
+const reply = SnapshotProtobuf.write(shop, registry);
+```
+
+In Python the writer returns `bytes`. The reader also accepts `bytearray` and
+contiguous `memoryview` input.
+
+```python
+from vmf_runtime import SnapshotProtobuf
+from demo.shop.model import Shop, ModelSnapshot
+
+registry = ModelSnapshot.registry
+shop = SnapshotProtobuf.read(data, Shop, registry)
+if shop.favorite is not None:
+    shop.favorite.stock += 1
+reply = SnapshotProtobuf.write(shop, registry)
+```
+
+Pass `{ declaredType: Item }` in TypeScript or `declared_type=Item` in Python
+to write an `ItemVariant`. Read it with `Item` on both sides. Options
+`maxBytes` and `maxDepth` (`max_bytes` and `max_depth` in Python) default to
+16 MiB and 100 levels. The default `references` mode is `"ids"`. Use `"reject"`
+to reject mutable references or `"omit"` to leave them out.
+
+VMF `long` values use TypeScript `bigint` and Python `int`. For untyped trees,
+use `bigint` for integers beyond the JavaScript safe integer range. The integer
+alternative in `vmf.Value` is signed 64-bit. Install the model's usual host
+bindings before using custom external types.
+
 ## Call a service over gRPC
 
 Run `./gradlew :vmf:verifyGrpcInterop` in the VMF checkout with JDK 11 and 17,
@@ -144,6 +186,20 @@ Run `./gradlew :vmf:verifyGrpcInterop` in the VMF checkout with JDK 11 and 17,
 and starts a Java server with a .NET client, then a .NET server with a Java
 client. Both use the same [service definition](../examples/grpc-polyglot/workshop_service.proto).
 Run `./gradlew :vmf:verifyGrpcCpp` to call both servers from generated C++ too.
+
+With Node 24, npm and Python 3.12 with pip, `./gradlew :vmf:verifyGrpcPolyglot`
+also runs the [Node client](../typescript-grpc/examples/workshop.mjs) and
+[Python client](../python-grpc/examples/workshop.py) against both hosts.
+The four RPC shapes share the same marshallers. Each message contains a
+self-contained graph. Identity is scoped to one message.
+
+The [Node adapter](../typescript-grpc/README.md) provides `marshaller` and
+`methodDefinition` for `@grpc/grpc-js`. The [Python adapter](../python-grpc/README.md)
+provides `Marshaller.serialize` and `Marshaller.deserialize` for channels and
+generic handlers with grpcio and grpc.aio. Run
+`./gradlew :vmf:packTypeScriptGrpc :vmf:packPythonGrpc` for local adapter
+and runtime packages in `core/build/target-runtimes`. Browser support covers
+binary snapshots. The grpc-js adapter runs on Node.
 
 In an application, keep the service outside the model package. For example,
 to exchange the `Shop` defined above, write `api.proto` beside your application code.
@@ -258,10 +314,10 @@ maintenance task for the checked-in conformance models.
 TypeScript and Python snapshot registries also expose the locked type IDs, field
 numbers, wire signatures and enum tables through `ProtobufMetadata`. Run
 `./gradlew :vmf:verifyProtobufRegistries` to compare those entries with the locks.
-Binary readers and writers for these two targets are still pending.
 
 Run `./gradlew :vmf:verifyPortableContract` for the shared scenarios, byte
-fixtures, Java model tests and comparisons against Google's DynamicMessage.
+fixtures, all 12 directions of exchange between four runtimes, malformed inputs,
+mutation tests and comparisons against Google's DynamicMessage.
 Update byte fixtures deliberately via `:vmf:updateProtobufFixtures` and
 review the hex diff.
 
@@ -269,12 +325,10 @@ On Linux with a C++17 compiler and matching protoc and libprotobuf, run
 `./gradlew :vmf:verifyProtobufCpp`. The [native client](../conformance/protobuf/cpp/catalog.cpp)
 receives a VMF catalog, edits a tool, adds a new part and redirects a
 reference. It also edits a shared immutable definition and returns an alias
-before its target. Java checks the replies including reference identity.
-The same task checks all generated C++ translation units. When using
-Windows and WSL on one checkout, run `gradlew.bat :vmf:verifyProtobufJava`,
-then `bash conformance/protobuf/cpp/check-schemas.sh` and
-`bash conformance/protobuf/cpp/run.sh` from the repository root in WSL,
-then `gradlew.bat :vmf:verifyProtobufCppReply`.
+before its target. Java, TypeScript and Python check the replies including reference
+identity. The same task checks all generated C++ translation units. On Windows,
+`gradlew.bat :vmf:verifyProtobufCpp` runs the native tools in the default WSL
+distribution. Set `PROTOC` and `CXX` in the native environment to select specific tools.
 
 `:vmf:verifyProtobufNet` checks Java → C# → Java and runs with the portable
 suite. After the C++ step, `:vmf:verifyProtobufCppNet` reads the C++ reply in

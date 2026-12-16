@@ -1,0 +1,3 @@
+# Loopback tests only. The optional Python adapter accepts a range of grpcio versions.
+grpcio==1.86.1
+typing-extensions==4.16.0

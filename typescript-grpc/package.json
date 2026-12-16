@@ -1,0 +1,32 @@
+{
+  "name": "@mihosoft/vmf-grpc",
+  "version": "0.5.1-SNAPSHOT",
+  "description": "VMF Protobuf marshallers and method definitions for grpc-js.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/miho/VMF.git",
+    "directory": "typescript-grpc"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@grpc/grpc-js": "^1.14.0",
+    "@mihosoft/vmf-runtime": "0.5.1-SNAPSHOT"
+  },
+  "devDependencies": {
+    "@grpc/grpc-js": "1.14.7",
+    "@mihosoft/vmf-runtime": "file:../typescript-runtime",
+    "@types/node": "^24.0.0",
+    "typescript": "5.9.3"
+  }
+}

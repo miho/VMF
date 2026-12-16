@@ -43,13 +43,47 @@ def publishNative = tasks.register('publishGrpcWorkshopAot', Exec) {
             '-p:NuGetLockFilePath=obj/aot.lock.json', '-p:TrimmerSingleWarn=false',
             '-p:IlcTreatWarningsAsErrors=true', '-p:TreatWarningsAsErrors=true'
 }
+def nodeAdapter = rootProject.file('typescript-grpc')
+def npm = File.separator == '\\' ? 'npm.cmd' : 'npm'
+def installNode = tasks.register('installTypeScriptGrpc', Exec) {
+    workingDir nodeAdapter
+    commandLine npm, 'ci', '--ignore-scripts', '--no-audit', '--no-fund'
+    if (gradle.startParameter.offline) args '--offline'
+    inputs.files new File(nodeAdapter, 'package.json'), new File(nodeAdapter, 'package-lock.json')
+    outputs.dir new File(nodeAdapter, 'node_modules')
+}
+def buildNode = tasks.register('buildTypeScriptGrpc', Exec) {
+    dependsOn installNode, 'buildWorkshopTypeScriptRuntime'
+    workingDir nodeAdapter
+    commandLine npm, 'run', 'build'
+}
+
+// Install only the test transport under build/. Avoid changing the user's Python environment.
+def pythonLibs = layout.buildDirectory.dir('grpc/python').get().asFile
+def installPython = tasks.register('installPythonGrpc', Exec) {
+    def requirements = new File(example, 'requirements.txt')
+    commandLine resolvePythonExecutable(), '-m', 'pip', 'install', '--disable-pip-version-check',
+            '--only-binary=:all:', '--no-compile', '--upgrade', '--target', pythonLibs, '-r', requirements
+    if (gradle.startParameter.offline) args '--no-index'
+    inputs.file requirements
+    inputs.property 'python', resolvePythonExecutable()
+    outputs.dir pythonLibs
+}
+
 def launcher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
-def exchange = { String name, boolean cpp, boolean aot ->
+def exchange = { String name, boolean cpp, boolean aot, boolean polyglot = false ->
     tasks.register(name, Exec) {
         group = 'verification'
         description = 'Exchange VMF snapshots over loopback gRPC on Java and .NET' +
-                (aot ? ' using NativeAOT' : '') + (cpp ? ' with a generated C++ client.' : '.')
+                (aot ? ' using NativeAOT' : '') + (polyglot ? ' with Node and Python clients' : '') +
+                (cpp ? ' with a generated C++ client.' : '.')
         dependsOn compileJava, (aot ? publishNative : compileNet), schema
+        if (polyglot) {
+            dependsOn buildNode, installPython, 'compilePortableTypeScript', 'generatePortablePython'
+            environment 'PYTHONPATH', [pythonLibs, rootProject.file('python-runtime/src'), rootProject.file('python-grpc/src'),
+                    rootProject.file('conformance/portable/build/generated/python')].collect { it.absolutePath }.join(File.pathSeparator)
+            environment 'PYTHONDONTWRITEBYTECODE', '1'
+        }
         workingDir rootProject.projectDir
         doFirst {
             def classes = compileJava.get()
@@ -57,10 +91,12 @@ def exchange = { String name, boolean cpp, boolean aot ->
                     (files(classes.destinationDirectory) + classes.classpath).asPath
             if (cpp) args '--cpp'
             if (aot) args '--aot'
+            if (polyglot) args '--polyglot'
         }
     }
 }
 exchange('verifyGrpcInterop', false, false)
+exchange('verifyGrpcPolyglot', false, false, true)
 exchange('verifyGrpcCpp', true, false)
 exchange('verifyGrpcAot', false, true)
 exchange('verifyGrpcCppAot', true, true)

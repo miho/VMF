@@ -55,6 +55,9 @@ def main():
             with serve(server, Path(temp) / (host + ".port")) as address:
                 print(f"Testing {host} gRPC server", flush=True)
                 subprocess.run([*client, "check", address], check=True, timeout=40)
+                if "--polyglot" in sys.argv:
+                    subprocess.run(["node", "typescript-grpc/examples/workshop.mjs", address], check=True, timeout=40)
+                    subprocess.run([sys.executable, "python-grpc/examples/workshop.py", address], check=True, timeout=40)
                 if cpp:
                     subprocess.run([*native, (OUTPUT / "cpp/client").as_posix(), address], check=True, timeout=40)
 

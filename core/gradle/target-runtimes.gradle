@@ -137,6 +137,54 @@ tasks.register('packTypeScriptRuntime', Exec) {
     }
 }
 
+// Stage the optional adapters separately so packing a preview also pins its matching runtime.
+['TypeScript', 'Python'].each { target ->
+    def node = target == 'TypeScript'
+    def source = rootProject.file(target.toLowerCase(Locale.ROOT) + '-grpc')
+    def staged = layout.buildDirectory.dir("tmp/pack${target}Grpc").get().asFile
+    def output = runtimePackages.get().asFile
+    def manifest = node ? 'package.json' : 'pyproject.toml'
+    def base = project.version.toString()
+    def version = explicitRuntimeVersion ?: base
+    def declared = node ? base : semverToPep440(base)
+    def packed = node ? version : semverToPep440(version)
+    def stage = tasks.register("stage${target}Grpc", Sync) {
+        dependsOn "pack${target}Runtime"
+        if (node) dependsOn 'buildTypeScriptGrpc'
+        inputs.property 'version', packed
+        from(source) {
+            include manifest, 'LICENSE', 'README.md', node ? 'dist/**' : 'src/vmf_grpc/**'
+            exclude '**/__pycache__/**', '**/*.pyc'
+            filteringCharset = 'UTF-8'
+            filesMatching(manifest) { filter { String line -> line.replace(declared, packed) } }
+        }
+        into staged
+        doFirst {
+            def text = new File(source, manifest).getText('UTF-8')
+            def own = node ? "\"version\": \"${declared}\"" : "version = \"${declared}\""
+            def peer = node ? "\"@mihosoft/vmf-runtime\": \"${declared}\"" : "mihosoft-vmf-runtime==${declared}\""
+            if (!text.contains(own) || !text.contains(peer)) {
+                throw new GradleException("${source.name}/$manifest must use ${declared} for the adapter and runtime")
+            }
+        }
+    }
+    tasks.register("pack${target}Grpc", Exec) {
+        group = 'vmf'
+        description = "Pack the optional ${target} gRPC adapter alongside its runtime for local use."
+        dependsOn stage
+        workingDir staged
+        if (node) {
+            commandLine npmCommand, 'pack', '--ignore-scripts', '--pack-destination', output.absolutePath
+        } else {
+            commandLine resolvePythonExecutable(), '-m', 'pip', 'wheel', '--disable-pip-version-check',
+                    '--no-deps', '--wheel-dir', output.absolutePath, '.'
+            if (gradle.startParameter.offline) args '--no-index'
+        }
+        inputs.files stage
+        outputs.file new File(output, node ? "mihosoft-vmf-grpc-${packed}.tgz" : "mihosoft_vmf_grpc-${packed}-py3-none-any.whl")
+    }
+}
+
 tasks.register('packPythonRuntime', Exec) {
     group = 'vmf'
     description = 'Packs the Python runtime (mihosoft-vmf-runtime) as a wheel in build/target-runtimes.'

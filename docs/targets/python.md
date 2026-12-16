@@ -227,7 +227,9 @@ its logical VMF `name`, Python `member_name`, and `annotations`. See [Stable IDs
 
 In packages with a [wire lock](../protobuf-and-grpc.md), the snapshot registry also
 exposes `protobuf` metadata with `number`, `signature` and `enum_numbers`.
-The Python runtime does not yet include a binary codec or gRPC adapter.
+Use [`SnapshotProtobuf`](../protobuf-and-grpc.md#typescript-and-python-snapshots) to read
+and write binary snapshots in the preview. The [optional gRPC adapter](../../python-grpc/README.md)
+supplies callbacks for grpcio and grpc.aio.
 
 | Document | Python |
 |---|---|
