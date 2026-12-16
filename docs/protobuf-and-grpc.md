@@ -31,12 +31,12 @@ limit of 100. Transport limits are independent. Each RPC message carries one
 self-contained snapshot. Callers still own service names, paths, streaming
 directions, authentication, deadlines and application error handling.
 
-The [frozen messages](../conformance/protobuf/v1/) check reads and canonical
-writes independently of fixture regeneration. The [two-revision tests](#test-both-directions-before-deploying-a-schema-change)
-compile separate schemas against the current runtimes. They cover schema
-compatibility. Testing previously distributed runtime binaries requires a
-separate package baseline. Unknown fields are discarded on rewrite. Deploy
-readers before writers that emit new enum values or variants.
+The [frozen v1 messages](../conformance/protobuf/v1/) form VMF's first Protobuf
+compatibility baseline. They check reads and canonical writes independently of
+fixture regeneration. The [two-revision tests](#test-both-directions-before-deploying-a-schema-change)
+compile separate schemas against the current runtimes and check compatibility
+in both directions. Unknown fields are discarded on rewrite. Deploy readers
+before writers that emit new enum values or variants.
 
 The compatibility boundary excludes private codec implementations, generated
 storage and registry internals, and native Protobuf library ABIs. C++ consumers
