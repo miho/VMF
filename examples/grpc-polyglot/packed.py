@@ -120,10 +120,9 @@ def main():
         dotnet(root, packages, version)
         node(root, packages, version, "--offline" in sys.argv)
         python_path = python(root, packages, version)
-        (root / "core/build/grpc").mkdir(parents=True)
         run(sys.executable, ROOT / EXAMPLE / "check.py", java, server, "--polyglot", cwd=root,
             env=dict(os.environ, PYTHONPATH=python_path, PYTHONNOUSERSITE="1"))
-        print(f"Verified the six staged VMF runtime and gRPC packages for {version}.")
+        print(f"Verified Workshop with staged Maven artifacts and the six NuGet, npm and PyPI packages for {version}.")
 
 
 if __name__ == "__main__":

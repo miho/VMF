@@ -88,6 +88,8 @@ try {
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
     if ($DryRun) {
+        & .\gradlew.bat --no-daemon -p examples/grpc-polyglot/maven verifyMavenGrpc
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         Write-Host "==> local Maven artifacts ready in each project's build/artifacts (nothing uploaded)."
         return
     }

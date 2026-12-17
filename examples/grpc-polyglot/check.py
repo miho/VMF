@@ -50,8 +50,12 @@ def main():
     if cpp:
         subprocess.run([*native, "bash", (EXAMPLE / "cpp/build.sh").as_posix()], check=True, timeout=300)
 
+    hosts = [("Java", java, dotnet), (".NET", dotnet, java)]
+    if "--java-only" in sys.argv:
+        hosts = [("Java", java, java)]
+    OUTPUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUTPUT) as temp:
-        for host, server, client in [("Java", java, dotnet), (".NET", dotnet, java)]:
+        for host, server, client in hosts:
             with serve(server, Path(temp) / (host + ".port")) as address:
                 print(f"Testing {host} gRPC server", flush=True)
                 subprocess.run([*client, "check", address], check=True, timeout=40)

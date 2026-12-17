@@ -1,0 +1,16 @@
+// Use only this version's staged POMs and jars. An older local publication,
+// Gradle metadata or a developer's Maven local repository must not mask a broken POM.
+def checkout = file(project.ext.vmfCheckout)
+repositories {
+    [core: 'vmf', runtime: 'vmf-runtime', protobuf: 'vmf-protobuf', grpc: 'vmf-grpc'].each { module, artifact ->
+        maven {
+            url = new File(checkout, "${module}/build/artifacts").toURI()
+            content { includeVersion 'eu.mihosoft.vmf', artifact, project.version.toString() }
+            metadataSources {
+                mavenPom()
+                ignoreGradleMetadataRedirection()
+            }
+        }
+    }
+    mavenCentral { content { excludeGroup 'eu.mihosoft.vmf' } }
+}

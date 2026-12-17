@@ -121,7 +121,7 @@ jobs:
           echo "npm_tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Resolved runtime version: $version (pep440=$pep440_version, npm_tag=${tag:-latest}, dry_run=$DRY_RUN)"
 
-      - name: Verify the six staged packages with freshly generated gRPC clients
+      - name: Verify staged Maven, NuGet, npm and Python packages with fresh gRPC clients
         env:
           GRADLE_ARG: ${{ steps.meta.outputs.gradle_arg }}
         run: ./gradlew --no-daemon --console=plain :vmf:verifyPackedGrpc $GRADLE_ARG

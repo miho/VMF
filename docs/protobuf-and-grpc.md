@@ -53,22 +53,26 @@ and the pinned schema compiler on the first run.
 ./gradlew :vmf:verifyPackedGrpc
 ```
 
-On Windows run `gradlew.bat :vmf:verifyPackedGrpc`. The
-[example driver](../examples/grpc-polyglot/packed.py) performs the following steps.
+On Windows run `gradlew.bat :vmf:verifyPackedGrpc`. Gradle stages the Java
+artifacts locally. The [Java consumer](../examples/grpc-polyglot/maven/build.gradle)
+generates the host model with the checked-in lock and compiles it using
+`vmf-grpc` and its transitive dependencies. VMF dependencies come exclusively
+from the staged Maven POMs and jars.
+
+The [example driver](../examples/grpc-polyglot/packed.py) then runs these steps.
 
 1. Copy just [Documents.java](../conformance/portable/models/eu/mihosoft/vmf/portable/documents/vmfmodel/Documents.java)
    into a temporary directory, create its first `vmf-wire.lock` and generate
    C#, TypeScript and Python models from that lock.
 2. Install the local VMF runtime and gRPC packages from
-   `core/build/staged-runtimes/{nuget,npm,pypi}`. The Java host uses the
-   checked-in lock for the same declarations.
+   `core/build/staged-runtimes/{nuget,npm,pypi}`.
 3. Call [Workshop](../examples/grpc-polyglot/workshop_service.proto) on
    Java from .NET, then on .NET from Java. Node and Python call both servers.
    In the unary `Edit` call the favorite tool's size changes from 17 to 18.
    The clients check that the favorite still refers to the same contained
    tool. They also exercise all three streaming modes.
 
-Look for `Verified the six staged VMF runtime and gRPC packages`. The task
+Look for `Verified Workshop with staged Maven artifacts`. The task
 leaves the packages available locally and removes its temporary project.
 For a [generated C++ client](../examples/grpc-polyglot/README.md) run
 `./gradlew :vmf:verifyGrpcCpp` with the native prerequisites installed.

@@ -243,20 +243,26 @@ def stagePackages = tasks.register('stageTargetPackages', Sync) {
     }
 }
 
-tasks.register('verifyPackedGrpc', Exec) {
-    group = 'verification'
-    description = 'Generate a fresh wire lock and exercise staged NuGet, npm and PyPI packages against the Java host.'
-    def server = tasks.named('compileGrpcWorkshop', JavaCompile)
-    dependsOn stagePackages, server, 'verifyGrpcSchema', 'installPythonGrpc', 'classes'
-    workingDir rootProject.projectDir
-    environment 'PYTHONDONTWRITEBYTECODE', '1'
-    def java = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
-    def generator = sourceSets.main.runtimeClasspath
-    doFirst {
-        def classes = server.get()
-        commandLine resolvePythonExecutable(), 'examples/grpc-polyglot/packed.py',
-                stagedPackages.get().asFile, packageVersion, java.get().executablePath.asFile,
-                generator.asPath, (files(classes.destinationDirectory) + classes.classpath).asPath
-        if (gradle.startParameter.offline) args '--offline'
+// Build the Java host against the same POMs and jars that Central would serve.
+// Neither staging nor the consumer touches Maven local or any remote VMF repository.
+def stageWire = { String module, Object upstream ->
+    tasks.register("stage${module.capitalize()}ForWorkshop", GradleBuild) {
+        dependsOn upstream
+        dir = rootProject.file(module)
+        buildName = "workshop-${module}"
+        tasks = ['publishAllPublicationsToBuildDirRepository']
+        startParameter.projectProperties = [vmfStagedWire: 'true']
     }
+}
+def stagedCodec = stageWire('protobuf', ':vmf-runtime:publishMavenJavaPublicationToBuildDirRepository')
+def stagedAdapter = stageWire('grpc', stagedCodec)
+tasks.register('verifyPackedGrpc', GradleBuild) {
+    group = 'verification'
+    description = 'Exchange Workshop messages using the staged Maven, NuGet, npm and PyPI packages.'
+    dependsOn ':publishMavenJavaPublicationToBuildDirRepository', stagedAdapter,
+            stagePackages, 'verifyGrpcSchema', 'installPythonGrpc'
+    dir = rootProject.file('examples/grpc-polyglot/maven')
+    buildName = 'workshop-maven-consumer'
+    tasks = ['verifyPackedGrpc']
+    startParameter.projectProperties = [vmfRuntimeVersion: packageVersion, pythonExecutable: resolvePythonExecutable()]
 }

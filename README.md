@@ -224,7 +224,7 @@ or publishing artifacts to Maven Central.
 
 On Linux and Windows, CI also runs the
 [Workshop example](docs/protobuf-and-grpc.md#make-a-first-call-from-an-unlocked-model)
-against local NuGet, npm and Python packages. Run `./gradlew :vmf:verifyPackedGrpc`
+against local Maven, NuGet, npm and Python packages. Run `./gradlew :vmf:verifyPackedGrpc`
 or `gradlew.bat :vmf:verifyPackedGrpc` to compile the schemas with `protoc`,
 generate clients from an unlocked model and call both Java and .NET servers.
 Set `VMF_TEST_GRPC=1` before running either full-build script to include

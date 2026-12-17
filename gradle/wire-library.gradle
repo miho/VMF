@@ -3,9 +3,14 @@ file('../config/common.properties').withInputStream { wireProperties.load(it) }
 group = 'eu.mihosoft.vmf'
 version = wireProperties.getProperty('publication.version')
 
-repositories {
-    mavenLocal()
-    mavenCentral()
+if (providers.gradleProperty('vmfStagedWire').getOrElse('false').toBoolean()) {
+    ext.vmfCheckout = projectDir.parentFile
+    apply from: '../gradle/staged-wire-repositories.gradle'
+} else {
+    repositories {
+        mavenLocal()
+        mavenCentral()
+    }
 }
 
 java {

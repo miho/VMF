@@ -47,6 +47,24 @@ publishing limits per organization** (about 7 release events, ~1,100 files and
 <https://central.sonatype.com/publishing/usage> is authoritative). Releases
 are therefore batched; snapshots are the channel in between.
 
+## Check public package listings
+
+Run `python scripts/check_package_registries.py` from the checkout to look up
+the version in `config/common.properties`. Use `--version 0.5.0` to compare with
+the published runtimes. This read-only check needs no publisher credentials.
+For snapshots it queries [Central's snapshot repository](https://central.sonatype.org/publish/publish-portal-snapshots/)
+for that version and checks public NuGet, npm and PyPI metadata for the matching
+local package versions. The Python version ends in `.dev0`.
+
+The report distinguishes a listed version, a package with other versions and
+a missing public listing (HTTP 404). An inconclusive lookup such as a timeout,
+access error or malformed response reports `unknown` and exits nonzero. A 404
+on Central's snapshot endpoint applies only to the requested snapshot.
+Check name ownership and trusted publisher settings separately in each
+registry before the first approved upload. Public metadata cannot confirm
+either of them. Run `python scripts/test_check_package_registries.py` to test
+the report offline.
+
 ## Rehearse publication locally
 
 Run from the checkout with JDK 11 and 17, .NET 10, Node 24, npm and Python 3.12
@@ -69,13 +87,20 @@ Install the [native toolchains](../conformance/aot/README.md) for the correspond
 The Central rehearsal writes to each module's `build/artifacts` and uses
 `build/central-dry-run/maven` for dependencies between builds. The standalone
 builds share the same Maven Central destination and signing configuration.
+The rehearsal ends with a Java loopback call using the staged Maven artifacts.
+After staging, rerun it with `./gradlew -p examples/grpc-polyglot/maven verifyMavenGrpc`.
+The [consumer](../examples/grpc-polyglot/maven/build.gradle) resolves VMF from
+the local POMs and jars only, ignoring Gradle module metadata and Maven local.
+A missing transitive codec or runtime dependency fails the build.
 Inspect the POM, main, sources and Javadoc jars and the manifest's `Build-Revision`.
 With signing configured, also inspect the detached signatures.
 
 The runtime rehearsal runs `:vmf:verifyPackedGrpc` and `:vmf:verifyPackedCSharpRuntime`.
-The [Workshop test](../examples/grpc-polyglot/README.md) creates a wire lock
-from declarations, builds fresh clients using the staged packages and exchanges
-snapshots with both hosts. Check the two npm dry runs and the wheel metadata.
+The [Workshop test](../examples/grpc-polyglot/README.md) stages its own Maven
+artifacts, creates a wire lock from declarations, builds clients using the
+NuGet, npm and Python packages and exchanges snapshots with both hosts.
+It can run independently of the Central rehearsal.
+Check the two npm dry runs and the wheel metadata.
 If Twine is installed, both wheels must pass `twine check --strict`. The manual
 workflow also checks them with Twine for the PyPI target.
 
@@ -315,7 +340,9 @@ after publication.
 ### First-time setup & Trusted Publishing (OIDC)
 - The npm user account `mihosoft` automatically owns the `@mihosoft` scope — no separate npm organization is required.
 - Configure [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) for
-  `@mihosoft/vmf-runtime` and `@mihosoft/vmf-grpc` individually. If a new package
+  `@mihosoft/vmf-runtime` and `@mihosoft/vmf-grpc` individually. Create a new
+  configuration only when ready for the approved upload. npm requires its first
+  successful publish within two days of setup. If a new package
   needs a first upload before its settings are available, use an authorized immutable
   version and the reviewed tarball for that package. Avoid republishing a version that
   already exists. In each package's **Settings → Trusted Publisher**, select GitHub Actions.
@@ -420,7 +447,8 @@ status).
 ### First-time setup & Trusted Publishing (OIDC)
 Verify each project's Trusted Publisher separately. Use a
 [Pending Publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
-for a new project before its first approved publication.
+for a new project before its first approved publication. A pending publisher
+leaves the name unreserved until that upload succeeds.
 
 1. Sign in to <https://pypi.org> (with 2FA enabled) and open **Your Account → Publishing → Add a new pending publisher**:
    - Use `mihosoft-vmf-grpc` for the adapter and `mihosoft-vmf-runtime` for the runtime.

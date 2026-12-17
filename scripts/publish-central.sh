@@ -50,6 +50,7 @@ publish_module -p jackson
 publish_module -p protobuf publishToMavenLocal
 publish_module -p grpc
 if [ "$MODE" = dry-run ]; then
+  sh ./gradlew --no-daemon -p examples/grpc-polyglot/maven verifyMavenGrpc
   echo "==> local Maven artifacts ready in each project's build/artifacts (nothing uploaded)."
   exit 0
 fi
