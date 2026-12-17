@@ -33,6 +33,7 @@ sourceSets.main.java.srcDirs = [file('../java'), generated]
 compileJava.dependsOn generate
 compileJava.options.encoding = 'UTF-8'
 
+def packageVersion = providers.gradleProperty('vmfRuntimeVersion').getOrElse(project.version.toString())
 def launcher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
 def verify = { String taskName, boolean polyglot ->
     tasks.register(taskName, Exec) {
@@ -45,8 +46,7 @@ def verify = { String taskName, boolean polyglot ->
             if (polyglot) {
                 commandLine resolvePythonExecutable(), 'examples/grpc-polyglot/packed.py',
                         new File(vmfCheckout, 'core/build/staged-runtimes'),
-                        providers.gradleProperty('vmfRuntimeVersion').getOrElse(project.version.toString()),
-                        java, configurations.generator.asPath, server
+                        packageVersion, java, configurations.generator.asPath, server
                 if (gradle.startParameter.offline) args '--offline'
             } else {
                 commandLine resolvePythonExecutable(), 'examples/grpc-polyglot/check.py', java, server, '--java-only'
