@@ -1,5 +1,4 @@
 plugins {
-    id 'com.github.hierynomus.license' version '0.16.1'
     id 'maven-publish'
     id 'com.github.ben-manes.versions' version '0.44.0'
 }
@@ -13,6 +12,12 @@ ext.buildRevision = providers.exec {
 wrapper {
 //    gradleVersion = '8.14.2'
     gradleVersion = '9.0.0'
+}
+
+tasks.register('license') {
+    group = 'verification'
+    description = 'Checks headers in the generator, runtime and Gradle plugin.'
+    dependsOn ':vmf:license', ':vmf-runtime:license', ':gradle-plugin:license'
 }
 
 apply from: 'test-suite/performance.gradle'

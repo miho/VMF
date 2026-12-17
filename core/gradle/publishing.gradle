@@ -41,7 +41,8 @@ java {
 // REMOVED: The old manual tasks for javadocJar, sourcesJar, and the `artifacts {}`
 // block are no longer needed with the modern `java` component configuration above.
 
-publishing {
+// The generator publication has always belonged to the root publish tasks.
+rootProject.publishing {
     publications {
         mavenJava(MavenPublication) {
             // Read basic coordinates from your project-info.gradle
@@ -169,7 +170,7 @@ if(
 ) {
 
     signing {
-        sign publishing.publications
+        sign rootProject.publishing.publications
     }
 
 } else {

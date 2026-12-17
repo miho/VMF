@@ -1,5 +1,4 @@
 import javax.swing.OverlayLayout
-import java.text.SimpleDateFormat
 
 // enable intellij integration & load vmf version to be used
 buildscript {
@@ -21,7 +20,6 @@ buildscript {
 }
 
 plugins {
-    id 'com.github.hierynomus.license' version '0.16.1'
     id 'maven-publish'
     id 'com.github.ben-manes.versions' version '0.44.0'
 }
@@ -129,7 +127,7 @@ consumerCheck('verifyJacksonCompatibility', 'Exchanges snapshots with the publis
 idea {
     module {
         dependencies {
-            implementation group: 'eu.mihosoft.vmf', name: 'vmf', version: commonProps.get("publication.version")
+            implementation "eu.mihosoft.vmf:vmf:${commonProps.get('publication.version')}"
         }
 
         sourceDirs += file('src/main/java')
@@ -144,40 +142,7 @@ test {
     }
 }
 
-// TODO add vmfGenModelSources as input of license plugin
-//Possible solutions:
-//1. Declare task ':vmfGenModelSources' as an input of ':licenseMain'.
-//2. Declare an explicit dependency on ':vmfGenModelSources' from ':licenseMain' using Task#dependsOn.
-//3. Declare an explicit dependency on ':vmfGenModelSources' from ':licenseMain' using Task#mustRunAfter.
-tasks.named('licenseMain') {
-    dependsOn tasks.named('vmfGenModelSources')
-}
-
-// same for licenseTest
-tasks.named('licenseTest') {
-    dependsOn tasks.named('vmfGenModelSourcesTest')
-}
-
-license {
-
-
-    header = project.file('./config/HEADER')
-    strictCheck = true
-    ignoreFailures = true
-    mapping {
-        java   = 'SLASHSTAR_STYLE'
-        groovy = 'SLASHSTAR_STYLE'
-        fxml   = 'XML_STYLE'
-    }
-
-    ext.yearCurrent  = new SimpleDateFormat("yyyy").format(new Date())
-    ext.yearSince1   = '2017'
-    ext.author1 = 'Michael Hoffer <info@michaelhoffer.de>'
-    ext.yearSince2   = '2017'
-    ext.author2 = 'Goethe Center for Scientific Computing, University Frankfurt'
-
-    exclude '**/*.svg'
-}
+apply from: new File(projectDir.parentFile, 'gradle/license-headers.gradle')
 
 
 

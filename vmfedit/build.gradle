@@ -1,13 +1,9 @@
-import java.text.SimpleDateFormat
-
-
 plugins {
     id 'application'
     id 'org.openjfx.javafxplugin' version '0.1.0'
     id 'org.beryx.jlink' version '4.0.1'
     id 'com.github.node-gradle.node' version '3.3.0'
 
-    id 'com.github.hierynomus.license' version '0.16.1'
     id 'maven-publish'
     id 'net.nemerosa.versioning' version '3.0.0'
     id 'com.github.ben-manes.versions' version '0.44.0'
@@ -190,18 +186,6 @@ processResources.dependsOn copySpectreToResources
 copyACEEditorToResources.dependsOn installACEEditor
 processResources.dependsOn copyACEEditorToResources
 
-// Gradle 9 fails the build when a task consumes another task's output
-// without a declared dependency. The license checks scan src/main/resources,
-// which the copy*ToResources tasks populate with vendored JS libraries, so
-// wire the same dependency processResources already declares above.
-tasks.matching { it.name.startsWith('license') }.configureEach {
-    dependsOn copyJsonEditorToResources, copyJSON5ToResources,
-              copyFontAwesomeToResources, copyBootStrapToResources,
-              copySpectreToResources, copyACEEditorToResources
-}
-
-
-
 jar {
     manifest {
         attributes('Automatic-Module-Name': 'eu.mihosoft.vmf.vmfedit')
@@ -213,26 +197,12 @@ jar {
     // }
 }
 
-license {
-    // vmfedit is a standalone build, so rootProject is vmfedit itself; the
-    // shared HEADER lives in the parent repo's core module (same base dir the
-    // common.properties lookup above uses). Gradle 9 hard-fails if this input
-    // file is missing.
-    header = new File(projectDir.parentFile, 'core/config/HEADER')
-    strictCheck = true
-    ignoreFailures = true
-    mapping {
-        java   = 'SLASHSTAR_STYLE'
-        groovy = 'SLASHSTAR_STYLE'
-        fxml   = 'XML_STYLE'
-    }
+apply from: new File(projectDir.parentFile, 'gradle/license-headers.gradle')
 
-    ext.yearCurrent  = new SimpleDateFormat("yyyy").format(new Date())
-    ext.yearSince1   = '2017'
-    ext.author1 = 'Michael Hoffer <info@michaelhoffer.de>'
-    ext.yearSince2   = '2017'
-    ext.author2 = 'Goethe Center for Scientific Computing, University Frankfurt'
-
-    exclude '**/*.svg'
+// These tasks populate sibling folders under src/main/resources. Order them when
+// building the editor, without pulling npm downloads into a standalone header check.
+tasks.named('checkstyleMain') {
+    mustRunAfter copyJsonEditorToResources, copyJSON5ToResources, copyFontAwesomeToResources,
+            copyBootStrapToResources, copySpectreToResources, copyACEEditorToResources
 }
 

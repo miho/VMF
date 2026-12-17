@@ -1,0 +1,61 @@
+import org.gradle.api.provider.ValueSource
+import org.gradle.api.provider.ValueSourceParameters
+
+import java.time.Year
+import java.util.regex.Pattern
+
+// Invalidate cached configuration at the start of a new copyright year.
+abstract class HeaderYear implements ValueSource<String, ValueSourceParameters.None> {
+    @Override String obtain() { Year.now().toString() }
+}
+
+// The standalones also apply this script. Only hand-written source roots are inputs:
+// generating models or downloading VMFEdit's browser dependencies is unnecessary.
+apply plugin: 'checkstyle'
+
+def repository = projectDir.parentFile
+def template = layout.projectDirectory.file(project.name == 'vmf-edit' ? '../core/config/HEADER' : 'config/HEADER')
+def names = [
+    yearSince1: '2017', yearSince2: '2017', yearCurrent: providers.of(HeaderYear) {}.get(),
+    author1: 'Michael Hoffer <info@michaelhoffer.de>',
+    author2: 'Goethe Center for Scientific Computing, University Frankfurt',
+    author3: 'Samuel Michaelis'
+]
+def lines = new String(providers.fileContents(template).asBytes.get(), 'UTF-8')
+        .replaceAll(/\$\{(\w+)\}/) { token, key -> names.get(key) ?: token }.readLines()
+def slashStar = ['/*'] + lines.collect { it ? " * $it" : ' *' } + [' */']
+def xml = ['<!--', ''] + lines.collect { it ? "    $it" : '' } + ['', '-->']
+// RegexpHeader permits the XML declaration before a header. Match the rest literally.
+def xmlLines = ['^<\\?xml\\s+.*\\?>$'] + xml.collect { '^' + Pattern.quote(it) + '$' }
+def strict = providers.gradleProperty('vmfStrictHeaders').map { it.toBoolean() }.getOrElse(false)
+
+checkstyle {
+    toolVersion = '12.3.1'
+    config = resources.text.fromFile(new File(repository, 'gradle/license-headers.xml'))
+    configProperties = [sourceHeader: slashStar.join('\\n'), xmlHeader: xmlLines.join('\\n')]
+    ignoreFailures = !strict
+    showViolations = strict
+}
+
+def license = tasks.register('license') {
+    group = 'verification'
+    description = 'Checks VMF source headers.'
+}
+sourceSets.configureEach { sourceSet ->
+    def sourceRoot = fileTree("src/${sourceSet.name}") {
+        include 'java/**/*.java', 'groovy/**/*.groovy', 'vmf/**/*.java', 'resources/**/*.fxml'
+    }
+    def checkHeaders = tasks.named(sourceSet.getTaskName('checkstyle', null), Checkstyle) {
+        setSource(sourceRoot)
+        classpath = files()
+        // Checkstyle needs Java 17+, independent of the model compilation target.
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.current() }
+        inputs.property('strictHeaders', strict)
+    }
+    def alias = tasks.register(sourceSet.getTaskName('license', null)) {
+        group = 'verification'
+        description = "Checks VMF headers for ${sourceSet.name}."
+        dependsOn checkHeaders
+    }
+    license.configure { dependsOn alias }
+}

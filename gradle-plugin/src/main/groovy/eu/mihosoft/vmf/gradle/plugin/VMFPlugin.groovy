@@ -33,11 +33,14 @@ import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.FileCollection
 import org.gradle.api.plugins.JavaPlugin
 
+import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectories
 import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.SourceSet
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.compile.JavaCompile
@@ -56,6 +59,7 @@ import org.gradle.api.reflect.TypeOf
 
 import org.gradle.plugins.ide.idea.IdeaPlugin;
 
+import org.gradle.work.DisableCachingByDefault
 import org.gradle.work.Incremental
 import org.gradle.work.InputChanges
 
@@ -410,18 +414,21 @@ class VMFPlugin implements Plugin<Project> {
 /**
  * Generates implementations of VMF *.java model interfaces
  */
+@DisableCachingByDefault(because = "Generation updates packages incrementally and shares the model definition output with compilation")
 class CompileVMFTask extends DefaultTask {
 
     @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
     FileCollection _inputFiles;
 
     @OutputDirectory
     File _outputFolder;
 
-    @InputFiles
+    @Classpath
     FileCollection _sourceSetCompileClassPath;
 
     @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
     @Incremental
     // just creates the property, setting as before
     final Property<SourceDirectorySet> _sourceDirectorySet = project.objects.property(SourceDirectorySet)
@@ -430,7 +437,7 @@ class CompileVMFTask extends DefaultTask {
     @OutputDirectory
     File _outputDirectoryModelDef;
 
-    @InputFiles
+    @Classpath
     FileCollection _vmfClassPath
 
     /** Languages to generate besides Java: 'csharp', 'typescript', 'python'. */
@@ -440,7 +447,9 @@ class CompileVMFTask extends DefaultTask {
     @Internal
     Map<String, File> _folders
 
+    // These are individual files with identical names. Their parent directories identify the packages.
     @InputFiles
+    @PathSensitive(PathSensitivity.ABSOLUTE)
     final ConfigurableFileCollection _wireLocks = project.objects.fileCollection()
 
     /** The output folders of the requested languages besides Java. */
