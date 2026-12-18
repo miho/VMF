@@ -8,6 +8,7 @@ import eu.mihosoft.vmf.core.Multiplicity;
 import eu.mihosoft.vmf.core.Pattern;
 import eu.mihosoft.vmf.core.Range;
 import eu.mihosoft.vmf.core.Required;
+import eu.mihosoft.vmf.core.WireName;
 
 import java.util.Set;
 
@@ -27,7 +28,9 @@ interface ScalarSample {
     float getFloatValue();
     Float getOptionalFloat();
     double getDoubleValue();
+    @WireName(value = "probe", format = WireName.JOURNAL)
     Double getOptionalDouble();
+    @WireName(value = "NAME", format = WireName.JOURNAL)
     String getDescription();
     Double getSignedZero();
     Float getTinyFloat();
@@ -82,6 +85,7 @@ interface PatternedLabel {
     @Pattern(value = "\\A[A-Z&&[^IO]]+[0-9]{2}\\z", portable = false)
     @Annotation(key = "vmf:pattern:csharp", value = "\\A[A-Z-[IO]]+[0-9]{2}\\z")
     @Annotation(key = "vmf:pattern:typescript", value = "^[A-HJ-NP-Z]+[0-9]{2}$")
+    @Annotation(key = "vmf:pattern:python", value = "^[A-HJ-NP-Z]+[0-9]{2}$")
     String getLabel();
 }
 
@@ -90,6 +94,7 @@ interface NonzeroPatternedLabel extends PatternedLabel {
     @Pattern(value = "(?<!0)0\\z|[1-9]\\z", portable = false)
     @Annotation(key = "vmf:pattern:csharp", value = "(?<!0)0\\z|[1-9]\\z")
     @Annotation(key = "vmf:pattern:typescript", value = "(?<!0)0$|[1-9]$")
+    @Annotation(key = "vmf:pattern:python", value = "(?<!0)0$|[1-9]$")
     @Annotation(key = "vmf:jackson:rename", value = "tracking_label")
     String getLabel();
 }

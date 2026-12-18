@@ -12,6 +12,10 @@ The [Java](java/WorkflowDemo.java), [C#](csharp/WorkflowDemo.cs), [TypeScript](t
 and [Python](python/workflow_demo.py) applications
 supply the mapping. Each model can be edited, saved and loaded on its own.
 
+For two processes, see [synchronization over gRPC](transport/README.md).
+Java, .NET and Node send workflow edits to a Python diagram editor and
+replay its response. Run `./gradlew :vmf:verifySyncGrpc` from the checkout.
+
 ## Run the editors
 
 From the repository root, use `gradlew.bat` on Windows or `./gradlew` on Linux.
@@ -153,7 +157,8 @@ The initial comparison and structural edits scan the two graphs. A flush that on
 changes a mapped scalar examines its affected keys. Unrecognized edits, including a
 layout change, can trigger a full comparison. The first version covers one pair of
 keyed lists per mapping with scalar fields and directed, single-successor link rules.
-It assumes both graphs are local. It provides no offline merge or distributed transport.
+Each mapping works with two local graphs. The optional journal session exchanges
+edits to one of them with a peer. Offline merge remains outside this preview.
 
 The [shared tests](../../conformance/sync/scenarios.json) check graph outcomes,
 diagnostics and observed property changes. With 1, 64 and 4,096 pairs, renaming

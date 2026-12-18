@@ -211,6 +211,14 @@ registration only (no recording).
 and reject `__setattr__` / `__delattr__` with `AttributeError`. Their collections are `ReadOnlyList`,
 `ReadOnlySet`, or `ReadOnlyMap`. An immutable object is its own read-only view and is shared by `deep_copy()`.
 
+## Change journals and remote synchronization (preview)
+
+Use `Journal` from `vmf_runtime` to record a synchronous edit with
+`record_frame` or replay [V1 JSON frames](../change-journal.md#typescript-and-python-json-preview)
+against a copy of a checkpoint. The optional `JournalSession` from `vmf_sync`
+tracks a pending proposal and verifies the reply before advancing the checkpoint.
+The [gRPC example](../../examples/sync/transport/README.md) shows how to retry a lost reply.
+
 ## Typed properties and local synchronization (A, S, preview)
 
 The generator exports `ActivityProperties.title` and `ReadOnlyActivityProperties.title`
@@ -308,7 +316,7 @@ or declared by interface-only or generic types, delegated methods on generic typ
 number of parameters, delegated `Object` methods other than `toString()` (`equals`, `hashCode`), and
 immutable types implementing a getter-only trait whose supertypes are not getter-only traits. External types,
 non-literal defaults, and non-portable regex patterns require Python bindings (`vmf:python:external-type`,
-`vmf:python:bind-default`, `vmf:pattern:python`). Python claims none of the
+`vmf:python:bind-default`, `vmf:pattern:python`). Python does not claim the full
 [extended contract modules](../../conformance/portable/CONTRACT.md#extended-modules) (`xml`, `yaml`, `journal`), and
 the optional target-specific features outside the contract — Draft-07 JSON Schema, feature bundles, builders, shallow
 copy, list `sort`/`removeIf` — are not included in the Python runtime.

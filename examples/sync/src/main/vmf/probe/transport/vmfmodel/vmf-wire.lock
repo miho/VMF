@@ -1,0 +1,6 @@
+vmf-wire-lock 1
+model probe.transport
+
+field.JournalPacket 1 document single/string
+
+type 1 JournalPacket direct

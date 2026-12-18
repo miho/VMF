@@ -17,7 +17,7 @@ sh ./gradlew -p grpc clean test publishToMavenLocal --no-daemon "$@"
 # CI runs this separately after installing the non-Java toolchains.
 if [ "${VMF_TEST_GRPC:-0}" = 1 ]; then
     echo "Checking Protobuf schemas and gRPC interoperability from sources and packages"
-    sh ./gradlew :vmf:verifyGrpcPolyglot :vmf:verifyPackedGrpc --no-daemon "$@"
+    sh ./gradlew :vmf:verifyGrpcPolyglot :vmf:verifyPackedGrpc :vmf:verifySyncGrpc --no-daemon "$@"
 fi
 
 echo "Testing generated models"

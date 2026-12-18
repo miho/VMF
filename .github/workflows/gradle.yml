@@ -112,10 +112,10 @@ jobs:
         shell: bash
         run: ./gradlew --console=plain :vmf:verifyCSharpGeneration
 
-      - name: Verify isolated NuGet consumer and four-language journal demo
+      - name: Verify the isolated NuGet consumer, journal exchange and gRPC synchronization
         if: matrix.jdk == 17 && runner.os != 'macOS'
         shell: bash
-        run: ./gradlew --console=plain :vmf:verifyJournalDemo
+        run: ./gradlew --console=plain :vmf:verifyJournalDemo :vmf:verifyPackedSync :vmf:verifySyncGrpc
 
       - name: Validate generated snapshot schemas
         if: matrix.jdk == 17 && runner.os == 'Linux'

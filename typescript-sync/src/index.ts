@@ -3,6 +3,8 @@ import {
     type ContainmentList, type ModelChange, type PropertyDescriptor,
 } from "@mihosoft/vmf-runtime";
 
+export { JournalSession } from "./session.js";
+
 export type Direction = "left-to-right" | "right-to-left";
 export type Propagation = Direction | "both";
 export type Deletion = "reject" | "propagate";

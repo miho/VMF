@@ -41,7 +41,9 @@ before writers that emit new enum values or variants.
 The compatibility boundary excludes private codec implementations, generated
 storage and registry internals, and native Protobuf library ABIs. C++ consumers
 reconstruct references from IDs themselves. Live synchronization, journal
-transport and browser gRPC are outside this contract.
+transport and browser gRPC are outside this contract. The separate
+[sync preview](../examples/sync/transport/README.md) carries a V1 JSON journal
+in an application-level Protobuf envelope.
 
 ## Make a first call from an unlocked model
 

@@ -24,7 +24,7 @@ if errorlevel 1 goto finish
 rem CI runs this separately after installing the non-Java toolchains.
 if "%VMF_TEST_GRPC%"=="1" (
     echo Checking Protobuf schemas and gRPC interoperability from sources and packages
-    call ..\gradlew.bat -p .. :vmf:verifyGrpcPolyglot :vmf:verifyPackedGrpc --no-daemon %*
+    call ..\gradlew.bat -p .. :vmf:verifyGrpcPolyglot :vmf:verifyPackedGrpc :vmf:verifySyncGrpc --no-daemon %*
     if errorlevel 1 goto finish
 )
 

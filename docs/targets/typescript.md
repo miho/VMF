@@ -223,6 +223,14 @@ read-only view, and deep copies share it. A getter-only trait (an `@InterfaceOnl
 all `@GetterOnly`) is an abstract class that mutable and immutable classes implement; mutable classes can set
 its properties.
 
+## Change journals and remote synchronization (preview)
+
+Use `Journal` from `@mihosoft/vmf-runtime` to record a synchronous edit with
+`recordFrame` or replay [V1 JSON frames](../change-journal.md#typescript-and-python-json-preview)
+against a copy of a checkpoint. The optional `JournalSession` from `@mihosoft/vmf-sync`
+tracks a pending proposal and verifies the reply before advancing the checkpoint.
+The [gRPC example](../../examples/sync/transport/README.md) shows how to retry a lost reply.
+
 ## Typed properties and local synchronization (A, S, preview)
 
 The generator exports `ActivityProperties.title` and `ReadOnlyActivityProperties.title`
@@ -324,7 +332,7 @@ redeclared or declared by interface-only or generic types, delegated methods of 
 with the same number of parameters, delegated `Object` methods other than `toString()` (`equals`, `hashCode`)
 and immutable types that implement a getter-only trait whose supertypes are not getter-only traits. External
 types and default expressions need their TypeScript binding (`vmf:typescript:external-type`,
-`vmf:typescript:bind-default`); a model that has only the C# one is rejected. TypeScript claims none of the
+`vmf:typescript:bind-default`); a model that has only the C# one is rejected. TypeScript does not claim the full
 [extended contract modules](../../conformance/portable/CONTRACT.md#extended-modules) (`xml`, `yaml`, `journal`), and
 the optional target-specific features outside the contract — Draft-07 JSON Schema, feature bundles, builders, shallow
 copy, list `sort`/`removeIf` — are not included in the TypeScript runtime.

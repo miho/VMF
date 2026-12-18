@@ -47,7 +47,8 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
 - **Serialization (`json`)** specifies JSON as the universal cross-language interchange format that every target
   supports (reference-aware snapshots with `@vmf-id`/`@vmf-type`, plus plain external JSON).
 - **Extended serialization (`xml`, `yaml`, `protobuf`, `journal`)** specifies XML and YAML snapshots.
-  All four targets implement Protobuf snapshot format v1. Java and C# also offer change journals in preview.
+  All four targets implement Protobuf snapshot format v1. Java and C# support the full journal preview.
+  TypeScript and Python support a [JSON subset](../../docs/change-journal.md#typescript-and-python-json-preview).
 - **Extended modeling (`edits`, `reference-usages`, `typed-properties`, `incremental-queries`, `sync`)** covers edit completion, incoming references, typed property access, live queries and local synchronization.
 - **Other optional and platform features** — Draft-07 JSON Schema generation, feature bundles, model patches, diff and
   merge, builder-specific copy operations, and native UI/platform notifiers (`INotifyPropertyChanged`, JavaBeans `PropertyChangeListener`) —
@@ -839,7 +840,9 @@ same fields, the same names, the same nesting. This module says what YAML adds. 
 A change journal holds the edits made to one model graph since a checkpoint, so that another program can replay them
 on its own copy of that checkpoint. Java (`JournalRecorder`, `JournalReplayer`, `VMFJournalCodec`) and C#
 (`JournalRecorder<T>`, `JournalReplayer`, `JournalJson`, `JournalXml`, `JournalYaml`) record, write, read and replay
-the same journals. [Portable change journals](../../docs/change-journal.md) has the API and examples of every record.
+the same journals. TypeScript and Python implement a [JSON subset](../../docs/change-journal.md#typescript-and-python-json-preview)
+for mutable graphs with scalar, reference and list edits. Only Java and C# claim the full D module.
+[Portable change journals](../../docs/change-journal.md) has the API and examples of every record.
 
 The module is a **preview**: envelope version `1` is the only grammar, and it may change in any release, also
 between builds that write the same version number. Seeking through a history of checkpoints, model patches, diff and

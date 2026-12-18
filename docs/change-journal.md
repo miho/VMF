@@ -85,6 +85,77 @@ The checkpoint identifier comes from the caller. A digest of the stored checkpoi
 
 Regenerating a model can change its mutation behavior. Older generated one-to-many `@Refers` lists could retain the former owner's entry after a list-side move. An older journal containing just the destination addition will remove that former entry when replayed with regenerated models. Keep the matching generated model and binding version for exact replay of affected archived histories, or migrate those histories explicitly. The fixed generator records the removal and addition in order using the existing journal format.
 
+## TypeScript and Python JSON preview
+
+Both runtimes can record a synchronous edit as one V1 JSON frame and replay
+a sequence of frames. The opt-in [sync packages](../examples/sync/transport/README.md)
+use the same documents over gRPC. The following examples use the generated
+[Panel model](../examples/journal-interop/src/main/vmf/probe/plant/vmfmodel/Panel.java)
+with a checkpoint containing one gauge.
+
+```ts
+import { Journal } from "@mihosoft/vmf-runtime";
+import { Gauge, Panel, ModelSnapshot } from "./probe/plant/model.g.js";
+
+const base = Object.assign(new Panel(), { id: "panel" });
+base.gauges.add(Object.assign(new Gauge(), { id: "gauge-0", levelMm: 0.75 }));
+const journal = new Journal<Panel>(ModelSnapshot.registry, "Panel", 1, "base", { wireNames: true });
+const text = journal.recordFrame(base, 0, panel => { panel.gauges.at(0).levelMm = 3.45; });
+const { model, sequence } = journal.replay(base, 0, text);
+```
+
+```python
+from vmf_runtime import Journal
+from probe.plant.model import Panel, Gauge, ModelSnapshot
+
+base = Panel(id="panel", gauges=[Gauge(id="gauge-0", level_mm=0.75)])
+journal = Journal[Panel](ModelSnapshot.registry, "Panel", 1, "base", wire_names=True)
+
+def edit(panel: Panel) -> None:
+    panel.gauges[0].level_mm = 3.45
+
+text = journal.record_frame(base, 0, edit)
+model, sequence = journal.replay(base, 0, text)
+```
+
+In each case `base` still holds 0.75, `model` holds 3.45 and `sequence` is 1.
+The callback receives a private copy. The recorder verifies its operations
+by replaying them independently before returning the document. An edit with
+no operations leaves the sequence unchanged. Supply the expected sequence
+on every replay. A `JournalConflict` means a well-formed header or old value
+disagrees with the checkpoint. An invalid version, a wrong value kind or
+a noncanonical scalar fails validation before that comparison.
+
+Use `recordFrameWithResult` or `record_frame_with_result` when you also need
+the verified model and sequence. TypeScript returns `{ text, model, sequence }`
+and Python returns `(text, model, sequence)`. The verified model is independent
+of both the checkpoint and the callback's working copy.
+
+- Use mutable objects with unique, stable string `@Id` values. Alternatively
+  supply a deterministic `idOf` or `id_of` function that also works on copies.
+  Every reference target must belong to the containment tree by frame end.
+- Both readers accept `SET`, `LIST_ADD`, `LIST_REMOVE` and `LIST_SET` with
+  scalar values or references, including creation records and forward
+  references. They use model property names by default. In wire mode
+  the gauge's `levelMm` becomes `reading`. Its JSON snapshot key remains
+  `level_mm`. Journal type names use journal aliases in either mode.
+- A containment edit updates the derived `@Container` property automatically.
+  Only the owning edit appears in the journal. Detach a child before moving
+  it to a new owner. Creations resolve both scalar and reference keys before
+  attaching entries. A multi-index `LIST_SET` can reorder a unique list.
+- This subset covers strings, booleans, UTF-16 characters, signed integers
+  and exact hexadecimal floats. Sequences and indices must be nonnegative
+  JavaScript safe integers. A `LONG` value is decimal text and retains all 64 bits.
+  Finite values that overflow a `FLOAT` are rejected. Explicit positive
+  and negative infinity remain valid.
+- Use Java or C# for the full D1–D12 preview. Maps, unordered sets, reciprocal
+  `@Refers` updates, immutable definitions, external codecs, XML and YAML journals
+  are outside this subset. The JSON exchange has no automatic migration or
+  persistent history store.
+
+Run `./gradlew :vmf:verifySyncGrpc :vmf:verifyPackedSync` for the
+[four-runtime exchange and installed-package tests](../conformance/sync/exchange.py).
+
 ## Live edits and portable replay
 
 `Changes.all()` exposes live `Change` objects for observation and undo on the original model. Each change refers to the actual affected object. `Change.apply()` takes that object, or the corresponding affected object for a plain value edit. VMF rejects model-valued changes applied to a different instance before assigning any values. Use a `JournalRecorder` from the starting checkpoint for replay on another graph, including edits to nested objects, containment changes, and references.

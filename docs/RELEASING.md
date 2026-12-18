@@ -118,6 +118,7 @@ From the repository root, use `gradlew.bat` on Windows or `./gradlew` on Linux.
 
 ```sh
 ./gradlew :vmf:verifyIncrementalQueries :vmf:verifyPackedQueries :vmf:verifySync :vmf:verifyCSharpGeneration
+./gradlew :vmf:verifyPackedSync :vmf:verifySyncGrpc
 ./gradlew :vmf-runtime:publishToMavenLocal :vmf-query:publishToMavenLocal :vmf-sync:publishToMavenLocal
 ./gradlew :vmf:packCSharpRuntime :vmf:packCSharpGeneration :vmf:packCSharpQuery :vmf:packCSharpSync
 ```

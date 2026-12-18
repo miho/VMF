@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { Journal, JournalConflict } from "@mihosoft/vmf-runtime";
+import { Panel, Gauge, ModelSnapshot } from "./js/probe/plant/model.g.js";
+
+const [action, mode, ...args] = process.argv.slice(2);
+const journal = new Journal(ModelSnapshot.registry, "Panel", 1, "base", { wireNames: mode === "wire" });
+const checkpoint = Object.assign(new Panel(), { id: "panel" });
+const gauge = (id, levelMm) => Object.assign(new Gauge(), { id, levelMm });
+checkpoint.gauges.add(gauge("gauge-0", action === "conflict" ? 1.5 : 0.75));
+const initial = ModelSnapshot.write(checkpoint);
+
+if (action === "scalars") {
+    const { ScalarSample, ModelSnapshot: Scalars } = await import("./js/eu/mihosoft/vmf/conformance/values/model.g.js");
+    const scalar = new Journal(Scalars.registry, "conformance.scalar-journal", 1, "scalar-checkpoint-40",
+        { wireNames: true, idOf: () => "scalar-sample" });
+    let base = Scalars.read(readFileSync(args[0], "utf8"), ScalarSample);
+    const { model, sequence } = scalar.replay(base, 40, readFileSync(0, "utf8"));
+    assert.equal(sequence, 42);
+    assert.equal(model.description, "ready");
+    assert.equal(model.optionalLong, -(2n ** 63n));
+    assert.equal(model.optionalFloat, 2 ** -149);
+    for (const overflow of [1e40, -1e40]) {
+        assert.throws(() => scalar.recordFrame(base, 40, s => { s.optionalFloat = overflow; }), /Float32 overflow/);
+    }
+    for (const infinity of [Infinity, -Infinity]) {
+        const text = scalar.recordFrame(base, 40, s => { s.optionalFloat = infinity; });
+        assert.equal(scalar.replay(base, 40, text).model.optionalFloat, infinity);
+    }
+    const edits = [sample => {
+        sample.description = "inspection \u{1f527}";
+        sample.optionalLong = -(2n ** 63n);
+        sample.optionalDouble = -0;
+        sample.surrogateUnit = String.fromCharCode(55296);
+    }, sample => {
+        sample.optionalDouble = 0x123 * 2 ** 37;
+        sample.optionalFloat = 2 ** -149;
+        sample.description = "ready";
+    }];
+    console.log(JSON.stringify(edits.map((edit, index) => {
+        const document = scalar.recordFrame(base, 40 + index, edit);
+        base = scalar.replay(base, 40 + index, document).model;
+        return JSON.parse(document);
+    })));
+} else if (action === "record") {
+    console.log(journal.recordFrame(checkpoint, 0, panel => {
+        panel.gauges.add(gauge("gauge-1", Number(args[1])));
+        panel.gauges.at(0).levelMm = Number(args[0]);
+    }));
+} else {
+    const text = readFileSync(0, "utf8");
+    const replay = () => journal.replay(checkpoint, 0, text);
+    if (action === "invalid") {
+        const { malformed, conflicts } = JSON.parse(text);
+        for (const bad of malformed) {
+            assert.throws(() => journal.replay(checkpoint, 0, bad),
+                e => e instanceof TypeError || e instanceof SyntaxError || e instanceof RangeError, bad);
+            assert.equal(ModelSnapshot.write(checkpoint), initial);
+        }
+        for (const stale of conflicts) {
+            assert.throws(() => journal.replay(checkpoint, 0, stale), JournalConflict, stale);
+            assert.equal(ModelSnapshot.write(checkpoint), initial);
+        }
+    } else if (action === "conflict") {
+        assert.throws(replay, JournalConflict);
+        console.log(initial);
+    } else {
+        const { model, sequence } = replay();
+        assert.equal(sequence, 1);
+        assert.notEqual(model.gauges.at(0), replay().model.gauges.at(0));
+        console.log(ModelSnapshot.write(model));
+    }
+}
+assert.equal(ModelSnapshot.write(checkpoint), initial);

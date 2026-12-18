@@ -27,3 +27,9 @@ A conflict returns issues without propagating edits. Repair the input and flush
 again. If a writer raises, check the models and reconcile before opening a fresh
 session. See the [complete workflow example](https://github.com/miho/VMF/tree/main/examples/sync)
 for connection adapters, cycles, conversions and explicit deletion policy.
+
+For two processes starting from the same checkpoint, `JournalSession` stages
+a proposal, checks replies and handles a retry of the last request. It uses
+the runtime's V1 JSON journal preview and has no transport dependency.
+The [gRPC example](https://github.com/miho/VMF/tree/main/examples/sync/transport)
+connects a workflow editor to a separate diagram editor.

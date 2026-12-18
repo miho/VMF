@@ -1,0 +1,443 @@
+"""V1 JSON journals for mutable, ID-addressed graphs. No transport dependencies."""
+
+from __future__ import annotations
+
+import inspect
+import json
+import math
+import struct
+from typing import Any, Callable, Generic, TypeVar
+
+from .changes import ModelChange, changes_of
+from .content import deep_copy
+from .model_types import is_instance
+from .reflection import model_type_of
+from .relationships import containment_link_of
+from .snapshot_registry import SnapshotProperty, SnapshotRegistry, SnapshotType
+
+T = TypeVar("T")
+_MAX = 2**53 - 1  # sequence numbers must also round-trip through JSON in JavaScript
+_KINDS = {"string": "STRING", "boolean": "BOOLEAN", "char": "CHAR", "int8": "BYTE", "int16": "SHORT",
+          "int32": "INT", "int64": "LONG", "float32": "FLOAT", "float64": "DOUBLE"}
+_LISTS = {"scalarList", "containmentList", "referenceList"}
+_SINGLE = {"scalar", "containment", "reference"}
+
+
+class JournalConflict(ValueError):
+    """The document does not apply to this checkpoint."""
+
+
+def _require(ok: bool, message: str) -> None:
+    if not ok:
+        raise ValueError(message)
+
+
+def _name(value: object) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Expected a nonempty journal name")
+    value.encode("utf-8")
+    return value
+
+
+def _number(value: object) -> int:
+    if type(value) is not int or not 0 <= value <= _MAX:
+        raise ValueError("Invalid journal sequence or index")
+    return value
+
+
+def _unsigned(token: str) -> int:
+    # V1 uses JSON numbers only for nonnegative integers. Reject -0, exponent notation and NaN.
+    _require(token.isdecimal() and len(token) <= 16, "Expected unsigned integer token")
+    return _number(int(token))
+
+
+def _model_version(value: object) -> int:
+    version = _number(value)
+    _require(0 < version <= 2**31 - 1, "Invalid model version")
+    return version
+
+
+def _check_property(prop: SnapshotProperty) -> None:
+    _require(prop.kind in _SINGLE | _LISTS and not prop.opposite and
+             (prop.scalar_type is None or prop.scalar_type in _KINDS),
+             f"Unsupported journal property {prop.wire_name}")
+
+
+def _check_attachment(prop: SnapshotProperty, value: object, previous: object = None) -> None:
+    # Native containment setters can detach an object implicitly. A journal must record that removal.
+    if prop.kind.startswith("containment") and value is not None and value is not previous:
+        _require(containment_link_of(value).owner is None, "Journal child already has a container")
+
+
+def _match(field: str, actual: Any, expected: Any) -> None:
+    if type(actual) is not type(expected) or actual != expected:
+        raise JournalConflict(f"{field} in journal {actual!r} differs from checkpoint {expected!r}")
+
+
+def _object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = dict(pairs)
+    _require(len(result) == len(pairs), "Duplicate journal field")
+    return result
+
+
+def _fields(value: Any, names: str) -> None:
+    _require(isinstance(value, dict) and value.keys() == set(names.split()), f"Expected fields {names}")
+
+
+def _array(value: object) -> list[Any]:
+    if not isinstance(value, list):
+        raise ValueError("Expected journal array")
+    return value
+
+
+def _hex(value: float, single: bool) -> str:
+    if single:
+        value = struct.unpack(">f", struct.pack(">f", value))[0]
+    if not math.isfinite(value):
+        return "NaN" if math.isnan(value) else ("Infinity" if value > 0 else "-Infinity")
+    if single and 0 < abs(value) < 2**-126:
+        sign = "-" if value < 0 else ""
+        fraction = f"{int(abs(value) * 2**150):06x}".rstrip("0")
+        return f"{sign}0x0.{fraction}p-126"
+    mantissa, exponent = float(value).hex().split("p")
+    mantissa = mantissa.rstrip("0")
+    return mantissa + ("0" if mantissa.endswith(".") else "") + "p" + str(int(exponent))
+
+
+def _scalar(prop: SnapshotProperty, value: Any) -> dict[str, Any]:
+    _require(prop.scalar_type in _KINDS, "Unsupported journal scalar")
+    kind = _KINDS[str(prop.scalar_type)]
+    if kind == "STRING":
+        _require(isinstance(value, str) and (prop.literals is None or value in prop.literals), "Invalid string")
+        value.encode("utf-8")
+        text = value
+    elif kind == "BOOLEAN":
+        _require(type(value) is bool, "Invalid boolean")
+        text = str(value).lower()
+    elif kind == "CHAR":
+        _require(isinstance(value, str) and len(value) == 1 and ord(value) <= 65535, "Invalid UTF-16 unit")
+        text = str(ord(value))
+    elif kind in ("DOUBLE", "FLOAT"):
+        _require(type(value) in (float, int), "Invalid float")
+        text = _hex(value, kind == "FLOAT")
+    else:
+        bits = int(str(prop.scalar_type)[3:])
+        _require(type(value) is int and -(2**(bits-1)) <= value < 2**(bits-1), "Integer out of range")
+        text = str(value)
+    return {"kind": kind, "text": text}
+
+
+class Journal(Generic[T]):
+    """Record a synchronous edit on a private copy and replay JSON against a named checkpoint."""
+
+    def __init__(self, registry: SnapshotRegistry, model: str, version: int, checkpoint: str, *,
+                 wire_names: bool = False, id_of: Callable[[object], str] | None = None):
+        self.registry = registry
+        self.model = _name(model)
+        self.checkpoint = _name(checkpoint)
+        self.version = _model_version(version)
+        self.id_of = id_of
+        self.types: dict[str, SnapshotType] = {}
+        self.names: dict[type, str] = {}
+        self.properties: dict[type, dict[str, SnapshotProperty]] = {}
+        for entry in registry.types:
+            cls = entry.runtime_type
+            meta = model_type_of(cls)
+            names = meta.annotation_values("vmf:wire:type:journal") or meta.annotation_values("vmf:wire:type")
+            name = _name(names[0] if names else meta.name)
+            _require(name not in self.types, "Ambiguous journal type")
+            self.types[name] = entry
+            self.names[cls] = name
+            props: dict[str, SnapshotProperty] = {}
+            for prop in entry.properties:
+                key = prop.name or prop.wire_name
+                field = meta.property(key)
+                if wire_names and field:
+                    aliases = (field.annotation_values("vmf:wire:name:journal") or
+                               field.annotation_values("vmf:wire:name") or field.annotation_values("vmf:jackson:rename"))
+                    if aliases:
+                        key = aliases[0]
+                _require(key not in props, f"Ambiguous journal property {key}")
+                props[_name(key)] = prop
+            self.properties[cls] = props
+
+    def _id(self, obj: object) -> str:
+        entry = self.registry.type_for_class(type(obj))
+        if self.id_of is not None:
+            return _name(self.id_of(obj))
+        if entry.id_property is None or entry.id_property.scalar_type != "string":
+            raise ValueError(f"{entry.wire_name} needs a string @Id or id_of")
+        return _name(entry.id_property.get(obj))
+
+    def _graph(self, root: T) -> dict[str, object]:
+        objects: dict[str, object] = {}
+        references: list[object] = []
+        todo: list[object] = [root]
+        while todo:
+            obj = todo.pop()
+            key = self._id(obj)
+            _require(key not in objects, f"Duplicate object ID {key}")
+            objects[key] = obj
+            _require(not self.types[self.names[type(obj)]].immutable, "Immutable journal objects are unsupported")
+            for prop in self.properties[type(obj)].values():
+                _check_property(prop)
+                if prop.model_type:
+                    targets = todo if prop.kind.startswith("containment") else references
+                    value = prop.get(obj)
+                    if value is not None:
+                        targets.extend(value if prop.kind in _LISTS else [value])
+        for obj in references:
+            _require(objects.get(self._id(obj)) is obj, "Reference outside checkpoint")
+        return objects
+
+    def _value(self, prop: SnapshotProperty, value: Any) -> dict[str, Any]:
+        if value is None:
+            _require(bool(prop.nullable or prop.kind in ("reference", "containment")), "Unexpected null")
+            return {"kind": "NULL", "text": None}
+        if prop.model_type:
+            _require(is_instance(value, prop.model_type()), "Wrong reference type")
+            return {"kind": "REFERENCE", "text": self._id(value)}
+        return _scalar(prop, value)
+
+    def _decode(self, prop: SnapshotProperty, data: Any, objects: dict[str, object]) -> Any:
+        _fields(data, "kind text")
+        kind, text = data["kind"], data["text"]
+        value: Any
+        if kind == "NULL":
+            value = None
+        else:
+            _require(isinstance(text, str), "Missing journal text")
+            if prop.model_type:
+                # The ID may belong to a forward declaration whose properties are still pending.
+                value = objects[text]
+                _require(kind == "REFERENCE" and is_instance(value, prop.model_type()), "Wrong reference type")
+                return value
+            elif kind in ("FLOAT", "DOUBLE"):
+                value = float.fromhex(text)
+            elif kind == "STRING":
+                value = text
+            elif kind == "BOOLEAN":
+                value = text == "true"
+            elif kind == "CHAR":
+                value = chr(int(text))
+            else:
+                _require(kind in ("BYTE", "SHORT", "INT", "LONG") and len(text) <= 20, "Invalid value kind")
+                value = int(text)
+        _require(self._value(prop, value) == data, "Wrong kind or noncanonical value")
+        return value
+
+    def _definition(self, obj: object) -> dict[str, Any]:
+        props = {}
+        for key, prop in self.properties[type(obj)].items():
+            value = prop.get(obj)
+            props[key] = [self._value(prop, x) for x in (value if prop.kind in _LISTS else [value])]
+        return {"id": self._id(obj), "type": self.names[type(obj)], "properties": props}
+
+    def _state(self, root: T) -> dict[str, Any]:
+        return {key: self._definition(obj) for key, obj in self._graph(root).items()}
+
+    def copy_checkpoint(self, checkpoint: T, sequence: int) -> T:
+        """Validate a replica's initial sequence, IDs, relationships and scalar values before copying it."""
+        _number(sequence)
+        for obj in self._graph(checkpoint).values():
+            self._definition(obj)
+        return deep_copy(checkpoint, self.registry)
+
+    def record_frame(self, checkpoint: T, sequence: int, edit: Callable[[T], object]) -> str:
+        """Return a verified V1 document. A no-op produces an empty transaction array."""
+        return self.record_frame_with_result(checkpoint, sequence, edit)[0]
+
+    def record_frame_with_result(self, checkpoint: T, sequence: int,
+                                 edit: Callable[[T], object]) -> tuple[str, T, int]:
+        """Return the document, verified replay and sequence, isolated from the edit callback."""
+        _number(sequence)
+        working = deep_copy(checkpoint, self.registry)
+        known = self._graph(working)
+        operations: list[dict[str, Any]] = []
+
+        def capture(change: ModelChange) -> None:
+            # A generated @Container change is the inverse of the owning containment edit.
+            field = model_type_of(change.source).property(change.property)
+            if field and any(v == "container" or v.startswith("container:")
+                             for v in field.annotation_values("vmf:property:containment-info")):
+                return
+            target = self._id(change.source)
+            _require(known.get(target) is change.source, "Unknown object or changed ID")
+            found = next(((k, p) for k, p in self.properties[type(change.source)].items()
+                          if (p.name or p.wire_name) == change.property), None)
+            if found is None:
+                raise ValueError(f"Unknown changed property {change.property}")
+            name, prop = found
+            created: list[dict[str, Any]] = []
+
+            def encode(value: Any) -> dict[str, Any]:
+                data = self._value(prop, value)
+                if data["kind"] == "REFERENCE":
+                    self._introduce(value, known, created)
+                return data
+
+            old = change.values if change.kind == "remove" else change.replaced
+            new = () if change.kind == "remove" else change.values
+            if change.kind == "set":
+                old, new = (change.old_value,), (change.new_value,)
+            operations.append(dict(kind={"set": "SET", "add": "LIST_ADD", "remove": "LIST_REMOVE",
+                                         "replace": "LIST_SET"}[change.kind],
+                                   target=target, property=name, indices=list(change.indices or ()),
+                                   before=[self._value(prop, v) for v in old or ()],
+                                   after=[encode(v) for v in new or ()], created=created))
+
+        unsubscribe = changes_of(working).add_listener(capture)
+        try:
+            result = edit(working)
+            if inspect.isawaitable(result):
+                if inspect.iscoroutine(result):
+                    result.close()
+                raise TypeError("A journal edit must be synchronous")
+        finally:
+            unsubscribe()
+        frames = [dict(sequence=_number(sequence + 1), operations=operations)] if operations else []
+        data = dict(format="vmf-journal", version=1, model=dict(id=self.model, version=self.version),
+                    root=self._id(checkpoint), base=dict(checkpoint=self.checkpoint, sequence=sequence),
+                    transactions=frames)
+        text = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        replayed, end = self.replay(checkpoint, sequence, text)
+        _require(self._state(working) == self._state(replayed), "Uncaptured journal edit")
+        return text, replayed, end
+
+    def _introduce(self, obj: object, known: dict[str, object], created: list[dict[str, Any]]) -> None:
+        key = self._id(obj)
+        if key in known:
+            _require(known[key] is obj, "Duplicate object ID")
+            return
+        known[key] = obj
+        created.append(self._definition(obj))
+        for prop in self.properties[type(obj)].values():
+            if prop.model_type:
+                value = prop.get(obj)
+                if value is not None:
+                    for child in value if prop.kind in _LISTS else [value]:
+                        self._introduce(child, known, created)
+
+    def replay(self, checkpoint: T, sequence: int, text: str) -> tuple[T, int]:
+        """Validate all frames on a copy. Never mutate the caller's checkpoint."""
+        try:
+            doc = json.loads(text, object_pairs_hook=_object, parse_int=_unsigned,
+                             parse_float=_unsigned, parse_constant=_unsigned)
+            _fields(doc, "format version model root base transactions")
+            _require(doc["format"] == "vmf-journal" and _number(doc["version"]) == 1, "Unsupported journal")
+            _fields(doc["model"], "id version")
+            _fields(doc["base"], "checkpoint sequence")
+            model = _name(doc["model"]["id"])
+            version = _model_version(doc["model"]["version"])
+            root = _name(doc["root"])
+            base = _name(doc["base"]["checkpoint"])
+            start = _number(doc["base"]["sequence"])
+            _match("model ID", model, self.model)
+            _match("model version", version, self.version)
+            _match("root ID", root, self._id(checkpoint))
+            _match("checkpoint ID", base, self.checkpoint)
+            _match("base sequence", start, _number(sequence))
+            result = deep_copy(checkpoint, self.registry)
+            objects = self._graph(result)
+            for frame in _array(doc["transactions"]):
+                _fields(frame, "sequence operations")
+                sequence = _number(sequence + 1)
+                _require(_number(frame["sequence"]) == sequence, "Journal sequence gap")
+                _require(bool(_array(frame["operations"])), "Empty journal transaction")
+                for op in frame["operations"]:
+                    self._apply(objects, op)
+                self._graph(result)
+            return result, sequence
+        except (KeyError, TypeError, IndexError, OverflowError, RecursionError) as exc:
+            raise ValueError("Invalid journal record") from exc
+
+    def _apply(self, objects: dict[str, object], op: Any) -> None:
+        _fields(op, "kind target property indices before after created")
+        owner = objects[_name(op["target"])]
+        prop = self.properties[type(owner)][_name(op["property"])]
+        kind = op["kind"]
+        indices = [_number(i) for i in _array(op["indices"])]
+        _require(all(a < b for a, b in zip(indices, indices[1:])), "Unordered journal indices")
+        single = kind == "SET"
+        _require((single and prop.kind in _SINGLE and not indices and not prop.id_property) or
+                 (kind in ("LIST_ADD", "LIST_REMOVE", "LIST_SET") and prop.kind in _LISTS and bool(indices)),
+                 "Operation does not match property")
+        n = 1 if single else len(indices)
+        before, after = _array(op["before"]), _array(op["after"])
+        _require(len(before) == (0 if kind == "LIST_ADD" else n) and
+                 len(after) == (0 if kind == "LIST_REMOVE" else n), "Invalid operation arity")
+        current = prop.get(owner)
+        # A conflict requires a valid, canonical old value of the property's declared type.
+        for expected in before:
+            self._decode(prop, expected, objects)
+        for i, expected in enumerate(before):
+            value = current if single else current[indices[i]]
+            _match("old value", expected, self._value(prop, value))
+        created = _array(op["created"])
+        if created:
+            self._initialize(objects, created, after)
+        values = [self._decode(prop, v, objects) for v in after]
+        if single:
+            if not prop.set:
+                raise ValueError("Unwritable property")
+            _check_attachment(prop, values[0], current)
+            prop.set(owner, values[0])
+            _require(self._id(owner) == op["target"], "Changed object ID")
+        elif kind == "LIST_SET" and n == 1:
+            _check_attachment(prop, values[0], current[indices[0]])
+            current.set(indices[0], values[0])
+        else:
+            # Vacate every replaced position on the private copy before inserting a permutation.
+            if kind != "LIST_ADD":
+                for index in reversed(indices):
+                    current.remove_at(index)
+            for index, value in zip(indices, values):
+                _check_attachment(prop, value)
+                current.insert(index, value)
+
+    def _initialize(self, objects: dict[str, object], created: list[Any], after: list[Any]) -> None:
+        for entry in created:
+            _fields(entry, "id type properties")
+            key = _name(entry["id"])
+            _require(key not in objects, "Duplicate object ID")
+            descriptor = self.types[_name(entry["type"])]
+            _require(not descriptor.immutable, "Immutable journal objects are unsupported")
+            objects[key] = descriptor.create()
+        # Both scalar and reference keys must be populated before attaching any keyed entries.
+        phases: list[list[tuple[object, SnapshotProperty, list[Any]]]] = [[], [], []]
+        for entry in created:
+            obj = objects[entry["id"]]
+            props = self.properties[type(obj)]
+            fields = entry["properties"]
+            _require(isinstance(fields, dict) and props.keys() == fields.keys(), "Incomplete creation record")
+            for name, field in props.items():
+                _check_property(field)
+                values = [self._decode(field, v, objects) for v in _array(fields[name])]
+                phase = 0 if field.kind.startswith("scalar") else 1 if field.kind.startswith("reference") else 2
+                phases[phase].append((obj, field, values))
+        for writes in phases:
+            for obj, field, values in writes:
+                if field.kind in _LISTS:
+                    target = field.get(obj)
+                    target.clear()
+                    for index, value in enumerate(values):
+                        _check_attachment(field, value)
+                        target.insert(index, value)
+                else:
+                    if field.kind not in _SINGLE or len(values) != 1 or field.set is None:
+                        raise ValueError("Invalid initial value")
+                    _check_attachment(field, values[0])
+                    field.set(obj, values[0])
+        for entry in created:
+            _require(self._id(objects[entry["id"]]) == entry["id"], "Creation ID differs")
+        # No unreferenced definitions or side channels for later edits.
+        unused = {entry["id"]: entry for entry in created}
+        pending = list(after)
+        while pending:
+            item = pending.pop()
+            _fields(item, "kind text")
+            if item["kind"] == "REFERENCE" and item["text"] in unused:
+                entry = unused.pop(item["text"])
+                for members in entry["properties"].values():
+                    pending.extend(members)
+        _require(not unused, "Unreferenced creation record")

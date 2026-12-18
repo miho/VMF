@@ -26,7 +26,9 @@ with tempfile.TemporaryDirectory(dir=root / "core/build") as temp:
     shutil.copytree(generated / "typescript", consumer / "src")
     for source in (demo / "typescript").glob("*.ts"):
         shutil.copy(source, consumer / "src")
-    run("node", tsc, "--module", "NodeNext", "--strict", "--target", "ES2022", "--outDir", "js", "src/demo.ts")
+    shutil.copy(Path(__file__).with_name("packed-journal.ts"), consumer / "src")
+    run("node", tsc, "--module", "NodeNext", "--strict", "--target", "ES2022", "--outDir", "js", "src/demo.ts",
+        "src/packed-journal.ts")
     run("node", "js/demo.js")
 
     run(sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-index",
@@ -34,6 +36,8 @@ with tempfile.TemporaryDirectory(dir=root / "core/build") as temp:
     for model in ("workflow", "diagram"):
         shutil.copytree(generated / "python" / model, consumer / "packages", dirs_exist_ok=True)
     shutil.copy(demo / "python/workflow_demo.py", consumer)
-    run(sys.executable, "-sS", "workflow_demo.py", env={**os.environ, "PYTHONPATH": str(consumer / "packages"),
-                                                       "PYTHONOPTIMIZE": "0"})
+    shutil.copy(Path(__file__).with_name("packed_journal.py"), consumer)
+    for script in ("workflow_demo.py", "packed_journal.py"):
+        run(sys.executable, "-sS", script, env={**os.environ, "PYTHONPATH": str(consumer / "packages"),
+                                               "PYTHONOPTIMIZE": "0"})
     print("Verified local sync packages for TypeScript and Python.")
