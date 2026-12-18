@@ -616,8 +616,10 @@ accept a [two-frame journal](../sync/client-batch.json) for replay but reject it
 a single pending proposal, distinguish [malformed edits from conflicts](../sync/client-preconditions.json),
 and verify retry, rejection, failed writes and archival. The
 [gRPC example](../../examples/sync/transport/README.md) exercises all four
-targets with `:vmf:verifySyncGrpc`, including [server restarts](../sync/recovery.py)
-and [Python client process failures](../sync/client_recovery.py).
+targets with `:vmf:verifySyncGrpc`, including [server restarts](../sync/recovery.py),
+[operator recovery](../sync/client_recovery.py) and [process termination and restart](../sync/durable_clients.py)
+in every writer and reader combination. The example uses SQLite. Other stores
+can implement the same commit order and recovery semantics.
 
 ## Incremental queries (extended, preview)
 

@@ -51,6 +51,12 @@ The first task compiles the service schema with `protoc` and runs the following 
   unresolved edit after another request has displaced the cached reply.
   It also checks read-only inspection, a definite refusal and a replacement
   server database with the same initial graph.
+- **Cross-language recovery.** The [shared test](../../../conformance/sync/durable_clients.py)
+  stops the RPC before the server applies the proposal and again after commit
+  but before acknowledgment. At each boundary it verifies the saved document
+  and kills the client. Every runtime retries every writer's file. The test
+  checks one server edit, graph identity, failed confirmation and archive
+  writes, stale writers, removed files and damaged records.
 - **Journal exchange.** The [driver](../../../conformance/sync/exchange.py)
   runs all 16 writer and reader combinations for both model and journal wire
   names and checks a multi-index swap. All four readers distinguish malformed
@@ -194,10 +200,42 @@ receiver session for incoming proposals.
    newer checkpoint and archives the pending edit with its base. Review that
    archive before deciding whether to create a fresh proposal.
 
-The [Python client](workflow_client.py) uses a second SQLite file, a revision
-check against stale writers and a checksum to detect damaged records. With
-the [server running](#restart-the-server), substitute its printed address for
-`ADDRESS`. Use the same client file after a restart.
+### Resume a SQLite file in another language
+
+The [C#](csharp/WorkflowStore.cs), [Java](java/WorkflowStore.java),
+[TypeScript](workflow-store.ts) and [Python](workflow_client.py) clients use the
+same SQLite format. The example applications supply Microsoft.Data.Sqlite,
+SQLite JDBC, Node 24's `node:sqlite` and Python's `sqlite3` respectively.
+The sync libraries have no SQLite dependency.
+
+Run `:vmf:verifySyncGrpc` first and [start the server](#restart-the-server).
+From the repository root, replace `ADDRESS` with its printed address. Use a
+new path for the first client, separate from the server database. Run these
+commands in order to pass one editor between four processes. Use the Python
+path from the server instructions for the last command.
+
+```sh
+dotnet examples/sync/transport/csharp/bin/Release/net10.0/WorkflowClient.dll ADDRESS client.sqlite rename Wrap
+./gradlew :vmf:runJavaSyncClient --args="ADDRESS client.sqlite rename Bundle"
+node examples/sync/build/bridge/app/js/client.js ADDRESS client.sqlite rename Seal
+python examples/sync/transport/workflow_client.py ADDRESS client.sqlite inspect
+```
+
+All clients support the same five editing and recovery commands. The Python
+`inspect` command reads every client's file. On Windows, JDK 11 can lose
+characters outside the system code page in command-line arguments. The
+stored documents use UTF-8.
+
+The active row contains a local revision, the typed Protobuf checkpoint,
+the exact pending document or SQL NULL, and a SHA-256 digest. Hash the
+eight-byte big-endian checkpoint length, checkpoint bytes and one marker
+byte (0 for idle, 1 for pending), followed by the pending UTF-8 bytes if
+present. This detects accidental damage. Protect the file against tampering.
+Writes reserve a transaction, check the last loaded revision and increment
+it once. Explicit resolution copies the original row into `unresolved` before
+replacing it in that same transaction. Use one writer at a time.
+
+To continue in Python with the same file, run the following commands.
 
 ```sh
 python examples/sync/transport/workflow_client.py ADDRESS client.sqlite rename Wrap

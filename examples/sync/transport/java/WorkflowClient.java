@@ -4,6 +4,7 @@ import eu.mihosoft.vmf.protobuf.VMFProtobuf;
 import eu.mihosoft.vmf.runtime.core.ModelRegistry;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
 import eu.mihosoft.vmf.sync.JournalCheckpoint;
+import eu.mihosoft.vmf.sync.JournalClientState;
 import eu.mihosoft.vmf.sync.JournalSession;
 import io.grpc.CallOptions;
 import io.grpc.Channel;
@@ -16,6 +17,7 @@ import probe.workflow.CheckpointRequest;
 import probe.workflow.Workflow;
 import probe.workflow.WorkflowCheckpoint;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -37,9 +39,7 @@ public final class WorkflowClient {
         var saved = ClientCalls.blockingUnaryCall(channel, fetch,
                 CallOptions.DEFAULT.withDeadlineAfter(15, TimeUnit.SECONDS),
                 CheckpointRequest.newBuilder().withRoot("workflow").build());
-        if (saved.getSequence() == null) throw new IllegalStateException("Missing checkpoint sequence");
-        return new JournalCheckpoint<>(saved.getModel(), saved.getVersion(), saved.getRoot(),
-                saved.getCheckpoint(), saved.getSequence(), saved.getState());
+        return WorkflowStore.fromWire(saved);
     }
 
     private JournalSession<Workflow> open(JournalCheckpoint<Workflow> saved) {
@@ -47,9 +47,8 @@ public final class WorkflowClient {
                 VMFJournalCodec::read, VMFJournalCodec::write);
     }
 
-    private void rename(JournalSession<Workflow> session, String title) throws Exception {
-        long start = session.sequence();
-        String proposal = session.prepare(workflow -> workflow.getSteps().get(0).setTitle(title));
+    private void submit(JournalSession<Workflow> session) throws Exception {
+        String proposal = session.pending().orElseThrow(() -> new IllegalStateException("No outstanding proposal"));
         var response = new CompletableFuture<JournalPacket>();
         var call = channel.newCall(exchange, CallOptions.DEFAULT.withDeadlineAfter(15, TimeUnit.SECONDS));
         var requests = ClientCalls.asyncBidiStreamingCall(call, new StreamObserver<JournalPacket>() {
@@ -67,6 +66,12 @@ public final class WorkflowClient {
         requests.onNext(JournalPacket.newBuilder().withDocument(proposal).build());
         requests.onCompleted();
         session.confirm(response.get(20, TimeUnit.SECONDS).getDocument());
+    }
+
+    private void rename(JournalSession<Workflow> session, String title) throws Exception {
+        long start = session.sequence();
+        session.prepare(workflow -> workflow.getSteps().get(0).setTitle(title));
+        submit(session);
         var first = session.snapshot().getSteps().get(0);
         if (!title.equals(first.getTitle()) || !"Dispatch".equals(first.getNext().getTitle())
                 || first.getNext().getNext() != first || session.sequence() > start + 2) {
@@ -75,7 +80,56 @@ public final class WorkflowClient {
         System.out.println("Java continued from checkpoint " + start + " and verified the cycle.");
     }
 
+    private void durable(String[] args) throws Exception {
+        var store = new WorkflowStore(Path.of(args[1]));
+        var saved = store.load();
+        String action = args[2];
+        JournalSession<Workflow> session;
+        if (saved == null) {
+            if (!(action.equals("rename") && args.length == 4 || action.equals("catch-up") && args.length == 3)) {
+                throw new IllegalStateException("No local client record");
+            }
+            var first = download();
+            session = JournalSession.openClient(binding, first.checkpoint(), "workflow",
+                    new JournalClientState<>(first, null), VMFJournalCodec::read, VMFJournalCodec::write, store::save);
+        } else {
+            session = JournalSession.resumeClient(binding, saved.checkpoint().checkpoint(), "workflow",
+                    saved, VMFJournalCodec::read, VMFJournalCodec::write, store::save);
+        }
+
+        if (action.equals("rename") && args.length == 4) {
+            session.prepare(model -> model.getSteps().get(0).setTitle(args[3]));
+            submit(session);
+        } else if (action.equals("retry") && args.length == 3) {
+            submit(session);
+        } else if (action.equals("catch-up") && args.length == 3) {
+            if (saved != null) session.recover(download());
+        } else if (action.equals("accept-remote") && args.length == 6 && args[4].equals("--revision")) {
+            requirePending(store, session, args[5]);
+            var latest = download();
+            if (latest.sequence() != Long.parseLong(args[3])) throw new IllegalStateException("Authority changed");
+            session.resolvePending(latest);
+        } else if (action.equals("reject") && args.length == 4) {
+            requirePending(store, session, args[3]);
+            if (open(session.checkpoint()).recover(download())) throw new IllegalStateException("Authority advanced");
+            session.reject();
+        } else {
+            throw new IllegalArgumentException("Expected rename, retry, catch-up, accept-remote or reject");
+        }
+        System.out.println("Committed " + session.sequence() + " at local revision " + store.revision());
+    }
+
+    private static void requirePending(WorkflowStore store, JournalSession<Workflow> session, String revision) {
+        if (session.pending().isEmpty() || store.revision() != Long.parseLong(revision)) {
+            throw new IllegalStateException("No pending request at the inspected revision");
+        }
+    }
+
     private void run(String[] args) throws Exception {
+        if (args.length >= 3) {
+            durable(args);
+            return;
+        }
         var initial = download();
         var editor = open(initial);
         if (args.length > 1) {

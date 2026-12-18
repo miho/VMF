@@ -4,7 +4,8 @@ import * as grpc from "@grpc/grpc-js";
 import { marshaller } from "@mihosoft/vmf-grpc";
 import { Journal, JournalConflict } from "@mihosoft/vmf-runtime";
 import { JournalSession, type JournalCheckpoint } from "@mihosoft/vmf-sync";
-import { JournalPacket, ModelSnapshot as Transport } from "./probe/transport/model.g.js";
+import { JournalPacket } from "./probe/transport/model.g.js";
+import { WorkflowStore, fromWire, response, wire } from "./workflow-store.js";
 import { Workflow, Activity, ModelSnapshot, CheckpointRequest, WorkflowCheckpoint } from "./workflow/probe/workflow/model.g.js";
 import { Diagram, Vertex } from "./diagram/probe/diagram/model.g.js";
 import { mapping } from "./workflow-demo.js";
@@ -15,9 +16,7 @@ const selection = Object.assign(new Vertex(), { key: "A", x: 42 });
 diagram.vertices.add(selection);
 
 const client = new grpc.Client(process.argv[2], grpc.credentials.createInsecure());
-const wire = marshaller(JournalPacket, Transport.registry, { maxBytes: 4 * 1024 * 1024 });
 const request = marshaller(CheckpointRequest, ModelSnapshot.registry);
-const response = marshaller(WorkflowCheckpoint, ModelSnapshot.registry, { maxBytes: 4 * 1024 * 1024 });
 
 async function fetchCheckpoint(id = root): Promise<JournalCheckpoint<Workflow>> {
     const packet = await new Promise<WorkflowCheckpoint>((resolve, reject) => {
@@ -28,9 +27,7 @@ async function fetchCheckpoint(id = root): Promise<JournalCheckpoint<Workflow>> 
                 else resolve(value);
             });
     });
-    const { model, version, root: received, checkpoint, sequence, state } = packet;
-    if (!model || !received || !checkpoint || sequence === null || !state) throw new TypeError("Incomplete checkpoint");
-    return { model, version, root: received, checkpoint, sequence: Number(sequence), state };
+    return fromWire(packet);
 }
 
 function open() {
@@ -52,7 +49,61 @@ async function refused(document: string, code: grpc.status): Promise<void> {
     stream.end();
 }
 
-try {
+async function submit(session: JournalSession<Workflow>): Promise<void> {
+    if (session.pending === undefined) throw new Error("No outstanding proposal");
+    const stream = open();
+    stream.end(Object.assign(new JournalPacket(), { document: session.pending }));
+    let reply: string | undefined;
+    for await (const packet of stream) {
+        if (reply !== undefined || typeof packet.document !== "string") throw new Error("Invalid reply");
+        reply = packet.document;
+    }
+    if (reply === undefined) throw new Error("Missing reply");
+    session.confirm(reply);
+}
+
+async function durable([path, action, ...args]: string[]): Promise<void> {
+    const store = new WorkflowStore(path);
+    const saved = store.load();
+    if (!saved && !(action === "rename" && args.length === 1 || action === "catch-up" && !args.length)) {
+        throw new Error("No local client record");
+    }
+    const initial = saved?.checkpoint ?? await fetchCheckpoint();
+    const journal = new Journal<Workflow>(ModelSnapshot.registry, "Workflow", 1, initial.checkpoint);
+    const session = saved
+        ? JournalSession.resumeClient(journal, root, saved, store.save)
+        : JournalSession.openClient(journal, root, { checkpoint: initial, pending: null }, store.save);
+
+    function requirePending(revision: string): void {
+        if (!session.pending || String(store.revision) !== revision) {
+            throw new JournalConflict("No pending request at the inspected revision");
+        }
+    }
+
+    if (action === "rename" && args.length === 1) {
+        session.prepare(model => { model.steps.at(0).title = args[0]; });
+        await submit(session);
+    } else if (action === "retry" && !args.length) {
+        await submit(session);
+    } else if (action === "catch-up" && !args.length) {
+        if (saved) session.recover(await fetchCheckpoint());
+    } else if (action === "accept-remote" && args.length === 3 && args[1] === "--revision") {
+        requirePending(args[2]);
+        const latest = await fetchCheckpoint();
+        if (String(latest.sequence) !== args[0]) throw new JournalConflict("Authority changed");
+        session.resolvePending(latest);
+    } else if (action === "reject" && args.length === 1) {
+        requirePending(args[0]);
+        const base = JournalSession.fromCheckpoint(journal, root, session.checkpoint());
+        if (base.recover(await fetchCheckpoint())) throw new JournalConflict("Authority advanced");
+        session.reject();
+    } else {
+        throw new Error("Expected rename, retry, catch-up, accept-remote or reject");
+    }
+    console.log(`Committed ${session.sequence} at local revision ${store.revision}.`);
+}
+
+async function demonstrate(): Promise<void> {
     await assert.rejects(fetchCheckpoint("other"), { code: grpc.status.NOT_FOUND });
     const initial = await fetchCheckpoint();
     const journal = new Journal<Workflow>(ModelSnapshot.registry, "Workflow", 1, initial.checkpoint);
@@ -132,6 +183,11 @@ try {
     assert.equal(selection.x, 42);
     assert.equal(diagram.arrows.count, 2);
     console.log("Node fetched the initial graph, recovered two missed frames and continued at 3 with local layout.");
+}
+
+try {
+    if (process.argv.length > 3) await durable(process.argv.slice(3));
+    else await demonstrate();
 } finally {
     client.close();
 }

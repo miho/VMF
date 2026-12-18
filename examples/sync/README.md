@@ -15,9 +15,9 @@ supply the mapping. Each model can be edited, saved and loaded on its own.
 In the [gRPC example](transport/README.md), Java, C#, TypeScript and Python
 clients start from a typed Protobuf checkpoint. All four sync packages let
 an existing `JournalSession` catch up after missing edits and restore an
-outstanding proposal after a restart. The [durable client](transport/README.md#restart-a-client)
-uses a separate SQLite file. Run `./gradlew :vmf:verifySyncGrpc` from the
-checkout to exercise the network clients and restart the Python processes.
+outstanding proposal after a restart. The [durable clients](transport/README.md#restart-a-client)
+share a SQLite format. Run `./gradlew :vmf:verifySyncGrpc` from the checkout
+to terminate each client mid-exchange and retry its saved proposal in every language.
 
 ## Run the editors
 

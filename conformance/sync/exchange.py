@@ -15,6 +15,7 @@ sys.path.insert(0, str(SYNC / "transport"))
 from server import DiagramEditor, serve
 from recovery import verify_recovery
 from client_recovery import verify_client_recovery
+from durable_clients import verify_durable_clients
 from stock_cases import stock_cases, verify_stock
 
 WORKERS = {
@@ -171,6 +172,7 @@ if __name__ == "__main__":
     dotnet = ["dotnet", SYNC / "transport/csharp/bin/Release/net10.0/WorkflowClient.dll"]
     verify_recovery(java, dotnet)
     verify_client_recovery()
+    verify_durable_clients(java, dotnet, ["node", BRIDGE / "js/client.js"])
     editors(["node", BRIDGE / "js/client.js"], 3)
     editors(java, 3, start=40)
 

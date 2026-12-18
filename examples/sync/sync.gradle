@@ -254,7 +254,8 @@ def compileBridge = tasks.register('compileSyncBridge', Exec) {
 def grpcVersion = commonProps.getProperty('deps.grpc.version')
 def rpcClasspath = testClasspath + configurations.detachedConfiguration(
         dependencies.create("io.grpc:grpc-netty-shaded:$grpcVersion"),
-        dependencies.create("io.grpc:grpc-stub:$grpcVersion"))
+        dependencies.create("io.grpc:grpc-stub:$grpcVersion"),
+        dependencies.create('org.xerial:sqlite-jdbc:3.55.0.0'))
 def compileClient = tasks.register('compileJavaSyncClient', JavaCompile) {
     dependsOn packets, compileDemo, jackson
     source example.dir('transport/java'), bridge.dir('generated/java'),
@@ -271,6 +272,12 @@ def compileNetClient = tasks.register('compileCSharpSyncClient', Exec) {
     commandLine 'dotnet', 'build', 'WorkflowClient.csproj', '-c', 'Release', '--nologo'
 }
 def javaClient = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
+tasks.register('runJavaSyncClient', JavaExec) {
+    dependsOn compileClient
+    classpath = files(bridge.dir('client')) + rpcClasspath
+    javaLauncher = javaClient
+    mainClass = 'WorkflowClient'
+}
 tasks.register('verifySyncGrpc', Exec) {
     group = 'verification'
     description = 'Exchange V1 journals between four runtimes and synchronize editors over a bidirectional RPC.'

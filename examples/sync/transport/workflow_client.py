@@ -7,6 +7,7 @@ from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
 import sqlite3
+import sys
 
 import grpc
 
@@ -45,16 +46,16 @@ class ClientStore:
             return 0, None, []
         with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as db:
             db.execute("BEGIN")  # Read the active record and archive at the same revision.
-            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='client'").fetchone():
-                return 0, None, []
             row = db.execute("SELECT revision, snapshot, pending, digest FROM client WHERE slot = 1").fetchone()
+            if row is None:
+                raise ValueError("Missing client record")
             history = []
             if archive:
                 for entry in db.execute("SELECT revision, snapshot, pending, digest FROM unresolved ORDER BY revision"):
                     if entry[2] is None:
                         raise ValueError("Damaged archived request")
                     history.append(self._decode(*entry))
-        return (row[0], self._decode(*row), history) if row else (0, None, history)
+        return row[0], self._decode(*row), history
 
     def inspect(self) -> tuple[int, State | None, list[State]]:
         """Read a consistent view without creating a database or acquiring a writer revision."""
@@ -229,4 +230,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    # A legacy output code page must not report a failed edit after a successful commit.
+    sys.stdout.reconfigure(errors="backslashreplace")
     main()

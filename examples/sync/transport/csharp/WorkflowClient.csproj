@@ -12,5 +12,6 @@
     <Compile Include="../../build/generated/csharp/workflow/**/*.cs" />
     <Compile Include="../../build/bridge/generated/csharp/**/*.cs" />
     <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
   </ItemGroup>
 </Project>
