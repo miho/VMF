@@ -16,8 +16,8 @@ wrapper {
 
 tasks.register('license') {
     group = 'verification'
-    description = 'Checks headers in the generator, runtime and Gradle plugin.'
-    dependsOn ':vmf:license', ':vmf-runtime:license', ':gradle-plugin:license'
+    description = 'Checks headers in the generator, runtime, query and sync libraries and Gradle plugin.'
+    dependsOn ':vmf:license', ':vmf-runtime:license', ':vmf-query:license', ':vmf-sync:license', ':gradle-plugin:license'
 }
 
 apply from: 'test-suite/performance.gradle'

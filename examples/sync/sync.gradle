@@ -59,29 +59,38 @@ def demoDotNet = tasks.register('runCSharpSyncDemo', Exec) {
 // Only the verification adapter needs Jackson to load fixtures and round-trip both editors.
 def tests = rootProject.layout.projectDirectory.dir('conformance/sync')
 def fixtures = tests.file('scenarios.json').asFile.absolutePath
+def journalModels = rootProject.file('examples/journal-interop/build/generated')
 def jackson = tasks.named('compileWorkshopJackson', JavaCompile)
 def testClasspath = demoClasspath + files(compileDemo.flatMap { it.destinationDirectory },
         jackson.flatMap { it.destinationDirectory }) + jackson.get().classpath
 def compileTests = tasks.register('compileJavaSyncScenarios', JavaCompile) {
-    dependsOn compileDemo, jackson
+    dependsOn compileDemo, jackson, 'generateJournalInteropJava'
     source tests.asFileTree.matching { include '*.java' }
+    source new File(journalModels, 'java')
     classpath = testClasspath
     destinationDirectory = tests.dir('../build/sync/java')
     javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
     options.release = 11
     options.encoding = 'UTF-8'
 }
+def scenarioClasspath = files(compileTests.flatMap { it.destinationDirectory }) + testClasspath
 def javaChecks = tasks.register('runJavaSyncScenarios', JavaExec) {
     dependsOn compileTests
-    classpath = files(compileTests.flatMap { it.destinationDirectory }) + testClasspath
+    classpath = scenarioClasspath
     mainClass = 'SyncScenarios'
     args fixtures
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
 }
-def dotNetChecks = tasks.register('runCSharpSyncScenarios', Exec) {
-    dependsOn generateCSharp
+def compileNetTests = tasks.register('compileCSharpSyncScenarios', Exec) {
+    dependsOn generateCSharp, 'generateJournalInteropCsharp'
     workingDir tests
-    commandLine 'dotnet', 'run', '--configuration', 'Release', '--project', 'SyncScenarios.csproj', '--', fixtures
+    commandLine 'dotnet', 'build', 'SyncScenarios.csproj', '-c', 'Release', '--nologo'
+}
+def netScenarios = tests.file('bin/Release/net10.0/SyncScenarios.dll').asFile
+def dotNetChecks = tasks.register('runCSharpSyncScenarios', Exec) {
+    dependsOn compileNetTests
+    workingDir tests
+    commandLine 'dotnet', netScenarios, fixtures
 }
 
 def pythonPaths = [rootProject.file('python-runtime/src'), rootProject.file('python-sync/src'),
@@ -201,7 +210,6 @@ def schema = tasks.register('verifySyncGrpcSchema', Exec) {
             "-I${bridge.dir('workflow-schema').asFile}", '--include_imports',
             "--descriptor_set_out=${bridge.file('sync.pb').asFile}", 'sync.proto'
 }
-def journalModels = rootProject.file('examples/journal-interop/build/generated')
 def scalarModel = rootProject.file('conformance/models/src/main/vmf/eu/mihosoft/vmf/conformance/values/vmfmodel/ScalarSample.java')
 def journalTargets = [scalars: scalarModel, stock: tests.file('probe/stock/vmfmodel/Stock.java').asFile].collectMany { name, model ->
     ['typescript', 'python'].collect { language ->
@@ -267,7 +275,7 @@ tasks.register('verifySyncGrpc', Exec) {
     group = 'verification'
     description = 'Exchange V1 journals between four runtimes and synchronize editors over a bidirectional RPC.'
     dependsOn schema, compileBridge, generatePython, 'generateJournalInteropPython', 'verifyPackedCSharpRuntime',
-            'installPythonGrpc', compileClient, compileNetClient
+            'installPythonGrpc', compileClient, compileNetClient, compileTests, compileNetTests
     workingDir rootProject.projectDir
     environment 'PYTHONDONTWRITEBYTECODE', '1'
     environment 'PYTHONOPTIMIZE', '0'
@@ -277,6 +285,7 @@ tasks.register('verifySyncGrpc', Exec) {
             .join(File.pathSeparator)
     doFirst {
         commandLine resolvePythonExecutable(), tests.file('exchange.py').asFile,
-                javaClient.get().executablePath.asFile, (files(bridge.dir('client')) + rpcClasspath).asPath
+                javaClient.get().executablePath.asFile, (files(bridge.dir('client')) + rpcClasspath).asPath,
+                scenarioClasspath.asPath, netScenarios
     }
 }

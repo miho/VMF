@@ -35,7 +35,9 @@ class JournalClientState(Generic[T]):
 ClientStore = Callable[[JournalClientState[T], JournalClientState[T] | None], bool | None]
 
 
-def _synchronous(result: object) -> None:
+def _check_persistence(result: object) -> None:
+    if result is False:
+        raise RuntimeError("Checkpoint persistence failed")
     if inspect.isawaitable(result):
         if inspect.iscoroutine(result):
             result.close()
@@ -67,7 +69,15 @@ class JournalSession(Generic[T]):
     @classmethod
     def open_client(cls, journal: Journal[T], root: str, saved: JournalClientState[T],
                     store: ClientStore[T]) -> JournalSession[T]:
-        """Validate and save a new or restored client. Opening never sends a request."""
+        """Validate and persist the initial record. Use resume_client for an existing record."""
+        session = cls.resume_client(journal, root, saved, store)
+        session._save(session._model, session.sequence, saved.pending)
+        return session
+
+    @classmethod
+    def resume_client(cls, journal: Journal[T], root: str, saved: JournalClientState[T],
+                      store: ClientStore[T]) -> JournalSession[T]:
+        """Resume the store's current record without writing it or sending a request."""
         if not callable(store):
             raise TypeError("A durable client needs a store")
         session = cls.from_checkpoint(journal, root, saved.checkpoint)
@@ -79,17 +89,13 @@ class JournalSession(Generic[T]):
                 raise ValueError("A pending proposal needs exactly one frame")
             session._pending = saved.pending, model, end
         session._store = store
-        session._save(session._model, session.sequence, saved.pending)
         return session
 
     def _save(self, model: T, sequence: int, pending: str | None, *, archive: bool = False) -> None:
         if self._store is not None:
             next_state = JournalClientState(self._detached(model, sequence), pending)
             unresolved = JournalClientState(self.checkpoint(), self.pending) if archive else None
-            result = self._store(next_state, unresolved)
-            _synchronous(result)
-            if result is False:
-                raise RuntimeError("Client persistence failed")
+            _check_persistence(self._store(next_state, unresolved))
 
     @property
     def sequence(self) -> int:
@@ -161,8 +167,8 @@ class JournalSession(Generic[T]):
             return text
 
     def receive(self, text: str, respond: Callable[[T], None] = lambda _: None, *,
-                persist: Callable[[JournalCheckpoint[T], str], object] | None = None) -> str:
-        """Persist the detached result and reply synchronously before making either visible."""
+                persist: Callable[[JournalCheckpoint[T], str], bool | None] | None = None) -> str:
+        """Persist the detached result and reply synchronously. Raise or return False to abort."""
         with self._guard():
             if self._store is not None:
                 raise RuntimeError("A durable client cannot receive proposals")
@@ -173,7 +179,7 @@ class JournalSession(Generic[T]):
                 raise ValueError("An exchange needs a nonempty proposal")
             reply, updated, end = self._journal.record_frame_with_result(model, sequence, respond)
             if persist is not None:
-                _synchronous(persist(self._detached(updated, end), reply))
+                _check_persistence(persist(self._detached(updated, end), reply))
             self._model, self._sequence = updated, end
             self._last = text, reply
             return reply

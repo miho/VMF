@@ -111,7 +111,8 @@ connection delegates and a disposable session. See the [guide](../../examples/sy
 For V1 journal exchange, `JournalSession<T>.FromCheckpoint` starts a private
 replica using the generated registry and journal binding. Use `Checkpoint()`
 to export committed state and `Recover(value)` to catch up after missing frames.
-Use `JournalSession<T>.OpenClient` with a `JournalClientState<T>` and a synchronous
+Use `JournalSession<T>.OpenClient` for the initial save and
+`JournalSession<T>.ResumeClient` with a stored `JournalClientState<T>` and a synchronous
 `ClientStore<T>` to [restore an outstanding request](../../examples/sync/transport/README.md#restart-a-client).
 The [gRPC client](../../examples/sync/transport/csharp/Program.cs) demonstrates the transport.
 

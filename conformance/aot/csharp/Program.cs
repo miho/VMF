@@ -91,20 +91,28 @@ void ReadDocuments(string writer)
     var registry = Stable.ModelSnapshot.Registry;
     var editor = new JournalSession<Stable.Board>(registry, Binding(), "cp", initial);
     JournalClientState<Stable.Board> disk = new(editor.Checkpoint(), null);
+    JournalClientState<Stable.Board>? archive = null;
     bool Save(JournalClientState<Stable.Board> next, JournalClientState<Stable.Board>? unresolved)
     {
         disk = next;
+        if (unresolved is not null) archive = unresolved;
         return true;
     }
     var peer = JournalSession<Stable.Board>.OpenClient(registry, Binding(), "cp", "b", disk, Save);
     editor.Receive(document);
     Check(peer.Recover(editor.Checkpoint()), "missed native checkpoint");
     peer.Prepare(board => board.ActiveSlot!.Label = "C");
-    peer = JournalSession<Stable.Board>.OpenClient(registry, Binding(), "cp", "b", disk, Save);
+    peer = JournalSession<Stable.Board>.ResumeClient(registry, Binding(), "cp", "b", disk, Save);
     peer.Confirm(editor.Receive(peer.Pending!));
     Check(disk.Pending is null && disk.Checkpoint.Sequence == 2 && !peer.Recover(editor.Checkpoint())
           && peer.Snapshot().ActiveSlot!.Label == "C", "native journal session");
-    Console.WriteLine($".NET NativeAOT recovered and continued a {writer} journal.");
+    var pending = peer.Prepare(board => board.ActiveSlot!.Label = "D");
+    editor.Receive(pending, board => board.ActiveSlot!.Label = "E");
+    peer.ResolvePending(editor.Checkpoint());
+    Check(archive?.Pending == pending && archive!.Checkpoint.Sequence == 2
+          && archive.Checkpoint.State.ActiveSlot!.Label == "C" && disk.Pending is null
+          && peer.Snapshot().ActiveSlot!.Label == "E", "native client archive");
+    Console.WriteLine($".NET NativeAOT resumed a {writer} journal and archived an unresolved proposal.");
 }
 
 static void CheckCatalog(Catalog value)

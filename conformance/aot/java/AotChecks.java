@@ -74,19 +74,31 @@ public final class AotChecks {
 
         var editor = new JournalSession<>(binding(), "cp", initial, 0, VMFJournalCodec::read, VMFJournalCodec::write);
         var disk = new java.util.concurrent.atomic.AtomicReference<JournalClientState<Board>>();
-        JournalSession.ClientStore<Board> save = (next, unresolved) -> disk.set(next);
+        var archive = new java.util.concurrent.atomic.AtomicReference<JournalClientState<Board>>();
+        JournalSession.ClientStore<Board> save = (next, unresolved) -> {
+            disk.set(next);
+            if (unresolved != null) archive.set(unresolved);
+        };
         var peer = JournalSession.openClient(binding(), "cp", "b", new JournalClientState<>(editor.checkpoint(), null),
                 VMFJournalCodec::read, VMFJournalCodec::write, save);
         editor.receive(document);
         if (!peer.recover(editor.checkpoint())) throw new AssertionError("Missed native checkpoint");
         peer.prepare(board -> board.getActiveSlot().setLabel("C"));
-        peer = JournalSession.openClient(binding(), "cp", "b", disk.get(), VMFJournalCodec::read, VMFJournalCodec::write, save);
+        peer = JournalSession.resumeClient(binding(), "cp", "b", disk.get(), VMFJournalCodec::read, VMFJournalCodec::write, save);
         peer.confirm(editor.receive(peer.pending().orElseThrow()));
         if (disk.get().pending() != null || disk.get().checkpoint().sequence() != 2 || peer.recover(editor.checkpoint())
                 || !"C".equals(peer.snapshot().getActiveSlot().getLabel())) {
             throw new AssertionError("Incorrect native journal session from " + writer);
         }
-        System.out.println("GraalVM recovered and continued a " + writer + " journal.");
+        String pending = peer.prepare(board -> board.getActiveSlot().setLabel("D"));
+        editor.receive(pending, board -> board.getActiveSlot().setLabel("E"));
+        peer.resolvePending(editor.checkpoint());
+        if (!pending.equals(archive.get().pending()) || archive.get().checkpoint().sequence() != 2
+                || !"C".equals(archive.get().checkpoint().state().getActiveSlot().getLabel())
+                || disk.get().pending() != null || !"E".equals(peer.snapshot().getActiveSlot().getLabel())) {
+            throw new AssertionError("Incorrect native client archive from " + writer);
+        }
+        System.out.println("GraalVM resumed a " + writer + " journal and archived an unresolved proposal.");
     }
 
     private static void checkCatalog(Catalog value) {

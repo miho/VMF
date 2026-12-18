@@ -366,6 +366,19 @@ class JournalTest {
     }
 
     @Test
+    void jsonJournalPositionsRejectNegativeZeroBeforeTreeConversion() throws IOException {
+        var journal = new ChangeJournal(BINDING.modelId(), 1, "document", "-0", 0, List.of());
+        String text = VMFJournalCodec.write(journal);
+        assertEquals("-0", VMFJournalCodec.read(text).checkpoint());
+        var mapper = checkpointMapper();
+        assertEquals("-0", mapper.readValue(text, ChangeJournal.class).checkpoint());
+        String invalid = mapper.readTree(text).toString().replace("\"sequence\":0", "\"sequence\":-0");
+        assertTrue(invalid.contains("\"sequence\":-0"));
+        assertThrows(IOException.class, () -> VMFJournalCodec.read(invalid));
+        assertThrows(IOException.class, () -> mapper.readValue(invalid, ChangeJournal.class));
+    }
+
+    @Test
     void allFormatsRejectRetiredPreviewAndUnknownJournalVersions() throws IOException {
         var journal = new ChangeJournal(BINDING.modelId(), 37, "document", CHECKPOINT, BASE_SEQUENCE, List.of());
         for (VMFDocumentFormat format : VMFDocumentFormat.values()) {

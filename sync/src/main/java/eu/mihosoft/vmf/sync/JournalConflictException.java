@@ -23,11 +23,15 @@
  */
 package eu.mihosoft.vmf.sync;
 
-/** A checkpoint or journal position conflicts with the session's committed history. */
+/** A checkpoint, journal position or expected old value conflicts with the session's history. */
 public final class JournalConflictException extends IllegalArgumentException {
     private static final long serialVersionUID = 1L;
 
     public JournalConflictException(String message) {
         super(message);
+    }
+
+    JournalConflictException(Throwable cause) {
+        super(cause.getMessage(), cause);
     }
 }

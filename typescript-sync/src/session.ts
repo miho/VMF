@@ -20,8 +20,13 @@ export interface JournalClientState<T extends object> {
 export type ClientStore<T extends object> =
     (next: JournalClientState<T>, unresolved: JournalClientState<T> | null) => void | boolean;
 
-function synchronous(result: unknown): void {
+function checkPersistence(result: unknown): void {
+    if (result === false) throw new Error("Checkpoint persistence failed");
     if (result != null && typeof (result as PromiseLike<unknown>).then === "function") {
+        // Observe native rejections, including promises from other realms. Calling a
+        // custom thenable's own then() could start a deferred write.
+        try { Promise.prototype.then.call(result, undefined, () => {}); }
+        catch { /* The native method rejects non-Promise receivers. */ }
         throw new TypeError("Checkpoint persistence must be synchronous");
     }
 }
@@ -51,9 +56,17 @@ export class JournalSession<T extends object> {
         return new JournalSession(journal, value.state, value.sequence);
     }
 
-    /** Validate and save a new or restored client. Opening never sends a request. */
+    /** Validate and save the initial record. Use resumeClient for an existing record. */
     static openClient<T extends object>(journal: Journal<T>, root: string, saved: JournalClientState<T>,
                                         store: ClientStore<T>): JournalSession<T> {
+        const session = JournalSession.resumeClient(journal, root, saved, store);
+        session.#save(session.#model, session.sequence, saved.pending);
+        return session;
+    }
+
+    /** Resume the store's current record without writing it or sending a request. */
+    static resumeClient<T extends object>(journal: Journal<T>, root: string, saved: JournalClientState<T>,
+                                          store: ClientStore<T>): JournalSession<T> {
         if (typeof store !== "function") throw new TypeError("A durable client needs a store");
         const session = JournalSession.fromCheckpoint(journal, root, saved.checkpoint);
         const text = saved.pending;
@@ -64,7 +77,6 @@ export class JournalSession<T extends object> {
             session.#pending = { text, model, sequence };
         }
         session.#store = store;
-        session.#save(session.#model, session.sequence, text);
         return session;
     }
 
@@ -72,9 +84,7 @@ export class JournalSession<T extends object> {
         if (!this.#store) return;
         const next = { checkpoint: this.#detached(model, sequence), pending };
         const unresolved = archive ? { checkpoint: this.checkpoint(), pending: this.#pending!.text } : null;
-        const result = this.#store(next, unresolved);
-        synchronous(result);
-        if (result === false) throw new Error("Client persistence failed");
+        checkPersistence(this.#store(next, unresolved));
     }
 
     get sequence(): number { return this.#sequence; }
@@ -143,16 +153,16 @@ export class JournalSession<T extends object> {
         });
     }
 
-    /** Persist the detached result and reply synchronously before making either visible. */
+    /** Persist the detached result and reply synchronously. Throw or return false to abort. */
     receive(request: string, respond: (working: T) => void = () => {},
-            persist?: (next: JournalCheckpoint<T>, reply: string) => void): string {
+            persist?: (next: JournalCheckpoint<T>, reply: string) => void | boolean): string {
         return this.#guard(() => {
             if (this.#store) throw new Error("A durable client cannot receive proposals");
             if (request === this.#last?.request) return this.#last.reply;
             const { model, sequence } = this.journal.replay(this.#model, this.#sequence, request);
             if (sequence === this.#sequence) throw new TypeError("An exchange needs a nonempty proposal");
             const next = this.journal.recordFrameWithResult(model, sequence, respond);
-            if (persist) synchronous(persist(this.#detached(next.model, next.sequence), next.text));
+            if (persist) checkPersistence(persist(this.#detached(next.model, next.sequence), next.text));
             this.#model = next.model;
             this.#sequence = next.sequence;
             this.#last = { request, reply: next.text };

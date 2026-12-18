@@ -219,7 +219,8 @@ against a copy of a checkpoint. The optional `JournalSession` from `vmf_sync`
 tracks a pending proposal and verifies the reply before advancing the checkpoint.
 Start with `JournalSession.from_checkpoint(journal, root, value)` and call
 `recover(value)` to catch up after missing frames. Use
-`JournalSession.open_client(journal, root, saved, store)` with a synchronous store
+`JournalSession.open_client` for the initial save and
+`JournalSession.resume_client(journal, root, saved, store)` with a synchronous store
 to [restore an outstanding request](../../examples/sync/transport/README.md#restart-a-client).
 
 ## Typed properties and local synchronization (A, S, preview)

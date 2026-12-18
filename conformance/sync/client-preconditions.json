@@ -1,0 +1,56 @@
+[
+  {
+    "conflict": true,
+    "operation": {
+      "kind": "SET", "target": "A", "property": "title", "indices": [],
+      "before": [{ "kind": "STRING", "text": "Other" }],
+      "after": [{ "kind": "STRING", "text": "Wrap" }],
+      "created": []
+    }
+  },
+  {
+    "conflict": false,
+    "operation": {
+      "kind": "SET", "target": "A", "property": "title", "indices": [],
+      "before": [{ "kind": "INT", "text": "1" }],
+      "after": [{ "kind": "STRING", "text": "Wrap" }],
+      "created": []
+    }
+  },
+  {
+    "conflict": false,
+    "operation": {
+      "kind": "SET", "target": "A", "property": "title", "indices": [],
+      "before": [{ "kind": "STRING", "text": "Other" }],
+      "after": [{ "kind": "INT", "text": "1" }],
+      "created": []
+    }
+  },
+  {
+    "conflict": true,
+    "operation": {
+      "kind": "LIST_SET", "target": "workflow", "property": "steps", "indices": [0, 1],
+      "before": [{ "kind": "REFERENCE", "text": "B" }, { "kind": "REFERENCE", "text": "A" }],
+      "after": [{ "kind": "REFERENCE", "text": "A" }, { "kind": "REFERENCE", "text": "B" }],
+      "created": []
+    }
+  },
+  {
+    "conflict": false,
+    "operation": {
+      "kind": "LIST_SET", "target": "workflow", "property": "steps", "indices": [0, 1],
+      "before": [{ "kind": "REFERENCE", "text": "B" }, { "kind": "INT", "text": "1" }],
+      "after": [{ "kind": "REFERENCE", "text": "A" }, { "kind": "REFERENCE", "text": "B" }],
+      "created": []
+    }
+  },
+  {
+    "conflict": false,
+    "operation": {
+      "kind": "LIST_SET", "target": "workflow", "property": "steps", "indices": [0, 1],
+      "before": [{ "kind": "REFERENCE", "text": "B" }, { "kind": "REFERENCE", "text": "A" }],
+      "after": [{ "kind": "REFERENCE", "text": "A" }, { "kind": "INT", "text": "1" }],
+      "created": []
+    }
+  }
+]

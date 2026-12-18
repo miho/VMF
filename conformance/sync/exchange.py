@@ -31,10 +31,11 @@ def run(worker, *args, data=None):
 
 
 def rejected_documents(reference):
-    """Check that the two readers distinguish invalid input from a stale checkpoint."""
+    """Run the same rejection cases through all four readers."""
     conflicts = []
     text = json.dumps(reference)
     documents = [text.replace('"version": 1', '"version": 1, "version": 1', 1)]
+    documents.append(text.replace('"indices": [1]', '"indices": [-0]', 1))
     for token in ("-0", "0e0", "0.0", "NaN", "9007199254740992"):
         documents.append(text.replace('"sequence": 0', f'"sequence": {token}', 1))
 
@@ -53,10 +54,19 @@ def rejected_documents(reference):
                         (("transactions", 0, "sequence"), 2), (("transactions", 0, "operations"), [])]:
         change(path, value)
     for path, value in [(("model", "id"), "Other"), (("model", "version"), 2), (("root",), "other"),
-                        (("base", "checkpoint"), "other"), (("base", "sequence"), 1)]:
+                        (("base", "checkpoint"), "other")]:
         change(path, value, conflict=True)
+    # A stale base is a conflict only when the journal is internally consecutive.
+    change(("base", "sequence"), 1)
+    stale = deepcopy(reference)
+    stale["base"]["sequence"] = 1
+    stale["transactions"][0]["sequence"] = 2
+    conflicts.append(json.dumps(stale))
     operations = reference["transactions"][0]["operations"]
     attach, edit = operations
+    creation = attach["created"][0]
+    change(("transactions", 0, "operations", 0, "created", 0, "properties"),
+           {"id": creation["properties"]["id"]})
     for path, value in [((0, "kind"), "PATCH"), ((0, "indices"), [-1]), ((0, "indices"), [2]),
                         ((0, "indices"), [1, 1]), ((0, "after"), []), ((0, "created", 0, "id"), "gauge-0"),
                         ((0, "created", 0, "type"), "unknown"), ((0, "created", 0, "properties"), {}),
@@ -71,9 +81,14 @@ def rejected_documents(reference):
     change(("transactions", 0, "operations"), [repeated])
     change(("transactions", 0, "operations", 1, "before", 0, "text"), "0x0.0p0", conflict=True)
     change(("transactions",), [*reference["transactions"], {"sequence": 2, "operations": [edit]}], conflict=True)
+    data = json.dumps(dict(malformed=documents, conflicts=conflicts)).encode()
     for reader in ("node", "python"):
-        run(reader, "invalid", "model", data=json.dumps(dict(malformed=documents, conflicts=conflicts)).encode())
-    print(f"Each reader distinguished {len(documents)} malformed documents from {len(conflicts)} conflicts "
+        run(reader, "invalid", "model", data=data)
+    # Keep the independent demo workers unchanged. The Java and C# sessions classify
+    # header and replay conflicts at the public synchronization boundary.
+    for reader in ([sys.argv[1], "-cp", sys.argv[3], "SyncScenarios"], ["dotnet", sys.argv[4]]):
+        subprocess.run([*reader, "--rejections"], input=data, check=True, timeout=30)
+    print(f"All four readers distinguished {len(documents)} malformed documents from {len(conflicts)} conflicts "
           "and preserved the checkpoint.")
 
 

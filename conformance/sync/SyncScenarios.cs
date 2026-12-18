@@ -2,12 +2,18 @@ using System.Text.Json;
 using Mihosoft.Vmf.Runtime;
 using Mihosoft.Vmf.Sync;
 using Probe.Diagram;
+using Probe.Plant;
 using Probe.Workflow;
 
 public static class SyncScenarios
 {
     public static void Main(string[] args)
     {
+        if (args[0] == "--rejections")
+        {
+            VerifyRejections();
+            return;
+        }
         using var scenarios = JsonDocument.Parse(File.ReadAllBytes(args[0]));
         foreach (var scenario in scenarios.RootElement.EnumerateArray())
         {
@@ -23,8 +29,37 @@ public static class SyncScenarios
         }
         SyncCost.Verify();
         JournalSessions.Verify();
-        JournalSessions.VerifyClient(File.ReadAllText(Path.Combine(Path.GetDirectoryName(args[0])!, "client-proposal.json")));
+        string FixtureText(string name) => File.ReadAllText(Path.Combine(Path.GetDirectoryName(args[0])!, name));
+        JournalSessions.VerifyClient(FixtureText("client-proposal.json"), FixtureText("client-batch.json"),
+            FixtureText("client-preconditions.json"));
         Console.WriteLine($"C# verified {scenarios.RootElement.GetArrayLength()} shared synchronization scenarios.");
+    }
+
+    private static void VerifyRejections()
+    {
+        using var cases = JsonDocument.Parse(Console.OpenStandardInput());
+        var panel = new Panel { Id = "panel" };
+        panel.Gauges.Add(new Gauge { Id = "gauge-0", LevelMm = 0.75 });
+        var receiver = new JournalSession<Panel>(Probe.Plant.ModelSnapshot.Registry,
+            Probe.Plant.ModelSnapshot.CreateJournalBinding("Panel"), "base", panel, 0);
+        var initial = receiver.Checkpoint();
+        foreach (var group in new[] { "malformed", "conflicts" })
+        {
+            foreach (var entry in cases.RootElement.GetProperty(group).EnumerateArray())
+            {
+                try
+                {
+                    receiver.Receive(entry.GetString()!);
+                    throw new Exception($"Accepted {group} journal {entry}");
+                }
+                catch (Exception failure) when (failure is InvalidOperationException or ArgumentException or JsonException)
+                {
+                    if ((failure is JournalConflictException) != (group == "conflicts"))
+                        throw new Exception($"Misclassified {group} journal {entry}", failure);
+                }
+                if (receiver.Sequence != 0 || receiver.Recover(initial)) throw new Exception("Changed checkpoint");
+            }
+        }
     }
 
     private sealed class Fixture : IDisposable

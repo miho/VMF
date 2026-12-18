@@ -52,6 +52,13 @@ import java.util.Set;
 
 /** Forward replay of a journal against an independent checkpoint. */
 public final class JournalReplayer {
+    /** A well-formed edit expected a different old value or membership in the replay graph. */
+    public static final class PreconditionException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+
+        private PreconditionException(String message) { super(message); }
+    }
+
     private static final Map<String, Class<?>> PRIMITIVES = Map.of(
             "boolean", boolean.class, "byte", byte.class, "short", short.class,
             "int", int.class, "long", long.class, "float", float.class,
@@ -297,6 +304,16 @@ public final class JournalReplayer {
         require(usedInstances.add(object), "Object factory reused an instance for " + creation.id());
         require(creation.id().equals(binding.id(object)) && creation.type().equals(binding.type(object)),
                 "Object factory returned the wrong ID or type for " + creation.id());
+        if (binding instanceof ModelJournalBinding && !(object instanceof Immutable)) {
+            // A generated factory sets the ID itself. It must not hide missing initial fields.
+            int fields = 0;
+            for (Property property : ReflectImpl.readProperties(object.vmf().reflect())) {
+                if (!JournalSupport.isContainer(object, property.getName())) fields++;
+            }
+            require(fields == creation.properties().size() + creation.mapProperties().size()
+                            + creation.typedMapProperties().size() + creation.setProperties().size(),
+                    "Incomplete creation for " + creation.id());
+        }
         objects.put(creation.id(), object);
     }
 
@@ -393,7 +410,7 @@ public final class JournalReplayer {
             var before = decode(property, type, operation.before());
             var after = decode(property, type, operation.after());
             var set = set(property);
-            require(set.containsAll(before) && Collections.disjoint(set, after),
+            precondition(set.containsAll(before) && Collections.disjoint(set, after),
                     "Set membership precondition differs for " + property.getName());
             var expected = new LinkedHashSet<>(set);
             expected.removeAll(before);
@@ -420,7 +437,7 @@ public final class JournalReplayer {
                     : applyList(list, property, operation, before, after);
         } else {
             require(operation.kind() == ChangeJournal.Kind.SET, "Expected a scalar operation");
-            require(sameValue(property.get(), before.get(0)), "Old value differs for " + operation.property());
+            precondition(sameValue(property.get(), before.get(0)), "Old value differs for " + operation.property());
             expected = after.get(0);
             property.set(expected);
         }
@@ -476,9 +493,9 @@ public final class JournalReplayer {
     private void applyMap(Property property, Map<?, Object> before, Map<?, Object> after) {
         var map = map(property);
         // Verify the entire edit before touching the map, including absence for new keys.
-        before.forEach((key, value) -> require(map.containsKey(key) && Objects.equals(map.get(key), value),
+        before.forEach((key, value) -> precondition(map.containsKey(key) && Objects.equals(map.get(key), value),
                 "Map precondition differs for " + property.getName() + "[" + key + "]"));
-        after.keySet().forEach(key -> require(before.containsKey(key) || !map.containsKey(key),
+        after.keySet().forEach(key -> precondition(before.containsKey(key) || !map.containsKey(key),
                 "Map key already exists for " + property.getName() + "[" + key + "]"));
 
         Map<Object, Object> expected = new LinkedHashMap<>(map);
@@ -516,7 +533,7 @@ public final class JournalReplayer {
         removed.addAll(before);
         Set<Object> present = Collections.newSetFromMap(new IdentityHashMap<>());
         present.addAll(list);
-        require(present.containsAll(before) && after.stream().noneMatch(present::contains),
+        precondition(present.containsAll(before) && after.stream().noneMatch(present::contains),
                 "Reference membership precondition differs for " + operation.property());
         List<Object> expected = new ArrayList<>(list.size() - before.size() + after.size());
         for (Object value : list) if (!removed.contains(value)) expected.add(value);
@@ -593,7 +610,8 @@ public final class JournalReplayer {
     private static void checkOldListValues(List<?> list, List<Integer> positions, List<Object> before) {
         for (int i = 0; i < positions.size(); i++) {
             int index = positions.get(i);
-            require(index < list.size() && sameValue(list.get(index), before.get(i)),
+            require(index < list.size(), "List index outside collection at position " + index);
+            precondition(sameValue(list.get(index), before.get(i)),
                     "List precondition differs at position " + index);
         }
     }
@@ -676,6 +694,10 @@ public final class JournalReplayer {
     private static boolean sameValue(Object left, Object right) {
         if (left instanceof VObject || right instanceof VObject) return left == right;
         return Objects.equals(left, right);
+    }
+
+    private static void precondition(boolean condition, String message) {
+        if (!condition) throw new PreconditionException(message);
     }
 
     private static void require(boolean condition, String message) {

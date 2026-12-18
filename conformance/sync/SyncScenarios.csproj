@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../examples/sync/csharp/WorkflowDemo.csproj" />
+    <Compile Include="../../examples/journal-interop/build/generated/csharp/**/*.cs" />
   </ItemGroup>
 </Project>

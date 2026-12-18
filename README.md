@@ -237,16 +237,16 @@ An HTML version of the test report is located in the build folder `test-suite/bu
 
 ### Checking source license headers
 
-Run `./gradlew license` for the generator, runtime and Gradle plugin. To check a
-single source set such as the generator's main sources, run
+Run `./gradlew license` for the generator, runtime, query and sync libraries,
+and Gradle plugin. To check a single source set such as the generator's main sources, run
 `./gradlew :vmf:licenseMain`. For the standalone
 builds use `./gradlew -p jackson license`, `./gradlew -p test-suite license`
 or `./gradlew -p vmfedit license` (JDK 21 for VMFEdit).
 
 The [Checkstyle rules](gradle/license-headers.gradle) compare handwritten Java,
 VMF model definitions, Groovy and FXML with each module's `config/HEADER`.
-VMFEdit uses the generator's template. The checks run during `build` and report
-mismatches in each module's `build/reports/checkstyle/` directory. Add
+VMFEdit, VMF Query and VMF Sync share the generator's template. The checks run
+during `build` and report mismatches in each module's `build/reports/checkstyle/` directory. Add
 `-PvmfStrictHeaders=true` to fail on mismatches. Checks leave files unchanged.
 The old `licenseFormat*` tasks are no longer available.
 

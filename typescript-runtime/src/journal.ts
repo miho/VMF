@@ -316,7 +316,11 @@ export class Journal<T extends object> {
         const unsubscribe = changesOf(working).addListener(capture);
         try {
             const outcome: unknown = edit(working);
-            check(!(outcome instanceof Promise), "A journal edit must be synchronous");
+            if (outcome instanceof Promise) {
+                // The caller can catch the synchronous error, but cannot observe this promise.
+                void outcome.catch(() => {});
+                throw new TypeError("A journal edit must be synchronous");
+            }
         } finally {
             unsubscribe();
         }
@@ -357,21 +361,24 @@ export class Journal<T extends object> {
         fields(doc.base, ["checkpoint", "sequence"]);
         const id = name(doc.model.id), version = modelVersion(doc.model.version), root = name(doc.root);
         const base = name(doc.base.checkpoint), start = integer(doc.base.sequence);
+        const frames = array(doc.transactions).map((frame, i) => {
+            fields(frame, ["sequence", "operations"]);
+            check(frame.sequence === integer(start + i + 1), "Journal sequence gap");
+            const operations = array(frame.operations);
+            check(operations.length, "Empty journal transaction");
+            return operations;
+        });
         match("model ID", id, this.model);
         match("model version", version, this.version);
         match("root ID", root, this.#id(checkpoint));
         match("checkpoint ID", base, this.checkpoint);
         match("base sequence", start, integer(sequence));
         const result = deepCopy(checkpoint, this.registry), objects = this.#graph(result);
-        for (const frame of array(doc.transactions)) {
-            fields(frame, ["sequence", "operations"]);
-            check(frame.sequence === integer(++sequence), "Journal sequence gap");
-            const operations = array(frame.operations);
-            check(operations.length, "Empty journal transaction");
+        for (const operations of frames) {
             for (const op of operations) this.#apply(objects, op);
             this.#graph(result);
         }
-        return { model: result, sequence };
+        return { model: result, sequence: start + frames.length };
     }
 
     #apply(objects: Map<string, object>, op: unknown): void {
@@ -389,16 +396,16 @@ export class Journal<T extends object> {
         check(before.length === (kind === "LIST_ADD" ? 0 : n) && after.length === (kind === "LIST_REMOVE" ? 0 : n),
             "Invalid operation arity");
         const current = prop.get(owner) as List;
-        // Validate every old value first. Only well-formed, type-correct differences are conflicts.
+        // Validate both sides of this operation before reporting an old-value conflict.
         for (const v of before) this.#decode(prop, v, objects);
+        const records = array(op.created);
+        if (records.length) this.#initialize(objects, records, after);
+        const values = after.map(v => this.#decode(prop, v, objects));
         before.forEach((v, i) => {
             const old = this.#value(prop, single ? current : current.at(indices[i]));
             if (!sameValue(v, old)) throw new JournalConflict("Old value differs at " + op.target + "." + op.property);
         });
 
-        const records = array(op.created);
-        if (records.length) this.#initialize(objects, records, after);
-        const values = after.map(v => this.#decode(prop, v, objects));
         if ("set" in prop) {
             checkAttachment(prop, values[0], current);
             prop.set(owner, values[0]);

@@ -577,6 +577,10 @@ remain independent of remote journal exchange.
 - **Receive.** Check the journal header and base sequence, replay the proposal
   and record the response. A reply may contain zero frames. Run any synchronous
   persistence callback on a detached result and the exact reply before publication.
+  A thrown exception or an explicit false result from a boolean-capable callback
+  aborts publication. For a scalar or list edit, validate the value types on
+  both sides of that operation before reporting an old-value conflict. A
+  malformed replacement remains invalid even when the old value is stale.
   If a step fails, preserve the committed graph, position and previous retry.
   Repeating the latest accepted request verbatim returns its original reply
   without repeating the edit or persistence callback.
@@ -589,8 +593,10 @@ remain independent of remote journal exchange.
 - **Durable client.** Persist one detached committed checkpoint and its exact
   pending document, or null when idle. On open, validate the checkpoint and
   replay any pending document privately. Require exactly one frame. Do not
-  invoke the original edit or send anything. Save the initial or restored
-  record before returning the client. A durable client cannot receive proposals.
+  invoke the original edit or send anything. Opening a new client saves its
+  initial record before returning. Resuming the current record from the store
+  validates it without a write. Both paths use the same persistence rules for
+  subsequent edits. A durable client cannot receive proposals.
 - **Commit order.** Save before exposing a prepared document or publishing a
   confirmation, rejection or newer checkpoint. A synchronous store must commit
   atomically or fail without changing storage. On failure keep the previous
@@ -605,7 +611,9 @@ remain independent of remote journal exchange.
 Run `:vmf:verifySync` for [Java](../sync/JournalSessions.java) and
 [C#](../sync/JournalSessions.cs) and `:vmf:verifyPackedSync` for
 [TypeScript](../sync/packed-journal.ts) and [Python](../sync/packed_journal.py).
-All four restore the same [pending document](../sync/client-proposal.json)
+All four restore the same [pending document](../sync/client-proposal.json),
+accept a [two-frame journal](../sync/client-batch.json) for replay but reject it as
+a single pending proposal, distinguish [malformed edits from conflicts](../sync/client-preconditions.json),
 and verify retry, rejection, failed writes and archival. The
 [gRPC example](../../examples/sync/transport/README.md) exercises all four
 targets with `:vmf:verifySyncGrpc`, including [server restarts](../sync/recovery.py)
@@ -904,7 +912,8 @@ merge are not part of this module.
 - **D1** A journal names the model it belongs to (an id and a model version, both chosen by the application), the id
   of the root object, its base (the id of the checkpoint it starts from and that checkpoint's sequence number) and an
   ordered list of frames. A frame has a sequence number and an ordered list of operations. The sequence numbers of
-  the frames follow the base sequence without gaps.
+  the frames follow the base sequence without gaps. JSON sequences and indices use unsigned
+  integer tokens. A gap is malformed even when the base also differs from the receiver's position.
 - **D2** The envelope version identifies the grammar and is `1`. Readers reject a document with any other version,
   the versions `2` to `6` of earlier previews included, and a document without one.
 - **D3** Every object of the graph has an id that the binding supplies: the value of its `@Id` property for a binding
@@ -932,7 +941,8 @@ merge are not part of this module.
 - **D6** An object that enters the graph is defined exactly once, by a creation record on the operation that
   introduces it: its id, its type and its initial properties. Scalars and lists are in `properties`; maps, typed maps
   and sets are in sections of their own (`mapProperties`, `typedMapProperties`, `setProperties`), complete, also when
-  empty. Later operations name the object by id. An immutable value is created with all its properties, and every
+  empty. Generated bindings require all stored initial properties, excluding derived containers.
+  Later operations name the object by id. An immutable value is created with all its properties, and every
   place that names its id shares the one instance. A definition may refer to an object that is defined later; a cycle
   of immutable definitions and a second definition of one id are rejected.
 - **D7** An external value is written by the codec that the binding registers for its type, together with the

@@ -14,7 +14,8 @@ abstract class HeaderYear implements ValueSource<String, ValueSourceParameters.N
 apply plugin: 'checkstyle'
 
 def repository = projectDir.parentFile
-def template = layout.projectDirectory.file(project.name == 'vmf-edit' ? '../core/config/HEADER' : 'config/HEADER')
+def sharedHeader = project.name in ['vmf-edit', 'vmf-query', 'vmf-sync']
+def template = layout.projectDirectory.file(sharedHeader ? '../core/config/HEADER' : 'config/HEADER')
 def names = [
     yearSince1: '2017', yearSince2: '2017', yearCurrent: providers.of(HeaderYear) {}.get(),
     author1: 'Michael Hoffer <info@michaelhoffer.de>',

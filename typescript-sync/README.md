@@ -39,14 +39,19 @@ trusted checkpoint. Call `checkpoint()` to export a detached copy of committed
 state. Use `recover(value)` to catch up after missed edits. Resolve any pending
 proposal first. After a lost reply, retry the exact pending request.
 
-For recovery after a client restart, call
-`JournalSession.openClient(journal, root, saved, store)` with a
-`JournalClientState<T>`. The synchronous `store(next, unresolved)` must
+Use `JournalSession.openClient(journal, root, saved, store)` for the initial
+save. On restart, call `JournalSession.resumeClient` with the current
+`JournalClientState<T>` and the same store. Resuming validates the saved edit
+without writing it again. The synchronous `store(next, unresolved)` must
 save the checkpoint and pending document together. If the retry window
 expires, inspect the remote state before calling `resolvePending(newer)`.
 The store must archive `unresolved` in the same transaction or abort.
 
 The [gRPC example](https://github.com/miho/VMF/tree/main/examples/sync/transport)
 uses the synchronous `persist` hook on `receive` to save a checkpoint and the
-last request and reply together. The session itself uses the runtime's V1
+last request and reply together. Both persistence hooks abort on an exception
+or an explicit `false` result. Use synchronous functions for edits and storage.
+An async function can start work before it returns a promise. Rejecting that
+promise as a callback result cannot undo those external effects.
+The session itself uses the runtime's V1
 JSON journal preview and has no transport dependency.

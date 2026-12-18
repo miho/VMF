@@ -5,6 +5,7 @@ from contextlib import closing
 from pathlib import Path
 import sqlite3
 from threading import Lock
+from uuid import uuid4
 
 import grpc
 
@@ -20,8 +21,11 @@ LIMIT = 4 * 1024 * 1024
 PACKET = Marshaller(JournalPacket, Transport.registry, max_bytes=LIMIT)
 REQUEST = Marshaller(CheckpointRequest, ModelSnapshot.registry, max_bytes=LIMIT)
 CHECKPOINT = Marshaller(WorkflowCheckpoint, ModelSnapshot.registry, max_bytes=LIMIT)
-JOURNAL = Journal[Workflow](ModelSnapshot.registry, "Workflow", 1, "plan-1")
 ROOT = "workflow"
+
+
+def journal_for(history: str) -> Journal[Workflow]:
+    return Journal[Workflow](ModelSnapshot.registry, "Workflow", 1, history)
 
 
 def to_wire(value: JournalCheckpoint[Workflow]) -> WorkflowCheckpoint:
@@ -37,23 +41,46 @@ def from_wire(value: WorkflowCheckpoint) -> JournalCheckpoint[Workflow]:
 
 
 class CheckpointStore:
-    """One local SQLite row. The private diagram, request and reply never enter GetCheckpoint."""
+    """Keep the history ID stable even across restarts before the first edit."""
 
     def __init__(self, path: Path):
-        self.path = path
-        with closing(sqlite3.connect(path)) as db:
+        self._uri = path.resolve().as_uri()
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("""CREATE TABLE IF NOT EXISTS replica (
                 slot INTEGER PRIMARY KEY CHECK (slot = 1), snapshot BLOB NOT NULL,
                 diagram TEXT NOT NULL, edits INTEGER NOT NULL, request TEXT NOT NULL, reply TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS history (
+                slot INTEGER PRIMARY KEY CHECK (slot = 1), id TEXT NOT NULL)""")
+            row = db.execute("SELECT id FROM history WHERE slot = 1").fetchone()
+            if row is None:
+                legacy = db.execute("SELECT snapshot FROM replica WHERE slot = 1").fetchone()
+                if legacy is None:
+                    self.history = str(uuid4())
+                else:
+                    # Validate a legacy checkpoint before committing the schema migration.
+                    if not isinstance(legacy[0], bytes):
+                        raise ValueError("Damaged replica snapshot")
+                    value = from_wire(CHECKPOINT.deserialize(legacy[0]))
+                    JournalSession.from_checkpoint(journal_for(value.checkpoint), ROOT, value)
+                    self.history = value.checkpoint
+                db.execute("INSERT INTO history VALUES (1, ?)", (self.history,))
+            else:
+                self.history = row[0]
 
     def load(self):
-        with closing(sqlite3.connect(self.path)) as db:
+        with closing(sqlite3.connect(self._uri + "?mode=ro", uri=True)) as db:
             return db.execute("SELECT snapshot, diagram, edits, request, reply FROM replica WHERE slot = 1").fetchone()
 
     def save(self, snapshot: bytes, diagram: Diagram, edits: int, request: str, reply: str) -> None:
-        with closing(sqlite3.connect(self.path)) as db, db:
-            db.execute("INSERT OR REPLACE INTO replica VALUES (1, ?, ?, ?, ?, ?)",
-                       (snapshot, Drawing.write(diagram), edits, request, reply))
+        drawing = Drawing.write(diagram)
+        with closing(sqlite3.connect(self._uri + "?mode=rw", uri=True)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            changed = db.execute("""INSERT OR REPLACE INTO replica
+                SELECT 1, ?, ?, ?, ?, ? FROM history WHERE slot = 1 AND id = ?""",
+                                 (snapshot, drawing, edits, request, reply, self.history))
+            if changed.rowcount != 1:
+                raise JournalConflict("The server history was replaced")
 
 
 class DiagramEditor:
@@ -61,17 +88,18 @@ class DiagramEditor:
         self.lock = Lock()
         self.store = store
         self._restored: tuple[str, str] | None = None
+        journal = journal_for(store.history if store else str(uuid4()))
         saved = store.load() if store else None
         if saved is not None:
             snapshot, diagram, self.edits, request, reply = saved
             value = from_wire(CHECKPOINT.deserialize(snapshot))
-            self.replica = JournalSession.from_checkpoint(JOURNAL, ROOT, value)
+            self.replica = JournalSession.from_checkpoint(journal, ROOT, value)
             self.diagram = Drawing.read(diagram, Diagram)
             self._restored = request, reply
         else:
             ship = Activity(code="B", title="Ship")
             workflow = Workflow(id=ROOT, steps=[Activity(code="A", title="Pack", next=ship), ship])
-            self.replica = JournalSession(JOURNAL, workflow, initial_sequence)
+            self.replica = JournalSession(journal, workflow, initial_sequence)
             self.diagram = Diagram(vertices=[Vertex(key="A", x=125, y=64)])
             self.edits = 0
 

@@ -15,7 +15,7 @@ for (const [invalid, sequence] of [[base, -1], [base, NaN], [base, 1.5], [base, 
 const receiver = new JournalSession(journal, base, 40);
 const initial = receiver.checkpoint();
 
-export function verifyClient(request: string): void {
+export function verifyClient(request: string, batch: string, preconditions: string): void {
     function check(ok: boolean): void {
         if (!ok) throw new Error("Unexpected durable client state");
     }
@@ -28,35 +28,93 @@ export function verifyClient(request: string): void {
     }
     type State = JournalClientState<Workflow>;
     const disk: { active?: State; archive?: State } = {};
+    let reenter: (() => void) | undefined;
     let fail = false;
     const plan = new Journal<Workflow>(ModelSnapshot.registry, "Workflow", 1, "plan");
-    const restore = (value: State) => JournalSession.openClient(plan, "workflow", value, (next, unresolved) => {
+    function save(next: State, unresolved: State | null): boolean {
+        if (reenter) {
+            const action = reenter;
+            reenter = undefined;
+            next.checkpoint.state.steps.at(0).title = "external";
+            unresolved!.checkpoint.state.steps.at(0).title = "external";
+            action();
+        }
         if (fail) return false;
         disk.active = next;
         if (unresolved) disk.archive = unresolved;
         return true;
-    });
+    }
+    const openClient = (value: State) => JournalSession.openClient(plan, "workflow", value, save);
+    const resume = () => JournalSession.resumeClient(plan, "workflow", disk.active!, save);
     const original = Object.assign(new Workflow(), { id: "workflow" });
     original.steps.add(Object.assign(new Activity(), { code: "A", title: "Pack" }));
+    original.steps.add(Object.assign(new Activity(), { code: "B", title: "Ship" }));
     const authority = new JournalSession(plan, original, 40);
     const saved = { checkpoint: authority.checkpoint(), pending: request };
     const reply = authority.receive(request);
     const latest = authority.checkpoint();
-    expect(TypeError, () => restore({ checkpoint: latest, pending: reply }));
-    expect(JournalConflict, () => restore({ checkpoint: latest, pending: request }));
+    const ordinary = JournalSession.fromCheckpoint(plan, "workflow", saved.checkpoint);
+    async function failedSave(): Promise<void> {
+        await Promise.resolve();
+        throw new Error("disk full");
+    }
+    const document = JSON.parse(request);
+    for (const test of JSON.parse(preconditions)) {
+        document.transactions[0].operations[0] = test.operation;
+        expect(test.conflict ? JournalConflict : TypeError, () => ordinary.receive(JSON.stringify(document)));
+        check(ordinary.sequence === 40 && !ordinary.recover(saved.checkpoint));
+    }
+    expect(TypeError, () => ordinary.prepare(failedSave));
+    check(!ordinary.pending);
+    expect(Error, () => ordinary.receive(request, undefined, () => false));
+    // @ts-expect-error Also exercise runtime protection for JavaScript callers.
+    expect(TypeError, () => ordinary.receive(request, undefined, async () => {}));
+    // @ts-expect-error Reject the callback immediately and handle its eventual rejection.
+    expect(TypeError, () => ordinary.receive(request, undefined, failedSave));
+    let started = false;
+    // @ts-expect-error A lazy thenable must be rejected without starting its write.
+    expect(TypeError, () => ordinary.receive(request, undefined, () => ({ then() { started = true; } })));
+    check(!started);
+    check(ordinary.sequence === 40 && ordinary.snapshot().steps.at(0).title === "Pack");
+    ordinary.receive(batch);
+    check(ordinary.sequence === 42);
+    ordinary.prepare(w => { w.steps.at(0).title = "Next"; });
+    expect(Error, () => ordinary.resolvePending({ ...latest, sequence: 43 }));
+    expect(TypeError, () => openClient({ ...saved, pending: batch }));
+    expect(TypeError, () => openClient({ checkpoint: latest, pending: reply }));
+    expect(JournalConflict, () => openClient({ checkpoint: latest, pending: request }));
+    // @ts-expect-error An async callback cannot confirm a synchronous commit.
+    expect(TypeError, () => JournalSession.openClient(plan, "workflow", saved, async () => {}));
+    // @ts-expect-error An already rejected promise must not crash the caller either.
+    expect(TypeError, () => JournalSession.openClient(plan, "workflow", saved, async () => { throw new Error("disk full"); }));
+    fail = true;
+    expect(Error, () => openClient(saved));
     check(!disk.active);
 
-    const client = restore(saved);
+    fail = false;
+    const idle = openClient({ ...saved, pending: null });
+    fail = true;
+    expect(Error, () => idle.recover(latest));
+    check(idle.sequence === 40 && disk.active!.checkpoint.sequence === 40);
+    fail = false;
+    check(idle.recover(latest) && disk.active!.checkpoint.sequence === 41);
+    disk.active!.checkpoint.state.steps.at(0).title = "external";
+    check(!idle.recover(latest));
+
+    const client = openClient(saved);
     check(client.pending === request && client.snapshot().steps.at(0).title === "Pack");
     expect(Error, () => client.recover(latest));
     expect(JournalConflict, () => client.resolvePending(saved.checkpoint));
+    reenter = () => client.reject();
+    expect(Error, () => client.resolvePending(latest));
+    check(!reenter && client.snapshot().steps.at(0).title === "Pack" && latest.state.steps.at(0).title === "Wrap λ");
     fail = true;
     expect(Error, () => client.confirm(reply));
     expect(Error, () => client.reject());
     expect(Error, () => client.resolvePending(latest));
     check(client.sequence === 40 && client.pending === request && disk.active!.pending === request && !disk.archive);
+    const resumed = resume(); // Must work even while writes are failing.
     fail = false;
-    const resumed = restore(disk.active!);
     resumed.confirm(authority.receive(resumed.pending!));
     check(disk.active!.checkpoint.sequence === 41 && disk.active!.pending === null);
     check(resumed.snapshot().steps.at(0).title === "Wrap λ");
@@ -67,9 +125,9 @@ export function verifyClient(request: string): void {
     fail = false;
     const next = resumed.prepare(w => { w.steps.at(0).title = "Seal"; });
     check(disk.active!.pending === next);
-    restore(disk.active!).reject();
+    resume().reject();
     check(disk.active!.pending === null && !disk.archive);
-    restore(saved).resolvePending(latest);
+    openClient(saved).resolvePending(latest);
     check(disk.archive!.pending === request && disk.archive!.checkpoint.sequence === 40);
     check(disk.archive!.checkpoint.state.steps.at(0).title === "Pack");
     check(disk.active!.pending === null && disk.active!.checkpoint.sequence === 41);

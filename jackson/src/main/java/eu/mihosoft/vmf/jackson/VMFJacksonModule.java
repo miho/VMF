@@ -116,7 +116,8 @@ public class VMFJacksonModule extends SimpleModule {
                         }
                     } else {
                         if (parser.currentToken() == null) parser.nextToken();
-                        tree = GenericBuilderDeserializer.STRICT_MODEL_TREE.deserialize(parser, context);
+                        tree = GenericBuilderDeserializer.STRICT_MODEL_TREE.deserialize(
+                                "JSON".equals(format) ? VMFJournalCodec.journalNumbers(parser) : parser, context);
                     }
                     try {
                         return VMFJournalCodec.fromTree(tree);

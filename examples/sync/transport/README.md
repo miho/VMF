@@ -49,10 +49,13 @@ The first task compiles the service schema with `protoc` and runs the following 
   kills the Python client before sending and after a server commit. It restarts
   both ends, retries the original request, tests failed writes and archives an
   unresolved edit after another request has displaced the cached reply.
+  It also checks read-only inspection, a definite refusal and a replacement
+  server database with the same initial graph.
 - **Journal exchange.** The [driver](../../../conformance/sync/exchange.py)
   runs all 16 writer and reader combinations for both model and journal wire
-  names, checks a multi-index swap and distinguishes malformed documents from
-  conflicts. TypeScript and Python reproduce the [scalar journal](../../../conformance/fixtures/scalar-journal.json)
+  names and checks a multi-index swap. All four readers distinguish malformed
+  documents from conflicts and preserve the checkpoint after each rejection.
+  TypeScript and Python reproduce the [scalar journal](../../../conformance/fixtures/scalar-journal.json)
   and run the [Stock cases](../../../conformance/sync/stock_cases.py) for keyed
   creation, derived containers, moves, duplicates and permutations.
 
@@ -76,10 +79,17 @@ The [workflow model](../src/main/vmf/probe/workflow/vmfmodel/Workflow.java)
 defines the checkpoint as a typed Protobuf message. The `state` field contains
 a complete VMF workflow. The `model`, `version`, `root`, `checkpoint` and
 `sequence` fields identify its journal position. This example pins the model
-to `Workflow` version 1, root ID `workflow` and checkpoint ID `plan-1`.
-The checkpoint ID identifies a common history. Keep it stable as the sequence
-advances. Use a new ID when replacing the history and explicitly bootstrap
-new sessions for that history.
+to `Workflow` version 1 and root ID `workflow`. A new server generates a
+history ID and stores it in SQLite before serving its first checkpoint. The
+ID survives restarts, including a restart before the first edit. For a legacy
+database, the server validates the stored checkpoint and retains its history
+ID. Two old databases using `plan-1` cannot be distinguished by history ID alone.
+
+The loopback clients trust the first download and pin its history ID. A
+durable client resumes with the ID on disk. A fresh server database gets a
+different ID even when it starts with the same graph. Preserve the old client
+file and explicitly bootstrap a new file to join that history. A copy of the
+same database retains its ID. Never run two writers on forks of one history.
 
 The server captures the graph and position under one lock. A request for an
 unknown root returns `NOT_FOUND`. Activity codes are stable IDs. Change the
@@ -93,7 +103,7 @@ in field 1. The workflow and packet schemas have separate wire locks. Use
 
 ## Recover an existing session
 
-The client supplies its own model binding, history ID and expected root ID.
+The client supplies its own model binding, pinned history ID and expected root ID.
 Each adapter converts the received workflow and position into a
 `JournalCheckpoint`. All targets accept sequences from 0 through
 9,007,199,254,740,991 so JavaScript can represent them exactly.
@@ -103,7 +113,8 @@ Java accepts V1 reader and writer functions. This example uses the optional
 
 ```java
 var binding = JournalBinding.forModel("Workflow", 1, Workflow.class);
-var session = JournalSession.fromCheckpoint(binding, "plan-1", "workflow", download(),
+var first = download();
+var session = JournalSession.fromCheckpoint(binding, first.checkpoint(), "workflow", first,
         VMFJournalCodec::read, VMFJournalCodec::write);
 boolean changed = session.recover(download());
 ```
@@ -112,8 +123,9 @@ C# uses the generated registry and the runtime's `JournalJson` codec.
 
 ```csharp
 var binding = ModelSnapshot.CreateJournalBinding("Workflow");
+var first = await Download();
 var session = JournalSession<Workflow>.FromCheckpoint(
-    ModelSnapshot.Registry, binding, "plan-1", "workflow", await Download());
+    ModelSnapshot.Registry, binding, first.Checkpoint, "workflow", first);
 bool changed = session.Recover(await Download());
 ```
 
@@ -148,17 +160,20 @@ changed = session.recover(from_wire(newer_packet))
 
 A durable client keeps a `JournalClientState` containing a committed
 `JournalCheckpoint` and the exact pending V1 document. Start with a trusted
-checkpoint and a null document. On later starts, load the pair from storage.
-Opening validates both parts, reconstructs the staged edit by replaying one
-frame privately and saves the record before returning. Opening never calls
-the original edit or sends a request.
+checkpoint and a null document. Use `openClient` (`OpenClient` in C#,
+`open_client` in Python) to save the initial record before returning.
+On later starts, load the current pair from storage and use the resume
+method below with the same arguments. Resuming validates both parts and
+reconstructs any staged edit by replaying one frame privately. It never writes
+the record, calls the original edit or sends a request. The store still has
+to commit every subsequent change before the session publishes it.
 
-| Target | Open with the local record and a synchronous store | Accept an inspected checkpoint |
+| Target | Resume with the local record and a synchronous store | Accept an inspected checkpoint |
 |---|---|---|
-| [Java](../../../conformance/sync/JournalSessions.java) | `JournalSession.openClient(binding, history, root, saved, reader, writer, store)` | `session.resolvePending(latest)` |
-| [C#](../../../conformance/sync/JournalSessions.cs) | `JournalSession<Workflow>.OpenClient(registry, binding, history, root, saved, store)` | `session.ResolvePending(latest)` |
-| [TypeScript](../../../conformance/sync/packed-journal.ts) | `JournalSession.openClient(journal, root, saved, store)` | `session.resolvePending(latest)` |
-| [Python](workflow_client.py) | `JournalSession.open_client(journal, root, saved, store)` | `session.resolve_pending(latest)` |
+| [Java](../../../conformance/sync/JournalSessions.java) | `JournalSession.resumeClient(binding, history, root, saved, reader, writer, store)` | `session.resolvePending(latest)` |
+| [C#](../../../conformance/sync/JournalSessions.cs) | `JournalSession<Workflow>.ResumeClient(registry, binding, history, root, saved, store)` | `session.ResolvePending(latest)` |
+| [TypeScript](../../../conformance/sync/packed-journal.ts) | `JournalSession.resumeClient(journal, root, saved, store)` | `session.resolvePending(latest)` |
+| [Python](workflow_client.py) | `JournalSession.resume_client(journal, root, saved, store)` | `session.resolve_pending(latest)` |
 
 Implement `store(next, unresolved)` as one atomic transaction. Replace the
 active record with `next`. When `unresolved` is present, also archive that
@@ -189,19 +204,30 @@ python examples/sync/transport/workflow_client.py ADDRESS client.sqlite rename W
 python examples/sync/transport/workflow_client.py ADDRESS client.sqlite inspect
 ```
 
-Use `retry` for an outstanding proposal, or `catch-up` for an idle client.
-Use `accept-remote 4` only if you inspected sequence 4 and decided to keep
-that version. A different sequence aborts the operation. The `inspect`
-command also lists archived edits. The complete records remain available
-through `ClientStore.archived()`. Protect both
-databases as local model data.
+`inspect` reads the local revision, committed state, pending request and archive
+without creating or changing the database. It then fetches the remote state.
+The local revision counts successful saves. The server sequence counts frames.
+
+- Use `retry` for an outstanding proposal or `catch-up` for an idle client.
+- Use `reject 2` only after a **definite refusal** of the request at local
+  revision 2. This discards the proposal without archiving it. The command
+  requires the inspected revision and an unchanged authoritative checkpoint.
+  A lost reply or a stale-request error alone is insufficient evidence.
+- Use `accept-remote 4 --revision 2` only if you inspected server sequence 4
+  and the pending request at local revision 2. Substitute the values shown
+  by `inspect`. If either has changed, inspect again before deciding. A
+  successful replacement keeps the original record in `ClientStore.archived()`.
+
+Protect both databases as local model data.
 
 ## Save a result before acknowledging it
 
 The receiver's synchronous persistence callback gets a detached checkpoint
 and the exact reply. Capture the request in the callback and save all three
-together. A thrown exception aborts publication. C# also requires an explicit
-success result. Return `true` only after the save completes.
+together. A thrown exception aborts publication. In C#, TypeScript and Python,
+returning false also aborts publication. C# requires an explicit true result
+after a successful commit. TypeScript and Python also accept an ordinary
+return with no value. Never supply an asynchronous store.
 
 ```java
 String reply = session.receive(request, this::respond,
@@ -241,6 +267,9 @@ transaction saves the Protobuf bytes, the private drawing, the edit count
 and the exact last request and reply together. A failed write returns
 `UNAVAILABLE` without advancing either editor. After a restart, the latest
 identical request gets its saved reply without another diagram edit.
+Both writers reserve the transaction with `BEGIN IMMEDIATE`. If a database
+disappears while a writer is running, its next save fails without creating
+a replacement file.
 The store is local to one server and contains private model data.
 
 Malformed journals return `INVALID_ARGUMENT`. Conflicting old values, a wrong

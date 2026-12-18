@@ -1,13 +1,20 @@
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import eu.mihosoft.vmf.jackson.VMFJournalCodec;
+import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
 import eu.mihosoft.vmf.sync.*;
 import probe.diagram.Arrow;
 import probe.diagram.Diagram;
 import probe.diagram.Vertex;
+import probe.plant.Gauge;
+import probe.plant.Panel;
 import probe.workflow.Activity;
 import probe.workflow.Workflow;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -22,13 +29,40 @@ public final class SyncScenarios {
     private SyncSession session;
 
     public static void main(String[] args) throws Exception {
+        if ("--rejections".equals(args[0])) {
+            verifyRejections(new ObjectMapper().readTree(System.in));
+            return;
+        }
         JsonNode scenarios = new ObjectMapper().readTree(new File(args[0]));
         for (var scenario : scenarios) new SyncScenarios(scenario).run(scenario);
         System.out.println("Java passed " + scenarios.size() + " shared sync scenarios.");
         SyncCost.verify();
         JournalSessions.verify();
-        JournalSessions.verifyClient(java.nio.file.Files.readString(
-                java.nio.file.Path.of(args[0]).resolveSibling("client-proposal.json")));
+        var fixtures = Path.of(args[0]);
+        JournalSessions.verifyClient(Files.readString(fixtures.resolveSibling("client-proposal.json")),
+                Files.readString(fixtures.resolveSibling("client-batch.json")),
+                Files.readString(fixtures.resolveSibling("client-preconditions.json")));
+    }
+
+    private static void verifyRejections(JsonNode cases) throws Exception {
+        var panel = Panel.newBuilder().withId("panel").build();
+        panel.getGauges().add(Gauge.newBuilder().withId("gauge-0").withLevelMm(0.75).build());
+        var receiver = new JournalSession<>(JournalBinding.forModel("Panel", 1, Panel.class),
+                "base", panel, 0, VMFJournalCodec::read, VMFJournalCodec::write);
+        var initial = receiver.checkpoint();
+        for (String group : List.of("malformed", "conflicts")) {
+            for (var entry : cases.get(group)) {
+                try {
+                    receiver.receive(entry.textValue());
+                    throw new AssertionError("Accepted " + group + " journal " + entry);
+                } catch (IllegalArgumentException | IOException failure) {
+                    if ((failure instanceof JournalConflictException) != group.equals("conflicts")) {
+                        throw new AssertionError("Misclassified " + group + " journal " + entry, failure);
+                    }
+                }
+                if (receiver.sequence() != 0 || receiver.recover(initial)) throw new AssertionError("Changed checkpoint");
+            }
+        }
     }
 
     private SyncScenarios(JsonNode scenario) {

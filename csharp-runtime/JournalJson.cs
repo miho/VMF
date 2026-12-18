@@ -63,7 +63,7 @@ public static class JournalJson
             var baseline = root.GetProperty("base");
             CheckFields(baseline, "checkpoint", "sequence");
             return new ChangeJournal(ReadText(model, "id"), model.GetProperty("version").GetInt32(), ReadText(root, "root"),
-                ReadText(baseline, "checkpoint"), baseline.GetProperty("sequence").GetInt64(),
+                ReadText(baseline, "checkpoint"), ReadPosition(baseline.GetProperty("sequence")),
                 root.GetProperty("transactions").EnumerateArray().Select(ReadFrame));
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or FormatException or OverflowException)
@@ -72,10 +72,18 @@ public static class JournalJson
         }
     }
 
+    private static long ReadPosition(JsonElement token)
+    {
+        long value = token.GetInt64();
+        if (value == 0 && token.GetRawText() == "-0")
+            throw new JsonException("Journal sequences and indices require unsigned integer tokens.");
+        return value;
+    }
+
     private static JournalFrame ReadFrame(JsonElement frame)
     {
         CheckFields(frame, "sequence", "operations");
-        return new JournalFrame(frame.GetProperty("sequence").GetInt64(),
+        return new JournalFrame(ReadPosition(frame.GetProperty("sequence")),
             frame.GetProperty("operations").EnumerateArray().Select(ReadOperation));
     }
 
@@ -107,7 +115,7 @@ public static class JournalJson
         var created = operation.GetProperty("created").EnumerateArray().Select(ReadCreation).ToArray();
         string target = ReadText(operation, "target");
         string property = ReadText(operation, "property");
-        var indices = operation.GetProperty("indices").EnumerateArray().Select(index => index.GetInt32()).ToArray();
+        var indices = operation.GetProperty("indices").EnumerateArray().Select(index => checked((int)ReadPosition(index))).ToArray();
         var before = operation.GetProperty("before").EnumerateArray().Select(ReadValue).ToArray();
         var after = operation.GetProperty("after").EnumerateArray().Select(ReadValue).ToArray();
         if (kind == "SET")

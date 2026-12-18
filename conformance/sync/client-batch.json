@@ -1,0 +1,27 @@
+{
+  "format": "vmf-journal",
+  "version": 1,
+  "model": { "id": "Workflow", "version": 1 },
+  "root": "workflow",
+  "base": { "checkpoint": "plan", "sequence": 40 },
+  "transactions": [
+    {
+      "sequence": 41,
+      "operations": [{
+        "kind": "SET", "target": "A", "property": "title", "indices": [],
+        "before": [{ "kind": "STRING", "text": "Pack" }],
+        "after": [{ "kind": "STRING", "text": "Wrap λ" }],
+        "created": []
+      }]
+    },
+    {
+      "sequence": 42,
+      "operations": [{
+        "kind": "SET", "target": "A", "property": "title", "indices": [],
+        "before": [{ "kind": "STRING", "text": "Wrap λ" }],
+        "after": [{ "kind": "STRING", "text": "Seal" }],
+        "created": []
+      }]
+    }
+  ]
+}

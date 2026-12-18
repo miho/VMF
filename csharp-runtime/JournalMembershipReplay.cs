@@ -24,7 +24,7 @@ internal sealed partial class JournalWorkspace
         }
         if (removed.Any(member => !members.ContainsMember(member)) || added.Any(members.ContainsMember))
         {
-            throw new InvalidOperationException($"Journal membership precondition differs at '{path}'.");
+            throw JournalReplayer.PreconditionFailure($"Journal membership precondition differs at '{path}'.");
         }
 
         long count = (long)members.Count - removed.Length + added.Length;
@@ -57,14 +57,14 @@ internal sealed partial class JournalWorkspace
         {
             if (!map.TryGetEntry(entry.Key, out var current) || !comparer.Equals(current, entry.Value))
             {
-                throw new InvalidOperationException($"Journal map precondition differs at '{path}[{entry.Key}]'.");
+                throw JournalReplayer.PreconditionFailure($"Journal map precondition differs at '{path}[{entry.Key}]'.");
             }
         }
         foreach (var entry in after)
         {
             if (!beforeKeys.Contains(entry.Key) && map.TryGetEntry(entry.Key, out _))
             {
-                throw new InvalidOperationException($"Journal map key already exists at '{path}[{entry.Key}]'.");
+                throw JournalReplayer.PreconditionFailure($"Journal map key already exists at '{path}[{entry.Key}]'.");
             }
         }
 

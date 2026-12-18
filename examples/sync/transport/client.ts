@@ -9,7 +9,6 @@ import { Workflow, Activity, ModelSnapshot, CheckpointRequest, WorkflowCheckpoin
 import { Diagram, Vertex } from "./diagram/probe/diagram/model.g.js";
 import { mapping } from "./workflow-demo.js";
 
-const journal = new Journal<Workflow>(ModelSnapshot.registry, "Workflow", 1, "plan-1");
 const root = "workflow";
 const diagram = new Diagram();
 const selection = Object.assign(new Vertex(), { key: "A", x: 42 });
@@ -56,6 +55,7 @@ async function refused(document: string, code: grpc.status): Promise<void> {
 try {
     await assert.rejects(fetchCheckpoint("other"), { code: grpc.status.NOT_FOUND });
     const initial = await fetchCheckpoint();
+    const journal = new Journal<Workflow>(ModelSnapshot.registry, "Workflow", 1, initial.checkpoint);
     const replica = JournalSession.fromCheckpoint(journal, root, initial);
     const offline = JournalSession.fromCheckpoint(journal, root, initial);
     assert.equal(replica.sequence, 0);

@@ -1,5 +1,8 @@
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import eu.mihosoft.vmf.jackson.VMFJournalCodec;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
+import eu.mihosoft.vmf.runtime.core.journal.JournalReplayer;
 import eu.mihosoft.vmf.sync.JournalCheckpoint;
 import eu.mihosoft.vmf.sync.JournalClientState;
 import eu.mihosoft.vmf.sync.JournalConflictException;
@@ -107,43 +110,93 @@ final class JournalSessions {
         System.out.println("Java verified journal checkpoint recovery, isolation, retry and persistence failures.");
     }
 
-    static void verifyClient(String request) throws Exception {
+    static void verifyClient(String request, String batch, String preconditions) throws Exception {
         class Store implements JournalSession.ClientStore<Workflow> {
             JournalClientState<Workflow> active, archive;
+            Runnable reenter;
             boolean fail;
             public void save(JournalClientState<Workflow> next, JournalClientState<Workflow> unresolved) throws IOException {
+                if (reenter != null) {
+                    var action = reenter;
+                    reenter = null;
+                    next.checkpoint().state().getSteps().get(0).setTitle("external");
+                    unresolved.checkpoint().state().getSteps().get(0).setTitle("external");
+                    action.run();
+                }
                 if (fail) throw new IOException("disk full");
                 active = next;
                 if (unresolved != null) archive = unresolved;
             }
-            JournalSession<Workflow> restore(JournalClientState<Workflow> saved) throws IOException {
+            JournalSession<Workflow> openClient(JournalClientState<Workflow> saved) throws IOException {
                 return JournalSession.openClient(BINDING, "plan", "workflow", saved,
+                        VMFJournalCodec::read, VMFJournalCodec::write, this);
+            }
+            JournalSession<Workflow> resume() throws IOException {
+                return JournalSession.resumeClient(BINDING, "plan", "workflow", active,
                         VMFJournalCodec::read, VMFJournalCodec::write, this);
             }
         }
         var store = new Store();
         var base = Workflow.newBuilder().withId("workflow").build();
         base.getSteps().add(Activity.newBuilder().withCode("A").withTitle("Pack").build());
+        base.getSteps().add(Activity.newBuilder().withCode("B").withTitle("Ship").build());
         var saved = new JournalClientState<>(at(base, 40), request);
         var authority = open(saved.checkpoint());
         String reply = authority.receive(request);
         var latest = authority.checkpoint();
-        expect(IllegalArgumentException.class, () -> store.restore(new JournalClientState<>(latest, reply)));
-        expect(JournalConflictException.class, () -> store.restore(new JournalClientState<>(latest, request)));
+        var ordinary = open(saved.checkpoint());
+        var json = new ObjectMapper();
+        var document = json.readTree(request);
+        for (var test : json.readTree(preconditions)) {
+            ((ArrayNode) document.at("/transactions/0/operations")).set(0, test.get("operation"));
+            var failure = expect(IllegalArgumentException.class, () -> ordinary.receive(document.toString()));
+            if (test.get("conflict").booleanValue()) {
+                check(failure instanceof JournalConflictException);
+                check(failure.getCause() instanceof JournalReplayer.PreconditionException);
+            } else {
+                check(!(failure instanceof JournalConflictException || failure instanceof JournalReplayer.PreconditionException));
+            }
+            check(ordinary.sequence() == 40 && !ordinary.recover(saved.checkpoint()));
+        }
+        ordinary.receive(batch);
+        check(ordinary.sequence() == 42);
+        ordinary.prepare(w -> w.getSteps().get(0).setTitle("Next"));
+        expect(IllegalStateException.class, () -> ordinary.resolvePending(at(base, 43)));
+        expect(IllegalArgumentException.class, () -> store.openClient(new JournalClientState<>(saved.checkpoint(), batch)));
+        expect(IllegalArgumentException.class, () -> store.openClient(new JournalClientState<>(latest, reply)));
+        expect(JournalConflictException.class, () -> store.openClient(new JournalClientState<>(latest, request)));
+        expect(NullPointerException.class, () -> JournalSession.openClient(BINDING, "plan", "workflow", saved,
+                text -> { throw new AssertionError("Decoded before checking store"); }, VMFJournalCodec::write, null));
+        store.fail = true;
+        expect(UncheckedIOException.class, () -> store.openClient(saved));
         check(store.active == null);
 
-        var client = store.restore(saved);
+        store.fail = false;
+        var idle = store.openClient(new JournalClientState<>(saved.checkpoint(), null));
+        store.fail = true;
+        expect(UncheckedIOException.class, () -> idle.recover(latest));
+        check(idle.sequence() == 40 && store.active.checkpoint().sequence() == 40);
+        store.fail = false;
+        check(idle.recover(latest) && store.active.checkpoint().sequence() == 41);
+        store.active.checkpoint().state().getSteps().get(0).setTitle("external");
+        check(!idle.recover(latest));
+
+        var client = store.openClient(saved);
         check(client.pending().orElseThrow().equals(request) && client.snapshot().getSteps().get(0).getTitle().equals("Pack"));
         expect(IllegalStateException.class, () -> client.recover(latest));
         expect(JournalConflictException.class, () -> client.resolvePending(saved.checkpoint()));
+        store.reenter = client::reject;
+        expect(IllegalStateException.class, () -> client.resolvePending(latest));
+        check(store.reenter == null && client.snapshot().getSteps().get(0).getTitle().equals("Pack"));
+        check(latest.state().getSteps().get(0).getTitle().equals("Wrap \u03bb"));
         store.fail = true;
         expect(UncheckedIOException.class, () -> client.confirm(reply));
         expect(UncheckedIOException.class, client::reject);
         expect(UncheckedIOException.class, () -> client.resolvePending(latest));
         check(client.sequence() == 40 && client.pending().orElseThrow().equals(request));
         check(store.active.pending().equals(request) && store.archive == null);
+        var resumed = store.resume(); // Must work even while writes are failing.
         store.fail = false;
-        var resumed = store.restore(store.active);
         resumed.confirm(authority.receive(resumed.pending().orElseThrow()));
         check(store.active.checkpoint().sequence() == 41 && store.active.pending() == null);
         check(resumed.snapshot().getSteps().get(0).getTitle().equals("Wrap \u03bb"));
@@ -154,9 +207,9 @@ final class JournalSessions {
         store.fail = false;
         String next = resumed.prepare(w -> w.getSteps().get(0).setTitle("Seal"));
         check(next.equals(store.active.pending()));
-        store.restore(store.active).reject();
+        store.resume().reject();
         check(store.active.pending() == null && store.archive == null);
-        store.restore(saved).resolvePending(latest);
+        store.openClient(saved).resolvePending(latest);
         check(store.archive.pending().equals(request) && store.archive.checkpoint().sequence() == 40);
         check(store.archive.checkpoint().state().getSteps().get(0).getTitle().equals("Pack"));
         check(store.active.pending() == null && store.active.checkpoint().sequence() == 41);
@@ -178,11 +231,11 @@ final class JournalSessions {
 
     @FunctionalInterface private interface Attempt { void run() throws Exception; }
 
-    private static void expect(Class<? extends Exception> type, Attempt attempt) throws Exception {
+    private static <E extends Exception> E expect(Class<E> type, Attempt attempt) throws Exception {
         try {
             attempt.run();
         } catch (Exception failure) {
-            if (type.isInstance(failure)) return;
+            if (type.isInstance(failure)) return type.cast(failure);
             throw failure;
         }
         throw new AssertionError("Expected " + type.getSimpleName());

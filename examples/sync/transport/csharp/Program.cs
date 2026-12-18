@@ -37,7 +37,7 @@ if (!editor.Recover(await Download()) || editor.Recover(offline.Checkpoint()))
 Console.WriteLine($".NET recovered two missed frames and converged at {editor.Sequence}.");
 
 JournalSession<Workflow> Open(JournalCheckpoint<Workflow> saved) =>
-    JournalSession<Workflow>.FromCheckpoint(ModelSnapshot.Registry, binding, "plan-1", "workflow", saved);
+    JournalSession<Workflow>.FromCheckpoint(ModelSnapshot.Registry, binding, initial.Checkpoint, "workflow", saved);
 
 async Task<JournalCheckpoint<Workflow>> Download()
 {

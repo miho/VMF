@@ -6,12 +6,13 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+from unittest import TestCase
 
 import grpc
 
 from probe.transport.model import JournalPacket
 from probe.workflow.model import CheckpointRequest
-from server import CHECKPOINT, JOURNAL, PACKET, REQUEST, ROOT, CheckpointStore, DiagramEditor, from_wire
+from server import CHECKPOINT, PACKET, REQUEST, ROOT, CheckpointStore, DiagramEditor, from_wire, journal_for
 from vmf_sync import JournalSession
 
 
@@ -52,15 +53,48 @@ def refused(send, request, status):
         raise AssertionError(f"Expected {status}")
 
 
+def verify_legacy_store(path, history):
+    CheckpointStore(path)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("UPDATE history SET id = ?", (history,))
+    original = DiagramEditor(CheckpointStore(path))
+    peer = JournalSession.from_checkpoint(journal_for(history), ROOT, original.replica.checkpoint())
+    text = peer.prepare(lambda w: setattr(w.steps[0], "title", "Legacy"))
+    answer = original._accept(text)
+    # Reproduce a legacy file with only the replica table. A failed migration must roll back.
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("DROP TABLE history")
+        snapshot, = db.execute("SELECT snapshot FROM replica").fetchone()
+        db.execute("UPDATE replica SET snapshot = ?", (b"\x80",))
+    TestCase().assertRaises(ValueError, CheckpointStore, path)
+    with closing(sqlite3.connect(path)) as db, db:
+        assert not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'history'").fetchone()
+        assert db.execute("SELECT snapshot FROM replica").fetchone() == (b"\x80",)
+        db.execute("UPDATE replica SET snapshot = ?", (snapshot,))
+    restored = DiagramEditor(CheckpointStore(path))
+    assert restored.replica.checkpoint().checkpoint == history
+    assert restored._accept(text) == answer and restored.edits == 1
+    peer.confirm(answer)
+    pending = peer.prepare(lambda w: setattr(w.steps[0], "title", "Offline"))
+    path.rename(path.with_suffix(".offline"))
+    TestCase().assertRaises(sqlite3.OperationalError, restored._accept, pending)
+    assert not path.exists() and restored.edits == 1 and restored.replica.sequence == peer.sequence
+
+
 def verify_recovery(java, dotnet):
     parent = Path(__file__).resolve().parents[2] / "examples/sync/build/bridge"
     with tempfile.TemporaryDirectory(dir=parent) as work:
+        verify_legacy_store(Path(work) / "legacy.sqlite", "plan-1")
+        verify_legacy_store(Path(work) / "other #1.sqlite", "another-plan")
+        print("Recovered legacy history IDs and retries, rolled back bad migrations and refused missing databases.")
+
         database = Path(work) / "replica.sqlite"
         with restarted(database) as (_, fetch, send):
             start = fetch()
             assert start.sequence == 0
-            client = JournalSession.from_checkpoint(JOURNAL, ROOT, start)
-            offline = JournalSession.from_checkpoint(JOURNAL, ROOT, start)
+            journal = journal_for(start.checkpoint)
+            client = JournalSession.from_checkpoint(journal, ROOT, start)
+            offline = JournalSession.from_checkpoint(journal, ROOT, start)
             first = client.prepare(lambda w: setattr(w.steps[0], "title", "Wrap"))
 
             # Fail the actual database transaction after both private editor updates.

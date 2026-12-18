@@ -40,8 +40,17 @@ public sealed class JournalSession<T> where T : class
         return new JournalSession<T>(registry, binding, checkpoint, value.State, value.Sequence);
     }
 
-    /// <summary>Validate and save a new or restored client. Opening never sends a request.</summary>
+    /// <summary>Validate and save the initial record. Use ResumeClient for an existing record.</summary>
     public static JournalSession<T> OpenClient(SnapshotRegistry registry, JournalBinding binding,
+        string checkpoint, string root, JournalClientState<T> saved, ClientStore<T> store)
+    {
+        var client = ResumeClient(registry, binding, checkpoint, root, saved, store);
+        client.Save(client.model, client.Sequence, saved.Pending);
+        return client;
+    }
+
+    /// <summary>Resume the store's current record without writing it or sending a request.</summary>
+    public static JournalSession<T> ResumeClient(SnapshotRegistry registry, JournalBinding binding,
         string checkpoint, string root, JournalClientState<T> saved, ClientStore<T> store)
     {
         ArgumentNullException.ThrowIfNull(saved);
@@ -55,7 +64,6 @@ public sealed class JournalSession<T> where T : class
             client.pending = proposal;
         }
         client.store = store;
-        client.Save(client.model, client.Sequence, saved.Pending);
         return client;
     }
 
@@ -227,6 +235,13 @@ public sealed class JournalSession<T> where T : class
             journal.Model != binding.Model || journal.ModelVersion != binding.Version)
             throw new JournalConflictException("Journal does not match the current checkpoint.");
         long end = Position(at + journal.Transactions.Count);
-        return new Proposal(document, JournalReplayer.Replay(state, binding, history, journal, registry), end);
+        try
+        {
+            return new Proposal(document, JournalReplayer.Replay(state, binding, history, journal, registry), end);
+        }
+        catch (InvalidOperationException conflict) when (JournalReplayer.IsPreconditionFailure(conflict))
+        {
+            throw new JournalConflictException(conflict);
+        }
     }
 }

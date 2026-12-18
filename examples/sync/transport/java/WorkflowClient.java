@@ -43,7 +43,7 @@ public final class WorkflowClient {
     }
 
     private JournalSession<Workflow> open(JournalCheckpoint<Workflow> saved) {
-        return JournalSession.fromCheckpoint(binding, "plan-1", "workflow", saved,
+        return JournalSession.fromCheckpoint(binding, saved.checkpoint(), "workflow", saved,
                 VMFJournalCodec::read, VMFJournalCodec::write);
     }
 

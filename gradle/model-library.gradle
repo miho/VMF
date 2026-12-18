@@ -6,6 +6,7 @@ def library = project.name.substring('vmf-'.length())
 
 repositories { mavenCentral() }
 dependencies { api project(':vmf-runtime') }
+apply from: rootProject.file('gradle/license-headers.gradle')
 
 java {
     toolchain { languageVersion = JavaLanguageVersion.of(11) }

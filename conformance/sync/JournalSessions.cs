@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Mihosoft.Vmf.Runtime;
 using Mihosoft.Vmf.Sync;
 using Probe.Workflow;
@@ -100,41 +101,87 @@ internal static class JournalSessions
         Console.WriteLine("C# verified journal checkpoint recovery, isolation, retry and persistence failures.");
     }
 
-    internal static void VerifyClient(string request)
+    internal static void VerifyClient(string request, string batch, string preconditions)
     {
         JournalClientState<Workflow>? active = null, archive = null;
+        Action? reenter = null;
         bool fail = false;
         bool Save(JournalClientState<Workflow> next, JournalClientState<Workflow>? unresolved)
         {
+            if (reenter is { } action)
+            {
+                reenter = null;
+                next.Checkpoint.State.Steps[0]!.Title = "external";
+                unresolved!.Checkpoint.State.Steps[0]!.Title = "external";
+                action();
+            }
             if (fail) return false;
             active = next;
             if (unresolved is not null) archive = unresolved;
             return true;
         }
-        JournalSession<Workflow> Restore(JournalClientState<Workflow> value) =>
+        JournalSession<Workflow> OpenClient(JournalClientState<Workflow> value) =>
             JournalSession<Workflow>.OpenClient(ModelSnapshot.Registry, Binding, "plan", "workflow", value, Save);
+        JournalSession<Workflow> Resume() =>
+            JournalSession<Workflow>.ResumeClient(ModelSnapshot.Registry, Binding, "plan", "workflow", active!, Save);
 
         var original = new Workflow { Id = "workflow" };
         original.Steps.Add(new Activity { Code = "A", Title = "Pack" });
+        original.Steps.Add(new Activity { Code = "B", Title = "Ship" });
         var authority = new JournalSession<Workflow>(ModelSnapshot.Registry, Binding, "plan", original, 40);
         var saved = new JournalClientState<Workflow>(authority.Checkpoint(), request);
         var reply = authority.Receive(request);
         var latest = authority.Checkpoint();
-        Expect<ArgumentException>(() => Restore(new(latest, reply)));
-        Expect<JournalConflictException>(() => Restore(new(latest, request)));
+        var ordinary = Open(saved.Checkpoint);
+        Expect<ArgumentNullException>(() => JournalReplayer.IsPreconditionFailure(null!));
+        var document = JsonNode.Parse(request)!;
+        foreach (var test in JsonNode.Parse(preconditions)!.AsArray())
+        {
+            document["transactions"]![0]!["operations"]![0] = test!["operation"]!.DeepClone();
+            var failure = Expect<InvalidOperationException>(() => ordinary.Receive(document.ToJsonString()));
+            if (test["conflict"]!.GetValue<bool>())
+            {
+                Check(failure is JournalConflictException && failure.InnerException is InvalidOperationException cause
+                    && cause.GetType() == typeof(InvalidOperationException) && JournalReplayer.IsPreconditionFailure(cause));
+            }
+            else Check(failure.GetType() == typeof(InvalidOperationException) && !JournalReplayer.IsPreconditionFailure(failure));
+            Check(ordinary.Sequence == 40 && !ordinary.Recover(saved.Checkpoint));
+        }
+        ordinary.Receive(batch);
+        Check(ordinary.Sequence == 42);
+        ordinary.Prepare(w => w.Steps[0]!.Title = "Next");
+        Expect<InvalidOperationException>(() => ordinary.ResolvePending(latest with { Sequence = 43 }));
+        Expect<ArgumentException>(() => OpenClient(saved with { Pending = batch }));
+        Expect<ArgumentException>(() => OpenClient(new(latest, reply)));
+        Expect<JournalConflictException>(() => OpenClient(new(latest, request)));
+        fail = true;
+        Expect<InvalidOperationException>(() => OpenClient(saved));
         Check(active is null);
 
-        var client = Restore(saved);
+        fail = false;
+        var idle = OpenClient(saved with { Pending = null });
+        fail = true;
+        Expect<InvalidOperationException>(() => idle.Recover(latest));
+        Check(idle.Sequence == 40 && active!.Checkpoint.Sequence == 40);
+        fail = false;
+        Check(idle.Recover(latest) && active!.Checkpoint.Sequence == 41);
+        active!.Checkpoint.State.Steps[0]!.Title = "external";
+        Check(!idle.Recover(latest));
+
+        var client = OpenClient(saved);
         Check(client.Pending == request && client.Snapshot().Steps[0]!.Title == "Pack");
         Expect<InvalidOperationException>(() => client.Recover(latest));
         Expect<JournalConflictException>(() => client.ResolvePending(saved.Checkpoint));
+        reenter = client.Reject;
+        Expect<InvalidOperationException>(() => client.ResolvePending(latest));
+        Check(reenter is null && client.Snapshot().Steps[0]!.Title == "Pack" && latest.State.Steps[0]!.Title == "Wrap \u03bb");
         fail = true;
         Expect<InvalidOperationException>(() => client.Confirm(reply));
         Expect<InvalidOperationException>(client.Reject);
         Expect<InvalidOperationException>(() => client.ResolvePending(latest));
         Check(client.Sequence == 40 && client.Pending == request && active!.Pending == request && archive is null);
+        var resumed = Resume(); // Must work even while writes are failing.
         fail = false;
-        var resumed = Restore(active!);
         resumed.Confirm(authority.Receive(resumed.Pending!));
         Check(active!.Checkpoint.Sequence == 41 && active.Pending is null && resumed.Snapshot().Steps[0]!.Title == "Wrap \u03bb");
         Expect<InvalidOperationException>(() => resumed.Receive(request));
@@ -144,9 +191,9 @@ internal static class JournalSessions
         fail = false;
         var next = resumed.Prepare(w => w.Steps[0]!.Title = "Seal");
         Check(active.Pending == next);
-        Restore(active).Reject();
+        Resume().Reject();
         Check(active.Pending is null && archive is null);
-        Restore(saved).ResolvePending(latest);
+        OpenClient(saved).ResolvePending(latest);
         Check(archive!.Pending == request && archive.Checkpoint.Sequence == 40);
         Check(archive.Checkpoint.State.Steps[0]!.Title == "Pack");
         Check(active.Pending is null && active.Checkpoint.Sequence == 41);
@@ -161,10 +208,10 @@ internal static class JournalSessions
         if (!ok) throw new Exception("Unexpected journal session state.");
     }
 
-    private static void Expect<T>(Action attempt) where T : Exception
+    private static T Expect<T>(Action attempt) where T : Exception
     {
         try { attempt(); }
-        catch (T) { return; }
+        catch (T failure) { return failure; }
         throw new Exception($"Expected {typeof(T).Name}.");
     }
 }

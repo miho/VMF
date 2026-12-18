@@ -23,7 +23,7 @@ The gRPC test uses Python 3 and local loopback connections.
 | `:vmf:verifyJavaAot` | Package the generated models, compile with exact reachability checks and no JVM fallback, then run all applicable [portable scenarios](../portable/README.md) and a journal round trip. The JVM and native reports must match byte for byte. A missing registration terminates the process even if a test expects an exception. |
 | `:vmf:verifyCSharpAot` | Publish with AOT and trim analyzers and warnings as errors. Run the native consumer with dynamic code disabled. It checks generated types and builders, delegated calls, live views, graph identity, undo and redo, validation, JSON, XML, YAML, Protobuf and journal replay. |
 | `:vmf:verifyGrpcAot` | Exercise a [native .NET client and server](../../examples/grpc-polyglot/README.md) against Java on the JVM. |
-| `:vmf:verifyAot` | Run all three tasks. Each native executable must also read the other's JSON and Protobuf snapshots, replay its journal, recover a lagging [journal session](../portable/CONTRACT.md#journal-sessions-preview) and reopen a saved proposal before confirming the follow-up edit. |
+| `:vmf:verifyAot` | Run all three tasks. Each native executable must also read the other's JSON and Protobuf snapshots, replay its journal, recover a lagging [journal session](../portable/CONTRACT.md#journal-sessions-preview), resume a saved proposal, confirm an edit and archive an unresolved request with its original checkpoint. |
 
 The tests use shared declarations under [portable/models](../portable/models). Native outputs,
 the Java scenario report and exchange files are under `core/build/aot/`. The standalone gRPC

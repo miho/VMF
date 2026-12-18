@@ -394,10 +394,16 @@ All three formats encode the same version 1 records and use the same validation 
 }
 ```
 
-- Transactions have consecutive sequence numbers. Operation order is the order of the array.
+- Transactions have consecutive sequence numbers. In JSON, write sequences and indices
+  as unsigned integer tokens. For zero use `0`. Readers reject `-0`, `0.0` and `0e0`
+  in those positions. Operation order is the order of the array.
 - `SET` takes one old and one new value. List operations pair strictly increasing zero-based `indices` with their values. `LIST_ADD` indices are in the resulting list. `LIST_REMOVE` and `LIST_SET` indices are in the preceding list.
 - `REFERENCE` values store persistent IDs in `text`. Scalar tags are `NULL`, `STRING`, `BOOLEAN`, `BYTE`, `SHORT`, `INT`, `LONG`, `FLOAT`, `DOUBLE`, and `CHAR`. `NULL` uses JSON null. Other values use JSON strings. Integers use signed decimal notation, `CHAR` uses an unsigned decimal UTF-16 code unit, and floating-point values use Java's exact hexadecimal spelling with `NaN`, `Infinity`, and `-Infinity` for special values.
 - A `created` entry contains `id`, `type`, and `properties`, keyed by stable property name. Scalar initial properties have a singleton value array. List properties have an ordered value array. Creation records allocate new objects at their first introduction. Link values use IDs for both new and existing objects.
+- With generated bindings, include every stored initial property, including the model ID,
+  defaults and empty collections. Omit derived container links. The creation ID alone
+  cannot substitute for a missing property. Custom Java and C# factories can still
+  supply initial values for omitted mutable fields.
 
 The journal supports forward replay of mutable generated VMF graphs with stable IDs, containment, internal references, and scalar or scalar-list values. References must resolve within the containment tree at each transaction boundary. The binding handles concrete factories and stable property keys.
 

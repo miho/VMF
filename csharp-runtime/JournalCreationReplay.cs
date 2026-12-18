@@ -344,9 +344,9 @@ internal sealed partial class JournalWorkspace
         var creation = definition.Record;
         int fieldCount = creation.Properties.Count + creation.MapProperties.Count
             + creation.TypedMapProperties.Count + creation.SetProperties.Count;
-        if (requireComplete && properties.Count != fieldCount)
+        if ((requireComplete || binding.UsesModelFactory) && properties.Count != fieldCount)
         {
-            throw new InvalidOperationException($"Incomplete immutable creation '{definition.Record.Id}'.");
+            throw new InvalidOperationException($"Incomplete creation '{definition.Record.Id}'.");
         }
 
         foreach (var (key, values) in creation.Properties)

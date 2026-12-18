@@ -120,7 +120,7 @@ public final class JournalSession<T extends VObject> {
     }
 
     /**
-     * Validate and save a new or restored client. Opening never sends a request.
+     * Validate and persist the initial record. Use {@link #resumeClient} for an existing record.
      * @param <T> the model root type
      * @param binding expected model and identity rules
      * @param checkpoint expected history identifier
@@ -136,6 +136,28 @@ public final class JournalSession<T extends VObject> {
     public static <T extends VObject> JournalSession<T> openClient(
             JournalBinding binding, String checkpoint, String root, JournalClientState<T> saved,
             Reader reader, Writer writer, ClientStore<T> store) throws IOException {
+        var client = resumeClient(binding, checkpoint, root, saved, reader, writer, store);
+        client.save(client.model, client.sequence, saved.pending(), false);
+        return client;
+    }
+
+    /**
+     * Resume the store's current record without writing it or sending a request.
+     * @param <T> the model root type
+     * @param binding expected model and identity rules
+     * @param checkpoint expected history identifier
+     * @param root expected root ID
+     * @param saved current record loaded from the store
+     * @param reader V1 document reader
+     * @param writer matching V1 document writer
+     * @param store synchronous atomic storage callback for subsequent transitions
+     * @return the restored client session
+     * @throws IOException if decoding the pending document fails
+     */
+    public static <T extends VObject> JournalSession<T> resumeClient(
+            JournalBinding binding, String checkpoint, String root, JournalClientState<T> saved,
+            Reader reader, Writer writer, ClientStore<T> store) throws IOException {
+        Objects.requireNonNull(store, "store");
         var client = fromCheckpoint(binding, checkpoint, root, saved.checkpoint(), reader, writer);
         if (saved.pending() != null) {
             var proposal = client.replay(client.model, client.sequence, saved.pending());
@@ -144,8 +166,7 @@ public final class JournalSession<T extends VObject> {
             }
             client.pending = proposal;
         }
-        client.store = Objects.requireNonNull(store);
-        client.save(client.model, client.sequence, saved.pending(), false);
+        client.store = store;
         return client;
     }
 
@@ -200,6 +221,7 @@ public final class JournalSession<T extends VObject> {
      * @return true if a newer checkpoint replaced the committed state
      * @throws JournalConflictException for an incompatible, older or divergent checkpoint
      * @throws IllegalStateException while an exchange or proposal is outstanding
+     * @throws UncheckedIOException if saving client state fails
      */
     public boolean recover(JournalCheckpoint<T> value) {
         return install(value, false);
@@ -208,6 +230,9 @@ public final class JournalSession<T extends VObject> {
     /**
      * Explicitly accept a newer checkpoint and archive an unresolved proposal atomically.
      * @param value authoritative checkpoint selected by the application
+     * @throws IllegalStateException if busy or no durable proposal is pending
+     * @throws JournalConflictException if the checkpoint is incompatible or not newer
+     * @throws UncheckedIOException if saving the replacement and archive fails
      */
     public void resolvePending(JournalCheckpoint<T> value) {
         if (store == null) throw new IllegalStateException("Resolution requires a durable client");
@@ -241,6 +266,7 @@ public final class JournalSession<T extends VObject> {
      * @param edit synchronous changes to a private copy
      * @return the proposal document, also available from {@link #pending()}
      * @throws IOException if encoding or verifying the proposal fails
+     * @throws UncheckedIOException if saving the pending proposal fails
      */
     public String prepare(Consumer<? super T> edit) throws IOException {
         begin(false);
@@ -299,6 +325,7 @@ public final class JournalSession<T extends VObject> {
      * A failed confirmation leaves the original proposal available for retry.
      * @param reply the receiver's V1 document
      * @throws IOException if decoding fails
+     * @throws UncheckedIOException if saving the confirmed checkpoint fails
      */
     public void confirm(String reply) throws IOException {
         begin(true);
@@ -310,7 +337,10 @@ public final class JournalSession<T extends VObject> {
         } finally { busy = false; }
     }
 
-    /** Discard a proposal after a definite refusal. */
+    /**
+     * Discard a proposal after a definite refusal.
+     * @throws UncheckedIOException if clearing the pending proposal fails
+     */
     public void reject() {
         begin(true);
         try {
@@ -351,7 +381,11 @@ public final class JournalSession<T extends VObject> {
             throw new JournalConflictException("Journal does not match the current checkpoint");
         }
         long end = position(at + journal.transactions().size());
-        return new Proposal<>(document, JournalReplayer.replay(base, binding, history, journal), end);
+        try {
+            return new Proposal<>(document, JournalReplayer.replay(base, binding, history, journal), end);
+        } catch (JournalReplayer.PreconditionException conflict) {
+            throw new JournalConflictException(conflict);
+        }
     }
 
     private static final class Proposal<T> {

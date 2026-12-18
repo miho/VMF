@@ -271,12 +271,31 @@ public final class VMFJournalCodec {
         return external;
     }
 
+    // Check the spelling before a JSON tree normalizes the integer -0 to 0.
+    // All numeric tokens in a V1 journal are unsigned. Scalar values use text.
+    static JsonParser journalNumbers(JsonParser source) {
+        return new JsonParserDelegate(source) {
+            @Override
+            public JsonToken nextToken() throws IOException {
+                JsonToken token = super.nextToken();
+                if (token == JsonToken.VALUE_NUMBER_INT && "-0".equals(getText())) {
+                    throw invalid("$", "journal positions require unsigned integer tokens");
+                }
+                return token;
+            }
+        };
+    }
+
     private static ObjectNode parse(String document, VMFDocumentFormat format) throws IOException {
         Objects.requireNonNull(format, "format");
         if (document == null) throw invalid("$", "expected journal " + format);
         JsonNode tree;
         switch (format) {
-            case JSON: tree = JSON_MAPPER.readTree(document); break;
+            case JSON:
+                try (JsonParser parser = journalNumbers(JSON_MAPPER.createParser(document))) {
+                    tree = JSON_MAPPER.readTree(parser);
+                }
+                break;
             case YAML: tree = Yaml.read(document); break;
             case XML: tree = VMFJournalXml.read(document); break;
             default: throw new AssertionError(format);

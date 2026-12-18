@@ -340,6 +340,11 @@ class Journal(Generic[T]):
             root = _name(doc["root"])
             base = _name(doc["base"]["checkpoint"])
             start = _number(doc["base"]["sequence"])
+            frames = _array(doc["transactions"])
+            for position, frame in enumerate(frames, start + 1):
+                _fields(frame, "sequence operations")
+                _require(_number(frame["sequence"]) == _number(position), "Journal sequence gap")
+                _require(bool(_array(frame["operations"])), "Empty journal transaction")
             _match("model ID", model, self.model)
             _match("model version", version, self.version)
             _match("root ID", root, self._id(checkpoint))
@@ -347,15 +352,11 @@ class Journal(Generic[T]):
             _match("base sequence", start, _number(sequence))
             result = deep_copy(checkpoint, self.registry)
             objects = self._graph(result)
-            for frame in _array(doc["transactions"]):
-                _fields(frame, "sequence operations")
-                sequence = _number(sequence + 1)
-                _require(_number(frame["sequence"]) == sequence, "Journal sequence gap")
-                _require(bool(_array(frame["operations"])), "Empty journal transaction")
+            for frame in frames:
                 for op in frame["operations"]:
                     self._apply(objects, op)
                 self._graph(result)
-            return result, sequence
+            return result, start + len(frames)
         except (KeyError, TypeError, IndexError, OverflowError, RecursionError) as exc:
             raise ValueError("Invalid journal record") from exc
 
@@ -375,16 +376,16 @@ class Journal(Generic[T]):
         _require(len(before) == (0 if kind == "LIST_ADD" else n) and
                  len(after) == (0 if kind == "LIST_REMOVE" else n), "Invalid operation arity")
         current = prop.get(owner)
-        # A conflict requires a valid, canonical old value of the property's declared type.
+        # Validate both sides of this operation before reporting an old-value conflict.
         for expected in before:
             self._decode(prop, expected, objects)
-        for i, expected in enumerate(before):
-            value = current if single else current[indices[i]]
-            _match("old value", expected, self._value(prop, value))
         created = _array(op["created"])
         if created:
             self._initialize(objects, created, after)
         values = [self._decode(prop, v, objects) for v in after]
+        for i, expected in enumerate(before):
+            value = current if single else current[indices[i]]
+            _match("old value", expected, self._value(prop, value))
         if single:
             if not prop.set:
                 raise ValueError("Unwritable property")

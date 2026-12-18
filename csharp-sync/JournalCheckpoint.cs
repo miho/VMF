@@ -10,5 +10,9 @@ public sealed record JournalClientState<T>(JournalCheckpoint<T> Checkpoint, stri
 /// <summary>Atomically replace the active record and archive any unresolved request. Return true after commit.</summary>
 public delegate bool ClientStore<T>(JournalClientState<T> next, JournalClientState<T>? unresolved) where T : class;
 
-/// <summary>A checkpoint or journal position conflicts with the session's committed history.</summary>
-public sealed class JournalConflictException(string message) : InvalidOperationException(message);
+/// <summary>A checkpoint, journal position or expected old value conflicts with the session's history.</summary>
+public sealed class JournalConflictException : InvalidOperationException
+{
+    public JournalConflictException(string message) : base(message) { }
+    internal JournalConflictException(Exception cause) : base(cause.Message, cause) { }
+}

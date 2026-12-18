@@ -137,6 +137,7 @@ public sealed class JournalBinding
 
     internal bool HasInboundPropertyName => InboundPropertyName is not null;
     internal bool HasObjectTypes => ObjectType is not null;
+    internal bool UsesModelFactory => ModelRegistry is not null && !HasObjectTypes;
 
     internal string CheckedPropertyKey(object instance, string property)
     {
@@ -162,6 +163,19 @@ public sealed class JournalBinding
 /// <summary>Replays a portable VMF journal on an independent copy of its checkpoint.</summary>
 public static class JournalReplayer
 {
+    // Keep the exact exception type used by existing replay, history and recorder callers.
+    private static readonly object PreconditionKey = new();
+
+    internal static InvalidOperationException PreconditionFailure(string message) =>
+        new(message) { Data = { [PreconditionKey] = true } };
+
+    /// <summary>True when a well-formed edit expected a different old value or membership.</summary>
+    public static bool IsPreconditionFailure(InvalidOperationException error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        return error.Data.Contains(PreconditionKey);
+    }
+
     /// <summary>Validate a checkpoint and copy its mutable graph with the recorder's ID and state checks.</summary>
     public static T CopyCheckpoint<T>(T root, JournalBinding binding, SnapshotRegistry registry) where T : class
     {
@@ -375,9 +389,12 @@ internal sealed partial class JournalWorkspace : IDisposable
 
     private void ApplySingle(object source, SnapshotProperty property, JournalSet operation, string path)
     {
-        RequireMatching(property.Get(source), operation.Before, HasModelValues(property), path);
-        property.Set!(source, Decode(operation.After, property, path));
-        RequireMatching(property.Get(source), operation.After, HasModelValues(property), path);
+        var after = Decode(operation.After, property, path);
+        if (!Matches(property.Get(source), operation.Before, property, path))
+            throw JournalReplayer.PreconditionFailure($"Journal value disagrees with the model at '{path}'.");
+        property.Set!(source, after);
+        if (!Matches(property.Get(source), operation.After, property, path))
+            throw new InvalidOperationException($"Journal value disagrees with the model at '{path}'.");
     }
 
     private void ApplyList(object source, SnapshotProperty property, JournalListEdit edit, string path)
@@ -390,6 +407,8 @@ internal sealed partial class JournalWorkspace : IDisposable
 
         var values = members.Cast<object?>().ToList();
         var indices = edit.Indices;
+        var after = edit.After.Select(value => Decode(value, property, path)).ToArray();
+        bool matches = true;
         for (int position = 0; position < edit.Before.Count; position++)
         {
             int index = indices[position];
@@ -397,8 +416,11 @@ internal sealed partial class JournalWorkspace : IDisposable
             {
                 throw new InvalidOperationException($"Journal index {index} is outside '{path}'.");
             }
-            RequireMatching(values[index], edit.Before[position], HasModelValues(property), path);
+            // Validate every old value even after a mismatch. A malformed edit is not retryable.
+            matches &= Matches(values[index], edit.Before[position], property, path);
         }
+        if (!matches)
+            throw JournalReplayer.PreconditionFailure($"Journal value disagrees with the model at '{path}'.");
         switch (edit.Kind)
         {
             case JournalListEditKind.Add:
@@ -409,7 +431,7 @@ internal sealed partial class JournalWorkspace : IDisposable
                     {
                         throw new InvalidOperationException($"Journal index {index} is outside '{path}'.");
                     }
-                    values.Insert(index, Decode(edit.After[position], property, path));
+                    values.Insert(index, after[position]);
                 }
                 break;
             case JournalListEditKind.Remove:
@@ -421,7 +443,7 @@ internal sealed partial class JournalWorkspace : IDisposable
             case JournalListEditKind.Set:
                 for (int position = 0; position < indices.Count; position++)
                 {
-                    values[indices[position]] = Decode(edit.After[position], property, path);
+                    values[indices[position]] = after[position];
                 }
                 break;
         }
@@ -458,14 +480,12 @@ internal sealed partial class JournalWorkspace : IDisposable
         return value;
     }
 
-    private void RequireMatching(object? current, JournalValue expected, bool isReference, string path)
+    private bool Matches(object? current, JournalValue expected, SnapshotProperty property, string path)
     {
-        if (expected.IsExternal) binding.ValueCodecs.Decode(expected);
-        var actual = Encode(current, isReference);
-        if (actual.Kind != expected.Kind || actual.Text != expected.Text || actual.CodecId != expected.CodecId)
-        {
-            throw new InvalidOperationException($"Journal value disagrees with the model at '{path}'.");
-        }
+        var actual = Encode(current, HasModelValues(property));
+        bool matches = actual.Kind == expected.Kind && actual.Text == expected.Text && actual.CodecId == expected.CodecId;
+        if (!matches || expected.IsExternal) Decode(expected, property, path);
+        return matches;
     }
 
     private static bool HasModelValues(SnapshotProperty property) => property.IsReference || property.IsContainment;
