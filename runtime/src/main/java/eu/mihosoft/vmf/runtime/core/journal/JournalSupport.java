@@ -239,7 +239,26 @@ final class JournalSupport {
 
         void verifyState(GraphIndex expected, VObject actual, JournalBinding binding) {
             try (var actualObjects = index(actual, binding)) {
-                compare(expected, actualObjects, binding);
+                String mismatch = difference(expected, actualObjects, binding);
+                if (mismatch != null) throw new IllegalArgumentException(mismatch);
+            }
+        }
+
+        @SuppressWarnings("unchecked")
+        <T extends VObject> T copyCheckpoint(T root, JournalBinding binding) {
+            // Validate containment and references before cloning an untrusted graph.
+            try (var source = index(root, binding)) {
+                T copy = (T) root.clone();
+                try (var result = index(copy, binding)) {
+                    String mismatch = difference(source, result, binding);
+                    if (mismatch != null) throw new IllegalArgumentException(mismatch);
+                    source.forEach((id, object) -> {
+                        if (!(object instanceof Immutable) && result.get(id) == object) {
+                            throw new IllegalArgumentException("Checkpoint copy reused a live object");
+                        }
+                    });
+                }
+                return copy;
             }
         }
     }
@@ -370,13 +389,13 @@ final class JournalSupport {
         // Built-in typed scalars produce canonical wire values by construction.
     }
 
-    private static void compare(GraphIndex expected, GraphIndex actual, JournalBinding binding) {
+    static String difference(GraphIndex expected, GraphIndex actual, JournalBinding binding) {
         if (expected.reachable.size() != actual.reachable.size()) {
-            throw new IllegalArgumentException("Replay produced a different set of object IDs");
+            return "Replay produced a different set of object IDs";
         }
         for (var slot : expected.reachable) {
             if (actual.get(slot.id) == null) {
-                throw new IllegalArgumentException("Replay produced a different set of object IDs");
+                return "Replay produced a different set of object IDs";
             }
         }
         for (var slot : expected.reachable) {
@@ -384,7 +403,7 @@ final class JournalSupport {
             VObject object = slot.object;
             VObject other = actual.get(id);
             if (!binding.type(object).equals(binding.type(other))) {
-                throw new IllegalArgumentException("Replay produced a different type for " + id);
+                return "Replay produced a different type for " + id;
             }
             int position = 0;
             for (Property property : ReflectImpl.readProperties(object.vmf().reflect())) {
@@ -408,9 +427,10 @@ final class JournalSupport {
                 } else {
                     same = sameStateValue(value, otherValue, binding);
                 }
-                if (!same) throw new IllegalArgumentException("Replay differs at " + id + "." + property.getName());
+                if (!same) return "Replay differs at " + id + "." + property.getName();
             }
         }
+        return null;
     }
 
     private static java.util.Collection<String> referenceIds(Object members, JournalBinding binding, boolean ordered) {

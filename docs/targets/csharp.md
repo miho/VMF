@@ -108,6 +108,12 @@ Use `Mihosoft.Vmf.Sync` for two independent VMF models. The
 [workflow demo](../../examples/sync/csharp/WorkflowDemo.cs) uses typed descriptors,
 connection delegates and a disposable session. See the [guide](../../examples/sync/README.md).
 
+For V1 journal exchange, `JournalSession<T>.FromCheckpoint` starts a private
+replica using the generated registry and journal binding. Use `Checkpoint()`
+to export committed state and `Recover(value)` to catch up after missing frames.
+See the [gRPC client](../../examples/sync/transport/csharp/Program.cs) and
+[checkpoint recovery](../../examples/sync/transport/README.md) for retry and storage behavior.
+
 ## Collections (K)
 
 | Model | C# |

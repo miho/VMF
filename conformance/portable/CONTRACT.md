@@ -558,6 +558,41 @@ conversions, connection adapters and a native way to dispose a session.
 [TypeScript](../sync/sync-scenarios.mjs) and [Python](../sync/sync_scenarios.py) also run S1–S6.
 Run `./gradlew :vmf:verifySync` for all four targets.
 
+## Journal sessions (preview)
+
+The optional sync packages exchange V1 journals against a shared history.
+Each replica has one writer. The application chooses the authoritative
+checkpoint source, transport and durable storage. Local mapping rules S1–S6
+remain independent of remote journal exchange.
+
+- **Bootstrap.** Pin the model ID, version, history ID and root ID locally.
+  Validate the received identifiers, graph and position before taking a private
+  copy. Positions are integers from 0 through 9,007,199,254,740,991 inclusive.
+  Each nonempty frame advances the position by one.
+- **Propose.** Stage one nonempty proposal on a private graph. Exports contain
+  only committed state. Keep the exact proposal available until a reply verifies
+  against its staged position or the caller explicitly rejects it. A failed
+  confirmation leaves the proposal pending. A pending session refuses recovery,
+  another proposal and incoming edits.
+- **Receive.** Check the journal header and base sequence, replay the proposal
+  and record the response. A reply may contain zero frames. Run any synchronous
+  persistence callback on a detached result and the exact reply before publication.
+  If a step fails, preserve the committed graph, position and previous retry.
+  Repeating the latest accepted request verbatim returns its original reply
+  without repeating the edit or persistence callback.
+- **Recover.** Install a newer compatible checkpoint atomically and clear the old
+  retry. Reject a rollback, a different history or root type, or a different
+  graph at the same sequence. Compare journal IDs, concrete types, values,
+  collection ordering where significant and reference targets. An identical
+  checkpoint returns false and keeps the previous retry. Recovery never merges
+  uncommitted local changes.
+
+Run `:vmf:verifySync` for [Java](../sync/JournalSessions.java) and
+[C#](../sync/JournalSessions.cs) and `:vmf:verifyPackedSync` for
+[TypeScript](../sync/packed-journal.ts) and [Python](../sync/packed_journal.py).
+The [gRPC example](../../examples/sync/transport/README.md) exercises all
+four targets with `:vmf:verifySyncGrpc`, including [server restarts](../sync/recovery.py).
+
 ## Incremental queries (extended, preview)
 
 The optional `incremental-queries` module uses typed properties (A), edit completion (U)

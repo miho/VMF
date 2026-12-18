@@ -3,8 +3,10 @@ syntax = "proto3";
 package vmf.sync;
 
 import "probe/transport/model.proto";
+import "probe/workflow/model.proto";
 
 // One request in flight per replica. Replies name the resulting checkpoint sequence.
 service JournalSync {
+  rpc GetCheckpoint (.probe.workflow.CheckpointRequest) returns (.probe.workflow.WorkflowCheckpoint);
   rpc Exchange (stream .probe.transport.JournalPacket) returns (stream .probe.transport.JournalPacket);
 }

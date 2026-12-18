@@ -82,6 +82,19 @@ public final class JournalReplayer {
         }
     }
 
+    /** Validate a checkpoint and copy its mutable graph with the recorder's ID and state checks. */
+    public static <T extends VObject> T copyCheckpoint(T root, JournalBinding binding) {
+        return new JournalSupport.Workspace().copyCheckpoint(root, binding);
+    }
+
+    /** Compare validated journal graphs by root ID, types, properties and references, including cycles. */
+    public static boolean sameState(VObject left, VObject right, JournalBinding binding) {
+        var workspace = new JournalSupport.Workspace();
+        try (var a = workspace.index(left, binding); var b = workspace.index(right, binding)) {
+            return binding.id(left).equals(binding.id(right)) && JournalSupport.difference(a, b, binding) == null;
+        }
+    }
+
     /**
      * Returns a replayed copy. The caller supplies the identifier of the loaded checkpoint
      * (for example, a digest of its stored bytes). The input graph remains available on failure.

@@ -7,10 +7,11 @@ def output = layout.buildDirectory.dir('aot').get().asFile
 def windows = File.separator == '\\'
 def suffix = windows ? '.exe' : ''
 def portableJava = tasks.named('compilePortableJava', JavaCompile)
+def syncLibrary = evaluationDependsOn(':vmf-sync').tasks.named('jar', Jar)
 def compileChecks = tasks.register('compileJavaAotChecks', JavaCompile) {
     source new File(checks, 'java')
     destinationDirectory = layout.buildDirectory.dir('aot/classes')
-    classpath = files(portableJava.flatMap { it.destinationDirectory }) + portableJava.get().classpath
+    classpath = files(portableJava.flatMap { it.destinationDirectory }, syncLibrary) + portableJava.get().classpath
     javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
     options.release = 11
     options.encoding = 'UTF-8'
@@ -27,7 +28,7 @@ def modelJar = tasks.register('javaAotModelJar', Jar) {
 }
 
 def javaBinary = new File(output, 'vmf-java' + suffix)
-def modelClasspath = files(modelJar.flatMap { it.archiveFile }, rootProject.file('jackson/src/main/resources'),
+def modelClasspath = files(modelJar.flatMap { it.archiveFile }, syncLibrary, rootProject.file('jackson/src/main/resources'),
         portableJava.map { it.classpath })
 def scenarios = [new File(portable, 'scenarios'), new File(portable, 'build/generated/java-unsupported.txt'),
         new File(portable, 'expected-failures/java.txt')]

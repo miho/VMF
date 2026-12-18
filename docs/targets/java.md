@@ -116,6 +116,12 @@ Use `eu.mihosoft.vmf:vmf-sync` for two independent VMF models. The
 [workflow demo](../../examples/sync/java/WorkflowDemo.java) uses generated property
 descriptors, factories and a try-with-resources session. See the [guide](../../examples/sync/README.md).
 
+For V1 journal exchange, `JournalSession.fromCheckpoint` starts a private
+replica. Use `checkpoint()` to export committed state and `recover(value)` to
+catch up after missing frames. The [gRPC client](../../examples/sync/transport/java/WorkflowClient.java)
+passes `VMFJournalCodec::read` and `VMFJournalCodec::write` from `vmf-jackson`.
+See [checkpoint recovery](../../examples/sync/transport/README.md) for retry and storage behavior.
+
 ## Reflection (F)
 
 Use `object.vmf().reflect().methodByName("sum")` to look up a [delegated method](../reflective-methods.md#java) by logical name (F6–F7).

@@ -15,6 +15,7 @@ import eu.mihosoft.vmf.runtime.core.ModelRegistry;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
 import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
 import eu.mihosoft.vmf.runtime.core.journal.JournalReplayer;
+import eu.mihosoft.vmf.sync.JournalSession;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -61,14 +62,26 @@ public final class AotChecks {
         checkCatalog(mapper().readValue(Files.readString(directory.resolve(writer + ".json")), Catalog.class));
         checkCatalog(protobuf().read(Catalog.class, Files.readAllBytes(directory.resolve(writer + ".pb"))));
         Board initial = checkpoint();
-        Board replayed = JournalReplayer.replay(initial, binding(), "cp",
-                VMFJournalCodec.read(Files.readString(directory.resolve(writer + "-journal.json"))));
+        String document = Files.readString(directory.resolve(writer + "-journal.json"));
+        Board replayed = JournalReplayer.replay(initial, binding(), "cp", VMFJournalCodec.read(document));
         if (!"Initial".equals(initial.getTitle()) || !"A".equals(initial.getActiveSlot().getLabel())
                 || !"Updated".equals(replayed.getTitle()) || !"B".equals(replayed.getActiveSlot().getLabel())
                 || replayed.getSlots().size() != 1 || replayed.getSlots().get(0) != replayed.getActiveSlot()
                 || replayed.getActiveSlot().getBoard() != replayed) {
             throw new AssertionError("Incorrect replay from " + writer);
         }
+
+        var editor = new JournalSession<>(binding(), "cp", initial, 0, VMFJournalCodec::read, VMFJournalCodec::write);
+        var peer = JournalSession.fromCheckpoint(binding(), "cp", "b", editor.checkpoint(),
+                VMFJournalCodec::read, VMFJournalCodec::write);
+        editor.receive(document);
+        if (!peer.recover(editor.checkpoint())) throw new AssertionError("Missed native checkpoint");
+        peer.confirm(editor.receive(peer.prepare(board -> board.getActiveSlot().setLabel("C"))));
+        if (peer.sequence() != 2 || peer.recover(editor.checkpoint())
+                || !"C".equals(peer.snapshot().getActiveSlot().getLabel())) {
+            throw new AssertionError("Incorrect native journal session from " + writer);
+        }
+        System.out.println("GraalVM recovered and continued a " + writer + " journal.");
     }
 
     private static void checkCatalog(Catalog value) {

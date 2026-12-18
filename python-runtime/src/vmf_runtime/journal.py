@@ -236,6 +236,14 @@ class Journal(Generic[T]):
     def _state(self, root: T) -> dict[str, Any]:
         return {key: self._definition(obj) for key, obj in self._graph(root).items()}
 
+    def root_id(self, root: T) -> str:
+        """Resolve the root with the same ID binding used in journal headers."""
+        return self._id(root)
+
+    def same_state(self, left: T, right: T) -> bool:
+        """Compare complete journal graphs, including IDs, ordered properties and references."""
+        return self._state(left) == self._state(right)
+
     def copy_checkpoint(self, checkpoint: T, sequence: int) -> T:
         """Validate a replica's initial sequence, IDs, relationships and scalar values before copying it."""
         _number(sequence)

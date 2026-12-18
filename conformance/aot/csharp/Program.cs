@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Eu.Mihosoft.Vmf.Portable.Documents;
 using Mihosoft.Vmf.Runtime;
+using Mihosoft.Vmf.Sync;
 using Delegation = Eu.Mihosoft.Vmf.Portable.Delegation;
 using Immutable = Eu.Mihosoft.Vmf.Portable.Immutable;
 using Stable = Eu.Mihosoft.Vmf.Portable.Stableid;
@@ -79,12 +80,23 @@ void ReadDocuments(string writer)
     CheckCatalog(ModelSnapshot.Read<Catalog>(File.ReadAllText(path + ".json")));
     CheckCatalog(SnapshotProtobuf.Read<Catalog>(File.ReadAllBytes(path + ".pb"), ModelSnapshot.Registry));
     var initial = Checkpoint();
+    var document = File.ReadAllText(path + "-journal.json");
     var replayed = JournalReplayer.Replay(initial, Binding(), "cp",
-        JournalJson.Read(File.ReadAllText(path + "-journal.json")), Stable.ModelSnapshot.Registry);
+        JournalJson.Read(document), Stable.ModelSnapshot.Registry);
     Check(initial.Title == "Initial" && initial.ActiveSlot!.Label == "A", "checkpoint unchanged");
     Check(replayed.Title == "Updated" && replayed.ActiveSlot!.Label == "B"
           && ReferenceEquals(replayed.Slots.Single(), replayed.ActiveSlot)
           && ReferenceEquals(replayed.ActiveSlot.Board, replayed), "journal replay");
+
+    var registry = Stable.ModelSnapshot.Registry;
+    var editor = new JournalSession<Stable.Board>(registry, Binding(), "cp", initial);
+    var peer = JournalSession<Stable.Board>.FromCheckpoint(registry, Binding(), "cp", "b", editor.Checkpoint());
+    editor.Receive(document);
+    Check(peer.Recover(editor.Checkpoint()), "missed native checkpoint");
+    peer.Confirm(editor.Receive(peer.Prepare(board => board.ActiveSlot!.Label = "C")));
+    Check(peer.Sequence == 2 && !peer.Recover(editor.Checkpoint())
+          && peer.Snapshot().ActiveSlot!.Label == "C", "native journal session");
+    Console.WriteLine($".NET NativeAOT recovered and continued a {writer} journal.");
 }
 
 static void CheckCatalog(Catalog value)

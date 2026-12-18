@@ -22,6 +22,7 @@ public static class SyncScenarios
             }
         }
         SyncCost.Verify();
+        JournalSessions.Verify();
         Console.WriteLine($"C# verified {scenarios.RootElement.GetArrayLength()} shared synchronization scenarios.");
     }
 

@@ -1,4 +1,5 @@
 """Send a cyclic creation to the installed TypeScript package and replay its list replacement."""
+from dataclasses import replace
 import json
 import subprocess
 
@@ -17,6 +18,7 @@ for invalid, start in ((checkpoint, -1), (checkpoint, float("nan")), (checkpoint
     else:
         raise AssertionError("Accepted invalid initial checkpoint or sequence")
 sender = JournalSession(journal, checkpoint, 40)
+initial = sender.checkpoint()
 retained = []
 
 
@@ -46,7 +48,27 @@ assert sequence == 42 and not checkpoint.steps
 for result in (sender.snapshot(), both):
     a, c = result.steps
     assert a.code == "A" and c.code == "C" and a.next is c and c.next is a
-sender.prepare(lambda w: setattr(w.steps[0], "title", "discard this"))
+latest = sender.checkpoint()
+peer = JournalSession.from_checkpoint(journal, "workflow", initial)
+assert peer.recover(latest) and not peer.recover(latest)
+for changes in (dict(model="other"), dict(version=2), dict(version=True), dict(root="other"),
+                dict(checkpoint="other"), dict(sequence=39), dict(sequence=2**53),
+                dict(sequence=float("nan")), dict(state=Workflow(id="other")), dict(state=checkpoint)):
+    try:
+        peer.recover(replace(latest, **changes))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"Accepted invalid checkpoint {changes}")
+latest.state.steps[0].title = "outside"
+assert peer.sequence == 42 and peer.snapshot().steps[0].title == "Pack"
+pending = sender.prepare(lambda w: setattr(w.steps[0], "title", "discard this"))
+try:
+    sender.recover(initial)
+except RuntimeError:
+    assert sender.pending == pending and sender.checkpoint().state.steps[0].title == "Pack"
+else:
+    raise AssertionError("Lost pending proposal")
 sender.reject()
 assert sender.snapshot().steps[0].title == "Pack" and sender.sequence == 42
 print("Installed Python and TypeScript packages exchanged a cyclic creation and list replacement.")

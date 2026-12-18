@@ -1,4 +1,14 @@
-import { deepCopy, type Journal } from "@mihosoft/vmf-runtime";
+import { deepCopy, JournalConflict, type Journal } from "@mihosoft/vmf-runtime";
+
+/** A detached committed graph and its position in one journal history. */
+export interface JournalCheckpoint<T extends object> {
+    readonly model: string;
+    readonly version: number;
+    readonly root: string;
+    readonly checkpoint: string;
+    readonly sequence: number;
+    readonly state: T;
+}
 
 /** A private replica with one outstanding proposal and a one-reply retry window. */
 export class JournalSession<T extends object> {
@@ -13,6 +23,17 @@ export class JournalSession<T extends object> {
         this.#sequence = sequence;
     }
 
+    /** Bootstrap from a trusted source, pinning the expected history and root locally. */
+    static fromCheckpoint<T extends object>(journal: Journal<T>, root: string, value: JournalCheckpoint<T>): JournalSession<T> {
+        if (value.model !== journal.model || value.version !== journal.version ||
+            value.checkpoint !== journal.checkpoint || value.root !== root) {
+            throw new JournalConflict("Checkpoint belongs to another journal or root");
+        }
+        if (!Number.isSafeInteger(value.sequence)) throw new TypeError("Invalid checkpoint sequence");
+        if (!value.state || journal.rootId(value.state) !== root) throw new TypeError("Invalid checkpoint root");
+        return new JournalSession(journal, value.state, value.sequence);
+    }
+
     get sequence(): number { return this.#sequence; }
 
     /** Resend this exact document after an ambiguous transport failure. */
@@ -20,7 +41,35 @@ export class JournalSession<T extends object> {
 
     snapshot(): T { return deepCopy(this.#model, this.journal.registry); }
 
-    #guard(action: () => string): string {
+    #detached(state: T, sequence: number): JournalCheckpoint<T> {
+        const { model, version, checkpoint, registry } = this.journal;
+        return { model, version, root: this.journal.rootId(state), checkpoint, sequence, state: deepCopy(state, registry) };
+    }
+
+    /** Export only committed state, even when a proposal is outstanding. */
+    checkpoint(): JournalCheckpoint<T> { return this.#detached(this.#model, this.#sequence); }
+
+    /** Replace a lagging replica atomically. An identical checkpoint is a no-op. */
+    recover(value: JournalCheckpoint<T>): boolean {
+        return this.#guard(() => {
+            const next = JournalSession.fromCheckpoint(this.journal, this.journal.rootId(this.#model), value);
+            if (next.#model.constructor !== this.#model.constructor || next.#sequence < this.#sequence) {
+                throw new JournalConflict("Incompatible or older checkpoint");
+            }
+            if (next.#sequence === this.#sequence) {
+                if (!this.journal.sameState(this.#model, next.#model)) {
+                    throw new JournalConflict("Divergent state at the same sequence");
+                }
+                return false;
+            }
+            this.#model = next.#model;
+            this.#sequence = next.#sequence;
+            this.#last = undefined;
+            return true;
+        });
+    }
+
+    #guard<R>(action: () => R): R {
         if (this.#busy || this.#pending) throw new Error("Journal exchange in progress");
         this.#busy = true;
         try { return action(); }
@@ -37,13 +86,18 @@ export class JournalSession<T extends object> {
         });
     }
 
-    /** Validate a proposal, optionally record a reply edit, then commit both. */
-    receive(request: string, respond: (working: T) => void = () => {}): string {
+    /** Persist the detached result and reply synchronously before making either visible. */
+    receive(request: string, respond: (working: T) => void = () => {},
+            persist?: (next: JournalCheckpoint<T>, reply: string) => void): string {
         return this.#guard(() => {
             if (request === this.#last?.request) return this.#last.reply;
             const { model, sequence } = this.journal.replay(this.#model, this.#sequence, request);
             if (sequence === this.#sequence) throw new TypeError("An exchange needs a nonempty proposal");
             const next = this.journal.recordFrameWithResult(model, sequence, respond);
+            if (persist) {
+                const result: unknown = persist(this.#detached(next.model, next.sequence), next.text);
+                if (result instanceof Promise) throw new TypeError("Checkpoint persistence must be synchronous");
+            }
             this.#model = next.model;
             this.#sequence = next.sequence;
             this.#last = { request, reply: next.text };

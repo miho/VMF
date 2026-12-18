@@ -34,8 +34,12 @@ again. If a writer throws, check the models and reconcile before opening a fresh
 session. See the [complete workflow example](https://github.com/miho/VMF/tree/main/examples/sync)
 for connection adapters, cycles, conversions and explicit deletion policy.
 
-For two processes starting from the same checkpoint, `JournalSession` stages
-a proposal, checks replies and handles a retry of the last request. It uses
-the runtime's V1 JSON journal preview and has no transport dependency.
+Use `JournalSession.fromCheckpoint(journal, root, value)` to start from a
+trusted checkpoint. Call `checkpoint()` to export a detached copy of committed
+state. Use `recover(value)` to catch up after missed edits. Resolve any pending
+proposal first. After a lost reply, retry the exact pending request.
+
 The [gRPC example](https://github.com/miho/VMF/tree/main/examples/sync/transport)
-connects a workflow editor to a separate diagram editor.
+uses the synchronous `persist` hook on `receive` to save a checkpoint and the
+last request and reply together. The session itself uses the runtime's V1
+JSON journal preview and has no transport dependency.

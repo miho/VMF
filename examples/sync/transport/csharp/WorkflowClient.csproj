@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../../csharp-grpc/Mihosoft.Vmf.Grpc.csproj" />
+    <ProjectReference Include="../../../../csharp-sync/Mihosoft.Vmf.Sync.csproj" />
     <Compile Include="../../build/generated/csharp/workflow/**/*.cs" />
     <Compile Include="../../build/bridge/generated/csharp/**/*.cs" />
     <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />

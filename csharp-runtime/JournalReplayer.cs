@@ -162,6 +162,27 @@ public sealed class JournalBinding
 /// <summary>Replays a portable VMF journal on an independent copy of its checkpoint.</summary>
 public static class JournalReplayer
 {
+    /// <summary>Validate a checkpoint and copy its mutable graph with the recorder's ID and state checks.</summary>
+    public static T CopyCheckpoint<T>(T root, JournalBinding binding, SnapshotRegistry registry) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(binding);
+        ArgumentNullException.ThrowIfNull(registry);
+        using var original = new JournalWorkspace(root, binding, registry);
+        using var result = original.CopyForReplay(root, binding.Id(root), out var copy, verifyState: true);
+        return copy;
+    }
+
+    /// <summary>Compare journal graphs by root ID, types, properties and references, including cycles.</summary>
+    public static bool SameState<T>(T left, T right, JournalBinding binding, SnapshotRegistry registry) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+        ArgumentNullException.ThrowIfNull(binding);
+        ArgumentNullException.ThrowIfNull(registry);
+        return binding.Id(left) == binding.Id(right) && JournalWorkspace.EquivalentGraphs(left, right, binding, registry);
+    }
+
     public static T Replay<T>(T checkpoint, JournalBinding binding, string checkpointId, ChangeJournal journal,
         SnapshotRegistry registry) where T : class
     {

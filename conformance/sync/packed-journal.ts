@@ -1,5 +1,5 @@
-import { Journal } from "@mihosoft/vmf-runtime";
-import { JournalSession } from "@mihosoft/vmf-sync";
+import { Journal, JournalConflict } from "@mihosoft/vmf-runtime";
+import { JournalSession, type JournalCheckpoint } from "@mihosoft/vmf-sync";
 import { Workflow, Activity, ModelSnapshot } from "./workflow/probe/workflow/model.g.js";
 
 const base = Object.assign(new Workflow(), { id: "workflow" });
@@ -13,6 +13,35 @@ for (const [invalid, sequence] of [[base, -1], [base, NaN], [base, 1.5], [base, 
     }
 }
 const receiver = new JournalSession(journal, base, 40);
+const initial = receiver.checkpoint();
+
+function recovery(latest: JournalCheckpoint<Workflow>) {
+    const peer = JournalSession.fromCheckpoint(journal, "workflow", initial);
+    if (!peer.recover(latest) || peer.recover(latest)) throw new Error("Non-idempotent recovery");
+    const wrongRoot = Object.assign(new Workflow(), { id: "another" });
+    for (const changes of [{ model: "other" }, { version: 2 }, { root: "other" }, { checkpoint: "other" },
+        { sequence: 39 }, { sequence: NaN }, { sequence: 2 ** 53 }, { state: wrongRoot }, { state: base }]) {
+        try {
+            peer.recover({ ...latest, ...changes });
+            throw new Error("Accepted stale, divergent or incompatible checkpoint");
+        } catch (error) {
+            if (!(error instanceof JournalConflict || error instanceof TypeError)) throw error;
+        }
+    }
+    latest.state.steps.at(0).title = "outside";
+    if (peer.sequence !== 42 || peer.snapshot().steps.at(0).title !== "Pack" ||
+        receiver.snapshot().steps.at(0).title !== "Pack") throw new Error("Checkpoint leaked or partially applied");
+    const pending = peer.prepare(w => { w.steps.at(0).title = "pending"; });
+    try {
+        peer.recover(initial);
+        throw new Error("Lost pending proposal");
+    } catch (error) {
+        if (!(error instanceof Error) || !error.message.includes("in progress")) throw error;
+    }
+    if (peer.pending !== pending || peer.checkpoint().state.steps.at(0).title !== "Pack") {
+        throw new Error("Checkpoint exposed or lost pending edits");
+    }
+}
 
 export function receive(request: string): string {
     let calls = 0;
@@ -26,7 +55,18 @@ export function receive(request: string): string {
         model.steps.set(1, c);
         a.next = c;
     };
-    const response = receiver.receive(request, respond);
+    try {
+        receiver.receive(request, () => {}, () => { throw new Error("disk full"); });
+        throw new Error("Unexpected persistence success");
+    } catch (error) {
+        if (!(error instanceof Error) || error.message !== "disk full" || receiver.checkpoint().sequence !== 40) throw error;
+    }
+    const response = receiver.receive(request, respond, (saved, reply) => {
+        if (saved.sequence !== 42 || !reply || receiver.sequence !== 40) throw new Error("Early publication");
+        saved.state.steps.at(0).title = "detached";
+    });
+    recovery(receiver.checkpoint());
+    receiver.recover(receiver.checkpoint());
     if (receiver.receive(request, respond) !== response || calls !== 1 || receiver.sequence !== 42) {
         throw new Error("Duplicate delivery changed the committed result");
     }

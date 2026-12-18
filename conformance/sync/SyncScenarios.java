@@ -26,6 +26,7 @@ public final class SyncScenarios {
         for (var scenario : scenarios) new SyncScenarios(scenario).run(scenario);
         System.out.println("Java passed " + scenarios.size() + " shared sync scenarios.");
         SyncCost.verify();
+        JournalSessions.verify();
     }
 
     private SyncScenarios(JsonNode scenario) {

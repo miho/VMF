@@ -12,9 +12,11 @@ The [Java](java/WorkflowDemo.java), [C#](csharp/WorkflowDemo.cs), [TypeScript](t
 and [Python](python/workflow_demo.py) applications
 supply the mapping. Each model can be edited, saved and loaded on its own.
 
-For two processes, see [synchronization over gRPC](transport/README.md).
-Java, .NET and Node send workflow edits to a Python diagram editor and
-replay its response. Run `./gradlew :vmf:verifySyncGrpc` from the checkout.
+In the [gRPC example](transport/README.md), Java, C#, TypeScript and Python
+clients start from a typed Protobuf checkpoint. All four sync packages let
+an existing `JournalSession` catch up after missing edits. Run
+`./gradlew :vmf:verifySyncGrpc` from the checkout to test both paths and
+two restarts of the Python example server.
 
 ## Run the editors
 

@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <PackageId>Mihosoft.Vmf.Sync</PackageId>
     <Authors>Michael Hoffer</Authors>
-    <Description>Local model transformations and synchronization for VMF.</Description>
+    <Description>Model transformations, synchronization and V1 journal sessions for VMF.</Description>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/miho/VMF</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>

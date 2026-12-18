@@ -1,0 +1,23 @@
+vmf-wire-lock 1
+model probe.workflow
+
+field.Activity 1 code single/string/id
+field.Activity 2 next single/ref:Activity
+field.Activity 3 title single/string
+
+field.CheckpointRequest 1 root single/string
+
+field.Workflow 1 id single/string/id
+field.Workflow 2 steps list/msg:Activity
+
+field.WorkflowCheckpoint 1 checkpoint single/string
+field.WorkflowCheckpoint 2 model single/string
+field.WorkflowCheckpoint 3 root single/string
+field.WorkflowCheckpoint 4 sequence single/int64
+field.WorkflowCheckpoint 5 state single/msg:Workflow
+field.WorkflowCheckpoint 6 version single/int32
+
+type 1 Activity direct
+type 2 CheckpointRequest direct
+type 3 Workflow direct
+type 4 WorkflowCheckpoint direct

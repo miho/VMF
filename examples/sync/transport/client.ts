@@ -3,24 +3,37 @@ import { once } from "node:events";
 import * as grpc from "@grpc/grpc-js";
 import { marshaller } from "@mihosoft/vmf-grpc";
 import { Journal, JournalConflict } from "@mihosoft/vmf-runtime";
-import { JournalSession } from "@mihosoft/vmf-sync";
+import { JournalSession, type JournalCheckpoint } from "@mihosoft/vmf-sync";
 import { JournalPacket, ModelSnapshot as Transport } from "./probe/transport/model.g.js";
-import { Workflow, Activity, ModelSnapshot } from "./workflow/probe/workflow/model.g.js";
+import { Workflow, Activity, ModelSnapshot, CheckpointRequest, WorkflowCheckpoint } from "./workflow/probe/workflow/model.g.js";
 import { Diagram, Vertex } from "./diagram/probe/diagram/model.g.js";
 import { mapping } from "./workflow-demo.js";
 
 const journal = new Journal<Workflow>(ModelSnapshot.registry, "Workflow", 1, "plan-1");
-const workflow = Object.assign(new Workflow(), { id: "workflow" });
-const ship = Object.assign(new Activity(), { code: "B", title: "Ship" });
-workflow.steps.add(Object.assign(new Activity(), { code: "A", title: "Pack", next: ship }));
-workflow.steps.add(ship);
-const replica = new JournalSession(journal, workflow);
+const root = "workflow";
 const diagram = new Diagram();
 const selection = Object.assign(new Vertex(), { key: "A", x: 42 });
 diagram.vertices.add(selection);
 
 const client = new grpc.Client(process.argv[2], grpc.credentials.createInsecure());
 const wire = marshaller(JournalPacket, Transport.registry, { maxBytes: 4 * 1024 * 1024 });
+const request = marshaller(CheckpointRequest, ModelSnapshot.registry);
+const response = marshaller(WorkflowCheckpoint, ModelSnapshot.registry, { maxBytes: 4 * 1024 * 1024 });
+
+async function fetchCheckpoint(id = root): Promise<JournalCheckpoint<Workflow>> {
+    const packet = await new Promise<WorkflowCheckpoint>((resolve, reject) => {
+        client.makeUnaryRequest("/vmf.sync.JournalSync/GetCheckpoint", request.serialize, response.deserialize,
+            Object.assign(new CheckpointRequest(), { root: id }), new grpc.Metadata(), { deadline: Date.now() + 15000 },
+            (error, value) => {
+                if (error || !value) reject(error ?? new Error("Missing checkpoint"));
+                else resolve(value);
+            });
+    });
+    const { model, version, root: received, checkpoint, sequence, state } = packet;
+    if (!model || !received || !checkpoint || sequence === null || !state) throw new TypeError("Incomplete checkpoint");
+    return { model, version, root: received, checkpoint, sequence: Number(sequence), state };
+}
+
 function open() {
     return client.makeBidiStreamRequest("/vmf.sync.JournalSync/Exchange", wire.serialize, wire.deserialize,
         new grpc.Metadata(), { deadline: Date.now() + 15000 });
@@ -41,6 +54,11 @@ async function refused(document: string, code: grpc.status): Promise<void> {
 }
 
 try {
+    await assert.rejects(fetchCheckpoint("other"), { code: grpc.status.NOT_FOUND });
+    const initial = await fetchCheckpoint();
+    const replica = JournalSession.fromCheckpoint(journal, root, initial);
+    const offline = JournalSession.fromCheckpoint(journal, root, initial);
+    assert.equal(replica.sequence, 0);
     const proposal = replica.prepare(model => {
         const inspect = Object.assign(new Activity(), { code: "C", title: "Inspect", next: model.steps.at(1) });
         model.steps.add(inspect);
@@ -81,20 +99,39 @@ try {
     assert.equal(selection.caption, "Wrap");
     assert.equal(diagram.arrows.count, 3);
 
-    const next = replica.prepare(model => {
+    // A disconnected editor missed both frames. A definite refusal allows it to drop the
+    // stale proposal, load a complete checkpoint and make a fresh edit at the returned sequence.
+    const stale = offline.prepare(model => { model.steps.at(0).title = "Offline"; });
+    await refused(stale, grpc.status.FAILED_PRECONDITION);
+    const latest = await fetchCheckpoint();
+    assert.throws(() => offline.recover(latest));
+    assert.equal(offline.pending, stale);
+    offline.reject();
+    assert(offline.recover(latest));
+    assert.equal(offline.sequence, 2);
+    assert(!offline.recover(latest));
+    assert.throws(() => offline.recover(initial), JournalConflict);
+    const recovered = offline.snapshot();
+    assert.equal(recovered.steps.at(1).next, recovered.steps.at(0));
+    assert.equal(recovered.steps.at(0).next, recovered.steps.at(2));
+    assert(mapping(recovered, diagram).reconcile("left-to-right", "propagate").ok);
+    assert.equal(diagram.vertices.at(0), selection);
+    assert.equal(selection.x, 42);
+
+    const next = offline.prepare(model => {
         model.steps.at(0).next = model.steps.at(1);
         model.steps.removeAt(2);
     });
-    replica.confirm(await exchange(stream, next));
+    offline.confirm(await exchange(stream, next));
     stream.end();
-    assert.equal(replica.sequence, 3);
+    assert.equal(offline.sequence, 3);
     await refused(proposal, grpc.status.FAILED_PRECONDITION);
-    assert(mapping(replica.snapshot(), diagram).reconcile("left-to-right", "propagate").ok);
+    assert(mapping(offline.snapshot(), diagram).reconcile("left-to-right", "propagate").ok);
     assert.equal(diagram.vertices.count, 2);
     assert.equal(diagram.vertices.at(0), selection);
     assert.equal(selection.x, 42);
     assert.equal(diagram.arrows.count, 2);
-    console.log("Node and Python synchronized a cyclic workflow through sequence 3 and retained local layout.");
+    console.log("Node fetched the initial graph, recovered two missed frames and continued at 3 with local layout.");
 } finally {
     client.close();
 }

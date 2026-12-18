@@ -1,5 +1,7 @@
 def example = rootProject.layout.projectDirectory.dir('examples/sync')
 def generated = example.dir('build/generated')
+def workflowModel = example.file('src/main/vmf/probe/workflow/vmfmodel/Workflow.java')
+def workflowLock = example.file('src/main/vmf/probe/workflow/vmfmodel/vmf-wire.lock')
 def generate = { String language ->
     ['workflow', 'diagram'].collect { name ->
         def model = example.file("src/main/vmf/probe/$name/vmfmodel/${name.capitalize()}.java")
@@ -7,7 +9,12 @@ def generate = { String language ->
         tasks.register("generateSync${name.capitalize()}${language.capitalize()}", JavaExec) {
             classpath = sourceSets.main.runtimeClasspath
             mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
-            args language, output.asFile.absolutePath, model.asFile.absolutePath
+            args language, output.asFile.absolutePath
+            if (name == 'workflow') {
+                args '--wire-lock', workflowLock.asFile
+                inputs.file workflowLock
+            }
+            args model.asFile.absolutePath
             inputs.file model
             outputs.dir output
         }
@@ -155,7 +162,14 @@ tasks.named('verifyCSharpConformance') { dependsOn verify }
 def packet = example.file('src/main/vmf/probe/transport/vmfmodel/JournalPacket.java')
 def lock = example.file('src/main/vmf/probe/transport/vmfmodel/vmf-wire.lock')
 def bridge = example.dir('build/bridge')
+def updateWorkflow = tasks.register('updateSyncWorkflowWireLock', JavaExec) {
+    group = 'vmf'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
+    args '--update-wire-lock', workflowModel.asFile
+}
 tasks.register('updateSyncWireLock', JavaExec) {
+    dependsOn updateWorkflow
     group = 'vmf'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
@@ -171,11 +185,20 @@ def packets = ['typescript', 'python', 'protobuf', 'java', 'csharp'].collect { l
         outputs.dir output
     }
 }
+def workflowSchema = tasks.register('generateSyncWorkflowProtobuf', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
+    def output = bridge.dir('workflow-schema')
+    args 'protobuf', output.asFile, '--wire-lock', workflowLock.asFile, workflowModel.asFile
+    inputs.files workflowModel, workflowLock
+    outputs.dir output
+}
 def schema = tasks.register('verifySyncGrpcSchema', Exec) {
-    dependsOn packets, 'prepareProtoc'
+    dependsOn packets, workflowSchema, 'prepareProtoc'
     def compiler = layout.buildDirectory.file('protobuf/tools/protoc' + (File.separator == '\\' ? '.exe' : '')).get().asFile
     workingDir example.dir('transport').asFile
-    commandLine compiler, '-I.', "-I${bridge.dir('generated/protobuf').asFile}", '--include_imports',
+    commandLine compiler, '-I.', "-I${bridge.dir('generated/protobuf').asFile}",
+            "-I${bridge.dir('workflow-schema').asFile}", '--include_imports',
             "--descriptor_set_out=${bridge.file('sync.pb').asFile}", 'sync.proto'
 }
 def journalModels = rootProject.file('examples/journal-interop/build/generated')

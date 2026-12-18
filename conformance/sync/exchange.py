@@ -13,6 +13,7 @@ PACKED = ROOT / "examples/journal-interop/build/packed"
 BRIDGE = SYNC / "build/bridge/app"
 sys.path.insert(0, str(SYNC / "transport"))
 from server import DiagramEditor, serve
+from recovery import verify_recovery
 from stock_cases import stock_cases, verify_stock
 
 WORKERS = {
@@ -135,10 +136,10 @@ def run_editor(command, editor, *, expect_reply=True):
             server.stop(0).wait(5)
 
 
-def editors(command, expected):
-    editor = DiagramEditor()
+def editors(command, expected, start=0):
+    editor = DiagramEditor(initial_sequence=start)
     run_editor(command, editor)
-    assert editor.replica.sequence == expected and editor.edits == expected - 1
+    assert editor.replica.sequence == start + expected and editor.edits == expected - 1
     a, b = editor.replica.snapshot().steps
     assert a.next is b and b.next is a
     assert (a.title, b.title) == ("Wrap", "Dispatch")
@@ -150,11 +151,13 @@ def editors(command, expected):
 
 if __name__ == "__main__":
     journals()
-    editors(["node", BRIDGE / "js/client.js"], 3)
     java = [sys.argv[1], "-cp", sys.argv[2], "WorkflowClient"]
-    editors(java, 2)
+    dotnet = ["dotnet", SYNC / "transport/csharp/bin/Release/net10.0/WorkflowClient.dll"]
+    verify_recovery(java, dotnet)
+    editors(["node", BRIDGE / "js/client.js"], 3)
+    editors(java, 3, start=40)
 
-    class EmptyEditor:
+    class EmptyEditor(DiagramEditor):
         def exchange(self, packets, context):
             next(packets)
             return iter(())
@@ -162,4 +165,4 @@ if __name__ == "__main__":
     empty = run_editor(java, EmptyEditor(), expect_reply=False)
     assert empty.returncode and b"Missing reply" in empty.stderr, empty.stderr
     print("Java diagnosed an empty reply stream.")
-    editors(["dotnet", SYNC / "transport/csharp/bin/Release/net10.0/WorkflowClient.dll"], 2)
+    editors(dotnet, 3, start=40)

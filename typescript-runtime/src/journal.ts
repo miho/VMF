@@ -263,6 +263,11 @@ export class Journal<T extends object> {
         return JSON.stringify([...this.#graph(root).values()].map(obj => this.#definition(obj)));
     }
 
+    /** Stable root identity and exact graph comparison for journal checkpoint recovery. */
+    rootId(root: T): string { return this.#id(root); }
+
+    sameState(left: T, right: T): boolean { return this.#state(left) === this.#state(right); }
+
     /** Validate a replica's initial sequence, IDs, relationships and scalar values before copying it. */
     copyCheckpoint(checkpoint: T, sequence: number): T {
         integer(sequence);
