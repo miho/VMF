@@ -90,11 +90,19 @@ void ReadDocuments(string writer)
 
     var registry = Stable.ModelSnapshot.Registry;
     var editor = new JournalSession<Stable.Board>(registry, Binding(), "cp", initial);
-    var peer = JournalSession<Stable.Board>.FromCheckpoint(registry, Binding(), "cp", "b", editor.Checkpoint());
+    JournalClientState<Stable.Board> disk = new(editor.Checkpoint(), null);
+    bool Save(JournalClientState<Stable.Board> next, JournalClientState<Stable.Board>? unresolved)
+    {
+        disk = next;
+        return true;
+    }
+    var peer = JournalSession<Stable.Board>.OpenClient(registry, Binding(), "cp", "b", disk, Save);
     editor.Receive(document);
     Check(peer.Recover(editor.Checkpoint()), "missed native checkpoint");
-    peer.Confirm(editor.Receive(peer.Prepare(board => board.ActiveSlot!.Label = "C")));
-    Check(peer.Sequence == 2 && !peer.Recover(editor.Checkpoint())
+    peer.Prepare(board => board.ActiveSlot!.Label = "C");
+    peer = JournalSession<Stable.Board>.OpenClient(registry, Binding(), "cp", "b", disk, Save);
+    peer.Confirm(editor.Receive(peer.Pending!));
+    Check(disk.Pending is null && disk.Checkpoint.Sequence == 2 && !peer.Recover(editor.Checkpoint())
           && peer.Snapshot().ActiveSlot!.Label == "C", "native journal session");
     Console.WriteLine($".NET NativeAOT recovered and continued a {writer} journal.");
 }

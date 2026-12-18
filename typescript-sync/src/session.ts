@@ -10,6 +10,22 @@ export interface JournalCheckpoint<T extends object> {
     readonly state: T;
 }
 
+/** A committed checkpoint and the exact outstanding document, if any. */
+export interface JournalClientState<T extends object> {
+    readonly checkpoint: JournalCheckpoint<T>;
+    readonly pending: string | null;
+}
+
+/** Atomically replace the active record and archive any unresolved request. Throw or return false to abort. */
+export type ClientStore<T extends object> =
+    (next: JournalClientState<T>, unresolved: JournalClientState<T> | null) => void | boolean;
+
+function synchronous(result: unknown): void {
+    if (result != null && typeof (result as PromiseLike<unknown>).then === "function") {
+        throw new TypeError("Checkpoint persistence must be synchronous");
+    }
+}
+
 /** A private replica with one outstanding proposal and a one-reply retry window. */
 export class JournalSession<T extends object> {
     #model: T;
@@ -17,6 +33,7 @@ export class JournalSession<T extends object> {
     #pending?: { text: string; model: T; sequence: number };
     #last?: { request: string; reply: string };
     #busy = false;
+    #store?: ClientStore<T>;
 
     constructor(private readonly journal: Journal<T>, checkpoint: T, sequence = 0) {
         this.#model = journal.copyCheckpoint(checkpoint, sequence);
@@ -32,6 +49,32 @@ export class JournalSession<T extends object> {
         if (!Number.isSafeInteger(value.sequence)) throw new TypeError("Invalid checkpoint sequence");
         if (!value.state || journal.rootId(value.state) !== root) throw new TypeError("Invalid checkpoint root");
         return new JournalSession(journal, value.state, value.sequence);
+    }
+
+    /** Validate and save a new or restored client. Opening never sends a request. */
+    static openClient<T extends object>(journal: Journal<T>, root: string, saved: JournalClientState<T>,
+                                        store: ClientStore<T>): JournalSession<T> {
+        if (typeof store !== "function") throw new TypeError("A durable client needs a store");
+        const session = JournalSession.fromCheckpoint(journal, root, saved.checkpoint);
+        const text = saved.pending;
+        if (text !== null) {
+            if (typeof text !== "string") throw new TypeError("Invalid pending document");
+            const { model, sequence } = journal.replay(session.#model, session.sequence, text);
+            if (sequence !== session.sequence + 1) throw new TypeError("A pending proposal needs exactly one frame");
+            session.#pending = { text, model, sequence };
+        }
+        session.#store = store;
+        session.#save(session.#model, session.sequence, text);
+        return session;
+    }
+
+    #save(model: T, sequence: number, pending: string | null, archive = false): void {
+        if (!this.#store) return;
+        const next = { checkpoint: this.#detached(model, sequence), pending };
+        const unresolved = archive ? { checkpoint: this.checkpoint(), pending: this.#pending!.text } : null;
+        const result = this.#store(next, unresolved);
+        synchronous(result);
+        if (result === false) throw new Error("Client persistence failed");
     }
 
     get sequence(): number { return this.#sequence; }
@@ -51,26 +94,39 @@ export class JournalSession<T extends object> {
 
     /** Replace a lagging replica atomically. An identical checkpoint is a no-op. */
     recover(value: JournalCheckpoint<T>): boolean {
+        return this.#install(value, false);
+    }
+
+    /** Explicitly accept a newer checkpoint and archive an unresolved proposal atomically. */
+    resolvePending(value: JournalCheckpoint<T>): void {
+        if (!this.#store) throw new Error("Resolution requires a durable client");
+        this.#install(value, true);
+    }
+
+    #install(value: JournalCheckpoint<T>, resolve: boolean): boolean {
         return this.#guard(() => {
             const next = JournalSession.fromCheckpoint(this.journal, this.journal.rootId(this.#model), value);
             if (next.#model.constructor !== this.#model.constructor || next.#sequence < this.#sequence) {
                 throw new JournalConflict("Incompatible or older checkpoint");
             }
             if (next.#sequence === this.#sequence) {
+                if (resolve) throw new JournalConflict("Resolution requires a newer checkpoint");
                 if (!this.journal.sameState(this.#model, next.#model)) {
                     throw new JournalConflict("Divergent state at the same sequence");
                 }
                 return false;
             }
+            this.#save(next.#model, next.#sequence, null, resolve);
             this.#model = next.#model;
             this.#sequence = next.#sequence;
-            this.#last = undefined;
+            this.#pending = this.#last = undefined;
             return true;
-        });
+        }, resolve);
     }
 
-    #guard<R>(action: () => R): R {
-        if (this.#busy || this.#pending) throw new Error("Journal exchange in progress");
+    #guard<R>(action: () => R, requirePending = false): R {
+        if (this.#busy || (this.#pending && !requirePending)) throw new Error("Journal exchange in progress");
+        if (requirePending && !this.#pending) throw new Error("No outstanding proposal");
         this.#busy = true;
         try { return action(); }
         finally { this.#busy = false; }
@@ -81,6 +137,7 @@ export class JournalSession<T extends object> {
         return this.#guard(() => {
             const pending = this.journal.recordFrameWithResult(this.#model, this.#sequence, edit);
             if (pending.sequence === this.#sequence) throw new TypeError("An exchange needs a nonempty proposal");
+            this.#save(this.#model, this.#sequence, pending.text);
             this.#pending = pending;
             return pending.text;
         });
@@ -90,14 +147,12 @@ export class JournalSession<T extends object> {
     receive(request: string, respond: (working: T) => void = () => {},
             persist?: (next: JournalCheckpoint<T>, reply: string) => void): string {
         return this.#guard(() => {
+            if (this.#store) throw new Error("A durable client cannot receive proposals");
             if (request === this.#last?.request) return this.#last.reply;
             const { model, sequence } = this.journal.replay(this.#model, this.#sequence, request);
             if (sequence === this.#sequence) throw new TypeError("An exchange needs a nonempty proposal");
             const next = this.journal.recordFrameWithResult(model, sequence, respond);
-            if (persist) {
-                const result: unknown = persist(this.#detached(next.model, next.sequence), next.text);
-                if (result instanceof Promise) throw new TypeError("Checkpoint persistence must be synchronous");
-            }
+            if (persist) synchronous(persist(this.#detached(next.model, next.sequence), next.text));
             this.#model = next.model;
             this.#sequence = next.sequence;
             this.#last = { request, reply: next.text };
@@ -107,16 +162,21 @@ export class JournalSession<T extends object> {
 
     /** Advance only when a reply validates against the staged checkpoint. */
     confirm(reply: string): void {
-        if (!this.#pending) throw new Error("No outstanding proposal");
-        const next = this.journal.replay(this.#pending.model, this.#pending.sequence, reply);
-        this.#model = next.model;
-        this.#sequence = next.sequence;
-        this.#pending = this.#last = undefined;
+        this.#guard(() => {
+            const pending = this.#pending!;
+            const next = this.journal.replay(pending.model, pending.sequence, reply);
+            this.#save(next.model, next.sequence, null);
+            this.#model = next.model;
+            this.#sequence = next.sequence;
+            this.#pending = this.#last = undefined;
+        }, true);
     }
 
     /** Discard a proposal only after the receiver definitively refused it. */
     reject(): void {
-        if (!this.#pending) throw new Error("No outstanding proposal");
-        this.#pending = undefined;
+        this.#guard(() => {
+            this.#save(this.#model, this.#sequence, null);
+            this.#pending = undefined;
+        }, true);
     }
 }

@@ -45,6 +45,10 @@ The first task compiles the service schema with `protoc` and runs the following 
   Fresh Java and C# clients start at sequences 2 and 3 respectively. A Python
   session catches up after missing three frames and the final edit reaches
   sequence 5. Only the local database survives each server restart.
+- **Client recovery.** The [process test](../../../conformance/sync/client_recovery.py)
+  kills the Python client before sending and after a server commit. It restarts
+  both ends, retries the original request, tests failed writes and archives an
+  unresolved edit after another request has displaced the cached reply.
 - **Journal exchange.** The [driver](../../../conformance/sync/exchange.py)
   runs all 16 writer and reader combinations for both model and journal wire
   names, checks a multi-index swap and distinguishes malformed documents from
@@ -134,12 +138,63 @@ changed = session.recover(from_wire(newer_packet))
   history or an invalid graph fails without changing the session.
 - A session with a pending proposal refuses recovery. After a deadline or
   disconnect, reconnect and resend the exact `pending` document. Confirm a
-  verified reply. Use `reject()` only for a definite refusal. Keep unresolved
-  local intent separately if the retry window has expired. Inspect the
-  authoritative state before deciding whether to reapply it.
+  verified reply. Use `reject()` only for a definite refusal. If the retry
+  window has expired, [inspect and resolve the outstanding edit](#restart-a-client).
 - Reconcile the recovered model with the local view by stable IDs. An old
   model object belongs to the previous snapshot. The example preserves
   diagram vertex identity and layout through the mapping.
+
+## Restart a client
+
+A durable client keeps a `JournalClientState` containing a committed
+`JournalCheckpoint` and the exact pending V1 document. Start with a trusted
+checkpoint and a null document. On later starts, load the pair from storage.
+Opening validates both parts, reconstructs the staged edit by replaying one
+frame privately and saves the record before returning. Opening never calls
+the original edit or sends a request.
+
+| Target | Open with the local record and a synchronous store | Accept an inspected checkpoint |
+|---|---|---|
+| [Java](../../../conformance/sync/JournalSessions.java) | `JournalSession.openClient(binding, history, root, saved, reader, writer, store)` | `session.resolvePending(latest)` |
+| [C#](../../../conformance/sync/JournalSessions.cs) | `JournalSession<Workflow>.OpenClient(registry, binding, history, root, saved, store)` | `session.ResolvePending(latest)` |
+| [TypeScript](../../../conformance/sync/packed-journal.ts) | `JournalSession.openClient(journal, root, saved, store)` | `session.resolvePending(latest)` |
+| [Python](workflow_client.py) | `JournalSession.open_client(journal, root, saved, store)` | `session.resolve_pending(latest)` |
+
+Implement `store(next, unresolved)` as one atomic transaction. Replace the
+active record with `next`. When `unresolved` is present, also archive that
+old checkpoint and pending request. If either write fails, roll back and
+throw. C# requires `true` on success. TypeScript and Python also accept
+`false` to signal failure. Java wraps storage I/O failures in
+`UncheckedIOException`. Keep one writer per client and use a separate
+receiver session for incoming proposals.
+
+1. `prepare` saves the proposal before returning it for transmission.
+   `checkpoint()` continues to show the committed graph.
+2. After a disconnect, resend the saved text verbatim, including whitespace.
+   Confirm the verified reply. If saving the confirmation fails, the original
+   request remains pending and can be retried.
+3. If another edit has displaced the server's last reply, a stale request
+   can mean either that the server already applied it or that it never
+   arrived. Inspect both versions. Explicit resolution accepts a strictly
+   newer checkpoint and archives the pending edit with its base. Review that
+   archive before deciding whether to create a fresh proposal.
+
+The [Python client](workflow_client.py) uses a second SQLite file, a revision
+check against stale writers and a checksum to detect damaged records. With
+the [server running](#restart-the-server), substitute its printed address for
+`ADDRESS`. Use the same client file after a restart.
+
+```sh
+python examples/sync/transport/workflow_client.py ADDRESS client.sqlite rename Wrap
+python examples/sync/transport/workflow_client.py ADDRESS client.sqlite inspect
+```
+
+Use `retry` for an outstanding proposal, or `catch-up` for an idle client.
+Use `accept-remote 4` only if you inspected sequence 4 and decided to keep
+that version. A different sequence aborts the operation. The `inspect`
+command also lists archived edits. The complete records remain available
+through `ClientStore.archived()`. Protect both
+databases as local model data.
 
 ## Save a result before acknowledging it
 
@@ -164,8 +219,18 @@ last request and reply alongside its checkpoint, as the Python server does.
 
 ## Restart the server
 
-With the generated models and packages on the same Python path as
-`:vmf:verifySyncGrpc`, run `python examples/sync/transport/server.py PATH_TO_DATABASE`.
+After running `:vmf:verifySyncGrpc`, set the Python path in both terminals
+from the repository root. In PowerShell, use the following command.
+
+```powershell
+$env:PYTHONPATH = @(
+  "python-runtime/src", "python-sync/src", "python-grpc/src", "core/build/grpc/python",
+  "examples/sync/python", "examples/sync/build/bridge/generated/python",
+  "examples/sync/build/generated/python/workflow", "examples/sync/build/generated/python/diagram"
+) -join [IO.Path]::PathSeparator
+```
+
+In the first terminal run `python examples/sync/transport/server.py server.sqlite`.
 It prints its ephemeral loopback address. Reuse the same SQLite file after a
 restart. An empty store starts with Pack and Ship at sequence 0.
 
@@ -182,5 +247,4 @@ Malformed journals return `INVALID_ARGUMENT`. Conflicting old values, a wrong
 checkpoint or a stale sequence return `FAILED_PRECONDITION`. Each RPC message
 must fit within 4 MiB. The server checks the resulting snapshot and reply
 before saving. This loopback example uses plaintext. Authentication, multiple
-writers, offline merge, client-side persistence and an unbounded retry log
-are outside this preview.
+writers, offline merge and an unbounded retry log are outside this preview.

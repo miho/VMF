@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory(dir=root / "core/build") as temp:
     for source in (demo / "typescript").glob("*.ts"):
         shutil.copy(source, consumer / "src")
     shutil.copy(Path(__file__).with_name("packed-journal.ts"), consumer / "src")
+    shutil.copy(Path(__file__).with_name("client-proposal.json"), consumer)
     run("node", tsc, "--module", "NodeNext", "--strict", "--target", "ES2022", "--outDir", "js", "src/demo.ts",
         "src/packed-journal.ts")
     run("node", "js/demo.js")

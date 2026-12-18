@@ -15,6 +15,7 @@ import eu.mihosoft.vmf.runtime.core.ModelRegistry;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
 import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
 import eu.mihosoft.vmf.runtime.core.journal.JournalReplayer;
+import eu.mihosoft.vmf.sync.JournalClientState;
 import eu.mihosoft.vmf.sync.JournalSession;
 
 import java.io.IOException;
@@ -72,12 +73,16 @@ public final class AotChecks {
         }
 
         var editor = new JournalSession<>(binding(), "cp", initial, 0, VMFJournalCodec::read, VMFJournalCodec::write);
-        var peer = JournalSession.fromCheckpoint(binding(), "cp", "b", editor.checkpoint(),
-                VMFJournalCodec::read, VMFJournalCodec::write);
+        var disk = new java.util.concurrent.atomic.AtomicReference<JournalClientState<Board>>();
+        JournalSession.ClientStore<Board> save = (next, unresolved) -> disk.set(next);
+        var peer = JournalSession.openClient(binding(), "cp", "b", new JournalClientState<>(editor.checkpoint(), null),
+                VMFJournalCodec::read, VMFJournalCodec::write, save);
         editor.receive(document);
         if (!peer.recover(editor.checkpoint())) throw new AssertionError("Missed native checkpoint");
-        peer.confirm(editor.receive(peer.prepare(board -> board.getActiveSlot().setLabel("C"))));
-        if (peer.sequence() != 2 || peer.recover(editor.checkpoint())
+        peer.prepare(board -> board.getActiveSlot().setLabel("C"));
+        peer = JournalSession.openClient(binding(), "cp", "b", disk.get(), VMFJournalCodec::read, VMFJournalCodec::write, save);
+        peer.confirm(editor.receive(peer.pending().orElseThrow()));
+        if (disk.get().pending() != null || disk.get().checkpoint().sequence() != 2 || peer.recover(editor.checkpoint())
                 || !"C".equals(peer.snapshot().getActiveSlot().getLabel())) {
             throw new AssertionError("Incorrect native journal session from " + writer);
         }

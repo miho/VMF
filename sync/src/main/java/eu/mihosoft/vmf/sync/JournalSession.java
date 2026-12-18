@@ -30,6 +30,7 @@ import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
 import eu.mihosoft.vmf.runtime.core.journal.JournalReplayer;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -43,6 +44,16 @@ import java.util.function.Consumer;
 public final class JournalSession<T extends VObject> {
     @FunctionalInterface public interface Reader { ChangeJournal read(String document) throws IOException; }
     @FunctionalInterface public interface Writer { String write(ChangeJournal journal) throws IOException; }
+    @FunctionalInterface public interface ClientStore<T extends VObject> {
+        /**
+         * Atomically replace the active record and archive any unresolved request.
+         * @param next state to install
+         * @param unresolved old checkpoint and pending request on explicit resolution, otherwise null
+         * @throws IOException to abort the transition, propagated as an UncheckedIOException
+         */
+        void save(JournalClientState<T> next, JournalClientState<T> unresolved) throws IOException;
+    }
+
     @FunctionalInterface public interface Persistence<T extends VObject> {
         /**
          * Save the detached result and reply before returning. Throw to abort publication.
@@ -65,6 +76,7 @@ public final class JournalSession<T extends VObject> {
     private String lastRequest;
     private String lastReply;
     private boolean busy;
+    private ClientStore<T> store;
 
     /**
      * Start with a local committed model and its journal position.
@@ -105,6 +117,47 @@ public final class JournalSession<T extends VObject> {
             Reader reader, Writer writer) {
         validate(binding, checkpoint, root, value);
         return new JournalSession<>(binding, checkpoint, value.state(), value.sequence(), reader, writer);
+    }
+
+    /**
+     * Validate and save a new or restored client. Opening never sends a request.
+     * @param <T> the model root type
+     * @param binding expected model and identity rules
+     * @param checkpoint expected history identifier
+     * @param root expected root ID
+     * @param saved a checkpoint and the exact pending request, or null for the request on first use
+     * @param reader V1 document reader
+     * @param writer matching V1 document writer
+     * @param store synchronous atomic storage callback
+     * @return the restored client session
+     * @throws IOException if decoding the pending document fails
+     * @throws UncheckedIOException if saving client state fails
+     */
+    public static <T extends VObject> JournalSession<T> openClient(
+            JournalBinding binding, String checkpoint, String root, JournalClientState<T> saved,
+            Reader reader, Writer writer, ClientStore<T> store) throws IOException {
+        var client = fromCheckpoint(binding, checkpoint, root, saved.checkpoint(), reader, writer);
+        if (saved.pending() != null) {
+            var proposal = client.replay(client.model, client.sequence, saved.pending());
+            if (proposal.sequence != client.sequence + 1) {
+                throw new IllegalArgumentException("A pending proposal needs exactly one frame");
+            }
+            client.pending = proposal;
+        }
+        client.store = Objects.requireNonNull(store);
+        client.save(client.model, client.sequence, saved.pending(), false);
+        return client;
+    }
+
+    private void save(T state, long at, String proposal, boolean archive) {
+        if (store == null) return;
+        var next = new JournalClientState<>(detached(state, at), proposal);
+        var unresolved = archive ? new JournalClientState<>(checkpoint(), pending.document) : null;
+        try {
+            store.save(next, unresolved);
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Client persistence failed", failure);
+        }
     }
 
     private static void validate(JournalBinding binding, String history, String root, JournalCheckpoint<?> value) {
@@ -149,20 +202,36 @@ public final class JournalSession<T extends VObject> {
      * @throws IllegalStateException while an exchange or proposal is outstanding
      */
     public boolean recover(JournalCheckpoint<T> value) {
-        begin(false);
+        return install(value, false);
+    }
+
+    /**
+     * Explicitly accept a newer checkpoint and archive an unresolved proposal atomically.
+     * @param value authoritative checkpoint selected by the application
+     */
+    public void resolvePending(JournalCheckpoint<T> value) {
+        if (store == null) throw new IllegalStateException("Resolution requires a durable client");
+        install(value, true);
+    }
+
+    private boolean install(JournalCheckpoint<T> value, boolean resolve) {
+        begin(resolve);
         try {
             validate(binding, history, root, value);
             if (value.sequence() < sequence || value.state().getClass() != model.getClass()) {
                 throw new JournalConflictException("Incompatible or older checkpoint");
             }
             if (value.sequence() == sequence) {
+                if (resolve) throw new JournalConflictException("Resolution requires a newer checkpoint");
                 if (!JournalReplayer.sameState(model, value.state(), binding)) {
                     throw new JournalConflictException("Divergent state at the same sequence");
                 }
                 return false;
             }
             T next = JournalReplayer.copyCheckpoint(value.state(), binding);
+            save(next, value.sequence(), null, resolve);
             publish(next, value.sequence(), null, null);
+            pending = null;
             return true;
         } finally { busy = false; }
     }
@@ -178,6 +247,7 @@ public final class JournalSession<T extends VObject> {
         try {
             Proposal<T> proposal = record(model, sequence, edit);
             if (proposal.sequence == sequence) throw new IllegalArgumentException("Empty proposal");
+            save(model, sequence, proposal.document, false);
             pending = proposal;
             return proposal.document;
         } finally { busy = false; }
@@ -214,6 +284,7 @@ public final class JournalSession<T extends VObject> {
     public String receive(String request, Consumer<? super T> respond, Persistence<T> persist) throws IOException {
         begin(false);
         try {
+            if (store != null) throw new IllegalStateException("A durable client cannot receive proposals");
             if (request.equals(lastRequest)) return lastReply;
             Proposal<T> input = replay(model, sequence, request);
             if (input.sequence == sequence) throw new IllegalArgumentException("Empty proposal");
@@ -233,6 +304,7 @@ public final class JournalSession<T extends VObject> {
         begin(true);
         try {
             Proposal<T> next = replay(pending.state, pending.sequence, reply);
+            save(next.state, next.sequence, null, false);
             publish(next.state, next.sequence, null, null);
             pending = null;
         } finally { busy = false; }
@@ -240,13 +312,16 @@ public final class JournalSession<T extends VObject> {
 
     /** Discard a proposal after a definite refusal. */
     public void reject() {
-        if (busy || pending == null) throw new IllegalStateException("No rejectable proposal");
-        pending = null;
+        begin(true);
+        try {
+            save(model, sequence, null, false);
+            pending = null;
+        } finally { busy = false; }
     }
 
-    private void begin(boolean confirming) {
-        if (busy || pending != null && !confirming) throw new IllegalStateException("Journal exchange in progress");
-        if (confirming && pending == null) throw new IllegalStateException("No outstanding proposal");
+    private void begin(boolean requirePending) {
+        if (busy || pending != null && !requirePending) throw new IllegalStateException("Journal exchange in progress");
+        if (requirePending && pending == null) throw new IllegalStateException("No outstanding proposal");
         busy = true;
     }
 

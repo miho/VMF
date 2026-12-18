@@ -586,12 +586,30 @@ remain independent of remote journal exchange.
   collection ordering where significant and reference targets. An identical
   checkpoint returns false and keeps the previous retry. Recovery never merges
   uncommitted local changes.
+- **Durable client.** Persist one detached committed checkpoint and its exact
+  pending document, or null when idle. On open, validate the checkpoint and
+  replay any pending document privately. Require exactly one frame. Do not
+  invoke the original edit or send anything. Save the initial or restored
+  record before returning the client. A durable client cannot receive proposals.
+- **Commit order.** Save before exposing a prepared document or publishing a
+  confirmation, rejection or newer checkpoint. A synchronous store must commit
+  atomically or fail without changing storage. On failure keep the previous
+  session state, including the exact pending text. Serialize all transitions
+  and refuse reentry from the store.
+- **Unknown outcome.** Retry the original document unchanged. A later sequence
+  or a stale-request error alone cannot establish whether the edit took effect.
+  An explicit decision to accept a strictly newer compatible checkpoint must
+  archive the old committed base and exact pending text in the same transaction
+  that installs the new checkpoint. Never automatically resubmit an archived edit.
 
 Run `:vmf:verifySync` for [Java](../sync/JournalSessions.java) and
 [C#](../sync/JournalSessions.cs) and `:vmf:verifyPackedSync` for
 [TypeScript](../sync/packed-journal.ts) and [Python](../sync/packed_journal.py).
-The [gRPC example](../../examples/sync/transport/README.md) exercises all
-four targets with `:vmf:verifySyncGrpc`, including [server restarts](../sync/recovery.py).
+All four restore the same [pending document](../sync/client-proposal.json)
+and verify retry, rejection, failed writes and archival. The
+[gRPC example](../../examples/sync/transport/README.md) exercises all four
+targets with `:vmf:verifySyncGrpc`, including [server restarts](../sync/recovery.py)
+and [Python client process failures](../sync/client_recovery.py).
 
 ## Incremental queries (extended, preview)
 

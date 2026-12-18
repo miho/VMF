@@ -16,6 +16,7 @@ public sealed class JournalSession<T> where T : class
     private Proposal? pending;
     private (string Request, string Reply)? last;
     private bool busy;
+    private ClientStore<T>? store;
 
     private sealed record Proposal(string Document, T State, long Sequence);
 
@@ -37,6 +38,33 @@ public sealed class JournalSession<T> where T : class
     {
         Validate(binding, checkpoint, root, value);
         return new JournalSession<T>(registry, binding, checkpoint, value.State, value.Sequence);
+    }
+
+    /// <summary>Validate and save a new or restored client. Opening never sends a request.</summary>
+    public static JournalSession<T> OpenClient(SnapshotRegistry registry, JournalBinding binding,
+        string checkpoint, string root, JournalClientState<T> saved, ClientStore<T> store)
+    {
+        ArgumentNullException.ThrowIfNull(saved);
+        ArgumentNullException.ThrowIfNull(store);
+        var client = FromCheckpoint(registry, binding, checkpoint, root, saved.Checkpoint);
+        if (saved.Pending is string text)
+        {
+            var proposal = client.Replay(client.model, client.Sequence, text);
+            if (proposal.Sequence != client.Sequence + 1)
+                throw new ArgumentException("A pending proposal needs exactly one frame.", nameof(saved));
+            client.pending = proposal;
+        }
+        client.store = store;
+        client.Save(client.model, client.Sequence, saved.Pending);
+        return client;
+    }
+
+    private void Save(T state, long at, string? proposal, bool archive = false)
+    {
+        if (store is null) return;
+        var next = new JournalClientState<T>(Detached(state, at), proposal);
+        var unresolved = archive ? new JournalClientState<T>(Checkpoint(), pending!.Document) : null;
+        if (!store(next, unresolved)) throw new InvalidOperationException("Client persistence failed.");
     }
 
     private static void Validate(JournalBinding binding, string history, string root, JournalCheckpoint<T> value)
@@ -67,9 +95,18 @@ public sealed class JournalSession<T> where T : class
         new(binding.Model, binding.Version, root, history, at, JournalReplayer.CopyCheckpoint(state, binding, registry));
 
     /// <summary>Atomically catch up. An identical checkpoint preserves the retry window and returns false.</summary>
-    public bool Recover(JournalCheckpoint<T> value)
+    public bool Recover(JournalCheckpoint<T> value) => Install(value, resolve: false);
+
+    /// <summary>Explicitly accept a newer checkpoint and archive an unresolved proposal atomically.</summary>
+    public void ResolvePending(JournalCheckpoint<T> value)
     {
-        Begin();
+        if (store is null) throw new InvalidOperationException("Resolution requires a durable client.");
+        Install(value, resolve: true);
+    }
+
+    private bool Install(JournalCheckpoint<T> value, bool resolve)
+    {
+        Begin(resolve);
         try
         {
             Validate(binding, history, root, value);
@@ -77,12 +114,15 @@ public sealed class JournalSession<T> where T : class
                 throw new JournalConflictException("Incompatible or older checkpoint.");
             if (value.Sequence == Sequence)
             {
+                if (resolve) throw new JournalConflictException("Resolution requires a newer checkpoint.");
                 if (!JournalReplayer.SameState(model, value.State, binding, registry))
                     throw new JournalConflictException("Divergent state at the same sequence.");
                 return false;
             }
             var next = JournalReplayer.CopyCheckpoint(value.State, binding, registry);
+            Save(next, value.Sequence, null, archive: resolve);
             Publish(next, value.Sequence);
+            pending = null;
             return true;
         }
         finally { busy = false; }
@@ -96,6 +136,7 @@ public sealed class JournalSession<T> where T : class
         {
             var proposal = Record(model, Sequence, edit);
             if (proposal.Sequence == Sequence) throw new ArgumentException("Empty proposal.", nameof(edit));
+            Save(model, Sequence, proposal.Document);
             pending = proposal;
             return proposal.Document;
         }
@@ -112,6 +153,7 @@ public sealed class JournalSession<T> where T : class
         Begin();
         try
         {
+            if (store is not null) throw new InvalidOperationException("A durable client cannot receive proposals.");
             if (last is { } cached && request == cached.Request) return cached.Reply;
             var input = Replay(model, Sequence, request);
             if (input.Sequence == Sequence) throw new ArgumentException("Empty proposal.", nameof(request));
@@ -129,10 +171,11 @@ public sealed class JournalSession<T> where T : class
     /// <summary>A failed confirmation leaves the original proposal available for retry.</summary>
     public void Confirm(string reply)
     {
-        Begin(confirming: true);
+        Begin(requirePending: true);
         try
         {
             var next = Replay(pending!.State, pending.Sequence, reply);
+            Save(next.State, next.Sequence, null);
             Publish(next.State, next.Sequence);
             pending = null;
         }
@@ -142,14 +185,19 @@ public sealed class JournalSession<T> where T : class
     /// <summary>Discard a proposal after a definite refusal.</summary>
     public void Reject()
     {
-        if (busy || pending is null) throw new InvalidOperationException("No rejectable proposal.");
-        pending = null;
+        Begin(requirePending: true);
+        try
+        {
+            Save(model, Sequence, null);
+            pending = null;
+        }
+        finally { busy = false; }
     }
 
-    private void Begin(bool confirming = false)
+    private void Begin(bool requirePending = false)
     {
-        if (busy || pending is not null && !confirming) throw new InvalidOperationException("Journal exchange in progress.");
-        if (confirming && pending is null) throw new InvalidOperationException("No outstanding proposal.");
+        if (busy || pending is not null && !requirePending) throw new InvalidOperationException("Journal exchange in progress.");
+        if (requirePending && pending is null) throw new InvalidOperationException("No outstanding proposal.");
         busy = true;
     }
 

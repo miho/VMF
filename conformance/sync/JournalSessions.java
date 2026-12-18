@@ -1,12 +1,14 @@
 import eu.mihosoft.vmf.jackson.VMFJournalCodec;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
 import eu.mihosoft.vmf.sync.JournalCheckpoint;
+import eu.mihosoft.vmf.sync.JournalClientState;
 import eu.mihosoft.vmf.sync.JournalConflictException;
 import eu.mihosoft.vmf.sync.JournalSession;
 import probe.workflow.Activity;
 import probe.workflow.Workflow;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 
 /** Exercise the Java library without an RPC channel or storage dependency. */
 final class JournalSessions {
@@ -103,6 +105,62 @@ final class JournalSessions {
         check(receiver.recover(offline.checkpoint()) && receiver.sequence() == 43);
         expect(JournalConflictException.class, () -> receiver.receive(request));
         System.out.println("Java verified journal checkpoint recovery, isolation, retry and persistence failures.");
+    }
+
+    static void verifyClient(String request) throws Exception {
+        class Store implements JournalSession.ClientStore<Workflow> {
+            JournalClientState<Workflow> active, archive;
+            boolean fail;
+            public void save(JournalClientState<Workflow> next, JournalClientState<Workflow> unresolved) throws IOException {
+                if (fail) throw new IOException("disk full");
+                active = next;
+                if (unresolved != null) archive = unresolved;
+            }
+            JournalSession<Workflow> restore(JournalClientState<Workflow> saved) throws IOException {
+                return JournalSession.openClient(BINDING, "plan", "workflow", saved,
+                        VMFJournalCodec::read, VMFJournalCodec::write, this);
+            }
+        }
+        var store = new Store();
+        var base = Workflow.newBuilder().withId("workflow").build();
+        base.getSteps().add(Activity.newBuilder().withCode("A").withTitle("Pack").build());
+        var saved = new JournalClientState<>(at(base, 40), request);
+        var authority = open(saved.checkpoint());
+        String reply = authority.receive(request);
+        var latest = authority.checkpoint();
+        expect(IllegalArgumentException.class, () -> store.restore(new JournalClientState<>(latest, reply)));
+        expect(JournalConflictException.class, () -> store.restore(new JournalClientState<>(latest, request)));
+        check(store.active == null);
+
+        var client = store.restore(saved);
+        check(client.pending().orElseThrow().equals(request) && client.snapshot().getSteps().get(0).getTitle().equals("Pack"));
+        expect(IllegalStateException.class, () -> client.recover(latest));
+        expect(JournalConflictException.class, () -> client.resolvePending(saved.checkpoint()));
+        store.fail = true;
+        expect(UncheckedIOException.class, () -> client.confirm(reply));
+        expect(UncheckedIOException.class, client::reject);
+        expect(UncheckedIOException.class, () -> client.resolvePending(latest));
+        check(client.sequence() == 40 && client.pending().orElseThrow().equals(request));
+        check(store.active.pending().equals(request) && store.archive == null);
+        store.fail = false;
+        var resumed = store.restore(store.active);
+        resumed.confirm(authority.receive(resumed.pending().orElseThrow()));
+        check(store.active.checkpoint().sequence() == 41 && store.active.pending() == null);
+        check(resumed.snapshot().getSteps().get(0).getTitle().equals("Wrap \u03bb"));
+        expect(IllegalStateException.class, () -> resumed.receive(request));
+        store.fail = true;
+        expect(UncheckedIOException.class, () -> resumed.prepare(w -> w.getSteps().get(0).setTitle("Seal")));
+        check(resumed.pending().isEmpty() && store.active.pending() == null);
+        store.fail = false;
+        String next = resumed.prepare(w -> w.getSteps().get(0).setTitle("Seal"));
+        check(next.equals(store.active.pending()));
+        store.restore(store.active).reject();
+        check(store.active.pending() == null && store.archive == null);
+        store.restore(saved).resolvePending(latest);
+        check(store.archive.pending().equals(request) && store.archive.checkpoint().sequence() == 40);
+        check(store.archive.checkpoint().state().getSteps().get(0).getTitle().equals("Pack"));
+        check(store.active.pending() == null && store.active.checkpoint().sequence() == 41);
+        System.out.println("Java verified durable journal client recovery and unresolved request archival.");
     }
 
     private static JournalSession<Workflow> open(JournalCheckpoint<Workflow> value) {

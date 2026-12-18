@@ -1,5 +1,5 @@
 import { Journal, JournalConflict } from "@mihosoft/vmf-runtime";
-import { JournalSession, type JournalCheckpoint } from "@mihosoft/vmf-sync";
+import { JournalSession, type JournalCheckpoint, type JournalClientState } from "@mihosoft/vmf-sync";
 import { Workflow, Activity, ModelSnapshot } from "./workflow/probe/workflow/model.g.js";
 
 const base = Object.assign(new Workflow(), { id: "workflow" });
@@ -14,6 +14,66 @@ for (const [invalid, sequence] of [[base, -1], [base, NaN], [base, 1.5], [base, 
 }
 const receiver = new JournalSession(journal, base, 40);
 const initial = receiver.checkpoint();
+
+export function verifyClient(request: string): void {
+    function check(ok: boolean): void {
+        if (!ok) throw new Error("Unexpected durable client state");
+    }
+    function expect(type: new (message?: string) => Error, action: () => void): void {
+        try { action(); } catch (error) {
+            if (error instanceof type) return;
+            throw error;
+        }
+        throw new Error("Expected " + type.name);
+    }
+    type State = JournalClientState<Workflow>;
+    const disk: { active?: State; archive?: State } = {};
+    let fail = false;
+    const plan = new Journal<Workflow>(ModelSnapshot.registry, "Workflow", 1, "plan");
+    const restore = (value: State) => JournalSession.openClient(plan, "workflow", value, (next, unresolved) => {
+        if (fail) return false;
+        disk.active = next;
+        if (unresolved) disk.archive = unresolved;
+        return true;
+    });
+    const original = Object.assign(new Workflow(), { id: "workflow" });
+    original.steps.add(Object.assign(new Activity(), { code: "A", title: "Pack" }));
+    const authority = new JournalSession(plan, original, 40);
+    const saved = { checkpoint: authority.checkpoint(), pending: request };
+    const reply = authority.receive(request);
+    const latest = authority.checkpoint();
+    expect(TypeError, () => restore({ checkpoint: latest, pending: reply }));
+    expect(JournalConflict, () => restore({ checkpoint: latest, pending: request }));
+    check(!disk.active);
+
+    const client = restore(saved);
+    check(client.pending === request && client.snapshot().steps.at(0).title === "Pack");
+    expect(Error, () => client.recover(latest));
+    expect(JournalConflict, () => client.resolvePending(saved.checkpoint));
+    fail = true;
+    expect(Error, () => client.confirm(reply));
+    expect(Error, () => client.reject());
+    expect(Error, () => client.resolvePending(latest));
+    check(client.sequence === 40 && client.pending === request && disk.active!.pending === request && !disk.archive);
+    fail = false;
+    const resumed = restore(disk.active!);
+    resumed.confirm(authority.receive(resumed.pending!));
+    check(disk.active!.checkpoint.sequence === 41 && disk.active!.pending === null);
+    check(resumed.snapshot().steps.at(0).title === "Wrap λ");
+    expect(Error, () => resumed.receive(request));
+    fail = true;
+    expect(Error, () => resumed.prepare(w => { w.steps.at(0).title = "Seal"; }));
+    check(resumed.pending === undefined && disk.active!.pending === null);
+    fail = false;
+    const next = resumed.prepare(w => { w.steps.at(0).title = "Seal"; });
+    check(disk.active!.pending === next);
+    restore(disk.active!).reject();
+    check(disk.active!.pending === null && !disk.archive);
+    restore(saved).resolvePending(latest);
+    check(disk.archive!.pending === request && disk.archive!.checkpoint.sequence === 40);
+    check(disk.archive!.checkpoint.state.steps.at(0).title === "Pack");
+    check(disk.active!.pending === null && disk.active!.checkpoint.sequence === 41);
+}
 
 function recovery(latest: JournalCheckpoint<Workflow>) {
     const peer = JournalSession.fromCheckpoint(journal, "workflow", initial);

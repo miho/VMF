@@ -23,6 +23,7 @@ public static class SyncScenarios
         }
         SyncCost.Verify();
         JournalSessions.Verify();
+        JournalSessions.VerifyClient(File.ReadAllText(Path.Combine(Path.GetDirectoryName(args[0])!, "client-proposal.json")));
         Console.WriteLine($"C# verified {scenarios.RootElement.GetArrayLength()} shared synchronization scenarios.");
     }
 

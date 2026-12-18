@@ -120,7 +120,8 @@ For V1 journal exchange, `JournalSession.fromCheckpoint` starts a private
 replica. Use `checkpoint()` to export committed state and `recover(value)` to
 catch up after missing frames. The [gRPC client](../../examples/sync/transport/java/WorkflowClient.java)
 passes `VMFJournalCodec::read` and `VMFJournalCodec::write` from `vmf-jackson`.
-See [checkpoint recovery](../../examples/sync/transport/README.md) for retry and storage behavior.
+Use `JournalSession.openClient` with a `JournalClientState` and a synchronous
+`ClientStore` to [restore an outstanding request](../../examples/sync/transport/README.md#restart-a-client).
 
 ## Reflection (F)
 

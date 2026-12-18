@@ -100,6 +100,59 @@ internal static class JournalSessions
         Console.WriteLine("C# verified journal checkpoint recovery, isolation, retry and persistence failures.");
     }
 
+    internal static void VerifyClient(string request)
+    {
+        JournalClientState<Workflow>? active = null, archive = null;
+        bool fail = false;
+        bool Save(JournalClientState<Workflow> next, JournalClientState<Workflow>? unresolved)
+        {
+            if (fail) return false;
+            active = next;
+            if (unresolved is not null) archive = unresolved;
+            return true;
+        }
+        JournalSession<Workflow> Restore(JournalClientState<Workflow> value) =>
+            JournalSession<Workflow>.OpenClient(ModelSnapshot.Registry, Binding, "plan", "workflow", value, Save);
+
+        var original = new Workflow { Id = "workflow" };
+        original.Steps.Add(new Activity { Code = "A", Title = "Pack" });
+        var authority = new JournalSession<Workflow>(ModelSnapshot.Registry, Binding, "plan", original, 40);
+        var saved = new JournalClientState<Workflow>(authority.Checkpoint(), request);
+        var reply = authority.Receive(request);
+        var latest = authority.Checkpoint();
+        Expect<ArgumentException>(() => Restore(new(latest, reply)));
+        Expect<JournalConflictException>(() => Restore(new(latest, request)));
+        Check(active is null);
+
+        var client = Restore(saved);
+        Check(client.Pending == request && client.Snapshot().Steps[0]!.Title == "Pack");
+        Expect<InvalidOperationException>(() => client.Recover(latest));
+        Expect<JournalConflictException>(() => client.ResolvePending(saved.Checkpoint));
+        fail = true;
+        Expect<InvalidOperationException>(() => client.Confirm(reply));
+        Expect<InvalidOperationException>(client.Reject);
+        Expect<InvalidOperationException>(() => client.ResolvePending(latest));
+        Check(client.Sequence == 40 && client.Pending == request && active!.Pending == request && archive is null);
+        fail = false;
+        var resumed = Restore(active!);
+        resumed.Confirm(authority.Receive(resumed.Pending!));
+        Check(active!.Checkpoint.Sequence == 41 && active.Pending is null && resumed.Snapshot().Steps[0]!.Title == "Wrap \u03bb");
+        Expect<InvalidOperationException>(() => resumed.Receive(request));
+        fail = true;
+        Expect<InvalidOperationException>(() => resumed.Prepare(w => w.Steps[0]!.Title = "Seal"));
+        Check(resumed.Pending is null && active.Pending is null);
+        fail = false;
+        var next = resumed.Prepare(w => w.Steps[0]!.Title = "Seal");
+        Check(active.Pending == next);
+        Restore(active).Reject();
+        Check(active.Pending is null && archive is null);
+        Restore(saved).ResolvePending(latest);
+        Check(archive!.Pending == request && archive.Checkpoint.Sequence == 40);
+        Check(archive.Checkpoint.State.Steps[0]!.Title == "Pack");
+        Check(active.Pending is null && active.Checkpoint.Sequence == 41);
+        Console.WriteLine("C# verified durable journal client recovery and unresolved request archival.");
+    }
+
     private static JournalSession<Workflow> Open(JournalCheckpoint<Workflow> value) =>
         JournalSession<Workflow>.FromCheckpoint(ModelSnapshot.Registry, Binding, "plan", "workflow", value);
 

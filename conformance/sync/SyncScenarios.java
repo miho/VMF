@@ -27,6 +27,8 @@ public final class SyncScenarios {
         System.out.println("Java passed " + scenarios.size() + " shared sync scenarios.");
         SyncCost.verify();
         JournalSessions.verify();
+        JournalSessions.verifyClient(java.nio.file.Files.readString(
+                java.nio.file.Path.of(args[0]).resolveSibling("client-proposal.json")));
     }
 
     private SyncScenarios(JsonNode scenario) {

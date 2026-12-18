@@ -14,6 +14,7 @@ BRIDGE = SYNC / "build/bridge/app"
 sys.path.insert(0, str(SYNC / "transport"))
 from server import DiagramEditor, serve
 from recovery import verify_recovery
+from client_recovery import verify_client_recovery
 from stock_cases import stock_cases, verify_stock
 
 WORKERS = {
@@ -154,6 +155,7 @@ if __name__ == "__main__":
     java = [sys.argv[1], "-cp", sys.argv[2], "WorkflowClient"]
     dotnet = ["dotnet", SYNC / "transport/csharp/bin/Release/net10.0/WorkflowClient.dll"]
     verify_recovery(java, dotnet)
+    verify_client_recovery()
     editors(["node", BRIDGE / "js/client.js"], 3)
     editors(java, 3, start=40)
 
