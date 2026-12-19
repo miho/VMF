@@ -184,5 +184,6 @@ the matching runtime from `core/build/target-runtimes`. Generate the models
 with the same snapshot. Install [`@mihosoft/vmf-sync`](../../typescript-sync/README.md)
 or [`mihosoft-vmf-sync`](../../python-sync/README.md) from `core/build/sync-packages`
 with its matching runtime from `core/build/target-runtimes`. The `verifyPackedSync`
-task installs both pairs into a temporary consumer directory and runs the editors.
+task [stages Sync separately](../../docs/RELEASING.md#sync-packages), installs
+the .NET, TypeScript and Python packages in a temporary directory and runs the editors.
 Each optional library depends only on its target's VMF runtime.

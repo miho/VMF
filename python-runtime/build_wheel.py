@@ -162,7 +162,7 @@ def build_wheel(root: Path, output_dir: Path, version: str, check_declared: bool
     return wheel_path
 
 
-def verify_wheel(wheel_path: Path, expected_version: str | None = None, *, grpc: bool = False) -> None:
+def verify_wheel(wheel_path: Path, expected_version: str | None = None, *, library: str = "runtime") -> None:
     """Validates PEP 427 structure, RECORD SHA-256 digests, required PyPI metadata, and py.typed."""
     if not wheel_path.is_file():
         raise RuntimeError(f"Wheel not found: {wheel_path}")
@@ -171,7 +171,7 @@ def verify_wheel(wheel_path: Path, expected_version: str | None = None, *, grpc:
         if bad is not None:
             raise RuntimeError(f"Corrupt entry in wheel {wheel_path}: {bad}")
         names = set(zf.namelist())
-        package = "vmf_grpc" if grpc else "vmf_runtime"
+        package = f"vmf_{library}"
         if f"{package}/__init__.py" not in names or f"{package}/py.typed" not in names:
             raise RuntimeError(f"Wheel {wheel_path} is missing {package} package files or py.typed")
         record_files = [n for n in names if n.endswith(".dist-info/RECORD")]
@@ -185,16 +185,18 @@ def verify_wheel(wheel_path: Path, expected_version: str | None = None, *, grpc:
 
         from email.parser import BytesParser
         meta = BytesParser().parsebytes(zf.read(f"{dist_info}/METADATA"))
-        distribution = "mihosoft-vmf-grpc" if grpc else DIST_NAME
+        distribution = f"mihosoft-vmf-{library}"
         if (meta["Name"] != distribution or meta["Requires-Python"] != ">=3.10"
-                or not meta["Metadata-Version"] or (not grpc and meta["Metadata-Version"] != "2.1")):
+                or not meta["Metadata-Version"] or (library == "runtime" and meta["Metadata-Version"] != "2.1")):
             raise RuntimeError(f"Incorrect metadata for {distribution} in {wheel_path}")
         if expected_version is not None:
             expected_pep440 = semver_to_pep440(expected_version)
-            if grpc:
+            if library != "runtime":
                 requires = [r.replace(" ", "") for r in meta.get_all("Requires-Dist", [])]
-                if f"{DIST_NAME}=={expected_pep440}" not in requires or not any(r.startswith("grpcio") for r in requires):
-                    raise RuntimeError(f"Incorrect adapter dependencies in {wheel_path}")
+                peer = f"{DIST_NAME}=={expected_pep440}"
+                if (peer not in requires or (library == "grpc" and not any(r.startswith("grpcio") for r in requires))
+                        or (library == "sync" and requires != [peer])):
+                    raise RuntimeError(f"Incorrect {library} dependencies in {wheel_path}")
             if meta["Version"] != expected_pep440:
                 raise RuntimeError(
                     f"Wheel {wheel_path} METADATA version does not match {expected_pep440}"

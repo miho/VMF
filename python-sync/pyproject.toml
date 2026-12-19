@@ -11,6 +11,9 @@ license = { text = "Apache-2.0" }
 requires-python = ">=3.10"
 dependencies = ["mihosoft-vmf-runtime==0.5.1.dev0"]
 
+[project.urls]
+Repository = "https://github.com/miho/VMF.git"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

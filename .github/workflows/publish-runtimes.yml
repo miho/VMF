@@ -3,8 +3,16 @@ name: Publish Target Runtimes
 on:
   workflow_dispatch:
     inputs:
+      package_set:
+        description: 'Choose the runtimes with gRPC, or just Sync with an already available matching runtime'
+        required: true
+        default: 'runtimes'
+        type: choice
+        options:
+          - runtimes
+          - sync
       target:
-        description: 'Registry to publish the runtime and matching gRPC adapter to'
+        description: 'Registry for the selected package set'
         required: true
         default: 'all'
         type: choice
@@ -31,12 +39,18 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  publish:
-    name: Pack and publish (${{ inputs.target }}, dry_run=${{ inputs.dry_run }})
+  pack:
+    name: Verify ${{ inputs.package_set }} (${{ inputs.target }}, dry_run=${{ inputs.dry_run }})
     runs-on: ubuntu-latest
+    env:
+      STAGE: core/build/staged-${{ inputs.package_set }}
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      npm_tag: ${{ steps.meta.outputs.npm_tag }}
+      libraries: ${{ steps.meta.outputs.libraries }}
+      artifact: ${{ steps.meta.outputs.artifact }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -76,13 +90,18 @@ jobs:
         id: meta
         env:
           DRY_RUN: ${{ inputs.dry_run }}
-          TARGET: ${{ inputs.target }}
+          PACKAGE_SET: ${{ inputs.package_set }}
           PRERELEASE: ${{ inputs.prerelease_version }}
           NPM_TAG: ${{ inputs.npm_tag }}
         run: |
+          case "$PACKAGE_SET" in
+            runtimes) libraries="runtime grpc" ;;
+            sync) libraries="sync" ;;
+            *) echo "::error::Unknown package set"; exit 1 ;;
+          esac
           base_version=$(grep -E '^publication.version' config/common.properties | sed -E 's/^[^=]*=\s*//' | tr -d '\r ')
           if [ -n "$PRERELEASE" ]; then
-            if ! echo "$PRERELEASE" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+$'; then
+            if [[ ! "$PRERELEASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+$ ]]; then
               echo "::error::prerelease_version must be a valid SemVer 2.0 prerelease (e.g. 0.5.0-preview.1), got '$PRERELEASE'."
               exit 1
             fi
@@ -100,6 +119,10 @@ jobs:
           fi
 
           tag="$NPM_TAG"
+          if [[ "$tag" == *$'\n'* || "$tag" == *$'\r'* ]]; then
+            echo "::error::Invalid npm dist-tag"
+            exit 1
+          fi
           case "$version" in
             *-SNAPSHOT)
               if [ "$DRY_RUN" != "true" ]; then
@@ -116,84 +139,138 @@ jobs:
           pep440_version=$(python python-runtime/build_wheel.py --pep440 "$version")
 
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "pep440_version=$pep440_version" >> "$GITHUB_OUTPUT"
+          echo "libraries=$libraries" >> "$GITHUB_OUTPUT"
+          echo "artifact=vmf-target-$PACKAGE_SET-$version" >> "$GITHUB_OUTPUT"
           echo "gradle_arg=$gradle_arg" >> "$GITHUB_OUTPUT"
           echo "npm_tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Resolved runtime version: $version (pep440=$pep440_version, npm_tag=${tag:-latest}, dry_run=$DRY_RUN)"
 
+      - name: Require the matching runtime before a separate Sync upload
+        if: (!inputs.dry_run) && inputs.package_set == 'sync'
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          TARGET: ${{ inputs.target }}
+        run: python scripts/check_package_registries.py --version "$VERSION" --require-runtime "$TARGET"
+
       - name: Verify staged Maven, NuGet, npm and Python packages with fresh gRPC clients
+        if: inputs.package_set == 'runtimes'
         env:
           GRADLE_ARG: ${{ steps.meta.outputs.gradle_arg }}
-        run: ./gradlew --no-daemon --console=plain :vmf:verifyPackedGrpc $GRADLE_ARG
+        run: sh ./gradlew --no-daemon --console=plain :vmf:verifyPackedGrpc $GRADLE_ARG
 
-      - name: Inspect packed artifacts
-        run: ls -lh core/build/staged-runtimes/*/
+      - name: Test the staged Sync packages with matching local runtimes
+        if: inputs.package_set == 'sync'
+        env:
+          GRADLE_ARG: ${{ steps.meta.outputs.gradle_arg }}
+        run: sh ./gradlew --no-daemon --console=plain :vmf:verifyPackedSync :vmf:verifySync $GRADLE_ARG
 
-      - name: Check .NET NativeAOT and replay journals using the packed NuGet artifact
+      - name: Check .NET NativeAOT and replay journals for NuGet
         if: inputs.target == 'nuget' || inputs.target == 'all'
         env:
           GRADLE_ARG: ${{ steps.meta.outputs.gradle_arg }}
-        run: ./gradlew --no-daemon --console=plain :vmf:verifyPackedCSharpRuntime :vmf:verifyCSharpAot :vmf:verifyGrpcAot $GRADLE_ARG
+          GRPC_CHECK: ${{ inputs.package_set == 'runtimes' && ':vmf:verifyGrpcAot' || '' }}
+        run: sh ./gradlew --no-daemon --console=plain :vmf:verifyPackedCSharpRuntime :vmf:verifyCSharpAot $GRPC_CHECK $GRADLE_ARG
 
-      - name: Upload packed artifacts for inspection
-        if: inputs.dry_run
-        uses: actions/upload-artifact@v4
-        with:
-          name: vmf-target-runtimes-${{ steps.meta.outputs.version }}
-          path: core/build/staged-runtimes/
-          retention-days: 7
-
-      - name: Dry-run both npm packages
+      - name: Dry-run the selected npm packages
         if: inputs.dry_run && (inputs.target == 'npm' || inputs.target == 'all')
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           NPM_TAG: ${{ steps.meta.outputs.npm_tag }}
+          LIBRARIES: ${{ steps.meta.outputs.libraries }}
         run: |
-          for library in runtime grpc; do
-            tgz="core/build/staged-runtimes/npm/mihosoft-vmf-$library-${VERSION}.tgz"
+          for library in $LIBRARIES; do
+            tgz="$STAGE/npm/mihosoft-vmf-$library-${VERSION}.tgz"
             npm publish "$tgz" --access public --tag "${NPM_TAG:-latest}" --dry-run
           done
 
-      - name: Check the runtime and adapter wheels for PyPI
+      - name: Check the selected wheels for PyPI
         if: inputs.target == 'pypi' || inputs.target == 'all'
         run: |
           python -m pip install --quiet twine
-          python -m twine check --strict core/build/staged-runtimes/pypi/*.whl
+          python -m twine check --strict "$STAGE"/pypi/*.whl
+
+      - name: Save only the verified package set
+        # Keep the archive compatible with act's local artifact server (nektos/act#6021 and #6022).
+        uses: actions/upload-artifact@v5
+        with:
+          name: ${{ steps.meta.outputs.artifact }}
+          path: ${{ env.STAGE }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Only the upload jobs can request OIDC tokens. They never build or execute the packages.
+  publish:
+    needs: pack
+    if: (!inputs.dry_run) && inputs.package_set == 'runtimes'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps: &upload
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.pack.outputs.artifact }}
+          path: packages
+
+      - uses: actions/setup-dotnet@v6
+        if: inputs.target == 'nuget' || inputs.target == 'all'
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-node@v7
+        if: inputs.target == 'npm' || inputs.target == 'all'
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
 
       - name: NuGet Trusted Publishing login (OIDC)
-        if: (!inputs.dry_run) && (inputs.target == 'nuget' || inputs.target == 'all')
+        if: inputs.target == 'nuget' || inputs.target == 'all'
         uses: NuGet/login@v1
         id: nuget-login
         with:
           # Individual NuGet.org username that created the trusted policy for org `mihosoft`.
           user: miho
 
-      - name: Push the VMF runtime and gRPC adapter to NuGet.org
-        if: (!inputs.dry_run) && (inputs.target == 'nuget' || inputs.target == 'all')
+      - name: Push the selected packages to NuGet.org
+        if: inputs.target == 'nuget' || inputs.target == 'all'
         env:
-          VERSION: ${{ steps.meta.outputs.version }}
+          VERSION: ${{ needs.pack.outputs.version }}
+          LIBRARIES: ${{ needs.pack.outputs.libraries }}
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
           # dotnet pushes each accompanying symbol package as well.
-          for library in Runtime Grpc; do
-            nupkg="core/build/staged-runtimes/nuget/Mihosoft.Vmf.$library.${VERSION}.nupkg"
+          for library in $LIBRARIES; do
+            nupkg="packages/nuget/Mihosoft.Vmf.${library^}.${VERSION}.nupkg"
             dotnet nuget push "$nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
           done
 
-      - name: Publish the VMF runtime and gRPC adapter to npm (OIDC Trusted Publishing)
-        if: (!inputs.dry_run) && (inputs.target == 'npm' || inputs.target == 'all')
+      - name: Publish the selected packages to npm (OIDC Trusted Publishing)
+        if: inputs.target == 'npm' || inputs.target == 'all'
         env:
-          VERSION: ${{ steps.meta.outputs.version }}
-          NPM_TAG: ${{ steps.meta.outputs.npm_tag }}
+          VERSION: ${{ needs.pack.outputs.version }}
+          LIBRARIES: ${{ needs.pack.outputs.libraries }}
+          NPM_TAG: ${{ needs.pack.outputs.npm_tag }}
         run: |
-          for library in runtime grpc; do
-            tgz="core/build/staged-runtimes/npm/mihosoft-vmf-$library-${VERSION}.tgz"
-            npm publish "$tgz" --access public --provenance --tag "${NPM_TAG:-latest}"
+          for library in $LIBRARIES; do
+            tgz="packages/npm/mihosoft-vmf-$library-${VERSION}.tgz"
+            npm publish "$tgz" --ignore-scripts --access public --provenance --tag "${NPM_TAG:-latest}"
           done
 
-      - name: Publish the VMF runtime and gRPC adapter to PyPI (OIDC Trusted Publishing)
-        if: (!inputs.dry_run) && (inputs.target == 'pypi' || inputs.target == 'all')
+      - name: Publish the selected wheels to PyPI (OIDC Trusted Publishing)
+        if: inputs.target == 'pypi' || inputs.target == 'all'
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          packages-dir: core/build/staged-runtimes/pypi/
+          packages-dir: packages/pypi/
           skip-existing: true
+
+  # A second pending PyPI project needs its own publisher configuration.
+  publish-sync:
+    needs: pack
+    if: (!inputs.dry_run) && inputs.package_set == 'sync'
+    environment: vmf-sync
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps: *upload

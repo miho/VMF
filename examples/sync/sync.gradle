@@ -149,15 +149,13 @@ def tsChecks = tasks.register('runTypeScriptSyncScenarios', Exec) {
 
 tasks.register('verifyPackedSync', Exec) {
     group = 'verification'
-    description = 'Install local npm and Python sync packages with their matching runtime and run the editors.'
-    def packs = ['TypeScriptRuntime', 'TypeScriptSync', 'PythonRuntime', 'PythonSync'].collect {
-        tasks.named("pack${it}")
-    }
-    dependsOn packs, generateTypeScript, generatePython, 'installPortableTypeScript'
-    doFirst {
-        def artifacts = packs.collect { it.get().outputs.files.singleFile.absolutePath }
-        commandLine resolvePythonExecutable(), tests.file('packed.py').asFile.absolutePath, *artifacts
-    }
+    description = 'Run fresh .NET, npm and Python consumers of the staged Sync packages with matching runtimes.'
+    dependsOn 'stageSyncPackages', generateCSharp, generateTypeScript, generatePython, 'installPortableTypeScript'
+    environment 'PYTHONDONTWRITEBYTECODE', '1'
+    commandLine resolvePythonExecutable(), tests.file('packed.py').asFile,
+            layout.buildDirectory.dir('staged-sync').get().asFile,
+            layout.buildDirectory.dir('target-runtimes').get().asFile,
+            providers.gradleProperty('vmfRuntimeVersion').getOrElse(project.version.toString())
 }
 
 def verify = tasks.register('verifySync') {

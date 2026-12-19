@@ -3,11 +3,17 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <PackageId>Mihosoft.Vmf.Sync</PackageId>
     <Authors>Michael Hoffer</Authors>
     <Description>Model transformations, synchronization and V1 journal sessions for VMF.</Description>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/miho/VMF</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/miho/VMF</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>vmf;modeling;sync;journal</PackageTags>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>

@@ -3,6 +3,11 @@
   "version": "0.5.1-SNAPSHOT",
   "description": "Local synchronization between independently generated VMF models.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/miho/VMF.git",
+    "directory": "typescript-sync"
+  },
   "type": "module",
   "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
   "files": ["dist", "README.md", "LICENSE"],

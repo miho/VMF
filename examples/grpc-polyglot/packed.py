@@ -5,16 +5,16 @@ import os
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
-import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = Path("examples/grpc-polyglot")
 DOCUMENTS = Path("eu/mihosoft/vmf/portable/documents")
 BUILD = ROOT / "core/build"
 sys.path.insert(0, str(ROOT / "python-runtime"))
+sys.path.insert(0, str(ROOT / "scripts"))
 from build_wheel import semver_to_pep440, verify_wheel
+from verify_target_packages import build_dotnet_consumer, verify_npm
 
 
 def run(*command, **kwargs):
@@ -41,30 +41,7 @@ def dotnet(root, packages, version):
     source = ROOT / EXAMPLE / "csharp"
     for path in [source / "Workshop.csproj", *source.glob("*.cs")]:
         shutil.copyfile(path, app / path.name)
-    shutil.copytree(packages / "nuget", root / "feed")
-    config = root / "NuGet.Config"
-    config.write_text("""<configuration>
-  <packageSources><clear/><add key="packed" value="feed"/>
-    <add key="public" value="https://api.nuget.org/v3/index.json"/></packageSources>
-  <fallbackPackageFolders><clear/></fallbackPackageFolders>
-  <packageSourceMapping>
-    <packageSource key="packed"><package pattern="Mihosoft.Vmf.*"/></packageSource>
-    <packageSource key="public"><package pattern="*"/></packageSource>
-  </packageSourceMapping>
-</configuration>""", encoding="utf-8")
-    cache = root / "packages"
-    env = dict(os.environ, NUGET_PACKAGES=str(cache), NUGET_FALLBACK_PACKAGES="", DOTNET_NOLOGO="1")
-    prop = f"-p:VmfPackageVersion={version}"
-    run("dotnet", "restore", "--configfile", config, prop, cwd=app, env=env)
-    for library in ("Runtime", "Grpc"):
-        name = f"Mihosoft.Vmf.{library}"
-        restored, = (cache / name.lower()).glob("*/*.nupkg")
-        if restored.read_bytes() != (packages / "nuget" / f"{name}.{version}.nupkg").read_bytes():
-            raise RuntimeError(f"Unexpected NuGet artifact for {name}")
-        with zipfile.ZipFile(packages / "nuget" / f"{name}.{version}.snupkg") as symbols:
-            if symbols.testzip() or not any(p.endswith(f"/{name}.pdb") for p in symbols.namelist()):
-                raise RuntimeError(f"Missing or corrupt symbols for {name}")
-    run("dotnet", "build", "--no-restore", "-c", "Release", "--warnaserror", prop, cwd=app, env=env)
+    build_dotnet_consumer(root, app, version, packages / "nuget", packages / "nuget", "Grpc")
 
 
 def node(root, packages, version, offline):
@@ -72,12 +49,7 @@ def node(root, packages, version, offline):
     tarballs = []
     for library in ("runtime", "grpc"):
         tarball = packages / "npm" / f"mihosoft-vmf-{library}-{version}.tgz"
-        with tarfile.open(tarball) as archive:
-            meta = json.load(archive.extractfile("package/package.json"))
-            if meta["name"] != f"@mihosoft/vmf-{library}" or meta["version"] != version:
-                raise RuntimeError(f"Wrong npm identity in {tarball}")
-            if library == "grpc" and meta["peerDependencies"]["@mihosoft/vmf-runtime"] != version:
-                raise RuntimeError(f"Wrong VMF peer in {tarball}")
+        verify_npm(tarball, library, version)
         tarballs.append(tarball)
     adapter = ROOT / "typescript-grpc"
     lock = json.loads((adapter / "package-lock.json").read_text(encoding="utf-8"))["packages"]
@@ -98,7 +70,7 @@ def python(root, packages, version):
     wheels = []
     for library in ("runtime", "grpc"):
         wheel = packages / "pypi" / f"mihosoft_vmf_{library}-{semver_to_pep440(version)}-py3-none-any.whl"
-        verify_wheel(wheel, version, grpc=library == "grpc")
+        verify_wheel(wheel, version, library=library)
         wheels.append(wheel)
     # grpcio is already installed in the isolated transport directory by installPythonGrpc.
     lib = root / "python"

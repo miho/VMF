@@ -7,23 +7,29 @@
 apply from: rootProject.file('core/gradle/python-toolchain.gradle')
 
 def runtimePackages = layout.buildDirectory.dir('target-runtimes')
+def syncPackages = layout.buildDirectory.dir('sync-packages')
 def explicitRuntimeVersion = providers.gradleProperty('vmfRuntimeVersion').orNull
+def packageVersion = explicitRuntimeVersion ?: project.version.toString()
 
-tasks.register('packCSharpGrpc', Exec) {
-    group = 'vmf'
-    description = 'Packs the optional gRPC adapter alongside the matching VMF runtime.'
-    dependsOn 'packCSharpRuntime'
-    def output = runtimePackages.get().asFile
-    def runtimeVersion = explicitRuntimeVersion ?: project.version.toString()
-    workingDir rootProject.file('csharp-grpc')
-    commandLine 'dotnet', 'pack', 'Mihosoft.Vmf.Grpc.csproj', '--configuration', 'Release', '--nologo',
-            '--output', output.absolutePath, "-p:Version=${runtimeVersion}", '-p:RestoreLockedMode=true'
-    inputs.files fileTree(rootProject.file('csharp-grpc')) { exclude 'bin/**', 'obj/**' }
-    inputs.files tasks.named('packCSharpRuntime')
-    inputs.property 'version', runtimeVersion
-    inputs.property 'generatorRevision', rootProject.buildRevision
-    outputs.file new File(output, "Mihosoft.Vmf.Grpc.${runtimeVersion}.nupkg")
-    outputs.file new File(output, "Mihosoft.Vmf.Grpc.${runtimeVersion}.snupkg")
+[grpc: runtimePackages, sync: syncPackages].each { library, packages ->
+    def suffix = library.capitalize()
+    def packageId = "Mihosoft.Vmf.$suffix"
+    tasks.register("packCSharp$suffix", Exec) {
+        group = 'vmf'
+        description = "Pack $packageId and its symbols with the matching runtime version."
+        dependsOn 'packCSharpRuntime'
+        def output = packages.get().asFile
+        workingDir rootProject.file("csharp-$library")
+        commandLine 'dotnet', 'pack', "${packageId}.csproj", '--configuration', 'Release', '--nologo',
+                '--output', output.absolutePath, "-p:Version=$packageVersion", '-p:RestoreLockedMode=true'
+        inputs.files fileTree(workingDir) { exclude 'bin/**', 'obj/**' }
+        inputs.files tasks.named('packCSharpRuntime')
+        if (library == 'sync') inputs.file rootProject.file('examples/sync/README.md')
+        inputs.property 'version', packageVersion
+        inputs.property 'generatorRevision', rootProject.buildRevision
+        outputs.file new File(output, "${packageId}.${packageVersion}.nupkg")
+        outputs.file new File(output, "${packageId}.${packageVersion}.snupkg")
+    }
 }
 
 tasks.register('packCSharpRuntime', Exec) {
@@ -47,22 +53,18 @@ tasks.register('packCSharpRuntime', Exec) {
     }
 }
 
-// Optional model libraries go to local feeds separate from runtime publication.
-[query: 'docs/incremental-queries.md', sync: 'examples/sync/README.md'].each { library, guide ->
-    def packageId = "Mihosoft.Vmf.${library.capitalize()}"
-    tasks.register("packCSharp${library.capitalize()}", Exec) {
-        group = 'vmf'
-        description = "Packs the optional $packageId library for local snapshot consumers."
-        def output = layout.buildDirectory.dir("${library}-packages").get().asFile
-        workingDir rootProject.file("csharp-$library")
-        commandLine 'dotnet', 'pack', '--configuration', 'Release', '--nologo',
-                '--output', output.absolutePath, "-p:Version=${project.version}"
-        inputs.files fileTree(workingDir) { exclude 'bin/**', 'obj/**' }
-        inputs.files fileTree(rootProject.file('csharp-runtime')) { exclude 'bin/**', 'obj/**' }
-        inputs.file rootProject.file(guide)
-        inputs.property 'version', project.version.toString()
-        outputs.file new File(output, "${packageId}.${project.version}.nupkg")
-    }
+tasks.register('packCSharpQuery', Exec) {
+    group = 'vmf'
+    description = 'Packs the optional Mihosoft.Vmf.Query library for local snapshot consumers.'
+    def output = layout.buildDirectory.dir('query-packages').get().asFile
+    workingDir rootProject.file('csharp-query')
+    commandLine 'dotnet', 'pack', '--configuration', 'Release', '--nologo',
+            '--output', output.absolutePath, "-p:Version=${project.version}"
+    inputs.files fileTree(workingDir) { exclude 'bin/**', 'obj/**' }
+    inputs.files fileTree(rootProject.file('csharp-runtime')) { exclude 'bin/**', 'obj/**' }
+    inputs.file rootProject.file('docs/incremental-queries.md')
+    inputs.property 'version', project.version.toString()
+    outputs.file new File(output, "Mihosoft.Vmf.Query.${project.version}.nupkg")
 }
 
 // Keep private build tooling out of the directory used for runtime publication.
@@ -139,7 +141,7 @@ tasks.register('packTypeScriptRuntime', Exec) {
     }
 }
 
-// Stage optional libraries with the matching runtime. Keep sync and query out of the publication feed.
+// Only gRPC shares the default runtime feed.
 def optionalPackage = { String target, String library ->
     def suffix = library.capitalize()
     def node = target == 'TypeScript'
@@ -220,28 +222,19 @@ tasks.register('packPythonRuntime', Exec) {
     }
 }
 
-// Only stage the requested version, even when older packages are still present.
-def stagedPackages = layout.buildDirectory.dir('staged-runtimes')
-def packageVersion = explicitRuntimeVersion ?: project.version.toString()
-def stagePackages = tasks.register('stageTargetPackages', Sync) {
-    dependsOn 'packCSharpGrpc', 'packTypeScriptGrpc', 'packPythonGrpc'
-    into stagedPackages
-    ['Runtime', 'Grpc'].each { library ->
-        def suffix = library.toLowerCase(Locale.ROOT)
-        from(runtimePackages) {
-            include "Mihosoft.Vmf.${library}.${packageVersion}.nupkg", "Mihosoft.Vmf.${library}.${packageVersion}.snupkg"
-            into 'nuget'
-        }
-        from(runtimePackages) {
-            include "mihosoft-vmf-${suffix}-${packageVersion}.tgz"
-            into 'npm'
-        }
-        from(runtimePackages) {
-            include "mihosoft_vmf_${suffix}-${semverToPep440(packageVersion)}-py3-none-any.whl"
-            into 'pypi'
+// Stage just the chosen packages and version. Sync never shares an upload directory with the runtime.
+def stageLibraries = { taskName, destination, libraries ->
+    tasks.register(taskName, Sync) {
+        into layout.buildDirectory.dir(destination)
+        libraries.each { library ->
+            ['CSharp': 'nuget', 'TypeScript': 'npm', 'Python': 'pypi'].each { target, registry ->
+                from(tasks.named("pack${target}${library}")) { into registry }
+            }
         }
     }
 }
+def stagePackages = stageLibraries('stageTargetPackages', 'staged-runtimes', ['Runtime', 'Grpc'])
+stageLibraries('stageSyncPackages', 'staged-sync', ['Sync'])
 
 // Build the Java host against the same POMs and jars that Central would serve.
 // Neither staging nor the consumer touches Maven local or any remote VMF repository.

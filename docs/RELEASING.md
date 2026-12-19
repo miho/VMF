@@ -23,18 +23,21 @@ local `scripts/publish-runtimes.sh` and `scripts/publish-runtimes.ps1` scripts.
 | `Mihosoft.Vmf.Grpc` (`.nupkg` + `.snupkg`) | NuGet.org | `:vmf:packCSharpGrpc` (`csharp-grpc/`) |
 | `@mihosoft/vmf-grpc` (`.tgz`) | npm | `:vmf:packTypeScriptGrpc` (`typescript-grpc/`) |
 | `mihosoft-vmf-grpc` (`.whl`) | PyPI | `:vmf:packPythonGrpc` (`python-grpc/`) |
+| `Mihosoft.Vmf.Sync` (`.nupkg` + `.snupkg`) | NuGet.org, separate Sync selection | `:vmf:packCSharpSync` (`csharp-sync/`) |
+| `@mihosoft/vmf-sync` (`.tgz`) | npm, separate Sync selection | `:vmf:packTypeScriptSync` (`typescript-sync/`) |
+| `mihosoft-vmf-sync` (`.whl`) | PyPI, separate Sync selection | `:vmf:packPythonSync` (`python-sync/`) |
 
 The [Protobuf and gRPC v1 contract](protobuf-and-grpc.md#v1-compatibility) is frozen for testing.
-The current builds remain snapshots. Local sync packages stay in `core/build/sync-packages`
-and are excluded from runtime publication.
-Each target registry receives its runtime and optional gRPC adapter together.
-The scripts reject snapshot uploads to NuGet, npm and PyPI. Those registries
-use immutable versions. A local dry run works with the checkout's snapshot.
+The current builds remain snapshots. The local publishing scripts and the default
+`package_set=runtimes` workflow selection pair each runtime with its gRPC adapter.
+[Sync](#sync-packages) stays in preview and requires a separate selection.
+`target=all` selects all registries for that package set. Snapshot uploads to
+NuGet, npm and PyPI are blocked. A local dry run works with the checkout's snapshot.
 
 `vmfedit` (`vmf-edit` on Central) has its own publishing and is not covered here.
 
 Use `publication.version` in `config/common.properties` for all packages.
-Mirror it in the runtime and adapter manifests in `typescript-*/package.json`
+Mirror it in the runtime, adapter and Sync manifests in `typescript-*/package.json`
 and in PEP 440 form in `python-*/pyproject.toml` and
 `python-runtime/src/vmf_runtime/__init__.py`. The pack tasks check the
 declared versions and adapter dependencies. Between releases `main`
@@ -80,8 +83,9 @@ sh scripts/publish-runtimes.sh dry-run
 .\scripts\publish-runtimes.ps1 -Mode dry-run
 ```
 
-The Central scripts require `:vmf:verifyJavaAot` before staging. The NuGet scripts and
-workflow require `:vmf:verifyCSharpAot` and `:vmf:verifyGrpcAot` before upload.
+The Central scripts require `:vmf:verifyJavaAot` before staging. A NuGet upload
+requires `:vmf:verifyCSharpAot` for both package sets and `:vmf:verifyGrpcAot`
+when the gRPC adapter is included.
 Install the [native toolchains](../conformance/aot/README.md) for the corresponding rehearsal.
 
 The Central rehearsal writes to each module's `build/artifacts` and uses
@@ -108,6 +112,35 @@ Pack tasks write to `core/build/target-runtimes`. Only the requested version
 is copied to `core/build/staged-runtimes/{nuget,npm,pypi}` for verification
 and publication. A registry selection applies to the runtime and adapter pair.
 With `dry_run=true` the manual workflow saves the staged files for inspection.
+
+## Sync packages
+
+Run `./gradlew :vmf:verifyPackedSync :vmf:verifySync` locally. The first task
+stages only the matching Sync NuGet package, symbols, npm tarball and Python
+wheel in `core/build/staged-sync/{nuget,npm,pypi}`. It installs them into
+fresh consumers using runtimes from `core/build/target-runtimes`. The second
+task exercises the shared mapping scenarios across all four languages.
+Java Sync remains a Maven local package.
+
+For a manual rehearsal select `package_set=sync`, leave `dry_run=true` and
+leave the version override blank. The build job has read-only permissions.
+Only a separate upload job can request OIDC tokens. An approved future Sync
+upload requires an immutable version and its matching runtime on every
+selected registry. To check a version independently, run
+`python scripts/check_package_registries.py --version X --require-runtime all`
+with the intended version in place of `X`. Missing or inconclusive results
+stop the upload. The local runtime publishing scripts stay scoped to the
+runtime and gRPC pair.
+
+The Sync upload job uses the [`vmf-sync` GitHub environment](https://github.com/miho/VMF/settings/environments)
+with the `main` branch and `v*` tags. All three registries use the workflow
+filename `publish-runtimes.yml` in `miho/VMF`.
+
+| Registry | Sync publisher configuration |
+|---|---|
+| NuGet | The `mihosoft` policy `vmf-github-release` allows new packages and versions under `Mihosoft.Vmf.*`, including `Mihosoft.Vmf.Sync`. |
+| PyPI | Register `mihosoft-vmf-sync` with environment `vmf-sync`. Keep the gRPC environment blank. PyPI requires distinct configurations for two pending project names. |
+| npm | Configure `@mihosoft/vmf-sync` individually with environment `vmf-sync` at the first approved upload. [npm's two-day validation window](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry) starts when the configuration is created. |
 
 ## Local preview packages
 
@@ -336,22 +369,41 @@ each file with the VMF release key and upload the Maven-layout bundle to the
 Verify that a clean Maven repository can resolve and run both plugin goals
 after publication.
 
-## TypeScript runtime and Node gRPC adapter on npm
+## TypeScript packages on npm
 
 ### First-time setup & Trusted Publishing (OIDC)
-- The npm user account `mihosoft` automatically owns the `@mihosoft` scope — no separate npm organization is required.
-- Configure [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) for
-  `@mihosoft/vmf-runtime` and `@mihosoft/vmf-grpc` individually. Create a new
-  configuration only when ready for the approved upload. npm requires its first
-  successful publish within two days of setup. If a new package
-  needs a first upload before its settings are available, use an authorized immutable
-  version and the reviewed tarball for that package. Avoid republishing a version that
-  already exists. In each package's **Settings → Trusted Publisher**, select GitHub Actions.
-  - **Organization / Owner:** `miho`
-  - **Repository:** `VMF`
-  - **Workflow filename:** `publish-runtimes.yml`
-  - **Environment:** *(blank)*
-  After that, trigger **Actions → Publish Target Runtimes** on the release tag (`vX`) with `dry_run=false` — npm mints a short-lived OIDC token and attaches a cryptographic `--provenance` badge with no stored secrets.
+
+The `mihosoft` account owns the `@mihosoft` scope. [npm requires an existing
+package](https://docs.npmjs.com/cli/v11/commands/npm-trust/#prerequisites) before
+you can configure a trusted publisher. Keep new snapshot packages local.
+Even [staging a new package](https://docs.npmjs.com/staged-publishing/) with
+`npm stage publish` creates a public `0.0.0-stage` placeholder immediately.
+Only the staged contents remain private until approval.
+
+For a first approved upload, use the reviewed tarball and an approved immutable
+version. Configure [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)
+separately for `@mihosoft/vmf-runtime`, `@mihosoft/vmf-grpc` and `@mihosoft/vmf-sync`.
+Start each new configuration when its first successful trusted publish can
+follow within two days. In **Settings → Trusted Publisher**, select GitHub Actions.
+
+- **Organization / Owner:** `miho`
+- **Repository:** `VMF`
+- **Workflow filename:** `publish-runtimes.yml`
+- **Environment:** *(blank)* for runtime and gRPC, `vmf-sync` for [Sync](#sync-packages)
+
+Preview the two new bindings with the [npm CLI](https://docs.npmjs.com/cli/commands/npm-trust/).
+These commands print the configuration locally without starting the two-day
+window. They do not check account permissions.
+
+```sh
+npm trust github @mihosoft/vmf-grpc --repo miho/VMF --file publish-runtimes.yml --allow-publish --dry-run --json
+npm trust github @mihosoft/vmf-sync --repo miho/VMF --file publish-runtimes.yml --env vmf-sync --allow-publish --dry-run --json
+```
+
+In **Publish Target Runtimes**, `target=npm` selects npm alone. The default
+`package_set=runtimes` covers the runtime and gRPC. Select `package_set=sync`
+separately once the matching runtime is available. Both use OIDC and
+`--provenance` on an approved upload.
 
 ### Prereleases (the NuGet / npm / PyPI equivalent of Maven `-SNAPSHOT`)
 NuGet.org, npm, and PyPI versions are immutable — instead of a mutable `-SNAPSHOT`, publish SemVer 2.0 prereleases such as `0.5.0-preview.1`, `0.5.0-preview.2`, etc. (marked **Prerelease** on NuGet, tagged `--tag next` on npm, and converted to PEP 440 `0.5.0a1`, `0.5.0a2` on PyPI, so default installs are unaffected on all three registries):
@@ -428,8 +480,8 @@ Include the generator revision with each runtime version in release notes.
      - **Package Owner:** `mihosoft`
      - **CI/CD Provider:** `GitHub Actions`
      - **Repository Owner:** `miho`, **Repository:** `VMF`, **Workflow File:** `publish-runtimes.yml`, **Environment:** *(blank)*
-     - **Glob Patterns and Packages** should include both `Mihosoft.Vmf.Runtime`
-       and `Mihosoft.Vmf.Grpc`. Verify coverage in the organization's
+     - **Glob Patterns and Packages** should cover `Mihosoft.Vmf.Runtime`,
+       `Mihosoft.Vmf.Grpc` and `Mihosoft.Vmf.Sync`. Verify coverage in the organization's
        [trusted publishing policy](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
        before the first adapter upload. The workflow sends each package with its
        [adjacent symbol package](https://learn.microsoft.com/en-us/nuget/create-packages/symbol-packages-snupkg).
@@ -456,9 +508,9 @@ leaves the name unreserved until that upload succeeds.
    - **Owner:** `miho`
    - **Repository name:** `VMF`
    - **Workflow name:** `publish-runtimes.yml`
-   - **Environment name:** *(blank)*
-2. Run **Actions → Publish Target Runtimes** in GitHub on a release tag (`vX`) — or on `main` with `prerelease_version=0.5.0-preview.1` — using `target=pypi` (or `all`) and `dry_run=true` first (verifies both wheel records, `twine check --strict` and isolated installation), then re-run with `dry_run=false`.
-3. `pypa/gh-action-pypi-publish@release/v1` mints a short-lived OIDC token and uploads the two checked wheels from `core/build/staged-runtimes/pypi/`. Once the first upload succeeds, PyPI automatically converts the pending publisher into a project Trusted Publisher.
+   - **Environment name:** *(blank)* for runtime and gRPC. Use `vmf-sync` for the separate [Sync](#sync-packages) publisher.
+2. Select the package set in **Actions → Publish Target Runtimes** with `target=pypi` and `dry_run=true` to verify wheel records, isolated installation and `twine check --strict`.
+3. For an approved immutable version, the upload job downloads the selected artifact from the same run. `pypa/gh-action-pypi-publish@release/v1` publishes its checked wheels using OIDC. Once the first upload succeeds, PyPI converts the pending publisher into a project Trusted Publisher.
 
 ### SemVer-to-PEP-440 version mapping
 `python-runtime/build_wheel.py` and `core/gradle/python-toolchain.gradle` convert VMF versions to canonical PEP 440 automatically:
