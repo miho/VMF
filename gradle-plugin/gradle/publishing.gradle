@@ -230,12 +230,11 @@ publishing {
 //    }
 }
 
-if(
-        project.findProperty("signing.secretKeyRingFile")
-        && project.findProperty("signing.password")
-        && project.findProperty("signing.keyId")
-) {
+def hasSigningProps = ['signing.secretKeyRingFile', 'signing.password', 'signing.keyId'].every {
+    project.findProperty(it)
+}
 
+if (hasSigningProps) {
     signing {
         sign publishing.publications
     }
@@ -250,20 +249,14 @@ if(
 
 import org.gradle.plugins.signing.Sign
 
-def isMavenLocalBuild = gradle.startParameter.taskNames.any {
-    it.equalsIgnoreCase('publishToMavenLocal') || it.endsWith('ToMavenLocal')
-}
-
-def hasSigningProps = project.findProperty("signing.secretKeyRingFile") \
-        && project.findProperty("signing.password") \
-        && project.findProperty("signing.keyId")
+// Central also requests publishToMavenLocal to bootstrap the standalone builds.
+// Both destinations share the same plugin and marker signing tasks.
+def requested = gradle.startParameter.taskNames
+def localOnly = !requested.empty && requested.every { it.endsWith('ToMavenLocal') }
 
 tasks.withType(Sign).configureEach {
-    // This prevents sign* tasks (including signPluginMavenPublication, which the
-    // plugin-publish plugin registers on its own) from running at all for local
-    // builds and when no signing properties are given — the message above says
-    // signing is skipped, and it must be, not fail with "no configured signatory"
-    onlyIf { !isMavenLocalBuild && hasSigningProps }
+    // plugin-publish registers signing tasks even when no key is configured.
+    onlyIf { hasSigningProps && !localOnly }
 }
 
 tasks.register('releaseToCentralPortal') {

@@ -99,6 +99,12 @@ A missing transitive codec or runtime dependency fails the build.
 Inspect the POM, main, sources and Javadoc jars and the manifest's `Build-Revision`.
 With signing configured, also inspect the detached signatures.
 
+Run `python scripts/verify_plugin_signing.py` with GnuPG 2.2+ on PATH to
+check Gradle plugin signing without publishing credentials. It uses a
+temporary key and file repositories to verify the plugin jars, POM and
+marker POM when Maven local and staging run together. It also checks
+that a local-only invocation and a rehearsal without a key stay unsigned.
+
 The runtime rehearsal runs `:vmf:verifyPackedGrpc` and `:vmf:verifyPackedCSharpRuntime`.
 The [Workshop test](../examples/grpc-polyglot/README.md) stages its own Maven
 artifacts, creates a wire lock from declarations, builds clients using the
