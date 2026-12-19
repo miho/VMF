@@ -1,6 +1,6 @@
 {
   "name": "@mihosoft/vmf-sync",
-  "version": "0.6.0",
+  "version": "0.6.1-SNAPSHOT",
   "description": "Preview API for local model synchronization and journal sessions in VMF. Pin the matching runtime version.",
   "license": "Apache-2.0",
   "repository": {
@@ -11,7 +11,7 @@
   "type": "module",
   "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
   "files": ["dist", "README.md", "LICENSE"],
-  "peerDependencies": { "@mihosoft/vmf-runtime": "0.6.0" },
+  "peerDependencies": { "@mihosoft/vmf-runtime": "0.6.1-SNAPSHOT" },
   "scripts": { "build": "tsc -p tsconfig.json" },
   "devDependencies": { "typescript": "5.9.3" }
 }
