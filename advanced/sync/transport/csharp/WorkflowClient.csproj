@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(VmfPackageVersion)' == ''">
+    <ProjectReference Include="../../../grpc/csharp/Mihosoft.Vmf.Grpc.csproj" />
+    <ProjectReference Include="../../../../targets/csharp/sync/Mihosoft.Vmf.Sync.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(VmfPackageVersion)' != ''">
+    <PackageReference Include="Mihosoft.Vmf.Grpc" Version="[$(VmfPackageVersion)]" />
+    <PackageReference Include="Mihosoft.Vmf.Sync" Version="[$(VmfPackageVersion)]" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../build/generated/csharp/workflow/**/*.cs" />
+    <Compile Include="../../build/bridge/generated/csharp/**/*.cs" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+  </ItemGroup>
+</Project>

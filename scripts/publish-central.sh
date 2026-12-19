@@ -1,7 +1,7 @@
 #!/bin/sh
 # Publishes the version in config/common.properties to Maven Central:
 # vmf, vmf-runtime and vmf-gradle-plugin (+ plugin marker) from the root build,
-# vmf-jackson, vmf-protobuf and vmf-grpc.
+# vmf-jackson and vmf-protobuf.
 #
 # - a -SNAPSHOT version goes to the Central snapshot repository: plain uploads,
 #   no staging, no hand-off, and it does not count toward the Portal's monthly
@@ -37,7 +37,7 @@ fi
 # Finish the native checks before any publication task can upload an artifact.
 sh ./gradlew --no-daemon :vmf:verifyJavaAot
 
-# Resolve Jackson's plugin, the codec's runtime and the adapter's codec from this build.
+# Resolve Jackson's plugin and the codec's runtime from this build.
 publish_module() {
   if [ "${MODE}" = dry-run ]; then
     sh ./gradlew --no-daemon "-Dmaven.repo.local=$PWD/build/central-dry-run/maven" "$@" "$TASK"
@@ -46,11 +46,9 @@ publish_module() {
   fi
 }
 publish_module publishToMavenLocal
-publish_module -p jackson
-publish_module -p protobuf publishToMavenLocal
-publish_module -p grpc
+publish_module -p targets/java/jackson
+publish_module -p targets/java/protobuf
 if [ "$MODE" = dry-run ]; then
-  sh ./gradlew --no-daemon -p examples/grpc-polyglot/maven verifyMavenGrpc
   echo "==> local Maven artifacts ready in each project's build/artifacts (nothing uploaded)."
   exit 0
 fi

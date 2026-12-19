@@ -1,0 +1,17 @@
+{
+  "name": "@mihosoft/vmf-sync",
+  "version": "0.5.1-SNAPSHOT",
+  "description": "Local model synchronization and preview journal sessions for VMF.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/miho/VMF.git",
+    "directory": "targets/typescript/sync"
+  },
+  "type": "module",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "files": ["dist", "README.md", "LICENSE"],
+  "peerDependencies": { "@mihosoft/vmf-runtime": "0.5.1-SNAPSHOT" },
+  "scripts": { "build": "tsc -p tsconfig.json" },
+  "devDependencies": { "typescript": "5.9.3" }
+}

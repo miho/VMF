@@ -335,7 +335,7 @@ def generateJavaStockReadOnlyExternalList = generateConformanceModels('java',
 def javaStockReadValidationSource = conformance.dir('build/generated/stock-read-validation-java')
 def generateJavaStockReadValidation = generateConformanceModels('java',
         fileTree(rootProject.layout.projectDirectory.dir(
-                'jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/readvalidation/vmfmodel')) { include '*.java' },
+                'targets/java/jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/readvalidation/vmfmodel')) { include '*.java' },
         javaStockReadValidationSource, 'generateJavaConformanceStockReadValidation')
 def javaStockRawExternalTypesSource = conformance.dir('build/generated/stock-raw-external-types-java')
 def generateJavaStockRawExternalTypes = generateConformanceModels('java',
@@ -351,10 +351,10 @@ def stockDocumentRevision = rootProject.layout.projectDirectory.file(
 
 def stockNamedHostModels = [
         StockDevCom: 'test-suite/src/test/vmf/eu/mihosoft/vmftest/complex/devcom/vmfmodel',
-        StockExternalEnum: 'jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/external_types01/vmfmodel',
-        StockExternalMap: 'jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/external_types02/vmfmodel',
-        StockMapJournal: 'jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/mapjournal/vmfmodel',
-        StockPetFormat: 'jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/type_formats01/vmfmodel',
+        StockExternalEnum: 'targets/java/jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/external_types01/vmfmodel',
+        StockExternalMap: 'targets/java/jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/external_types02/vmfmodel',
+        StockMapJournal: 'targets/java/jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/mapjournal/vmfmodel',
+        StockPetFormat: 'targets/java/jackson/src/test/vmf/eu/mihosoft/vmf/jackson/test/type_formats01/vmfmodel',
         StockSupplier: 'test-suite/src/test/vmf/eu/mihosoft/vmftest/complex/supplier/vmfmodel'
 ]
 def javaStockNamedHostSources = stockNamedHostModels.keySet().collectEntries { name ->
@@ -365,8 +365,8 @@ def generateJavaStockNamedHosts = stockNamedHostModels.collect { name, source ->
             javaStockNamedHostSources[name], 'generateJavaConformance' + name)
 }
 def stockNamedHostEnums = [
-        rootProject.layout.projectDirectory.file('jackson/src/test/java/eu/mihosoft/vmf/jackson/test/external_types01/ExternalEnum.java'),
-        rootProject.layout.projectDirectory.file('jackson/src/test/java/eu/mihosoft/vmf/jackson/test/type_formats01/PetType.java'),
+        rootProject.layout.projectDirectory.file('targets/java/jackson/src/test/java/eu/mihosoft/vmf/jackson/test/external_types01/ExternalEnum.java'),
+        rootProject.layout.projectDirectory.file('targets/java/jackson/src/test/java/eu/mihosoft/vmf/jackson/test/type_formats01/PetType.java'),
         rootProject.layout.projectDirectory.file('test-suite/src/test/java/eu/mihosoft/vmftest/complex/devcom/Device.java'),
         rootProject.layout.projectDirectory.file('test-suite/src/test/java/eu/mihosoft/vmftest/complex/devcom/ParityBits.java'),
         rootProject.layout.projectDirectory.file('test-suite/src/test/java/eu/mihosoft/vmftest/complex/devcom/StopBits.java')
@@ -630,7 +630,7 @@ verifyExchange('Schema', 'SnapshotSchemaConformance', 'schema', 'VMF_CONFORMANCE
 }
 
 def stockPackages = conformance.file('stock-java/packages.txt')
-def stockSources = ['jackson/src/test/vmf', 'test-suite/src/test/vmf'].collect { folder ->
+def stockSources = ['targets/java/jackson/src/test/vmf', 'test-suite/src/test/vmf'].collect { folder ->
     rootProject.fileTree(folder) { include '**/vmfmodel/*.java' }
 }
 def stockClasses = conformance.dir('build/classes/stock-java')
@@ -704,7 +704,7 @@ tasks.register('verifyPythonStockModels', Exec) {
     dependsOn generatePythonStockModels
     workingDir stockPython.asFile
     environment 'PYTHONPATH', [
-            rootProject.file('python-runtime/src').absolutePath,
+            rootProject.file('targets/python/runtime/src').absolutePath,
             stockPythonGenerated.asFile.absolutePath,
             stockPython.dir('hosts').asFile.absolutePath,
     ].join(File.pathSeparator)

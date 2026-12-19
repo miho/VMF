@@ -12,15 +12,10 @@ The [Java](java/WorkflowDemo.java), [C#](csharp/WorkflowDemo.cs), [TypeScript](t
 and [Python](python/workflow_demo.py) applications
 supply the mapping. Each model can be edited, saved and loaded on its own.
 
-In the [gRPC example](transport/README.md), Java, C#, TypeScript and Python
-clients start from a typed Protobuf checkpoint. All four sync packages let
-an existing `JournalSession` catch up after missing edits and restore an
-outstanding proposal after a restart. The [durable clients](transport/README.md#restart-a-client)
-share a SQLite format. In [mutual TLS mode](transport/README.md#edit-with-two-authenticated-writers),
-different writers can submit changes from the same checkpoint. The authority
-accepts one and keeps the other proposal available for review on its client.
-Run `./gradlew :vmf:verifySyncGrpc` with OpenSSL on PATH to exercise that race,
-terminate each client mid-exchange and retry its saved proposal in every language.
+Use `SyncMapping` and `SyncSession` when the two models have different shapes.
+For recording a single model, start with the [change journal](../../docs/change-journal.md).
+The Sync package also offers a separate [preview journal session](../../conformance/portable/CONTRACT.md#journal-sessions-preview)
+for coordinating edits to copies of the same model.
 
 ## Run the editors
 
@@ -184,9 +179,12 @@ mapping operations, while a native setter may emit extra VMF events.
 For Java, add `eu.mihosoft.vmf:vmf-sync:0.5.1-SNAPSHOT` from Maven local.
 For .NET, restore `Mihosoft.Vmf.Sync` from `core/build/sync-packages` and
 the matching runtime from `core/build/target-runtimes`. Generate the models
-with the same snapshot. Install [`@mihosoft/vmf-sync`](../../typescript-sync/README.md)
-or [`mihosoft-vmf-sync`](../../python-sync/README.md) from `core/build/sync-packages`
+with the same snapshot. Install [`@mihosoft/vmf-sync`](../../targets/typescript/sync/README.md)
+or [`mihosoft-vmf-sync`](../../targets/python/sync/README.md) from `core/build/sync-packages`
 with its matching runtime from `core/build/target-runtimes`. The `verifyPackedSync`
 task [stages Sync separately](../../docs/RELEASING.md#sync-packages), installs
 the .NET, TypeScript and Python packages in a temporary directory and runs the editors.
 Each optional library depends only on its target's VMF runtime.
+
+For an application that sends edits between processes, see the
+[advanced transport example](../../advanced/sync/transport/README.md).

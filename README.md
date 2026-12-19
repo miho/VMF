@@ -40,8 +40,8 @@ It generates/supports:
 - [collection properties, UML multiplicity, and keyed relationships](docs/collection-properties.md)
 - [managed map properties](docs/typed-model-properties.md)
 - [generic model interfaces and inherited relationships](docs/generic-model-interfaces.md)
-- [Jackson serialization for existing JSON and reference-aware JSON, YAML, and XML](jackson/README.md)
-- [Protobuf snapshots and gRPC](docs/protobuf-and-grpc.md) with Java, .NET, Node and Python adapters and a [generated C++ client](examples/grpc-polyglot/README.md) (v1 contract, snapshot builds)
+- [Jackson serialization for existing JSON and reference-aware JSON, YAML, and XML](targets/java/jackson/README.md)
+- [Protobuf snapshots](docs/protobuf-and-grpc.md) with generated C++ messages and [optional gRPC adapters](advanced/README.md) (v1 contract, snapshot builds)
 - [model validation and custom rules](docs/model-validation.md)
 - JSON Schema generation for validation and visual editors
 - ...
@@ -51,6 +51,8 @@ A VMF model consists of annotated Java interfaces. We could call this "wannabe" 
 <img src="resources/img/vmf-01.svg">
 
 ## Multi-target support: portable vs. language-specific features
+
+See the [source layout and checks for each target](targets/README.md).
 
 VMF models are declared once as annotated Java interfaces and can generate native code for **Java**, **C# (.NET 10)**, **TypeScript (ES2022)**, and **Python (3.10+)**. VMF separates **core modeling behavior** from **serialization** and **platform-specific integrations**:
 
@@ -66,7 +68,7 @@ VMF models are declared once as annotated Java interfaces and can generate nativ
 - `./gradlew :vmf:verifyPortableContract` runs [shared contract scenarios](conformance/portable/CONTRACT.md) on Java, C#, TypeScript and Python, including cross-language JSON and Protobuf reads.
 - [Extended modules](conformance/portable/CONTRACT.md#extended-modules) are optional. `./gradlew :vmf:verifyIncrementalQueries :vmf:verifySync` checks queries and local sync on all four targets. The portable check covers edit completion and incoming references in TypeScript and Python. `:vmf:verifyCSharpConformance` covers both in Java and C# alongside XML, YAML and journals.
 - **Language mappings:** [Java](docs/targets/java.md), [C#](docs/targets/csharp.md), [TypeScript](docs/targets/typescript.md), and [Python](docs/targets/python.md).
-- **[Synchronize editors over gRPC](examples/sync/transport/README.md)** uses V1 JSON journals in a locked Protobuf envelope. Run `./gradlew :vmf:verifySyncGrpc :vmf:verifyPackedSync` to check the four runtimes, stream retries and the optional packages.
+- **[Recording a simulation or digital twin](docs/change-journal.md#record-a-simulation-run)** uses a checkpoint and domain edits. Run `./gradlew :vmf:verifyJournalExchange` to check all four writers and readers with local packages.
 - **[Live journal exchange](examples/journal-interop/README.md)** uses one generated model in four runtimes. Java and C# record and replay a frame in either direction. Python measures the result and TypeScript displays it. Run `./gradlew :vmf:verifyJournalDemo` to build and check the demo.
 - **Workshop & C# conformance:** The [Workshop example](examples/csharp-workshop/README.md) exchanges reference-aware and plain JSON across all four targets; [conformance/TEST-AREAS.md](conformance/TEST-AREAS.md) records the classification of every C# conformance area.
 
@@ -146,7 +148,7 @@ var calibration = loaded.attachments().find(restored, Calibration.class);
 
 The codec handles modeled properties for each registered feature type. If a
 plugin required by the file is missing, loading reports its type name.
-[See the two-plugin example.](jackson/src/test/java/eu/mihosoft/vmf/jackson/test/plugincomposition/PluginCompositionExampleTest.java)
+[See the two-plugin example.](targets/java/jackson/src/test/java/eu/mihosoft/vmf/jackson/test/plugincomposition/PluginCompositionExampleTest.java)
 
 ### Snapshots
 
@@ -217,19 +219,15 @@ Navigate to the `VMF`[Gradle](http://www.gradle.org/) project (i.e., `path/to/VM
 From the repository root, run `sh ./build-and-test-all.sh` on Linux or macOS, or
 `build-and-test-all.bat` on Windows. These are the same commands that CI uses.
 They build VMF into your local Maven repository and test the generator, both
-build plugins, generated models, Jackson, the Protobuf codec and the gRPC adapter.
+build plugins, generated models, Jackson and the Protobuf codec.
 
 Once dependencies are cached, append `--offline` to either command. This lets
 you run the full suite during a repository outage without requesting dependencies
 or publishing artifacts to Maven Central.
 
-On Linux and Windows, CI also runs the
-[Workshop example](docs/protobuf-and-grpc.md#make-a-first-call-from-an-unlocked-model)
-against local Maven, NuGet, npm and Python packages. Run `./gradlew :vmf:verifyPackedGrpc`
-or `gradlew.bat :vmf:verifyPackedGrpc` to compile the schemas with `protoc`,
-generate clients from an unlocked model and call both Java and .NET servers.
+The [advanced integrations](advanced/README.md) have separate checks.
 Set `VMF_TEST_GRPC=1` before running either full-build script to include
-both the source and packaged Workshop tests. See the [toolchain requirements](examples/grpc-polyglot/README.md).
+the gRPC adapters and the source and packaged Workshop tests.
 
 ### Viewing the Report
 
@@ -240,7 +238,7 @@ An HTML version of the test report is located in the build folder `test-suite/bu
 Run `./gradlew license` for the generator, runtime, query and sync libraries,
 and Gradle plugin. To check a single source set such as the generator's main sources, run
 `./gradlew :vmf:licenseMain`. For the standalone
-builds use `./gradlew -p jackson license`, `./gradlew -p test-suite license`
+builds use `./gradlew -p targets/java/jackson license`, `./gradlew -p test-suite license`
 or `./gradlew -p vmfedit license` (JDK 21 for VMFEdit).
 
 The [Checkstyle rules](gradle/license-headers.gradle) compare handwritten Java,

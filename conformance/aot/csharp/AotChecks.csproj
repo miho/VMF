@@ -7,10 +7,10 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../csharp-runtime/Mihosoft.Vmf.Runtime.csproj" />
+    <ProjectReference Include="../../../targets/csharp/runtime/Mihosoft.Vmf.Runtime.csproj" />
     <!-- Include the library builds in the AOT and trim analysis. -->
-    <ProjectReference Include="../../../csharp-query/Mihosoft.Vmf.Query.csproj" />
-    <ProjectReference Include="../../../csharp-sync/Mihosoft.Vmf.Sync.csproj" />
+    <ProjectReference Include="../../../targets/csharp/query/Mihosoft.Vmf.Query.csproj" />
+    <ProjectReference Include="../../../targets/csharp/sync/Mihosoft.Vmf.Sync.csproj" />
     <Compile Include="../../portable/build/generated/csharp/Eu/Mihosoft/Vmf/Portable/Documents/Model.g.cs" />
     <Compile Include="../../portable/build/generated/csharp/Eu/Mihosoft/Vmf/Portable/Stableid/Model.g.cs" />
     <Compile Include="../../portable/build/generated/csharp/Eu/Mihosoft/Vmf/Portable/Delegation/Model.g.cs" />

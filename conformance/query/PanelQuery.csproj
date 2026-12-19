@@ -7,7 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../csharp-query/Mihosoft.Vmf.Query.csproj" />
+    <ProjectReference Include="../../targets/csharp/query/Mihosoft.Vmf.Query.csproj" />
     <Compile Include="../../examples/journal-interop/build/generated/csharp/**/*.cs" />
     <Compile Include="../../examples/csharp-workshop/build/generated/csharp/**/*.cs" />
   </ItemGroup>

@@ -58,6 +58,21 @@ ChangeJournal journal = JournalRecorder.recordFrame(working, binding, checkpoint
 
 Use model mutators inside the callback and leave starting, clearing and publishing the recording to the helper. Already-applied edits stay on the working graph after a failure. A throwing callback skips native publication of its pending group. A successful no-op returns an empty journal. Store the journal and publish the resulting application state at your own durability boundary. Replay and shadow verification invoke model mutation logic, so keep external side effects outside model setters and factories used by replay.
 
+### Record a simulation run
+
+Start from an identified checkpoint of the **domain model**. Keep the model revision,
+binding, checkpoint ID and starting sequence with the recording. Run each simulation
+step on the model's writer and publish its edits together. Keep a separate mapping
+from simulation time to frame sequence when timing matters. A tick with no recorded
+change can advance time without producing a frame.
+
+To inspect a run, load the matching checkpoint and replay the recorded frames into
+a copy. The journal captures model changes. Keep solver state, random inputs and
+device readings needed to restart the simulation separately unless they are part
+of the model. For exchange across all four targets, use the
+[portable JSON subset](#typescript-and-python-json-preview). While the format is in
+preview, retain the matching reader and verify archived recordings before upgrading.
+
 For a sequence of ticks, keep one recorder and its shadow graph open. Call `publishFrame()` after the edits for each group and let it manage native publication. It returns the new portable frame once the synchronous publication listeners have returned and the recorder has checked the live graph again. An empty result means the current group had no portable operations. `finish()` still checks native history and returns the complete journal.
 
 ```java
@@ -88,7 +103,7 @@ Regenerating a model can change its mutation behavior. Older generated one-to-ma
 ## TypeScript and Python JSON preview
 
 Both runtimes can record a synchronous edit as one V1 JSON frame and replay
-a sequence of frames. The opt-in [sync packages](../examples/sync/transport/README.md)
+a sequence of frames. The opt-in [sync packages](../advanced/sync/transport/README.md)
 use the same documents over gRPC. The following examples use the generated
 [Panel model](../examples/journal-interop/src/main/vmf/probe/plant/vmfmodel/Panel.java)
 with a checkpoint containing one gauge.
@@ -153,8 +168,13 @@ of both the checkpoint and the callback's working copy.
   are outside this subset. The JSON exchange has no automatic migration or
   persistent history store.
 
-Run `./gradlew :vmf:verifySyncGrpc :vmf:verifyPackedSync` for the
-[four-runtime exchange and installed-package tests](../conformance/sync/exchange.py).
+Run `./gradlew :vmf:verifyJournalExchange` for the
+[four-runtime exchange](../conformance/journal/exchange.py) with local packages.
+It checks all 16 writer/reader combinations using both model and wire names,
+including conflicting changes. Node and Python also classify malformed documents.
+`:vmf:verifySync` checks those same cases at the Java and C# session boundary.
+The runtime exchange requires
+neither a running service nor the optional Sync library.
 
 ## Live edits and portable replay
 

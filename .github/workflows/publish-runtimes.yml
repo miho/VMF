@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       package_set:
-        description: 'Choose the runtimes with gRPC, or just Sync with an already available matching runtime'
+        description: 'Choose the runtimes, or Sync with an already available matching runtime'
         required: true
         default: 'runtimes'
         type: choice
@@ -95,7 +95,7 @@ jobs:
           NPM_TAG: ${{ inputs.npm_tag }}
         run: |
           case "$PACKAGE_SET" in
-            runtimes) libraries="runtime grpc" ;;
+            runtimes) libraries="runtime" ;;
             sync) libraries="sync" ;;
             *) echo "::error::Unknown package set"; exit 1 ;;
           esac
@@ -136,7 +136,7 @@ jobs:
               ;;
           esac
 
-          pep440_version=$(python python-runtime/build_wheel.py --pep440 "$version")
+          pep440_version=$(python targets/python/runtime/build_wheel.py --pep440 "$version")
 
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "libraries=$libraries" >> "$GITHUB_OUTPUT"
@@ -152,11 +152,11 @@ jobs:
           TARGET: ${{ inputs.target }}
         run: python scripts/check_package_registries.py --version "$VERSION" --require-runtime "$TARGET"
 
-      - name: Verify staged Maven, NuGet, npm and Python packages with fresh gRPC clients
+      - name: Exchange change journals using the staged NuGet, npm and Python runtimes
         if: inputs.package_set == 'runtimes'
         env:
           GRADLE_ARG: ${{ steps.meta.outputs.gradle_arg }}
-        run: sh ./gradlew --no-daemon --console=plain :vmf:verifyPackedGrpc $GRADLE_ARG
+        run: sh ./gradlew --no-daemon --console=plain :vmf:verifyJournalExchange $GRADLE_ARG
 
       - name: Test the staged Sync packages with matching local runtimes
         if: inputs.package_set == 'sync'
@@ -168,8 +168,7 @@ jobs:
         if: inputs.target == 'nuget' || inputs.target == 'all'
         env:
           GRADLE_ARG: ${{ steps.meta.outputs.gradle_arg }}
-          GRPC_CHECK: ${{ inputs.package_set == 'runtimes' && ':vmf:verifyGrpcAot' || '' }}
-        run: sh ./gradlew --no-daemon --console=plain :vmf:verifyPackedCSharpRuntime :vmf:verifyCSharpAot $GRPC_CHECK $GRADLE_ARG
+        run: sh ./gradlew --no-daemon --console=plain :vmf:verifyPackedCSharpRuntime :vmf:verifyCSharpAot $GRADLE_ARG
 
       - name: Dry-run the selected npm packages
         if: inputs.dry_run && (inputs.target == 'npm' || inputs.target == 'all')

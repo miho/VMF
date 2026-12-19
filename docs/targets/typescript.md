@@ -16,7 +16,7 @@ The Gradle plugin generates TypeScript with `vmf { targets = ['typescript'] }` (
 becomes one `model.g.ts` (`eu/mihosoft/vmf/portable/tree/model.g.ts`) that exports a `ModelSnapshot` class for
 documents.
 
-Generated code is an ES2022 module that imports the runtime as `@mihosoft/vmf-runtime` (`typescript-runtime/`).
+Generated code is an ES2022 module that imports the runtime as `@mihosoft/vmf-runtime` (`targets/typescript/runtime/`).
 `./gradlew :vmf:packTypeScriptRuntime` packs it as `core/build/target-runtimes/mihosoft-vmf-runtime-<version>.tgz`, which
 `npm install` accepts. With VMF 0.5.0, use `npm install --save-exact @mihosoft/vmf-runtime@0.5.0`.
 This version preserves shared immutable references across all four targets.
@@ -233,7 +233,7 @@ Start with `JournalSession.fromCheckpoint(journal, root, value)` and call
 `recover(value)` to catch up after missing frames. Use
 `JournalSession.openClient` for the initial save and
 `JournalSession.resumeClient(journal, root, saved, store)` with a synchronous store
-to [restore an outstanding request](../../examples/sync/transport/README.md#restart-a-client).
+to [restore an outstanding request](../../advanced/sync/transport/README.md#restart-a-client).
 
 ## Typed properties and local synchronization (A, S, preview)
 
@@ -242,7 +242,7 @@ alongside the model classes. Descriptors retain the logical `declarationId`
 and expose `get`, `bind`, `select`, `subscribe` and `subscribeRecursive`.
 Writable single values also expose `set`. See [typed properties](../typed-properties.md#typescript).
 
-The optional [TypeScript sync library](../../typescript-sync/README.md) pairs
+The optional [TypeScript sync library](../../targets/typescript/sync/README.md) pairs
 two lists by key. Call `session.flush()` at application boundaries and
 `session.close()` in `finally`. [The workflow example](../../examples/sync/typescript/workflow-demo.ts)
 maps a reference to an arrow using generator methods and a connection writer.
@@ -282,7 +282,7 @@ In packages with a [wire lock](../protobuf-and-grpc.md), the snapshot registry a
 exposes `protobuf` metadata with `number`, `signature` and optional `enumNumbers`.
 Use [`SnapshotProtobuf`](../protobuf-and-grpc.md#typescript-and-python-snapshots) to read
 and write v1 binary snapshots in browsers and Node.
-The [optional Node adapter](../../typescript-grpc/README.md) binds models to grpc-js.
+The [optional Node adapter](../../advanced/grpc/typescript/README.md) binds models to grpc-js.
 
 | Document | TypeScript |
 |---|---|

@@ -34,7 +34,7 @@ def journal = rootProject.layout.projectDirectory.dir('examples/journal-interop/
 def workshops = rootProject.layout.projectDirectory.dir('examples/csharp-workshop')
 def pythonConsumer = tasks.register('runPythonQueryConsumer', Exec) {
     dependsOn 'generateJournalInteropPython', 'generatePythonWorkshop'
-    def paths = [rootProject.file('python-runtime/src'), rootProject.file('python-query/src'),
+    def paths = [rootProject.file('targets/python/runtime/src'), rootProject.file('targets/python/query/src'),
                  journal.dir('python').asFile, workshops.dir('python/build/generated').asFile]
     environment 'PYTHONPATH', paths.join(File.pathSeparator)
     commandLine resolvePythonExecutable(), '-B', examples.file('panel_query.py').asFile.absolutePath
@@ -43,7 +43,7 @@ def pythonConsumer = tasks.register('runPythonQueryConsumer', Exec) {
 def tsc = rootProject.file('conformance/portable/typescript/node_modules/typescript/bin/tsc')
 def compileTs = tasks.register('buildTypeScriptQuery', Exec) {
     dependsOn 'installPortableTypeScript', 'buildWorkshopTypeScriptRuntime'
-    workingDir rootProject.file('typescript-query')
+    workingDir rootProject.file('targets/typescript/query')
     commandLine 'node', tsc, '-p', 'tsconfig.json'
 }
 def ts = rootProject.layout.projectDirectory.dir('conformance/build/query/typescript')
@@ -53,7 +53,7 @@ def stageTs = tasks.register('stageTypeScriptQueryConsumer', Sync) {
     from journal.dir('typescript'), workshops.dir('typescript/build/generated')
     from examples.file('panel-query.ts'), examples.file('package.json')
     ['runtime', 'query'].each { name ->
-        from(rootProject.file("typescript-$name")) {
+        from(rootProject.file("targets/typescript/$name")) {
             include 'dist/**', 'package.json'
             into "node_modules/@mihosoft/vmf-$name"
         }

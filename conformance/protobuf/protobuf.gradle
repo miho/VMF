@@ -53,7 +53,7 @@ tasks.named('verifyPortableContract') {
 tasks.register('verifyProtobufRegistries', Exec) {
     group = 'verification'
     dependsOn 'compilePortableTypeScript', 'generatePortablePython'
-    environment 'PYTHONPATH', [rootProject.file('python-runtime/src'), new File(portable, 'build/generated/python')]
+    environment 'PYTHONPATH', [rootProject.file('targets/python/runtime/src'), new File(portable, 'build/generated/python')]
             .collect { it.absolutePath }.join(File.pathSeparator)
     environment 'PYTHONDONTWRITEBYTECODE', '1'
     commandLine resolvePythonExecutable(), new File(pb, 'registries.py'), new File(portable, 'models'),
@@ -154,7 +154,7 @@ tasks.register('verifyProtobufCpp') {
     def python = tasks.register("verifyProtobuf${origin}Python", Exec) {
         group = 'verification'
         dependsOn source, 'generatePortablePython'
-        environment 'PYTHONPATH', [rootProject.file('python-runtime/src'), new File(portable, 'build/generated/python'),
+        environment 'PYTHONPATH', [rootProject.file('targets/python/runtime/src'), new File(portable, 'build/generated/python'),
                                    new File(portable, 'python')].collect { it.absolutePath }.join(File.pathSeparator)
         environment 'PYTHONDONTWRITEBYTECODE', '1'
         commandLine resolvePythonExecutable(), new File(pb, 'python/check.py'), exchange
@@ -226,6 +226,6 @@ def buildNativePeers = tasks.register('buildProtobufEvolutionCpp', Exec) {
 
 tasks.register('verifyProtobufNative') {
     group = 'verification'
-    description = 'Check native schema evolution, C++ snapshot exchange and gRPC with .NET NativeAOT.'
-    dependsOn 'verifyProtobufCpp', 'verifyProtobufCppNet', 'verifyGrpcCppAot'
+    description = 'Check native schema evolution and C++ snapshot exchange with Java, .NET, TypeScript and Python.'
+    dependsOn 'verifyProtobufCpp', 'verifyProtobufCppNet'
 }

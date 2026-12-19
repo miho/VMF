@@ -1059,7 +1059,7 @@ retained-member reorder, and sparse insertions. Native undo and V1 replay
 restore positions and reciprocal memberships.
 
 The [existing Java test suite](../test-suite/README.md) and
-[Jackson tests](../jackson/src/test/java) are the reference inventory.
+[Jackson tests](../targets/java/jackson/src/test/java) are the reference inventory.
 Port cases with declared input and expected observable behavior so later
 targets can reuse the same contract.
 

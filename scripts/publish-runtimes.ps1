@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Native Windows PowerShell script to pack and publish VMF's C# (NuGet), TypeScript (npm), and Python (PyPI) runtimes and gRPC adapters.
+Native Windows PowerShell script to pack and publish VMF's C# (NuGet), TypeScript (npm), and Python (PyPI) runtimes.
 
 .DESCRIPTION
 Defaults to dry-run (packs and verifies without uploading). Pass -Version <semver-prerelease>
@@ -64,7 +64,7 @@ try {
     }
 
     $pythonExe = Resolve-PythonExecutable
-    $wheelScript = Join-Path $repoRoot 'python-runtime\build_wheel.py'
+    $wheelScript = Join-Path $repoRoot 'targets\python\runtime\build_wheel.py'
     $pep440Version = (& $pythonExe $wheelScript --pep440 $targetVersion).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $pep440Version) {
         throw "Could not convert version '$targetVersion' to PEP 440"
@@ -84,18 +84,16 @@ try {
         }
     }
 
-    Write-Host '==> staging and testing the six packages'
+    Write-Host '==> staging and testing the three runtimes'
     if ($Mode -in 'dry-run', 'nuget', 'all') {
-        $gradleArgs.Add(':vmf:verifyPackedCSharpRuntime')
         $gradleArgs.Add(':vmf:verifyCSharpAot')
-        $gradleArgs.Add(':vmf:verifyGrpcAot')
     }
-    & .\gradlew.bat --no-daemon :vmf:verifyPackedGrpc @gradleArgs
+    & .\gradlew.bat --no-daemon :vmf:verifyJournalExchange @gradleArgs
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     $outDir = Join-Path $repoRoot 'core\build\staged-runtimes'
-    $tarballs = @('runtime', 'grpc') | ForEach-Object { Join-Path $outDir "npm\mihosoft-vmf-$_-$targetVersion.tgz" }
-    $wheels = @('runtime', 'grpc') | ForEach-Object { Join-Path $outDir "pypi\mihosoft_vmf_$_-$pep440Version-py3-none-any.whl" }
+    $tarball = Join-Path $outDir "npm\mihosoft-vmf-runtime-$targetVersion.tgz"
+    $wheel = Join-Path $outDir "pypi\mihosoft_vmf_runtime-$pep440Version-py3-none-any.whl"
     if (-not $NpmTag) {
         $NpmTag = if ($targetVersion.Contains('-')) { 'next' } else { 'latest' }
     }
@@ -104,13 +102,11 @@ try {
         Get-ChildItem -LiteralPath $outDir -File -Recurse | Format-Table Name, Length -AutoSize
         & $pythonExe -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('twine') is None)"
         if ($LASTEXITCODE -eq 0) {
-            & $pythonExe -m twine check --strict @wheels
+            & $pythonExe -m twine check --strict $wheel
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         }
-        foreach ($tarball in $tarballs) {
-            & npm publish $tarball --access public --tag $NpmTag --dry-run
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        }
+        & npm publish $tarball --access public --tag $NpmTag --dry-run
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         Write-Host '==> dry-run complete (nothing uploaded).'
         return
     }
@@ -128,7 +124,7 @@ try {
 
     if ($Mode -eq 'npm' -or $Mode -eq 'all') {
         $token = if ($env:NPM_TOKEN) { $env:NPM_TOKEN } elseif ($propMap.ContainsKey('npm.token')) { $propMap['npm.token'] } else { '' }
-        Write-Host "==> publishing the runtime and gRPC adapter to npmjs.org (tag=$NpmTag)"
+        Write-Host "==> publishing the runtime to npmjs.org (tag=$NpmTag)"
         $tmpNpmrc = $null
         try {
             $prevConfig = $env:NPM_CONFIG_USERCONFIG
@@ -137,10 +133,8 @@ try {
                 [System.IO.File]::WriteAllText($tmpNpmrc, "//registry.npmjs.org/:_authToken=$token`n", [System.Text.UTF8Encoding]::new($false))
                 $env:NPM_CONFIG_USERCONFIG = $tmpNpmrc
             }
-            foreach ($tarball in $tarballs) {
-                & npm publish $tarball --access public --tag $NpmTag
-                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            }
+            & npm publish $tarball --access public --tag $NpmTag
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         } finally {
             if ($tmpNpmrc) {
                 $env:NPM_CONFIG_USERCONFIG = $prevConfig
@@ -154,12 +148,10 @@ try {
         if (-not $apiKey) {
             throw "Missing NuGet API key: set NUGET_API_KEY, add nuget.apiKey=... to '$PropsPath', or use GitHub Actions Trusted Publishing (.github/workflows/publish-runtimes.yml)."
         }
-        foreach ($library in 'Runtime', 'Grpc') {
-            # dotnet also sends the adjacent .snupkg to the symbol server.
-            $package = Join-Path $outDir "nuget\Mihosoft.Vmf.$library.$targetVersion.nupkg"
-            & dotnet nuget push $package --api-key $apiKey --source https://api.nuget.org/v3/index.json --skip-duplicate
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        }
+        # dotnet also sends the adjacent .snupkg to the symbol server.
+        $package = Join-Path $outDir "nuget\Mihosoft.Vmf.Runtime.$targetVersion.nupkg"
+        & dotnet nuget push $package --api-key $apiKey --source https://api.nuget.org/v3/index.json --skip-duplicate
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 
     if ($Mode -eq 'pypi' -or $Mode -eq 'all') {
@@ -167,13 +159,13 @@ try {
         if (-not $pypiToken) {
             throw "Missing PyPI API token: set PYPI_API_TOKEN, add pypi.token=... to '$PropsPath', or use GitHub Actions Trusted Publishing (.github/workflows/publish-runtimes.yml)."
         }
-        Write-Host "==> publishing the VMF runtime and gRPC wheels for $pep440Version to PyPI"
+        Write-Host "==> publishing the VMF runtime wheel for $pep440Version to PyPI"
         $uvCmd = Get-Command uv -ErrorAction SilentlyContinue
         if ($uvCmd) {
             $prevUvToken = $env:UV_PUBLISH_TOKEN
             try {
                 $env:UV_PUBLISH_TOKEN = $pypiToken
-                & $uvCmd.Source publish --check-url https://pypi.org/simple/ @wheels
+                & $uvCmd.Source publish --check-url https://pypi.org/simple/ $wheel
                 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             } finally {
                 $env:UV_PUBLISH_TOKEN = $prevUvToken
@@ -188,7 +180,7 @@ try {
             try {
                 $env:TWINE_USERNAME = '__token__'
                 $env:TWINE_PASSWORD = $pypiToken
-                & $pythonExe -m twine upload --non-interactive --skip-existing @wheels
+                & $pythonExe -m twine upload --non-interactive --skip-existing $wheel
                 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             } finally {
                 $env:TWINE_USERNAME = $prevUser

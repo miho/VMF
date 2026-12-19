@@ -1,16 +1,16 @@
 @echo off
-echo ------------------------------------------
-echo BUILDING (CORE, RUNTIME, GRADLE-PLUGIN)...
-echo ------------------------------------------
+setlocal
+pushd "%~dp0"
+if errorlevel 1 exit /b %errorlevel%
 
-cmd /c "gradlew.bat" clean publishtoMavenLocal --no-daemon || exit /b %ERRORLEVEL%;
+echo Building the generator, runtime and Gradle plugin
+call gradlew.bat clean publishToMavenLocal --no-daemon %*
+if errorlevel 1 goto finish
 
-echo ------------------------------------------
-echo BUILDING AND TESTING JACKSON MODULE
-echo ------------------------------------------
-cd jackson
-@REM cmd /c "gradlew.bat" clean test --stacktrace --no-daemon --warning-mode all || exit /b %ERRORLEVEL%;
-cmd /c "gradlew.bat" clean publishtoMavenLocal --no-daemon || exit /b %ERRORLEVEL%;
-cd ..\
+echo Building Jackson
+call gradlew.bat -p targets\java\jackson clean publishToMavenLocal --no-daemon %*
 
-
+:finish
+set "buildStatus=%errorlevel%"
+popd
+exit /b %buildStatus%

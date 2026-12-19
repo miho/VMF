@@ -2,7 +2,8 @@
 // Gradle metadata or a developer's Maven local repository must not mask a broken POM.
 def checkout = file(project.ext.vmfCheckout)
 repositories {
-    [core: 'vmf', runtime: 'vmf-runtime', protobuf: 'vmf-protobuf', grpc: 'vmf-grpc'].each { module, artifact ->
+    ['core': 'vmf', 'targets/java/runtime': 'vmf-runtime', 'targets/java/protobuf': 'vmf-protobuf',
+     'advanced/grpc/java': 'vmf-grpc', 'targets/java/jackson': 'vmf-jackson', 'targets/java/sync': 'vmf-sync'].each { module, artifact ->
         maven {
             url = new File(checkout, "${module}/build/artifacts").toURI()
             content { includeVersion 'eu.mihosoft.vmf', artifact, project.version.toString() }

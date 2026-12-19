@@ -47,7 +47,7 @@ EMF also requires a many-valued containment or bidirectional reference to be uni
 
 Listen to the owning model's changes and use `change.referenceSetChange()` for membership edits. Its `added()` and `removed()` snapshots preserve distinct objects with equal content. An ordered edit also reports its indices. [Persistence and replay](change-journal.md)
 
-Jackson writes owned targets inline. The default mapper also reads and writes inline immutable values, including an array of objects for a unique immutable relationship. Each inline occurrence creates a separate instance. Use `withReferences(true)` when two ends must point to the same target after loading. A mutable target belongs in the saved containment tree. A shared immutable target can be defined inline and referenced elsewhere by its document ID. [Jackson reference format](../jackson/README.md)
+Jackson writes owned targets inline. The default mapper also reads and writes inline immutable values, including an array of objects for a unique immutable relationship. Each inline occurrence creates a separate instance. Use `withReferences(true)` when two ends must point to the same target after loading. A mutable target belongs in the saved containment tree. A shared immutable target can be defined inline and referenced elsewhere by its document ID. [Jackson reference format](../targets/java/jackson/README.md)
 
 ## Match objects in an ordinary list
 

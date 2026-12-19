@@ -101,7 +101,7 @@ C#, TypeScript and Python were added the same way; a further language follows th
    model) and never from the Java templates. Check the model before writing files: `PortableCapabilities` holds the
    C#, TypeScript and Python profiles; reject what the language cannot represent with a diagnostic that names the
    declaration and the missing capability.
-2. **Runtime.** A small library next to `csharp-runtime/`, `typescript-runtime/` and `python-runtime/` that
+2. **Runtime.** A small library next to `targets/csharp/runtime/`, `targets/typescript/runtime/` and `targets/python/runtime/` that
    implements containment, opposites, collections, change events and history, documents, reflection and validation
    for generated classes.
 3. **Contract runner.** Add `conformance/portable/<target>/` with a runner that reads the scenario files and

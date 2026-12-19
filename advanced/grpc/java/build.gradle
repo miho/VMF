@@ -1,0 +1,14 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+}
+
+description = 'gRPC marshallers and method descriptors for VMF Protobuf snapshots.'
+ext.vmfCheckout = file('../../..')
+apply from: new File(vmfCheckout, 'gradle/wire-library.gradle')
+
+dependencies {
+    api "eu.mihosoft.vmf:vmf-protobuf:${project.version}"
+    api "io.grpc:grpc-api:${wireProperties.getProperty('deps.grpc.version')}"
+    testImplementation 'junit:junit:4.13.2'
+}

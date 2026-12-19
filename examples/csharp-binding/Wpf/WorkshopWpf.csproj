@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../csharp-runtime/Mihosoft.Vmf.Runtime.csproj" />
+    <ProjectReference Include="../../../targets/csharp/runtime/Mihosoft.Vmf.Runtime.csproj" />
     <Compile Include="../../csharp-workshop/build/generated/csharp/**/*.cs" />
   </ItemGroup>
 </Project>

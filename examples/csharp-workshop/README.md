@@ -61,7 +61,7 @@ remain supported for backward compatibility.
 
 The codecs share `@vmf-type` and document-local `@vmf-id` conventions. Use the
 expected root type when reading a snapshot. C#, TypeScript, and Python expect
-canonical JSON scalar tokens. [VMF Jackson format](../../jackson/README.md#reference-aware-json-and-schema)
+canonical JSON scalar tokens. [VMF Jackson format](../../targets/java/jackson/README.md#reference-aware-json-and-schema)
 
 ## Plain external JSON
 
@@ -108,12 +108,12 @@ The generator CLI accepts the target, output directory, and Java source paths.
 ./gradlew :vmf:generateModel --args="python build/my-model/python path/to/Model.java"
 ```
 
-The TypeScript files import the [local runtime package](../../typescript-runtime)
+The TypeScript files import the [local runtime package](../../targets/typescript/runtime)
 as `@mihosoft/vmf-runtime`. The [example package](typescript/package.json) shows how to
-link it. The Python files import the [local runtime package](../../python-runtime)
+link it. The Python files import the [local runtime package](../../targets/python/runtime)
 as `vmf_runtime` (or install the wheel built by `:vmf:packPythonRuntime`). Compile
 the C# output into a .NET 10 project that references
-[csharp-runtime/Mihosoft.Vmf.Runtime.csproj](../../csharp-runtime/Mihosoft.Vmf.Runtime.csproj).
+[targets/csharp/runtime/Mihosoft.Vmf.Runtime.csproj](../../targets/csharp/runtime/Mihosoft.Vmf.Runtime.csproj).
 
 Generated Java and C# files are under `build/generated` in this example.
 Generated TypeScript is under `typescript/build/generated` and generated Python

@@ -4,7 +4,7 @@ Native Windows PowerShell equivalent of scripts/publish-central.sh.
 
 .DESCRIPTION
 Publishes the version in config/common.properties to Maven Central:
-vmf, vmf-runtime, vmf-gradle-plugin (+ marker) from the root build, vmf-jackson, vmf-protobuf and vmf-grpc.
+vmf, vmf-runtime, vmf-gradle-plugin (+ marker) from the root build, vmf-jackson and vmf-protobuf.
 
 - A -SNAPSHOT version uploads to the Central snapshot repository (no staging,
   no hand-off, does not count toward Central Portal monthly limits).
@@ -81,22 +81,20 @@ try {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     # Resolve each standalone build against the matching local artifacts from this checkout.
-    foreach ($module in @('.', 'jackson', 'protobuf', 'grpc')) {
+    foreach ($module in @('.', 'targets/java/jackson', 'targets/java/protobuf')) {
         $localTasks = @()
-        if ($module -in '.', 'protobuf') { $localTasks += 'publishToMavenLocal' }
+        if ($module -eq '.') { $localTasks += 'publishToMavenLocal' }
         & .\gradlew.bat --no-daemon -p $module @localTasks $task @propArgs
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
     if ($DryRun) {
-        & .\gradlew.bat --no-daemon -p examples/grpc-polyglot/maven verifyMavenGrpc
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         Write-Host "==> local Maven artifacts ready in each project's build/artifacts (nothing uploaded)."
         return
     }
 
     if ($version.EndsWith('-SNAPSHOT')) {
         Write-Host '==> SNAPSHOT: no staging hand-off needed; checking https://central.sonatype.com/repository/maven-snapshots/:'
-        $artifacts = @('vmf', 'vmf-runtime', 'vmf-gradle-plugin', 'eu.mihosoft.vmf.gradle.plugin', 'vmf-jackson', 'vmf-protobuf', 'vmf-grpc')
+        $artifacts = @('vmf', 'vmf-runtime', 'vmf-gradle-plugin', 'eu.mihosoft.vmf.gradle.plugin', 'vmf-jackson', 'vmf-protobuf')
         foreach ($a in $artifacts) {
             $url = "https://central.sonatype.com/repository/maven-snapshots/eu/mihosoft/vmf/$a/$version/maven-metadata.xml"
             try {

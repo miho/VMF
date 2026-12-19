@@ -1,0 +1,208 @@
+// Only explicit reference-application tasks generate the RPC types or install transports.
+def example = rootProject.layout.projectDirectory.dir('advanced/sync')
+def demo = rootProject.layout.projectDirectory.dir('examples/sync')
+def tests = example.dir('tests')
+def generated = example.dir('build/generated')
+def workflowModel = demo.file('src/main/vmf/probe/workflow/vmfmodel/Workflow.java')
+def checkpoint = example.file('src/main/vmf/probe/workflow/vmfmodel/WorkflowCheckpoint.java')
+def workflowLock = example.file('src/main/vmf/probe/workflow/vmfmodel/vmf-wire.lock')
+def jackson = tasks.named('compileWorkshopJackson', JavaCompile)
+def syncJar = project(':vmf-sync').tasks.named('jar', Jar)
+def testClasspath = project(':vmf-runtime').sourceSets.main.runtimeClasspath +
+        files(syncJar, jackson.flatMap { it.destinationDirectory }) + jackson.get().classpath
+def tsc = rootProject.file('conformance/portable/typescript/node_modules/typescript/bin/tsc')
+def pythonPaths = [rootProject.file('targets/python/runtime/src'), rootProject.file('targets/python/sync/src'),
+                   generated.dir('python/workflow').asFile, demo.dir('build/local/python/diagram').asFile,
+                   demo.dir('python').asFile]
+def workflow = ['java', 'csharp', 'typescript', 'python'].collect { language ->
+    tasks.register("generateEditorWorkflow${language.capitalize()}", JavaExec) {
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
+        def output = generated.dir("$language/workflow")
+        args language, output.asFile, '--wire-lock', workflowLock.asFile, workflowModel.asFile, checkpoint.asFile
+        inputs.files workflowModel, checkpoint, workflowLock
+        outputs.dir output
+    }
+}
+def editors = tasks.register('generateEditorModels') {
+    dependsOn workflow, 'generateSyncDiagramTypescript', 'generateSyncDiagramPython'
+}
+def packet = example.file('src/main/vmf/probe/transport/vmfmodel/JournalPacket.java')
+def lock = example.file('src/main/vmf/probe/transport/vmfmodel/vmf-wire.lock')
+def bridge = example.dir('build/bridge')
+def updateWorkflow = tasks.register('updateSyncWorkflowWireLock', JavaExec) {
+    group = 'vmf'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
+    args '--update-wire-lock', '--wire-lock', workflowLock.asFile, workflowModel.asFile, checkpoint.asFile
+}
+tasks.register('updateSyncWireLock', JavaExec) {
+    dependsOn updateWorkflow
+    group = 'vmf'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
+    args '--update-wire-lock', packet.asFile
+}
+def packets = ['typescript', 'python', 'protobuf', 'java', 'csharp'].collect { language ->
+    tasks.register("generateSyncPacket${language.capitalize()}", JavaExec) {
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
+        def output = bridge.dir("generated/$language")
+        args language, output.asFile, '--wire-lock', lock.asFile, packet.asFile
+        inputs.files packet, lock
+        outputs.dir output
+    }
+}
+def workflowSchema = tasks.register('generateSyncWorkflowProtobuf', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
+    def output = bridge.dir('workflow-schema')
+    args 'protobuf', output.asFile, '--wire-lock', workflowLock.asFile, workflowModel.asFile, checkpoint.asFile
+    inputs.files workflowModel, checkpoint, workflowLock
+    outputs.dir output
+}
+def schema = tasks.register('verifySyncGrpcSchema', Exec) {
+    dependsOn packets, workflowSchema, 'prepareProtoc'
+    def compiler = layout.buildDirectory.file('protobuf/tools/protoc' + (File.separator == '\\' ? '.exe' : '')).get().asFile
+    workingDir example.dir('transport').asFile
+    commandLine compiler, '-I.', "-I${bridge.dir('generated/protobuf').asFile}",
+            "-I${bridge.dir('workflow-schema').asFile}", '--include_imports',
+            "--descriptor_set_out=${bridge.file('sync.pb').asFile}", 'sync.proto'
+}
+def stageBridge = tasks.register('stageSyncBridge', Sync) {
+    dependsOn packets, editors, 'stageTypeScriptSyncModules', 'buildTypeScriptGrpc'
+    into bridge.dir('app')
+    from demo.file('package.json')
+    from(bridge.dir('generated/typescript')) { into 'src' }
+    from(example.dir('transport')) { include '*.ts'; into 'src' }
+    from(generated.dir('typescript')) { into 'src' }
+    from(demo.dir('build/local/typescript/diagram')) { into 'src/diagram' }
+    from(demo.file('typescript/workflow-demo.ts')) { into 'src' }
+    from(demo.dir('build/node_modules/@mihosoft')) { into 'node_modules/@mihosoft' }
+    into('node_modules/@mihosoft/vmf-grpc') {
+        from rootProject.file('advanced/grpc/typescript')
+        include 'dist/**', 'package.json'
+    }
+    // Use one copy of vmf-runtime for generated classes, sync, reflection and transport.
+    into('node_modules') {
+        from rootProject.file('advanced/grpc/typescript/node_modules')
+        exclude '@mihosoft/**', 'typescript/**', '.bin/**'
+    }
+}
+def compileBridge = tasks.register('compileSyncBridge', Exec) {
+    dependsOn stageBridge
+    workingDir bridge.dir('app').asFile
+    commandLine 'node', tsc, '--strict', '--skipLibCheck', '--module', 'NodeNext', '--target', 'ES2022',
+            '--rootDir', 'src', '--outDir', 'js', 'src/client.ts'
+}
+def grpcVersion = commonProps.getProperty('deps.grpc.version')
+def rpcClasspath = testClasspath + configurations.detachedConfiguration(
+        dependencies.create("io.grpc:grpc-netty-shaded:$grpcVersion"),
+        dependencies.create("io.grpc:grpc-stub:$grpcVersion"),
+        dependencies.create('org.xerial:sqlite-jdbc:3.55.0.0'))
+def compileClient = tasks.register('compileJavaSyncClient', JavaCompile) {
+    dependsOn packets, editors, jackson, syncJar
+    source example.dir('transport/java'), bridge.dir('generated/java'), generated.dir('java/workflow'),
+            rootProject.file('targets/java/protobuf/src/main/java'), rootProject.file('advanced/grpc/java/src/main/java')
+    classpath = rpcClasspath
+    destinationDirectory = bridge.dir('client')
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
+    options.release = 11
+    options.encoding = 'UTF-8'
+}
+def compileNetClient = tasks.register('compileCSharpSyncClient', Exec) {
+    dependsOn packets, editors
+    workingDir example.dir('transport/csharp').asFile
+    commandLine 'dotnet', 'build', 'WorkflowClient.csproj', '-c', 'Release', '--nologo'
+}
+def javaClient = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
+tasks.register('runJavaSyncClient', JavaExec) {
+    dependsOn compileClient
+    classpath = files(bridge.dir('client')) + rpcClasspath
+    javaLauncher = javaClient
+    mainClass = 'WorkflowClient'
+}
+tasks.register('verifySyncGrpc', Exec) {
+    group = 'verification'
+    description = 'Run the reference editors, gRPC recovery, authentication and SQLite crash tests.'
+    dependsOn schema, compileBridge, 'installPythonGrpc', compileClient, compileNetClient
+    workingDir rootProject.projectDir
+    environment 'PYTHONDONTWRITEBYTECODE', '1'
+    environment 'PYTHONOPTIMIZE', '0'
+    environment 'PYTHONPATH', (pythonPaths + [bridge.dir('generated/python').asFile,
+            rootProject.file('advanced/grpc/python/src'), layout.buildDirectory.dir('grpc/python').get().asFile])
+            .join(File.pathSeparator)
+    doFirst {
+        commandLine resolvePythonExecutable(), tests.file('editors.py').asFile,
+                javaClient.get().executablePath.asFile, (files(bridge.dir('client')) + rpcClasspath).asPath
+    }
+}
+
+// Build the workflow client as an independent Maven consumer, including its model metadata.
+def stagedJackson = tasks.register('stageJacksonForSync', GradleBuild) {
+    dependsOn ':gradle-plugin:publishPluginMavenPublicationToBuildDirRepository',
+            ':publishMavenJavaPublicationToBuildDirRepository', ':vmf-runtime:publishMavenJavaPublicationToBuildDirRepository'
+    dir = rootProject.file('targets/java/jackson')
+    buildName = 'sync-jackson'
+    tasks = ['publishAllPublicationsToBuildDirRepository']
+    startParameter.projectProperties = [vmfStagedWire: 'true']
+}
+def stagedClient = tasks.register('stageJavaSyncClient', GradleBuild) {
+    dependsOn stagedJackson, 'stageGrpcForWorkshop', ':vmf-sync:publishMavenJavaPublicationToBuildDirRepository',
+            'generateEditorWorkflowJava', 'generateSyncPacketJava'
+    dir = example.dir('transport/maven').asFile
+    buildName = 'sync-maven-consumer'
+    tasks = ['stageClient']
+}
+def clientLibs = example.dir('transport/maven/build/client').asFile
+def nativeOutput = layout.buildDirectory.dir('aot/sync').get().asFile
+def windowsHost = File.separator == '\\'
+def compileNative = tasks.register('compileJavaSyncAot', Exec) {
+    dependsOn stagedClient
+    def home = providers.environmentVariable('GRAALVM_HOME')
+    def nativeImage = 'native-image' + (windowsHost ? '.cmd' : '')
+    workingDir clientLibs
+    doFirst {
+        nativeOutput.mkdirs()
+        def launcher = home.present ? new File(home.get(), 'bin/' + nativeImage) : nativeImage
+        // Use JDK TLS and NIO. Netty's optional JNI providers cannot be initialized on the build host.
+        def netty = 'io.grpc.netty.shaded.io.netty'
+        def delayed = ["${netty}.internal.tcnative", "${netty}.handler.ssl.BouncyCastleAlpnSslUtils",
+                       "${netty}.handler.ssl.ReferenceCountedOpenSslEngine",
+                       "${netty}.handler.ssl.OpenSslAsyncPrivateKeyMethod", "${netty}.handler.ssl.OpenSslPrivateKeyMethod"]
+        def classpath = clientLibs.list().findAll { it.endsWith('.jar') }.sort().join(File.pathSeparator)
+        commandLine launcher, '--no-fallback', '--exact-reachability-metadata', '-Ob',
+                "-D${netty}.handler.ssl.noOpenSsl=true", "-D${netty}.transport.noNative=true",
+                "--initialize-at-run-time=${delayed.join(',')}", '--enable-url-protocols=https',
+                '-cp', classpath, '-o', new File(nativeOutput, 'workflow-java'), 'WorkflowClient'
+    }
+}
+// The Windows native launcher reads narrow argv. Preserve non-ASCII titles and paths.
+def nativeClient = windowsHost ? tasks.register('embedSyncUtf8Manifest', Exec) {
+    dependsOn compileNative
+    workingDir nativeOutput
+    commandLine 'mt.exe', '-nologo', '-manifest', example.file('transport/java/workflow-client.manifest').asFile,
+            '-outputresource:workflow-java.exe;#1'
+} : compileNative
+def stagedTransport = { String taskName, boolean nativeMode ->
+    tasks.register(taskName, Exec) {
+        group = 'verification'
+        description = 'Race and recover four authenticated editors with installed Sync and gRPC packages' +
+                (nativeMode ? ' using Native Image and NativeAOT.' : '.')
+        dependsOn stagedClient, 'stageGrpcPackages', 'stageSyncPackages', 'installPythonGrpc', 'installTypeScriptGrpc',
+                editors, schema
+        if (nativeMode) dependsOn nativeClient
+        def version = providers.gradleProperty('vmfRuntimeVersion').getOrElse(project.version.toString())
+        workingDir rootProject.projectDir
+        environment 'PYTHONDONTWRITEBYTECODE', '1'
+        environment 'PYTHONOPTIMIZE', '0'
+        doFirst {
+            commandLine resolvePythonExecutable(), tests.file('packed_transport.py').asFile, version,
+                    javaClient.get().executablePath.asFile, clientLibs
+            if (nativeMode) args '--native', nativeOutput
+            if (gradle.startParameter.offline) args '--offline'
+        }
+    }
+}
+stagedTransport('verifyPackedSyncGrpc', false)
+stagedTransport('verifySyncAot', true)

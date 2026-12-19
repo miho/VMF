@@ -28,7 +28,7 @@ def modelJar = tasks.register('javaAotModelJar', Jar) {
 }
 
 def javaBinary = new File(output, 'vmf-java' + suffix)
-def modelClasspath = files(modelJar.flatMap { it.archiveFile }, syncLibrary, rootProject.file('jackson/src/main/resources'),
+def modelClasspath = files(modelJar.flatMap { it.archiveFile }, syncLibrary, rootProject.file('targets/java/jackson/src/main/resources'),
         portableJava.map { it.classpath })
 def scenarios = [new File(portable, 'scenarios'), new File(portable, 'build/generated/java-unsupported.txt'),
         new File(portable, 'expected-failures/java.txt')]
@@ -93,6 +93,6 @@ def netReader = tasks.register('readJavaAotDocuments', Exec) {
 }
 tasks.register('verifyAot') {
     group = 'verification'
-    description = 'Check both native runtimes, their exchange of snapshots and journals, and .NET NativeAOT gRPC.'
-    dependsOn javaReader, netReader, 'verifyGrpcAot'
+    description = 'Check both native runtimes and their exchange of snapshots and change journals.'
+    dependsOn javaReader, netReader
 }

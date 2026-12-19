@@ -9,7 +9,7 @@
     <AccessExample Condition="'$(AccessExample)' == ''">PanelAccess.cs</AccessExample>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../csharp-runtime/Mihosoft.Vmf.Runtime.csproj" />
+    <ProjectReference Include="../../targets/csharp/runtime/Mihosoft.Vmf.Runtime.csproj" />
     <Compile Include="$(AccessExample)" />
     <Compile Include="../../examples/journal-interop/build/generated/csharp/**/*.cs" />
     <Compile Include="../build/generated/covariance-csharp/**/*.cs" />

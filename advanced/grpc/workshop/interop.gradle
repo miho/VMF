@@ -1,0 +1,128 @@
+// Keep gRPC transports out of the VMF and adapter runtime dependencies.
+def example = rootProject.file('advanced/grpc/workshop')
+def portable = tasks.named('compilePortableJava', JavaCompile)
+def grpcVersion = commonProps.getProperty('deps.grpc.version')
+def transport = configurations.detachedConfiguration(
+        dependencies.create("io.grpc:grpc-netty-shaded:${grpcVersion}"),
+        dependencies.create("io.grpc:grpc-stub:${grpcVersion}"))
+def schema = tasks.register('verifyGrpcSchema', Exec) {
+    group = 'verification'
+    dependsOn 'verifyProtobufSchemas'
+    def generated = layout.buildDirectory.dir('protobuf/generated').get().asFile
+    def compiler = layout.buildDirectory.file('protobuf/tools/protoc' + (File.separator == '\\' ? '.exe' : '')).get().asFile
+    workingDir example
+    commandLine compiler, '-I.', "-I${generated}", '--include_imports',
+            "--descriptor_set_out=${layout.buildDirectory.file('protobuf/workshop.pb').get().asFile}",
+            'workshop_service.proto'
+}
+
+def compileJava = tasks.register('compileGrpcWorkshop', JavaCompile) {
+    source new File(example, 'java'), rootProject.file('advanced/grpc/java/src/main/java')
+    destinationDirectory = layout.buildDirectory.dir('grpc/java')
+    classpath = files(portable.flatMap { it.destinationDirectory }) +
+            project(':vmf-runtime').sourceSets.main.runtimeClasspath + transport
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
+    options.release = 11
+    options.encoding = 'UTF-8'
+}
+
+def compileNet = tasks.register('compileGrpcWorkshopNet', Exec) {
+    dependsOn 'generatePortableCsharp'
+    workingDir example
+    commandLine 'dotnet', 'build', 'csharp', '-c', 'Release', '--nologo', '--warnaserror', '-p:RestoreLockedMode=true'
+}
+def nativeOutput = layout.buildDirectory.dir('grpc/native').get().asFile
+def publishNative = tasks.register('publishGrpcWorkshopAot', Exec) {
+    dependsOn 'generatePortableCsharp'
+    mustRunAfter compileNet
+    workingDir example
+    // Isolate platform-specific compiler packs, lock files and intermediate builds from the portable projects.
+    commandLine 'dotnet', 'publish', 'csharp/Workshop.csproj', '-c', 'Release', '-o', nativeOutput, '--nologo',
+            '--artifacts-path', layout.buildDirectory.dir('grpc/aot').get().asFile,
+            '-p:PublishAot=true', '-p:EnableAotAnalyzer=true', '-p:EnableTrimAnalyzer=true',
+            '-p:NuGetLockFilePath=obj/aot.lock.json', '-p:TrimmerSingleWarn=false',
+            '-p:IlcTreatWarningsAsErrors=true', '-p:TreatWarningsAsErrors=true'
+}
+def nodeAdapter = rootProject.file('advanced/grpc/typescript')
+def npm = File.separator == '\\' ? 'npm.cmd' : 'npm'
+def installNode = tasks.register('installTypeScriptGrpc', Exec) {
+    workingDir nodeAdapter
+    commandLine npm, 'ci', '--ignore-scripts', '--no-audit', '--no-fund'
+    if (gradle.startParameter.offline) args '--offline'
+    inputs.files new File(nodeAdapter, 'package.json'), new File(nodeAdapter, 'package-lock.json')
+    // Limit output tracking to installed tools. npm links the VMF runtime outside node_modules.
+    outputs.dirs new File(workingDir, 'node_modules/typescript'), new File(workingDir, 'node_modules/@grpc')
+    outputs.upToDateWhen { new File(workingDir, 'node_modules/@mihosoft/vmf-runtime/package.json').isFile() }
+}
+def buildNode = tasks.register('buildTypeScriptGrpc', Exec) {
+    dependsOn installNode, 'buildWorkshopTypeScriptRuntime'
+    workingDir nodeAdapter
+    commandLine npm, 'run', 'build'
+}
+
+// Install only the test transport under build/. Avoid changing the user's Python environment.
+def pythonLibs = layout.buildDirectory.dir('grpc/python').get().asFile
+def installPython = tasks.register('installPythonGrpc', Exec) {
+    def requirements = new File(example, 'requirements.txt')
+    commandLine resolvePythonExecutable(), '-m', 'pip', 'install', '--disable-pip-version-check',
+            '--only-binary=:all:', '--no-compile', '--upgrade', '--target', pythonLibs, '-r', requirements
+    if (gradle.startParameter.offline) args '--no-index'
+    inputs.file requirements
+    inputs.property 'python', resolvePythonExecutable()
+    outputs.dir pythonLibs
+}
+
+def launcher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
+def exchange = { String name, boolean cpp, boolean aot, boolean polyglot = false ->
+    tasks.register(name, Exec) {
+        group = 'verification'
+        description = 'Exchange VMF snapshots over loopback gRPC on Java and .NET' +
+                (aot ? ' using NativeAOT' : '') + (polyglot ? ' with Node and Python clients' : '') +
+                (cpp ? ' with a generated C++ client.' : '.')
+        dependsOn compileJava, (aot ? publishNative : compileNet), schema
+        if (polyglot) {
+            dependsOn buildNode, installPython, 'compilePortableTypeScript', 'generatePortablePython'
+            environment 'PYTHONPATH', [pythonLibs, rootProject.file('targets/python/runtime/src'), rootProject.file('advanced/grpc/python/src'),
+                    rootProject.file('conformance/portable/build/generated/python')].collect { it.absolutePath }.join(File.pathSeparator)
+            environment 'PYTHONDONTWRITEBYTECODE', '1'
+        }
+        workingDir rootProject.projectDir
+        doFirst {
+            def classes = compileJava.get()
+            commandLine resolvePythonExecutable(), new File(example, 'check.py'), launcher.get().executablePath.asFile,
+                    (files(classes.destinationDirectory) + classes.classpath).asPath
+            if (cpp) args '--cpp'
+            if (aot) args '--aot'
+            if (polyglot) args '--polyglot'
+        }
+    }
+}
+exchange('verifyGrpcInterop', false, false)
+exchange('verifyGrpcPolyglot', false, false, true)
+exchange('verifyGrpcCpp', true, false)
+exchange('verifyGrpcAot', false, true)
+exchange('verifyGrpcCppAot', true, true)
+
+// Build the Java host against the same POMs and jars that Central would serve.
+// Neither staging nor the consumer touches Maven local or any remote VMF repository.
+def stageWire = { String module, String directory, Object upstream ->
+    tasks.register("stage${module.capitalize()}ForWorkshop", GradleBuild) {
+        dependsOn upstream
+        dir = rootProject.file(directory)
+        buildName = "workshop-${module}"
+        tasks = ['publishAllPublicationsToBuildDirRepository']
+        startParameter.projectProperties = [vmfStagedWire: 'true']
+    }
+}
+def stagedCodec = stageWire('protobuf', 'targets/java/protobuf', ':vmf-runtime:publishMavenJavaPublicationToBuildDirRepository')
+def stagedAdapter = stageWire('grpc', 'advanced/grpc/java', stagedCodec)
+tasks.register('verifyPackedGrpc', GradleBuild) {
+    group = 'verification'
+    description = 'Exchange Workshop messages using the staged Maven, NuGet, npm and PyPI packages.'
+    dependsOn ':publishMavenJavaPublicationToBuildDirRepository', stagedAdapter,
+            'stageGrpcPackages', 'verifyGrpcSchema', 'installPythonGrpc'
+    dir = rootProject.file('advanced/grpc/workshop/maven')
+    buildName = 'workshop-maven-consumer'
+    tasks = ['verifyPackedGrpc']
+    startParameter.projectProperties = [vmfRuntimeVersion: providers.gradleProperty('vmfRuntimeVersion').getOrElse(project.version.toString()), pythonExecutable: resolvePythonExecutable()]
+}

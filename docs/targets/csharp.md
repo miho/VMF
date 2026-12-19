@@ -25,7 +25,7 @@ namespace has a static `ModelSnapshot` class for documents, reflection and copie
 ### Build a model library during dotnet build
 
 The [0.5.1 snapshot example](../../examples/csharp-generation/README.md) uses the private
-[`Mihosoft.Vmf.Generation` build package](../../csharp-generation/README.md) to compile the
+[`Mihosoft.Vmf.Generation` build package](../../targets/csharp/generation/README.md) to compile the
 shared Java declarations directly into a C# library. Run `dotnet build` and `dotnet pack` in
 the library project. Applications consuming its NuGet package need only .NET.
 
@@ -113,8 +113,8 @@ replica using the generated registry and journal binding. Use `Checkpoint()`
 to export committed state and `Recover(value)` to catch up after missing frames.
 Use `JournalSession<T>.OpenClient` for the initial save and
 `JournalSession<T>.ResumeClient` with a stored `JournalClientState<T>` and a synchronous
-`ClientStore<T>` to [restore an outstanding request](../../examples/sync/transport/README.md#restart-a-client).
-The [gRPC client](../../examples/sync/transport/csharp/Program.cs) demonstrates the transport.
+`ClientStore<T>` to [restore an outstanding request](../../advanced/sync/transport/README.md#restart-a-client).
+The [gRPC client](../../advanced/sync/transport/csharp/Program.cs) demonstrates the transport.
 
 ## Collections (K)
 

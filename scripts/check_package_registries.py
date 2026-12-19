@@ -12,7 +12,7 @@ from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "python-runtime"))
+sys.path.insert(0, str(ROOT / "targets/python/runtime"))
 from build_wheel import semver_to_pep440
 
 

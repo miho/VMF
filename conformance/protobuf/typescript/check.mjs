@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { SnapshotProtobuf as codec, SnapshotRegistry } from "../../../typescript-runtime/dist/index.js";
+import { SnapshotProtobuf as codec, SnapshotRegistry } from "../../../targets/typescript/runtime/dist/index.js";
 import * as documents from "../../portable/typescript/build/js/build/generated/eu/mihosoft/vmf/portable/documents/model.g.js";
 import * as generics from "../../portable/typescript/build/js/build/generated/eu/mihosoft/vmf/portable/generics/model.g.js";
 import * as scalars from "../../portable/typescript/build/js/build/generated/eu/mihosoft/vmf/portable/scalars/model.g.js";
 import * as collections from "../../portable/typescript/build/js/build/generated/eu/mihosoft/vmf/portable/collections/model.g.js";
 import * as tree from "../../portable/typescript/build/js/build/generated/eu/mihosoft/vmf/portable/tree/model.g.js";
-import { Input, Output } from "../../../typescript-runtime/dist/wire-protobuf.js";
+import { Input, Output } from "../../../targets/typescript/runtime/dist/wire-protobuf.js";
 
 const rows = JSON.parse(readFileSync(new URL("../primitives.json", import.meta.url), "utf8"));
 for (const [kind, text, hex] of rows) {

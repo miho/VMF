@@ -9,9 +9,9 @@ import tempfile
 root = Path(__file__).resolve().parents[2]
 demo = root / "examples/sync"
 build = demo / "build"
-generated = build / "generated"
+generated = build / "local"
 tsc = root / "conformance/portable/typescript/node_modules/typescript/bin/tsc"
-sys.path.insert(0, str(root / "python-runtime"))
+sys.path.insert(0, str(root / "targets/python/runtime"))
 sys.path.insert(0, str(root / "scripts"))
 from build_wheel import semver_to_pep440, verify_wheel
 from verify_target_packages import build_dotnet_consumer, verify_npm
@@ -45,8 +45,8 @@ with tempfile.TemporaryDirectory(dir=root / "core/build") as temp:
     app.mkdir()
     for source in [demo / "csharp/WorkflowDemo.csproj", *(demo / "csharp").glob("*.cs")]:
         shutil.copy(source, app)
-    shutil.copytree(generated / "csharp", consumer / "build/generated/csharp")
-    build_dotnet_consumer(consumer, app, version, runtimes, staged / "nuget", "Sync")
+    shutil.copytree(generated / "csharp", consumer / "build/local/csharp")
+    build_dotnet_consumer(consumer, app, version, runtimes, {"Sync": staged / "nuget"})
     run("dotnet", app / "bin/Release/net10.0/WorkflowDemo.dll")
 
     (consumer / "package.json").write_text('{"private":true,"type":"module"}', encoding="utf-8")

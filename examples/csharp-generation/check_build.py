@@ -40,7 +40,7 @@ def check(root):
     shutil.copy2(core / "target-runtimes" / runtime, feed)
     shutil.copy2(core / "generation-tools" / tools, feed)
     # Reuse the dependencies that dotnet pack already restored for this runtime.
-    assets = json.loads((repo / "csharp-runtime/obj/project.assets.json").read_text(encoding="utf-8-sig"))
+    assets = json.loads((repo / "targets/csharp/runtime/obj/project.assets.json").read_text(encoding="utf-8-sig"))
     for lib in assets["libraries"].values():
         if lib["type"] == "package":
             package = next(p for base in assets["packageFolders"]

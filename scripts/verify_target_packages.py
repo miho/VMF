@@ -19,11 +19,12 @@ def verify_npm(tarball, library, version):
         raise RuntimeError(f"Wrong publishing repository in {tarball}")
 
 
-def build_dotnet_consumer(root, app, version, runtime_dir, library_dir, library):
-    """Allow only the selected runtime and library in the local feed, even after repeated builds."""
+def build_dotnet_consumer(root, app, version, runtime_dir, libraries, *, native=False):
+    """Allow only the selected runtime and libraries in the local feed, even after repeated builds."""
     feed = root / "feed"
     feed.mkdir()
-    packages = {"Mihosoft.Vmf.Runtime": runtime_dir, f"Mihosoft.Vmf.{library}": library_dir}
+    packages = {"Mihosoft.Vmf.Runtime": runtime_dir}
+    packages.update({f"Mihosoft.Vmf.{name}": directory for name, directory in libraries.items()})
     for name, directory in packages.items():
         shutil.copyfile(directory / f"{name}.{version}.nupkg", feed / f"{name}.{version}.nupkg")
         with zipfile.ZipFile(directory / f"{name}.{version}.snupkg") as symbols:
@@ -42,10 +43,21 @@ def build_dotnet_consumer(root, app, version, runtime_dir, library_dir, library)
     cache = root / "nuget-cache"
     env = dict(os.environ, NUGET_PACKAGES=str(cache), NUGET_FALLBACK_PACKAGES="", DOTNET_NOLOGO="1")
     prop = f"-p:VmfPackageVersion={version}"
-    subprocess.run(["dotnet", "restore", "--configfile", config, prop], cwd=app, env=env, check=True, timeout=240)
+    if native:
+        # A reusable MSBuild worker can keep ILCompiler.Build.Tasks.dll locked in the temporary feed.
+        tools = ["-p:IlcUseEnvironmentalTools=true"] if os.name == "nt" and os.getenv("VCToolsInstallDir") else []
+        subprocess.run(["dotnet", "publish", "-c", "Release", "--nologo", "--disable-build-servers", "-nr:false",
+                        "-o", root / "native", prop, *tools,
+                        f"-p:RestoreConfigFile={config}", "-p:PublishAot=true", "-p:EnableAotAnalyzer=true",
+                        "-p:EnableTrimAnalyzer=true", "-p:TrimmerSingleWarn=false", "-p:ILLinkTreatWarningsAsErrors=true",
+                        "-p:IlcTreatWarningsAsErrors=true", "-p:TreatWarningsAsErrors=true"],
+                       cwd=app, env=env, check=True, timeout=600)
+    else:
+        subprocess.run(["dotnet", "restore", "--configfile", config, prop], cwd=app, env=env, check=True, timeout=240)
     for name, directory in packages.items():
         restored, = (cache / name.lower()).glob("*/*.nupkg")
         if restored.read_bytes() != (directory / f"{name}.{version}.nupkg").read_bytes():
             raise RuntimeError(f"Unexpected NuGet artifact for {name}")
-    subprocess.run(["dotnet", "build", "--no-restore", "-c", "Release", "--warnaserror", prop],
-                   cwd=app, env=env, check=True, timeout=240)
+    if not native:
+        subprocess.run(["dotnet", "build", "--no-restore", "-c", "Release", "--warnaserror", prop],
+                       cwd=app, env=env, check=True, timeout=240)

@@ -188,7 +188,7 @@ from the repository root after generation. On Windows, separate entries in
 `MYPYPATH` with a semicolon.
 
 ```sh
-export MYPYPATH=python-runtime/src:python-sync/src:examples/sync/python:examples/sync/build/generated/python/workflow:examples/sync/build/generated/python/diagram:conformance/portable/build/generated/python
+export MYPYPATH=targets/python/runtime/src:targets/python/sync/src:examples/sync/python:examples/sync/build/local/python/workflow:examples/sync/build/local/python/diagram:conformance/portable/build/generated/python
 python -m mypy --explicit-package-bases --follow-imports=silent --warn-unused-ignores \
   conformance/portable/python/properties.py conformance/sync/properties.py
 ```

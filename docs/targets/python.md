@@ -18,11 +18,11 @@ that exports the model classes, `ReadOnly<Name>` protocols, optional host-bindin
 class for documents and traversal.
 
 Generated code targets Python 3.10+ (`from __future__ import annotations`, PEP 604 `X | Y` unions) and
-depends only on the zero-dependency `mihosoft-vmf-runtime` package (`python-runtime/`, imported as
+depends only on the zero-dependency `mihosoft-vmf-runtime` package (`targets/python/runtime/`, imported as
 `vmf_runtime`). Install the matching version from PyPI (`pip install mihosoft-vmf-runtime==<version>`),
 or pack a local PEP 427 pure-Python wheel with `./gradlew :vmf:packPythonRuntime` into
 `core/build/target-runtimes/mihosoft_vmf_runtime-<pep440-version>-py3-none-any.whl` (includes `py.typed`
-for mypy/pyright; see [Releasing VMF](../RELEASING.md#python-runtime-and-grpc-adapter-on-pypi)).
+for mypy/pyright; see [Releasing VMF](../RELEASING.md#python-runtime-on-pypi)).
 
 Generated code and runtime belong to one VMF version. The generated classes call internal helpers of
 `vmf_runtime` that change between versions: after updating VMF, generate the models again and use the
@@ -221,7 +221,7 @@ Start with `JournalSession.from_checkpoint(journal, root, value)` and call
 `recover(value)` to catch up after missing frames. Use
 `JournalSession.open_client` for the initial save and
 `JournalSession.resume_client(journal, root, saved, store)` with a synchronous store
-to [restore an outstanding request](../../examples/sync/transport/README.md#restart-a-client).
+to [restore an outstanding request](../../advanced/sync/transport/README.md#restart-a-client).
 
 ## Typed properties and local synchronization (A, S, preview)
 
@@ -231,7 +231,7 @@ logical `declaration_id` and expose `get`, `bind`, `select`, `subscribe` and
 `subscribe_recursive`. Writable single values also expose `set`.
 See [typed properties](../typed-properties.md#python).
 
-The optional [Python sync library](../../python-sync/README.md) pairs two lists
+The optional [Python sync library](../../targets/python/sync/README.md) pairs two lists
 by key. Use `with rules.open("both", "reject") as session:` and call
 `session.flush()` after editing. [The workflow example](../../examples/sync/python/workflow_demo.py)
 maps a reference to an arrow with generator expressions and a connection writer.
@@ -268,7 +268,7 @@ its logical VMF `name`, Python `member_name`, and `annotations`. See [Stable IDs
 In packages with a [wire lock](../protobuf-and-grpc.md), the snapshot registry also
 exposes `protobuf` metadata with `number`, `signature` and `enum_numbers`.
 Use [`SnapshotProtobuf`](../protobuf-and-grpc.md#typescript-and-python-snapshots) to read
-and write v1 binary snapshots. The [optional gRPC adapter](../../python-grpc/README.md)
+and write v1 binary snapshots. The [optional gRPC adapter](../../advanced/grpc/python/README.md)
 supplies callbacks for grpcio and grpc.aio.
 
 | Document | Python |

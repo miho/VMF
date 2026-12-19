@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 
 SNAPSHOTS=https://central.sonatype.com/repository/maven-snapshots
 GROUP_PATH=eu/mihosoft/vmf
-ARTIFACTS="vmf vmf-runtime vmf-gradle-plugin eu.mihosoft.vmf.gradle.plugin vmf-jackson vmf-protobuf vmf-grpc"
+ARTIFACTS="vmf vmf-runtime vmf-gradle-plugin eu.mihosoft.vmf.gradle.plugin vmf-jackson vmf-protobuf"
 
 props_file() {
   PROPS="${VMF_PUBLISH_PROPS:-/f/gradle.properties}"

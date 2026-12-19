@@ -1,0 +1,32 @@
+// Journal recording and replay must keep working without the advanced examples.
+def tests = rootProject.layout.projectDirectory.dir('conformance/journal')
+def exchange = tests.dir('../build/journal')
+def scalarModel = rootProject.file('conformance/models/src/main/vmf/eu/mihosoft/vmf/conformance/values/vmfmodel/ScalarSample.java')
+def journalTargets = [scalars: scalarModel, stock: tests.file('probe/stock/vmfmodel/Stock.java').asFile].collectMany { name, model ->
+    ['typescript', 'python'].collect { language ->
+        tasks.register("generateJournal${name.capitalize()}${language.capitalize()}", JavaExec) {
+            classpath = sourceSets.main.runtimeClasspath
+            mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
+            def output = exchange.dir("$name/$language")
+            args language, output.asFile, model
+            inputs.file model
+            outputs.dir output
+        }
+    }
+}
+
+tasks.register('verifyJournalExchange', Exec) {
+    group = 'verification'
+    description = 'Exchange V1 journals between Java and the three packaged target runtimes in both naming modes.'
+    dependsOn journalTargets, 'generateJournalInteropTypescript', 'generateJournalInteropPython',
+            'verifyPackedCSharpRuntime', 'stageTargetPackages', 'installPortableTypeScript'
+    def java = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
+    def version = providers.gradleProperty('vmfRuntimeVersion').getOrElse(project.version.toString())
+    workingDir rootProject.projectDir
+    environment 'PYTHONOPTIMIZE', '0'
+    environment 'PYTHONDONTWRITEBYTECODE', '1'
+    doFirst {
+        commandLine resolvePythonExecutable(), tests.file('packed_exchange.py').asFile,
+                layout.buildDirectory.dir('staged-runtimes').get().asFile, version, java.get().executablePath.asFile
+    }
+}

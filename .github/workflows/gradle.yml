@@ -72,7 +72,7 @@ jobs:
 
       - name: Test the baseline Jackson module with Jackson 2.22.1
         if: matrix.jdk == 17 && runner.os == 'Linux'
-        working-directory: jackson
+        working-directory: targets/java/jackson
         run: sh ./gradlew --console=plain test verifyPackagedJackson verifyJacksonCompatibility -PvmfJacksonTestVersion=2.22.1
 
       - name: Set up .NET for generated model tests
@@ -96,12 +96,12 @@ jobs:
       - name: Check generated C#, TypeScript, and Python models on Linux
         if: matrix.jdk == 17 && runner.os == 'Linux'
         shell: bash
-        run: ./gradlew --console=plain :vmf:verifyCSharpConformance :vmf:verifyTypeScriptWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonWorkshop :vmf:verifyPythonStockModels :vmf:verifyPortableContract :vmf:verifyGrpcPolyglot :vmf:verifyPackedGrpc checkPerformanceTargets
+        run: ./gradlew --console=plain :vmf:verifyCSharpConformance :vmf:verifyTypeScriptWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonWorkshop :vmf:verifyPythonStockModels :vmf:verifyPortableContract checkPerformanceTargets
 
       - name: Check generated C#, TypeScript, and Python models on Windows
         if: matrix.jdk == 17 && runner.os == 'Windows'
         shell: cmd
-        run: call gradlew.bat --console=plain :vmf:verifyCSharpConformance :vmf:verifyTypeScriptWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonWorkshop :vmf:verifyPythonStockModels :vmf:verifyPortableContract :vmf:verifyGrpcPolyglot :vmf:verifyPackedGrpc checkPerformanceTargets
+        run: call gradlew.bat --console=plain :vmf:verifyCSharpConformance :vmf:verifyTypeScriptWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonWorkshop :vmf:verifyPythonStockModels :vmf:verifyPortableContract checkPerformanceTargets
 
       - name: Check native WPF collection views
         if: matrix.jdk == 17 && runner.os == 'Windows'
@@ -112,10 +112,10 @@ jobs:
         shell: bash
         run: ./gradlew --console=plain :vmf:verifyCSharpGeneration
 
-      - name: Verify the isolated NuGet consumer, journal exchange and gRPC synchronization
+      - name: Check runtime packages, four-language journal exchange and local Sync
         if: matrix.jdk == 17 && runner.os != 'macOS'
         shell: bash
-        run: ./gradlew --console=plain :vmf:verifyJournalDemo :vmf:verifyPackedSync :vmf:verifySyncGrpc
+        run: ./gradlew --console=plain :vmf:verifyJournalDemo :vmf:verifyPackedSync :vmf:verifyJournalExchange
 
       - name: Validate generated snapshot schemas
         if: matrix.jdk == 17 && runner.os == 'Linux'

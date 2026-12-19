@@ -118,11 +118,11 @@ descriptors, factories and a try-with-resources session. See the [guide](../../e
 
 For V1 journal exchange, `JournalSession.fromCheckpoint` starts a private
 replica. Use `checkpoint()` to export committed state and `recover(value)` to
-catch up after missing frames. The [gRPC client](../../examples/sync/transport/java/WorkflowClient.java)
+catch up after missing frames. The [gRPC client](../../advanced/sync/transport/java/WorkflowClient.java)
 passes `VMFJournalCodec::read` and `VMFJournalCodec::write` from `vmf-jackson`.
 Use `JournalSession.openClient` for the initial save and
 `JournalSession.resumeClient` with a stored `JournalClientState` and a synchronous
-`ClientStore` to [restore an outstanding request](../../examples/sync/transport/README.md#restart-a-client).
+`ClientStore` to [restore an outstanding request](../../advanced/sync/transport/README.md#restart-a-client).
 
 ## Reflection (F)
 
@@ -150,7 +150,7 @@ Catalog copy = mapper.readValue(json, Catalog.class);
 ```
 
 The no-argument factory is available in 0.5.1-SNAPSHOT. On 0.5.0 pass
-`VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL` to the factory. See [Jackson API status](../../jackson/README.md).
+`VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL` to the factory. See [Jackson API status](../../targets/java/jackson/README.md).
 
 Mutable types declaring `@Id` (`String` or `UUID`) use their declared `@Id` value directly as the reference target ID
 and omit synthetic `@vmf-id` (`J7`); types without `@Id` fall back to synthetic `@vmf-id`. Without

@@ -1,0 +1,35 @@
+// Standalone application. Resolve VMF exclusively from the staged POMs and jars.
+plugins { id 'java' }
+
+ext.vmfCheckout = file('../../../..')
+def config = new Properties()
+new File(vmfCheckout, 'config/common.properties').withInputStream { config.load(it) }
+version = config.getProperty('publication.version')
+def grpcVersion = config.getProperty('deps.grpc.version')
+apply from: new File(vmfCheckout, 'gradle/staged-wire-repositories.gradle')
+
+dependencies {
+    implementation "eu.mihosoft.vmf:vmf-sync:${project.version}"
+    implementation("eu.mihosoft.vmf:vmf-jackson:${project.version}") {
+        // The workflow is already generated. Only its runtime and codecs belong in the image.
+        exclude group: 'eu.mihosoft.vmf', module: 'vmf'
+    }
+    implementation "eu.mihosoft.vmf:vmf-grpc:${project.version}"
+    implementation "io.grpc:grpc-netty-shaded:$grpcVersion"
+    implementation "io.grpc:grpc-stub:$grpcVersion"
+    runtimeOnly 'org.xerial:sqlite-jdbc:3.55.0.0'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(11)
+def sources = [file('../java'), file('../../build/generated/java/workflow'), file('../../build/bridge/generated/java')]
+sourceSets.main.java.srcDirs = sources
+sourceSets.main.resources.srcDirs = sources
+sourceSets.main.resources.include 'META-INF/native-image/**'
+compileJava.options.encoding = 'UTF-8'
+
+tasks.register('stageClient', Sync) {
+    into layout.buildDirectory.dir('client')
+    from jar
+    from configurations.runtimeClasspath
+    exclude '*-sources.jar'
+}

@@ -3,6 +3,8 @@
 The optional 0.5.1 snapshot libraries maintain a filtered selection and one application
 warning over a containment tree. They use VMF's typed properties and edit completion.
 An application using only the model runtime creates no query, cache or subscription.
+The scope is one observed property per rule (`where` or `warnWhen`). Joins,
+multi-hop dependencies and expression evaluation belong in the application.
 
 The [Panel declarations](https://github.com/miho/VMF/blob/main/examples/journal-interop/src/main/vmf/probe/plant/vmfmodel/Panel.java)
 contain gauges. The following code tracks readings above 80 millimeters. The limit belongs
@@ -199,7 +201,7 @@ From the checkout, use `gradlew.bat` on Windows or `./gradlew` on Linux.
 ```
 
 For Java, add `eu.mihosoft.vmf:vmf-query:0.5.1-SNAPSHOT` from Maven local.
-For .NET 10, add a project reference to `csharp-query/Mihosoft.Vmf.Query.csproj`
+For .NET 10, add a project reference to `targets/csharp/query/Mihosoft.Vmf.Query.csproj`
 or restore `Mihosoft.Vmf.Query` from `core/build/query-packages` with its runtime
 from `core/build/target-runtimes`. Generate models using the same snapshot.
 These commands produce local packages.

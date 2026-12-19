@@ -1,8 +1,8 @@
 #!/bin/sh
-# Packs and publishes the non-Java target runtimes and gRPC adapters carrying VMF's version:
-# - C# (.NET 10): Mihosoft.Vmf.Runtime + Mihosoft.Vmf.Grpc (.nupkg + .snupkg) -> NuGet.org
-# - TypeScript:   @mihosoft/vmf-runtime + @mihosoft/vmf-grpc (.tgz) -> npmjs.com
-# - Python 3.10+: mihosoft-vmf-runtime + mihosoft-vmf-grpc (.whl) -> PyPI.org
+# Packs and publishes the non-Java target runtimes carrying VMF's version:
+# - C# (.NET 10): Mihosoft.Vmf.Runtime (.nupkg + .snupkg) -> NuGet.org
+# - TypeScript:   @mihosoft/vmf-runtime (.tgz) -> npmjs.com
+# - Python 3.10+: mihosoft-vmf-runtime (.whl) -> PyPI.org
 #
 # Run from a clean checkout of the release tag (git checkout vX), or pass
 # --version <semver-prerelease> (e.g. 0.5.0-preview.1) to publish a prerelease
@@ -92,7 +92,7 @@ else
   VERSION="$BASE_VERSION"
 fi
 
-PEP440_VERSION=$("$PYTHON_EXE" python-runtime/build_wheel.py --pep440 "$VERSION")
+PEP440_VERSION=$("$PYTHON_EXE" targets/python/runtime/build_wheel.py --pep440 "$VERSION")
 
 REV=$(git rev-parse --short HEAD)
 echo "==> target runtimes for VMF $VERSION (pep440=$PEP440_VERSION, commit $REV, mode=$MODE)"
@@ -121,28 +121,24 @@ read_prop() {
 
 OUT_DIR=core/build/staged-runtimes
 RUNTIME_TGZ="$OUT_DIR/npm/mihosoft-vmf-runtime-$VERSION.tgz"
-GRPC_TGZ="$OUT_DIR/npm/mihosoft-vmf-grpc-$VERSION.tgz"
 RUNTIME_WHL="$OUT_DIR/pypi/mihosoft_vmf_runtime-$PEP440_VERSION-py3-none-any.whl"
-GRPC_WHL="$OUT_DIR/pypi/mihosoft_vmf_grpc-$PEP440_VERSION-py3-none-any.whl"
 
-echo "==> staging and testing the six packages"
+echo "==> staging and testing the three runtimes"
 NUGET_CHECK=""
 case "$MODE" in
-  dry-run|nuget|all) NUGET_CHECK=":vmf:verifyPackedCSharpRuntime :vmf:verifyCSharpAot :vmf:verifyGrpcAot" ;;
+  dry-run|nuget|all) NUGET_CHECK=":vmf:verifyCSharpAot" ;;
 esac
-sh ./gradlew --no-daemon :vmf:verifyPackedGrpc $NUGET_CHECK $GRADLE_VERSION_ARG
+sh ./gradlew --no-daemon :vmf:verifyJournalExchange $NUGET_CHECK $GRADLE_VERSION_ARG
 
 if [ "$MODE" = "dry-run" ]; then
-  ls -lh "$OUT_DIR"/nuget/* "$RUNTIME_WHL" "$GRPC_WHL"
+  ls -lh "$OUT_DIR"/nuget/* "$RUNTIME_WHL"
   if "$PYTHON_EXE" -m twine --version >/dev/null 2>&1; then
-    "$PYTHON_EXE" -m twine check --strict "$RUNTIME_WHL" "$GRPC_WHL"
+    "$PYTHON_EXE" -m twine check --strict "$RUNTIME_WHL"
   fi
   case "$VERSION" in
     *-*) [ -n "$NPM_TAG" ] || NPM_TAG="next" ;;
   esac
-  for tarball in "$RUNTIME_TGZ" "$GRPC_TGZ"; do
-    npm publish "$tarball" --access public --tag "${NPM_TAG:-latest}" --dry-run
-  done
+  npm publish "$RUNTIME_TGZ" --access public --tag "${NPM_TAG:-latest}" --dry-run
   echo "==> dry-run complete (nothing uploaded)."
   exit 0
 fi
@@ -154,30 +150,26 @@ if [ "$MODE" = "npm" ] || [ "$MODE" = "all" ]; then
   trap 'rm -f "$TMP_NPMRC"' EXIT
   chmod 600 "$TMP_NPMRC"
   printf '//registry.npmjs.org/:_authToken=%s\n' "$TOKEN" > "$TMP_NPMRC"
-  for tarball in "$RUNTIME_TGZ" "$GRPC_TGZ"; do
-    NPM_CONFIG_USERCONFIG="$TMP_NPMRC" npm publish "$tarball" --access public --tag "${NPM_TAG:-latest}"
-  done
+  NPM_CONFIG_USERCONFIG="$TMP_NPMRC" npm publish "$RUNTIME_TGZ" --access public --tag "${NPM_TAG:-latest}"
   rm -f "$TMP_NPMRC"
 fi
 
 if [ "$MODE" = "nuget" ] || [ "$MODE" = "all" ]; then
   KEY="${NUGET_API_KEY:-$(read_prop nuget.apiKey || true)}"
   [ -n "$KEY" ] || { echo "missing NuGet API key: set NUGET_API_KEY or add nuget.apiKey=... to ${VMF_PUBLISH_PROPS:-/f/gradle.properties}" >&2; exit 2; }
-  for library in Runtime Grpc; do
-    # dotnet also sends the adjacent .snupkg to the symbol server.
-    dotnet nuget push "$OUT_DIR/nuget/Mihosoft.Vmf.$library.$VERSION.nupkg" \
-      --api-key "$KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
-  done
+  # dotnet also sends the adjacent .snupkg to the symbol server.
+  dotnet nuget push "$OUT_DIR/nuget/Mihosoft.Vmf.Runtime.$VERSION.nupkg" \
+    --api-key "$KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
 fi
 
 if [ "$MODE" = "pypi" ] || [ "$MODE" = "all" ]; then
   PYPI_TOKEN="${PYPI_API_TOKEN:-$(read_prop pypi.token || true)}"
   [ -n "$PYPI_TOKEN" ] || { echo "missing PyPI API token: set PYPI_API_TOKEN or add pypi.token=... to ${VMF_PUBLISH_PROPS:-/f/gradle.properties}" >&2; exit 2; }
-  echo "==> publishing the VMF runtime and gRPC wheels for $PEP440_VERSION to PyPI"
+  echo "==> publishing the VMF runtime wheel for $PEP440_VERSION to PyPI"
   if command -v uv >/dev/null 2>&1; then
-    UV_PUBLISH_TOKEN="$PYPI_TOKEN" uv publish --check-url https://pypi.org/simple/ "$RUNTIME_WHL" "$GRPC_WHL"
+    UV_PUBLISH_TOKEN="$PYPI_TOKEN" uv publish --check-url https://pypi.org/simple/ "$RUNTIME_WHL"
   elif "$PYTHON_EXE" -m twine --version >/dev/null 2>&1; then
-    TWINE_USERNAME="__token__" TWINE_PASSWORD="$PYPI_TOKEN" "$PYTHON_EXE" -m twine upload --non-interactive --skip-existing "$RUNTIME_WHL" "$GRPC_WHL"
+    TWINE_USERNAME="__token__" TWINE_PASSWORD="$PYPI_TOKEN" "$PYTHON_EXE" -m twine upload --non-interactive --skip-existing "$RUNTIME_WHL"
   else
     echo "neither 'uv' nor 'twine' is installed; install one or use GitHub Actions Trusted Publishing (.github/workflows/publish-runtimes.yml)" >&2
     exit 2

@@ -614,21 +614,11 @@ Run `:vmf:verifySync` for [Java](../sync/JournalSessions.java) and
 All four restore the same [pending document](../sync/client-proposal.json),
 accept a [two-frame journal](../sync/client-batch.json) for replay but reject it as
 a single pending proposal, distinguish [malformed edits from conflicts](../sync/client-preconditions.json),
-and verify retry, rejection, failed writes and archival. The
-[gRPC example](../../examples/sync/transport/README.md) exercises all four
-targets with `:vmf:verifySyncGrpc`, including [server restarts](../sync/recovery.py),
-[operator recovery](../sync/client_recovery.py) and [process termination and restart](../sync/durable_clients.py)
-in every writer and reader combination. The example uses SQLite. Other stores
-can implement the same commit order and recovery semantics.
+and verify retry, rejection, failed writes and archival.
 
-The [authenticated transport example](../sync/secure_writers.py) serializes
-proposals from independent replicas at one authority. The application checks
-the authenticated writer on both RPCs. It stores one exact request and reply
-per writer in the same commit as the checkpoint. A retry by that writer
-returns the original reply even after other writers advance the history.
-Identical bytes from a different writer still require a current base. A
-stale proposal remains pending for explicit resolution. These rules require
-no identity fields in the portable journal or checkpoint.
+Use `:vmf:verifyJournalExchange` to check the [JSON journal subset](../../docs/change-journal.md#typescript-and-python-json-preview)
+across all four runtimes independently of the session API. Transport, authentication
+and persistent storage formats belong to the [example application](../../advanced/README.md).
 
 ## Incremental queries (extended, preview)
 
@@ -862,13 +852,13 @@ with `SnapshotXml` and the generated `WriteXml` and `ReadXml` family.
 
 | Rule | Java | C# | Exchanged documents and shared fixtures |
 |---|---|---|---|
-| M1 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java), [`WireNameSerializationTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/wirename/WireNameSerializationTest.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs), [`WireNameTests`](../csharp/WireNameTests.cs) | `inventory`, `catalog` |
+| M1 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java), [`WireNameSerializationTest`](../../targets/java/jackson/src/test/java/eu/mihosoft/vmf/jackson/test/wirename/WireNameSerializationTest.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs), [`WireNameTests`](../csharp/WireNameTests.cs) | `inventory`, `catalog` |
 | M2 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs) | `inventory`, `defaults` |
 | M3 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs) | `defaults` |
 | M4 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java), [`XmlNilCollectionsConformance`](../java/XmlNilCollectionsConformance.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs), [`XmlNilCollectionsTests`](../csharp/XmlNilCollectionsTests.cs) | `archive`, `collections` |
 | M5 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs) | `collections` |
 | M6 | [`XmlNilCollectionsConformance`](../java/XmlNilCollectionsConformance.java) | [`XmlNilCollectionsTests`](../csharp/XmlNilCollectionsTests.cs) | the same literal documents on both sides |
-| M7 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java), [`StableIdAndJournalBindingTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/stableid/StableIdAndJournalBindingTest.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs), [`StableIdAndAutoJournalBindingTests`](../csharp/StableIdAndAutoJournalBindingTests.cs) | `catalog`, `archive`, `values` |
+| M7 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java), [`StableIdAndJournalBindingTest`](../../targets/java/jackson/src/test/java/eu/mihosoft/vmf/jackson/test/stableid/StableIdAndJournalBindingTest.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs), [`StableIdAndAutoJournalBindingTests`](../csharp/StableIdAndAutoJournalBindingTests.cs) | `catalog`, `archive`, `values` |
 | M8 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs) | `inventory`, `defaults`, `catalog`, `archive`, `collections`, `values` |
 | M9 | [`XmlSnapshotConformance`](../java/XmlSnapshotConformance.java) | [`XmlSnapshotTests`](../csharp/XmlSnapshotTests.cs) | [`xml-additive-fields.xml`](../fixtures/xml-additive-fields.xml) |
 | M10 | [`ExternalXmlAttributeConformance`](../external-binding-java/ExternalXmlAttributeConformance.java) | [`ExternalXmlAttributeTests`](../external-binding-csharp/ExternalXmlAttributeTests.cs) | `external-attributes` |
@@ -900,7 +890,7 @@ same fields, the same names, the same nesting. This module says what YAML adds. 
 
 | Rule | Java | C# | Exchanged documents |
 |---|---|---|---|
-| Y1 | [`YamlConformance`](../java/YamlConformance.java), [`WireNameSerializationTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/wirename/WireNameSerializationTest.java) | [`YamlTests`](../csharp/YamlTests.cs), [`WireNameTests`](../csharp/WireNameTests.cs) | `inventory`, `catalog`, `archive` |
+| Y1 | [`YamlConformance`](../java/YamlConformance.java), [`WireNameSerializationTest`](../../targets/java/jackson/src/test/java/eu/mihosoft/vmf/jackson/test/wirename/WireNameSerializationTest.java) | [`YamlTests`](../csharp/YamlTests.cs), [`WireNameTests`](../csharp/WireNameTests.cs) | `inventory`, `catalog`, `archive` |
 | Y2 | [`YamlConformance`](../java/YamlConformance.java) | [`YamlTests`](../csharp/YamlTests.cs) | `scalars`, `collections`, `defaults` |
 | Y3 | [`YamlConformance`](../java/YamlConformance.java) | [`YamlTests`](../csharp/YamlTests.cs) | `scalars`, `collections` |
 | Y4 | [`YamlConformance`](../java/YamlConformance.java) | [`YamlTests`](../csharp/YamlTests.cs) | `defaults`, `archive`, `collections` |
@@ -990,18 +980,18 @@ merge are not part of this module.
 
 | Rule | Java | C# | Exchanged documents and shared fixtures |
 |---|---|---|---|
-| D1 | [`JournalConformance`](../java/JournalConformance.java), [`JournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java) | [`JournalTests`](../csharp/JournalTests.cs) | `journal`; [`scalar-journal.json`](../fixtures/scalar-journal.json) and its [checkpoint](../fixtures/scalar-journal-checkpoint.json) |
-| D2 | [`JournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java) | [`JournalPreviewVersionTests`](../csharp/JournalPreviewVersionTests.cs) | none: each side reads literal envelopes in all three formats |
-| D3 | [`JournalBindingConformance`](../java/JournalBindingConformance.java), [`StableIdAndJournalBindingTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/stableid/StableIdAndJournalBindingTest.java) | [`JournalBindingTests`](../csharp/JournalBindingTests.cs), [`StableIdAndAutoJournalBindingTests`](../csharp/StableIdAndAutoJournalBindingTests.cs) | `creation-journal` (the `application-*` documents) |
-| D4 | [`PositionalJournalConformance`](../java/PositionalJournalConformance.java), [`MembershipJournalConformance`](../java/MembershipJournalConformance.java), [`ManagedMapJournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/mapjournal/ManagedMapJournalTest.java) | [`PositionalJournalTests`](../csharp/PositionalJournalTests.cs), [`MembershipJournalTests`](../csharp/MembershipJournalTests.cs) | `positional-journal`, `membership-journal` |
-| D5 | [`JournalConformance`](../java/JournalConformance.java), [`JournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java) | [`JournalTests`](../csharp/JournalTests.cs) | `journal`; [`scalar-journal.json`](../fixtures/scalar-journal.json) |
-| D6 | [`CreationJournalConformance`](../java/CreationJournalConformance.java), [`CollectionCreationJournalConformance`](../java/CollectionCreationJournalConformance.java), [`ImmutableJournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/immutablejournal/ImmutableJournalTest.java) | [`CreationJournalTests`](../csharp/CreationJournalTests.cs), [`CreationCollectionJournalTests`](../csharp/CreationCollectionJournalTests.cs) | `creation-journal`, `collection-creation-journal` |
+| D1 | [`JournalConformance`](../java/JournalConformance.java), [`JournalTest`](../../targets/java/jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java) | [`JournalTests`](../csharp/JournalTests.cs) | `journal`; [`scalar-journal.json`](../fixtures/scalar-journal.json) and its [checkpoint](../fixtures/scalar-journal-checkpoint.json) |
+| D2 | [`JournalTest`](../../targets/java/jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java) | [`JournalPreviewVersionTests`](../csharp/JournalPreviewVersionTests.cs) | none: each side reads literal envelopes in all three formats |
+| D3 | [`JournalBindingConformance`](../java/JournalBindingConformance.java), [`StableIdAndJournalBindingTest`](../../targets/java/jackson/src/test/java/eu/mihosoft/vmf/jackson/test/stableid/StableIdAndJournalBindingTest.java) | [`JournalBindingTests`](../csharp/JournalBindingTests.cs), [`StableIdAndAutoJournalBindingTests`](../csharp/StableIdAndAutoJournalBindingTests.cs) | `creation-journal` (the `application-*` documents) |
+| D4 | [`PositionalJournalConformance`](../java/PositionalJournalConformance.java), [`MembershipJournalConformance`](../java/MembershipJournalConformance.java), [`ManagedMapJournalTest`](../../targets/java/jackson/src/test/java/eu/mihosoft/vmf/jackson/test/mapjournal/ManagedMapJournalTest.java) | [`PositionalJournalTests`](../csharp/PositionalJournalTests.cs), [`MembershipJournalTests`](../csharp/MembershipJournalTests.cs) | `positional-journal`, `membership-journal` |
+| D5 | [`JournalConformance`](../java/JournalConformance.java), [`JournalTest`](../../targets/java/jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java) | [`JournalTests`](../csharp/JournalTests.cs) | `journal`; [`scalar-journal.json`](../fixtures/scalar-journal.json) |
+| D6 | [`CreationJournalConformance`](../java/CreationJournalConformance.java), [`CollectionCreationJournalConformance`](../java/CollectionCreationJournalConformance.java), [`ImmutableJournalTest`](../../targets/java/jackson/src/test/java/eu/mihosoft/vmf/jackson/test/immutablejournal/ImmutableJournalTest.java) | [`CreationJournalTests`](../csharp/CreationJournalTests.cs), [`CreationCollectionJournalTests`](../csharp/CreationCollectionJournalTests.cs) | `creation-journal`, `collection-creation-journal` |
 | D7 | [`ExternalValueConformance`](../external-java/ExternalValueConformance.java), [`ExternalValueJournalTest`](../../test-suite/src/test/java/eu/mihosoft/vmftest/journalvalues/ExternalValueJournalTest.java) | [`ExternalValueJournalTests`](../csharp/ExternalValueJournalTests.cs) | `external-journal` |
 | D8 | [`ObserverOrderConformance`](../java/ObserverOrderConformance.java), [`MembershipJournalConformance`](../java/MembershipJournalConformance.java), [`JournalConformance`](../java/JournalConformance.java) | [`ObserverOrderTests`](../csharp/ObserverOrderTests.cs), [`MembershipJournalTests`](../csharp/MembershipJournalTests.cs), [`JournalTests`](../csharp/JournalTests.cs) | `membership-journal`, `positional-journal` |
 | D9 | [`JournalVerificationTest`](../../test-suite/src/test/java/eu/mihosoft/vmftest/journalvalues/impl/JournalVerificationTest.java), [`JournalConformance`](../java/JournalConformance.java) | [`JournalTests`](../csharp/JournalTests.cs) | none: each side checks its own recorder |
 | D10 | [`JournalConformance`](../java/JournalConformance.java), [`PositionalJournalConformance`](../java/PositionalJournalConformance.java), [`MembershipJournalConformance`](../java/MembershipJournalConformance.java), [`CreationJournalConformance`](../java/CreationJournalConformance.java) | [`JournalTests`](../csharp/JournalTests.cs), [`PositionalJournalTests`](../csharp/PositionalJournalTests.cs), [`MembershipJournalTests`](../csharp/MembershipJournalTests.cs), [`CreationJournalTests`](../csharp/CreationJournalTests.cs) | every journal kind above, replayed from the other side's checkpoint |
-| D11 | [`StableIdAndJournalBindingTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/stableid/StableIdAndJournalBindingTest.java), [`JournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java), [`PositionalJournalConformance`](../java/PositionalJournalConformance.java) | [`StableIdAndAutoJournalBindingTests`](../csharp/StableIdAndAutoJournalBindingTests.cs), [`JournalTests`](../csharp/JournalTests.cs), [`PositionalJournalTests`](../csharp/PositionalJournalTests.cs) | none: each side checks its own reader |
-| D12 | [`JournalConformance`](../java/JournalConformance.java), [`YamlConformance`](../java/YamlConformance.java), [`JournalTest`](../../jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java) | [`JournalTests`](../csharp/JournalTests.cs), [`YamlTests`](../csharp/YamlTests.cs), [`JournalPreviewVersionTests`](../csharp/JournalPreviewVersionTests.cs) | `journal` (JSON, XML), `creation-journal` (JSON, XML, YAML), the YAML journal of `yaml` |
+| D11 | [`StableIdAndJournalBindingTest`](../../targets/java/jackson/src/test/java/eu/mihosoft/vmf/jackson/test/stableid/StableIdAndJournalBindingTest.java), [`JournalTest`](../../targets/java/jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java), [`PositionalJournalConformance`](../java/PositionalJournalConformance.java) | [`StableIdAndAutoJournalBindingTests`](../csharp/StableIdAndAutoJournalBindingTests.cs), [`JournalTests`](../csharp/JournalTests.cs), [`PositionalJournalTests`](../csharp/PositionalJournalTests.cs) | none: each side checks its own reader |
+| D12 | [`JournalConformance`](../java/JournalConformance.java), [`YamlConformance`](../java/YamlConformance.java), [`JournalTest`](../../targets/java/jackson/src/test/java/eu/mihosoft/vmf/jackson/test/journal/JournalTest.java) | [`JournalTests`](../csharp/JournalTests.cs), [`YamlTests`](../csharp/YamlTests.cs), [`JournalPreviewVersionTests`](../csharp/JournalPreviewVersionTests.cs) | `journal` (JSON, XML), `creation-journal` (JSON, XML, YAML), the YAML journal of `yaml` |
 
 ## Deliberately unspecified
 

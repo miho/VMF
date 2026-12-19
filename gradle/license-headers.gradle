@@ -13,16 +13,16 @@ abstract class HeaderYear implements ValueSource<String, ValueSourceParameters.N
 // generating models or downloading VMFEdit's browser dependencies is unnecessary.
 apply plugin: 'checkstyle'
 
-def repository = projectDir.parentFile
+def repository = project == rootProject ? (project.findProperty('vmfCheckout') ?: projectDir.parentFile) : rootDir
 def sharedHeader = project.name in ['vmf-edit', 'vmf-query', 'vmf-sync']
-def template = layout.projectDirectory.file(sharedHeader ? '../core/config/HEADER' : 'config/HEADER')
+def template = sharedHeader ? new File(repository, 'core/config/HEADER') : file('config/HEADER')
 def names = [
     yearSince1: '2017', yearSince2: '2017', yearCurrent: providers.of(HeaderYear) {}.get(),
     author1: 'Michael Hoffer <info@michaelhoffer.de>',
     author2: 'Goethe Center for Scientific Computing, University Frankfurt',
     author3: 'Samuel Michaelis'
 ]
-def lines = new String(providers.fileContents(template).asBytes.get(), 'UTF-8')
+def lines = template.getText('UTF-8')
         .replaceAll(/\$\{(\w+)\}/) { token, key -> names.get(key) ?: token }.readLines()
 def slashStar = ['/*'] + lines.collect { it ? " * $it" : ' *' } + [' */']
 def xml = ['<!--', ''] + lines.collect { it ? "    $it" : '' } + ['', '-->']

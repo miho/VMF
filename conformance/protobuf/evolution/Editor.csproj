@@ -7,7 +7,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../csharp-runtime/Mihosoft.Vmf.Runtime.csproj" />
+    <ProjectReference Include="../../../targets/csharp/runtime/Mihosoft.Vmf.Runtime.csproj" />
     <Compile Include="$(ModelDir)/csharp/**/*.cs" />
   </ItemGroup>
 </Project>

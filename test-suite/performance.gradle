@@ -25,7 +25,7 @@ configurations {
 
 repositories {
     mavenCentral()
-    // The runtime can depend on a VCollections snapshot (runtime/build.gradle). These configurations resolve the
+    // The runtime can depend on a VCollections snapshot (targets/java/runtime/build.gradle). These configurations resolve the
     // runtime's dependencies in the root project, which needs the repositories of the snapshot as well.
     mavenLocal {
         content { includeGroup 'eu.mihosoft.vcollections' }
@@ -73,7 +73,7 @@ def compilePerformanceBenchmarks = tasks.register('compilePerformanceBenchmarks'
     dependsOn generatePerformanceModels
     source fileTree("${performanceDir}/java") { include '**/*.java' }
     source generatedModels
-    source fileTree('jackson/src/main/java') { include '**/*.java' }
+    source fileTree('targets/java/jackson/src/main/java') { include '**/*.java' }
     classpath = configurations.performanceRuntime + configurations.performanceCompileOnly
     destinationDirectory = benchmarkClasses
     options.encoding = 'UTF-8'
@@ -239,7 +239,7 @@ def buildPerformanceCSharp = tasks.register('buildPerformanceCSharp', Exec) {
     workingDir csharpLane
     commandLine 'dotnet', 'build', 'VmfPerformance.csproj', '--configuration', 'Release', '--nologo', '--warnaserror'
     inputs.files(fileTree(csharpLane) { exclude 'bin/**', 'obj/**' })
-    inputs.files(fileTree('csharp-runtime') { exclude 'bin/**', 'obj/**' })
+    inputs.files(fileTree('targets/csharp/runtime') { exclude 'bin/**', 'obj/**' })
     inputs.files(generatePerformanceModelsCSharp)
     outputs.dir(new File(csharpLane, 'bin/Release'))
 }
@@ -260,8 +260,10 @@ def installPerformanceTypeScript = tasks.register('installPerformanceTypeScript'
         args '--offline'
     }
     inputs.files(new File(typescriptLane, 'package.json'), new File(typescriptLane, 'package-lock.json'),
-            file('typescript-runtime/package.json'))
-    outputs.dir(new File(typescriptLane, 'node_modules'))
+            file('targets/typescript/runtime/package.json'))
+    // Limit output tracking to installed tools. npm links the VMF runtime outside node_modules.
+    outputs.dir new File(workingDir, 'node_modules/typescript')
+    outputs.upToDateWhen { new File(workingDir, 'node_modules/@mihosoft/vmf-runtime/package.json').isFile() }
 }
 def compilePerformanceTypeScript = tasks.register('compilePerformanceTypeScript', Exec) {
     // The runtime is linked into node_modules; :vmf builds it for the other TypeScript checks as well.
@@ -271,7 +273,7 @@ def compilePerformanceTypeScript = tasks.register('compilePerformanceTypeScript'
     inputs.files(new File(typescriptLane, 'tsconfig.json'), new File(typescriptLane, 'model-scenarios.ts'),
             new File(typescriptLane, 'package-lock.json'))
     inputs.files(generatePerformanceModelsTypeScript)
-    inputs.dir('typescript-runtime/dist')
+    inputs.dir('targets/typescript/runtime/dist')
     outputs.dir(new File(typescriptLane, 'build/js'))
 }
 performanceLane('TypeScript', 'typescript', ['node', new File(typescriptLane, 'worker.mjs').absolutePath], [:],

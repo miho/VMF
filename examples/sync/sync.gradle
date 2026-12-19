@@ -1,7 +1,6 @@
 def example = rootProject.layout.projectDirectory.dir('examples/sync')
-def generated = example.dir('build/generated')
-def workflowModel = example.file('src/main/vmf/probe/workflow/vmfmodel/Workflow.java')
-def workflowLock = example.file('src/main/vmf/probe/workflow/vmfmodel/vmf-wire.lock')
+// Use a clean source root so older generated RPC types never enter a local editor.
+def generated = example.dir('build/local')
 def generate = { String language ->
     ['workflow', 'diagram'].collect { name ->
         def model = example.file("src/main/vmf/probe/$name/vmfmodel/${name.capitalize()}.java")
@@ -10,10 +9,6 @@ def generate = { String language ->
             classpath = sourceSets.main.runtimeClasspath
             mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
             args language, output.asFile.absolutePath
-            if (name == 'workflow') {
-                args '--wire-lock', workflowLock.asFile
-                inputs.file workflowLock
-            }
             args model.asFile.absolutePath
             inputs.file model
             outputs.dir output
@@ -93,7 +88,7 @@ def dotNetChecks = tasks.register('runCSharpSyncScenarios', Exec) {
     commandLine 'dotnet', netScenarios, fixtures
 }
 
-def pythonPaths = [rootProject.file('python-runtime/src'), rootProject.file('python-sync/src'),
+def pythonPaths = [rootProject.file('targets/python/runtime/src'), rootProject.file('targets/python/sync/src'),
                    generated.dir('python/workflow').asFile, generated.dir('python/diagram').asFile,
                    example.dir('python').asFile]
 def runPython = { String taskName, script, Object... scriptArgs ->
@@ -111,14 +106,14 @@ def pythonChecks = runPython('runPythonSyncScenarios', tests.file('sync_scenario
 def tsc = rootProject.file('conformance/portable/typescript/node_modules/typescript/bin/tsc')
 def compileSync = tasks.register('buildTypeScriptSync', Exec) {
     dependsOn 'installPortableTypeScript', 'buildWorkshopTypeScriptRuntime'
-    workingDir rootProject.file('typescript-sync')
+    workingDir rootProject.file('targets/typescript/sync')
     commandLine 'node', tsc, '-p', 'tsconfig.json'
 }
 def stageModules = tasks.register('stageTypeScriptSyncModules', Sync) {
     dependsOn compileSync
     into example.dir('build/node_modules/@mihosoft')
     ['runtime', 'sync'].each { name ->
-        from(rootProject.file("typescript-$name")) {
+        from(rootProject.file("targets/typescript/$name")) {
             include 'dist/**', 'package.json'
             into "vmf-$name"
         }
@@ -158,139 +153,22 @@ tasks.register('verifyPackedSync', Exec) {
             providers.gradleProperty('vmfRuntimeVersion').getOrElse(project.version.toString())
 }
 
+// Session conflict classification belongs to Sync. Basic journal replay runs without it.
+def exchange = tasks.named('compileJournalInteropJava', JavaCompile)
+def rejections = tasks.register('verifySyncRejections', Exec) {
+    dependsOn compileTests, compileNetTests, exchange
+    def java = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
+    def readers = scenarioClasspath + files(exchange.flatMap { it.destinationDirectory })
+    environment 'PYTHONDONTWRITEBYTECODE', '1'
+    doFirst {
+        commandLine resolvePythonExecutable(), tests.file('check_rejections.py').asFile,
+                java.get().executablePath.asFile, readers.asPath, netScenarios
+    }
+}
+
 def verify = tasks.register('verifySync') {
     group = 'verification'
     description = 'Checks Java, C#, TypeScript and Python workflow and diagram synchronization against the same scenarios.'
-    dependsOn demo, demoDotNet, demoPython, demoTs, javaChecks, dotNetChecks, pythonChecks, tsChecks
+    dependsOn demo, demoDotNet, demoPython, demoTs, javaChecks, dotNetChecks, pythonChecks, tsChecks, rejections
 }
 tasks.named('verifyCSharpConformance') { dependsOn verify }
-
-// Keep the journal and transport consumers separate from the local sync and package checks.
-def packet = example.file('src/main/vmf/probe/transport/vmfmodel/JournalPacket.java')
-def lock = example.file('src/main/vmf/probe/transport/vmfmodel/vmf-wire.lock')
-def bridge = example.dir('build/bridge')
-def updateWorkflow = tasks.register('updateSyncWorkflowWireLock', JavaExec) {
-    group = 'vmf'
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
-    args '--update-wire-lock', workflowModel.asFile
-}
-tasks.register('updateSyncWireLock', JavaExec) {
-    dependsOn updateWorkflow
-    group = 'vmf'
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
-    args '--update-wire-lock', packet.asFile
-}
-def packets = ['typescript', 'python', 'protobuf', 'java', 'csharp'].collect { language ->
-    tasks.register("generateSyncPacket${language.capitalize()}", JavaExec) {
-        classpath = sourceSets.main.runtimeClasspath
-        mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
-        def output = bridge.dir("generated/$language")
-        args language, output.asFile, '--wire-lock', lock.asFile, packet.asFile
-        inputs.files packet, lock
-        outputs.dir output
-    }
-}
-def workflowSchema = tasks.register('generateSyncWorkflowProtobuf', JavaExec) {
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
-    def output = bridge.dir('workflow-schema')
-    args 'protobuf', output.asFile, '--wire-lock', workflowLock.asFile, workflowModel.asFile
-    inputs.files workflowModel, workflowLock
-    outputs.dir output
-}
-def schema = tasks.register('verifySyncGrpcSchema', Exec) {
-    dependsOn packets, workflowSchema, 'prepareProtoc'
-    def compiler = layout.buildDirectory.file('protobuf/tools/protoc' + (File.separator == '\\' ? '.exe' : '')).get().asFile
-    workingDir example.dir('transport').asFile
-    commandLine compiler, '-I.', "-I${bridge.dir('generated/protobuf').asFile}",
-            "-I${bridge.dir('workflow-schema').asFile}", '--include_imports',
-            "--descriptor_set_out=${bridge.file('sync.pb').asFile}", 'sync.proto'
-}
-def scalarModel = rootProject.file('conformance/models/src/main/vmf/eu/mihosoft/vmf/conformance/values/vmfmodel/ScalarSample.java')
-def journalTargets = [scalars: scalarModel, stock: tests.file('probe/stock/vmfmodel/Stock.java').asFile].collectMany { name, model ->
-    ['typescript', 'python'].collect { language ->
-        tasks.register("generateSync${name.capitalize()}${language.capitalize()}", JavaExec) {
-            classpath = sourceSets.main.runtimeClasspath
-            mainClass = 'eu.mihosoft.vmf.cli.GenerateModel'
-            def output = bridge.dir("$name/$language")
-            args language, output.asFile, model
-            inputs.file model
-            outputs.dir output
-        }
-    }
-}
-def stageBridge = tasks.register('stageSyncBridge', Sync) {
-    dependsOn packets, journalTargets, compileDemoTs, 'generateJournalInteropTypescript', 'buildTypeScriptGrpc'
-    into bridge.dir('app')
-    from(bridge.dir('generated/typescript')) { into 'src' }
-    from(bridge.dir('scalars/typescript')) { into 'src' }
-    from(bridge.dir('stock/typescript')) { into 'src' }
-    from(new File(journalModels, 'typescript')) { into 'src' }
-    from(example.dir('transport')) { include '*.ts'; into 'src' }
-    from(generated.dir('typescript')) { into 'src' }
-    from(example.file('typescript/workflow-demo.ts')) { into 'src' }
-    from(tests) { include 'journal-worker.mjs', 'stock-worker.mjs' }
-    into('node_modules/@mihosoft/vmf-grpc') {
-        from rootProject.file('typescript-grpc')
-        include 'dist/**', 'package.json'
-    }
-    // Use one copy of vmf-runtime for generated classes, sync, reflection and transport.
-    into('node_modules') {
-        from rootProject.file('typescript-grpc/node_modules')
-        exclude '@mihosoft/**', 'typescript/**', '.bin/**'
-    }
-}
-def compileBridge = tasks.register('compileSyncBridge', Exec) {
-    dependsOn stageBridge
-    workingDir bridge.dir('app').asFile
-    commandLine 'node', tsc, '--strict', '--skipLibCheck', '--module', 'NodeNext', '--target', 'ES2022',
-            '--rootDir', 'src', '--outDir', 'js', 'src/client.ts', 'src/probe/plant/model.g.ts',
-            'src/eu/mihosoft/vmf/conformance/values/model.g.ts', 'src/probe/stock/model.g.ts'
-}
-def grpcVersion = commonProps.getProperty('deps.grpc.version')
-def rpcClasspath = testClasspath + configurations.detachedConfiguration(
-        dependencies.create("io.grpc:grpc-netty-shaded:$grpcVersion"),
-        dependencies.create("io.grpc:grpc-stub:$grpcVersion"),
-        dependencies.create('org.xerial:sqlite-jdbc:3.55.0.0'))
-def compileClient = tasks.register('compileJavaSyncClient', JavaCompile) {
-    dependsOn packets, compileDemo, jackson
-    source example.dir('transport/java'), bridge.dir('generated/java'),
-            rootProject.file('protobuf/src/main/java'), rootProject.file('grpc/src/main/java')
-    classpath = rpcClasspath
-    destinationDirectory = bridge.dir('client')
-    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
-    options.release = 11
-    options.encoding = 'UTF-8'
-}
-def compileNetClient = tasks.register('compileCSharpSyncClient', Exec) {
-    dependsOn packets, generateCSharp
-    workingDir example.dir('transport/csharp').asFile
-    commandLine 'dotnet', 'build', 'WorkflowClient.csproj', '-c', 'Release', '--nologo'
-}
-def javaClient = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
-tasks.register('runJavaSyncClient', JavaExec) {
-    dependsOn compileClient
-    classpath = files(bridge.dir('client')) + rpcClasspath
-    javaLauncher = javaClient
-    mainClass = 'WorkflowClient'
-}
-tasks.register('verifySyncGrpc', Exec) {
-    group = 'verification'
-    description = 'Exchange V1 journals between four runtimes and synchronize editors over a bidirectional RPC.'
-    dependsOn schema, compileBridge, generatePython, 'generateJournalInteropPython', 'verifyPackedCSharpRuntime',
-            'installPythonGrpc', compileClient, compileNetClient, compileTests, compileNetTests
-    workingDir rootProject.projectDir
-    environment 'PYTHONDONTWRITEBYTECODE', '1'
-    environment 'PYTHONOPTIMIZE', '0'
-    environment 'PYTHONPATH', (pythonPaths + [new File(journalModels, 'python'), bridge.dir('generated/python').asFile,
-            bridge.dir('scalars/python').asFile, bridge.dir('stock/python').asFile,
-            rootProject.file('python-grpc/src'), layout.buildDirectory.dir('grpc/python').get().asFile])
-            .join(File.pathSeparator)
-    doFirst {
-        commandLine resolvePythonExecutable(), tests.file('exchange.py').asFile,
-                javaClient.get().executablePath.asFile, (files(bridge.dir('client')) + rpcClasspath).asPath,
-                scenarioClasspath.asPath, netScenarios
-    }
-}

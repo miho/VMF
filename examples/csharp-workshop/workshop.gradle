@@ -89,7 +89,7 @@ def csharpSnapshots = workshop.dir('build/snapshots/csharp').asFile.absolutePath
 def snapshotClasspath = files(snapshotClasses, jacksonClasses, javaClasses) + javaRuntime + jacksonDependencies
 
 def compileJackson = tasks.register('compileWorkshopJackson', JavaCompile) {
-    source rootProject.fileTree('jackson/src/main/java') { include '**/*.java' }
+    source rootProject.fileTree('targets/java/jackson/src/main/java') { include '**/*.java' }
     classpath = javaRuntime + jacksonDependencies
     destinationDirectory = jacksonClasses
     javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
@@ -174,7 +174,7 @@ tasks.register('verifyCSharpGeneration', JavaExec) {
 def typescript = workshop.dir('typescript')
 def generatedTypeScript = typescript.dir('build/generated')
 def compiledTypeScript = typescript.dir('build/js')
-def typescriptRuntime = rootProject.layout.projectDirectory.dir('typescript-runtime')
+def typescriptRuntime = rootProject.layout.projectDirectory.dir('targets/typescript/runtime')
 def typescriptSnapshots = workshop.dir('build/snapshots/typescript').asFile.absolutePath
 def tsc = typescript.file('node_modules/typescript/bin/tsc').asFile.absolutePath
 def npmExecutable = System.getProperty('os.name').startsWith('Windows') ? 'npm.cmd' : 'npm'
@@ -198,7 +198,9 @@ def installTypeScript = tasks.register('installWorkshopTypeScriptCompiler', Exec
     }
     inputs.files typescript.file('package.json'), typescript.file('package-lock.json'),
             typescriptRuntime.file('package.json')
-    outputs.dir typescript.dir('node_modules')
+    // Limit output tracking to installed tools. npm links the VMF runtime outside node_modules.
+    outputs.dir new File(workingDir, 'node_modules/typescript')
+    outputs.upToDateWhen { new File(workingDir, 'node_modules/@mihosoft/vmf-runtime/package.json').isFile() }
 }
 
 def buildTypeScriptRuntime = tasks.register('buildWorkshopTypeScriptRuntime', Exec) {
@@ -263,7 +265,7 @@ tasks.register('verifyTypeScriptWorkshop') {
 def pythonWorkshop = workshop.dir('python')
 def generatedPython = pythonWorkshop.dir('build/generated')
 def pythonSnapshots = workshop.dir('build/snapshots/python').asFile.absolutePath
-def workshopPythonRuntimeSrc = rootProject.layout.projectDirectory.dir('python-runtime/src')
+def workshopPythonRuntimeSrc = rootProject.layout.projectDirectory.dir('targets/python/runtime/src')
 
 def generatePython = tasks.register('generatePythonWorkshop', JavaExec) {
     group = 'vmf'

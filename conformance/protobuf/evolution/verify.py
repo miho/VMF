@@ -55,7 +55,7 @@ def encode(version, count, text):
 def clients(work, version):
     model = MODELS / version
     java_path = os.pathsep.join([str(BUILD / "classes" / version), JAVA_DEPS])
-    py_path = os.pathsep.join(map(str, (model / "python", ROOT / "python-runtime/src")))
+    py_path = os.pathsep.join(map(str, (model / "python", ROOT / "targets/python/runtime/src")))
 
     net = work / version / "dotnet"
     run("dotnet", "build", SRC / "Editor.csproj", "-c", "Release", "--nologo", "--warnaserror",
@@ -171,8 +171,8 @@ def main():
         work = Path(temp)
         (work / "package.json").write_text('{"private":true,"type":"module"}', encoding="utf-8")
         package = work / "node_modules/@mihosoft/vmf-runtime"
-        shutil.copytree(ROOT / "typescript-runtime/dist", package / "dist")
-        shutil.copyfile(ROOT / "typescript-runtime/package.json", package / "package.json")
+        shutil.copytree(ROOT / "targets/typescript/runtime/dist", package / "dist")
+        shutil.copyfile(ROOT / "targets/typescript/runtime/package.json", package / "package.json")
         peers = {version: clients(work, version) for version in CASES}
         print("Checking both model revisions with", ", ".join(peers["v1"]), flush=True)
         exchange(work, peers, "v1", "v2")

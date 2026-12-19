@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "declaration": true,
+    "noEmitOnError": true,
+    "stripInternal": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "paths": { "@mihosoft/vmf-runtime": ["../runtime/dist/index.d.ts"] }
+  },
+  "include": ["src/**/*.ts"]
+}

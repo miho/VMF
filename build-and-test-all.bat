@@ -14,17 +14,14 @@ call maven.bat clean install %*
 if errorlevel 1 goto finish
 
 echo Building and testing the Protobuf codec
-call ..\gradlew.bat -p ..\protobuf clean test publishToMavenLocal --no-daemon %*
+call ..\gradlew.bat -p ..\targets\java\protobuf clean test publishToMavenLocal --no-daemon %*
 if errorlevel 1 goto finish
 
-echo Building and testing the gRPC adapter
-call ..\gradlew.bat -p ..\grpc clean test publishToMavenLocal --no-daemon %*
-if errorlevel 1 goto finish
-
-rem CI runs this separately after installing the non-Java toolchains.
+rem Explicit local opt-in for the reference applications under advanced/.
 if "%VMF_TEST_GRPC%"=="1" (
-    echo Checking Protobuf schemas and gRPC interoperability from sources and packages
-    call ..\gradlew.bat -p .. :vmf:verifyGrpcPolyglot :vmf:verifyPackedGrpc :vmf:verifySyncGrpc --no-daemon %*
+    call ..\gradlew.bat -p ..\advanced\grpc\java clean test --no-daemon %*
+    if errorlevel 1 goto finish
+    call ..\gradlew.bat -p .. :vmf:verifyGrpcPolyglot :vmf:verifyPackedGrpc --no-daemon %*
     if errorlevel 1 goto finish
 )
 
@@ -39,7 +36,7 @@ call maven.bat clean verify %*
 if errorlevel 1 goto finish
 
 echo Building and testing Jackson integration
-cd ..\jackson
+cd ..\targets\java\jackson
 if errorlevel 1 goto finish
 call gradlew.bat clean test verifyPackagedJackson verifyJacksonCompatibility publishToMavenLocal --no-daemon %*
 

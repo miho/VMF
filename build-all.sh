@@ -1,13 +1,10 @@
-#!/bin/bash
+#!/bin/sh
+set -eu
 
-echo "------------------------------------------"
-echo "BUILDING (CORE, RUNTIME, GRADLE-PLUGIN)..."
-echo "------------------------------------------"
-sh ./gradlew clean publishtoMavenLocal --no-daemon || { echo 'building vmf failed' ; exit 1; }
+cd "$(dirname "$0")"
 
-echo ------------------------------------------
-echo BUILDING AND TESTING JACKSON MODULE
-echo ------------------------------------------
-cd jackson
-sh ./gradlew clean publishtoMavenLocal --no-daemon || { echo 'building vmf failed' ; exit 1; }
-cd ../
+echo "Building the generator, runtime and Gradle plugin"
+sh ./gradlew clean publishToMavenLocal --no-daemon "$@"
+
+echo "Building Jackson"
+sh ./gradlew -p targets/java/jackson clean publishToMavenLocal --no-daemon "$@"

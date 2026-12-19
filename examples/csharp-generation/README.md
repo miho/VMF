@@ -50,7 +50,7 @@ dotnet pack "$example/Workshop.Model" -c Release --no-restore -o $feed
 During development, pass `-p:UseProject=true` to the consumer's restore and build
 commands and use the same three sources as the library. It will use the
 `ProjectReference` and regenerate the library as needed. See the [build package
-guide](../../csharp-generation/README.md) for wrapper paths and snapshot refreshes.
+guide](../../targets/csharp/generation/README.md) for wrapper paths and snapshot refreshes.
 
 ## Run the application from the compiled package
 

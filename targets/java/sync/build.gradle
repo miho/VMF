@@ -1,0 +1,13 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+}
+
+description = 'Local model synchronization and preview journal sessions for VMF.'
+apply from: rootProject.file('gradle/model-library.gradle')
+
+// File repository for the independent workflow consumer.
+publishing.repositories.maven {
+    name = 'BuildDir'
+    url = uri(layout.buildDirectory.dir('artifacts'))
+}

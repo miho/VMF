@@ -70,10 +70,18 @@ apply from: rootProject.file('examples/csharp-workshop/workshop.gradle')
 apply from: rootProject.file('conformance/conformance.gradle')
 apply from: rootProject.file('conformance/portable/portable.gradle')
 apply from: rootProject.file('conformance/protobuf/protobuf.gradle')
-apply from: rootProject.file('examples/grpc-polyglot/interop.gradle')
 apply from: rootProject.file('conformance/aot/aot.gradle')
 apply from: "gradle/target-runtimes.gradle"
 apply from: rootProject.file('examples/journal-interop/interop.gradle')
+apply from: rootProject.file('conformance/journal/check.gradle')
 apply from: rootProject.file('conformance/descriptors/check.gradle')
 apply from: rootProject.file('conformance/query/check.gradle')
 apply from: rootProject.file('examples/sync/sync.gradle')
+
+// The modeling, serialization and journal checks work with advanced/ omitted.
+def grpcWorkshop = rootProject.file('advanced/grpc/workshop/interop.gradle')
+def syncTransport = rootProject.file('advanced/sync/sync.gradle')
+if (grpcWorkshop.isFile()) {
+    apply from: grpcWorkshop
+    if (syncTransport.isFile()) apply from: syncTransport
+}

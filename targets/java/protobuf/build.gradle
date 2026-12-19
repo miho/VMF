@@ -1,0 +1,16 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+}
+
+description = 'Protobuf snapshots for generated VMF models.'
+ext.vmfCheckout = file('../../..')
+apply from: new File(vmfCheckout, 'gradle/wire-library.gradle')
+
+dependencies {
+    api "eu.mihosoft.vmf:vmf-runtime:${project.version}"
+    compileOnly "com.fasterxml.jackson.core:jackson-databind:${wireProperties.getProperty('deps.jackson.version')}"
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation "com.fasterxml.jackson.core:jackson-databind:${wireProperties.getProperty('deps.jackson.version')}"
+}
+test { inputs.file '../../../conformance/protobuf/primitives.json' }

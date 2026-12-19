@@ -2,6 +2,11 @@ rootProject.name = 'VMF'
 
 include ':core', ':runtime', ':gradle-plugin', ':query', ':sync'
 
+// The public Gradle project names stay stable when a target moves.
+['runtime', 'query', 'sync'].each { module ->
+    project(":$module").projectDir = file("targets/java/$module")
+}
+
 project(':core').name = 'vmf'
 project(':runtime').name = 'vmf-runtime'
 project(':query').name = 'vmf-query'

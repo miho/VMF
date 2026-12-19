@@ -67,7 +67,7 @@ def publicVersion = published.getOrElse('0.5.0-preview.3')
 def generatePython = generate('python')
 def generateTypeScript = generate('typescript')
 def ts = example.dir('build/typescript')
-def tsRuntime = rootProject.layout.projectDirectory.dir('typescript-runtime')
+def tsRuntime = rootProject.layout.projectDirectory.dir('targets/typescript/runtime')
 def stageTypeScript = tasks.register('stageJournalInteropTypeScript', Sync) {
     dependsOn generateTypeScript, tasks.named('buildWorkshopTypeScriptRuntime')
     into ts
@@ -101,7 +101,7 @@ def assembleDemo = tasks.register('assembleJournalDemo', Sync) {
         include 'dist/*.js', 'package.json', 'LICENSE'
     }
     into('python') {
-        from generated.dir('python'), rootProject.file('python-runtime/src')
+        from generated.dir('python'), rootProject.file('targets/python/runtime/src')
         include '**/*.py'
     }
 }

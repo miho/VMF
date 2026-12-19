@@ -11,25 +11,23 @@ local `scripts/publish-runtimes.sh` and `scripts/publish-runtimes.ps1` scripts.
 | Artifact | Ecosystem | Build |
 |---|---|---|
 | `eu.mihosoft.vmf:vmf` (code generator) | Maven Central | root build, project `:vmf` (`core/`) |
-| `eu.mihosoft.vmf:vmf-runtime` | Maven Central | root build, project `:vmf-runtime` (`runtime/`) |
+| `eu.mihosoft.vmf:vmf-runtime` | Maven Central | root build, project `:vmf-runtime` (`targets/java/runtime/`) |
 | `eu.mihosoft.vmf:vmf-gradle-plugin` + marker | Maven Central + Gradle Plugin Portal | root build, project `:gradle-plugin` |
-| `eu.mihosoft.vmf:vmf-jackson` | Maven Central | separate build in `jackson/` |
-| `eu.mihosoft.vmf:vmf-protobuf` | Maven Central | separate build in `protobuf/` |
-| `eu.mihosoft.vmf:vmf-grpc` | Maven Central | separate build in `grpc/` |
+| `eu.mihosoft.vmf:vmf-jackson` | Maven Central | separate build in `targets/java/jackson/` |
+| `eu.mihosoft.vmf:vmf-protobuf` | Maven Central | separate build in `targets/java/protobuf/` |
 | `eu.mihosoft.vmf:vmf-maven-plugin` | Maven Central | separate Maven build in `maven-plugin/` |
-| `Mihosoft.Vmf.Runtime` (`.nupkg` + `.snupkg`) | NuGet.org | `:vmf:packCSharpRuntime` (`csharp-runtime/`) |
-| `@mihosoft/vmf-runtime` (`.tgz`) | npm | `:vmf:packTypeScriptRuntime` (`typescript-runtime/`) |
-| `mihosoft-vmf-runtime` (`.whl`) | PyPI | `:vmf:packPythonRuntime` (`python-runtime/`) |
-| `Mihosoft.Vmf.Grpc` (`.nupkg` + `.snupkg`) | NuGet.org | `:vmf:packCSharpGrpc` (`csharp-grpc/`) |
-| `@mihosoft/vmf-grpc` (`.tgz`) | npm | `:vmf:packTypeScriptGrpc` (`typescript-grpc/`) |
-| `mihosoft-vmf-grpc` (`.whl`) | PyPI | `:vmf:packPythonGrpc` (`python-grpc/`) |
-| `Mihosoft.Vmf.Sync` (`.nupkg` + `.snupkg`) | NuGet.org, separate Sync selection | `:vmf:packCSharpSync` (`csharp-sync/`) |
-| `@mihosoft/vmf-sync` (`.tgz`) | npm, separate Sync selection | `:vmf:packTypeScriptSync` (`typescript-sync/`) |
-| `mihosoft-vmf-sync` (`.whl`) | PyPI, separate Sync selection | `:vmf:packPythonSync` (`python-sync/`) |
+| `Mihosoft.Vmf.Runtime` (`.nupkg` + `.snupkg`) | NuGet.org | `:vmf:packCSharpRuntime` (`targets/csharp/runtime/`) |
+| `@mihosoft/vmf-runtime` (`.tgz`) | npm | `:vmf:packTypeScriptRuntime` (`targets/typescript/runtime/`) |
+| `mihosoft-vmf-runtime` (`.whl`) | PyPI | `:vmf:packPythonRuntime` (`targets/python/runtime/`) |
+| `Mihosoft.Vmf.Sync` (`.nupkg` + `.snupkg`) | NuGet.org, separate Sync selection | `:vmf:packCSharpSync` (`targets/csharp/sync/`) |
+| `@mihosoft/vmf-sync` (`.tgz`) | npm, separate Sync selection | `:vmf:packTypeScriptSync` (`targets/typescript/sync/`) |
+| `mihosoft-vmf-sync` (`.whl`) | PyPI, separate Sync selection | `:vmf:packPythonSync` (`targets/python/sync/`) |
 
-The [Protobuf and gRPC v1 contract](protobuf-and-grpc.md#v1-compatibility) is frozen for testing.
-The current builds remain snapshots. The local publishing scripts and the default
-`package_set=runtimes` workflow selection pair each runtime with its gRPC adapter.
+The [Protobuf v1 contract](protobuf-and-grpc.md#v1-compatibility) is frozen for testing.
+The current builds remain snapshots. The local runtime publishing scripts and
+`package_set=runtimes` stage the C#, TypeScript and Python runtimes.
+The [gRPC adapters](../advanced/README.md) stay in local builds outside the
+Central and runtime publication workflows.
 [Sync](#sync-packages) stays in preview and requires a separate selection.
 `target=all` selects all registries for that package set. Snapshot uploads to
 NuGet, npm and PyPI are blocked. A local dry run works with the checkout's snapshot.
@@ -37,10 +35,10 @@ NuGet, npm and PyPI are blocked. A local dry run works with the checkout's snaps
 `vmfedit` (`vmf-edit` on Central) has its own publishing and is not covered here.
 
 Use `publication.version` in `config/common.properties` for all packages.
-Mirror it in the runtime, adapter and Sync manifests in `typescript-*/package.json`
-and in PEP 440 form in `python-*/pyproject.toml` and
-`python-runtime/src/vmf_runtime/__init__.py`. The pack tasks check the
-declared versions and adapter dependencies. Between releases `main`
+Mirror it in the runtime and optional module manifests in `targets/typescript/*/package.json`
+and in PEP 440 form in `targets/python/*/pyproject.toml` and
+`targets/python/runtime/src/vmf_runtime/__init__.py`. Pack tasks check declared
+versions and matching runtime dependencies. Between releases `main`
 carries the next version as `-SNAPSHOT` (PEP 440 `.dev0` for Python).
 
 The Sonatype namespace is `eu.mihosoft`. It belongs to an organization that
@@ -84,18 +82,12 @@ sh scripts/publish-runtimes.sh dry-run
 ```
 
 The Central scripts require `:vmf:verifyJavaAot` before staging. A NuGet upload
-requires `:vmf:verifyCSharpAot` for both package sets and `:vmf:verifyGrpcAot`
-when the gRPC adapter is included.
+requires `:vmf:verifyCSharpAot` for both package sets.
 Install the [native toolchains](../conformance/aot/README.md) for the corresponding rehearsal.
 
 The Central rehearsal writes to each module's `build/artifacts` and uses
 `build/central-dry-run/maven` for dependencies between builds. The standalone
 builds share the same Maven Central destination and signing configuration.
-The rehearsal ends with a Java loopback call using the staged Maven artifacts.
-After staging, rerun it with `./gradlew -p examples/grpc-polyglot/maven verifyMavenGrpc`.
-The [consumer](../examples/grpc-polyglot/maven/build.gradle) resolves VMF from
-the local POMs and jars only, ignoring Gradle module metadata and Maven local.
-A missing transitive codec or runtime dependency fails the build.
 Inspect the POM, main, sources and Javadoc jars and the manifest's `Build-Revision`.
 With signing configured, also inspect the detached signatures.
 
@@ -105,18 +97,15 @@ temporary key and file repositories to verify the plugin jars, POM and
 marker POM when Maven local and staging run together. It also checks
 that a local-only invocation and a rehearsal without a key stay unsigned.
 
-The runtime rehearsal runs `:vmf:verifyPackedGrpc` and `:vmf:verifyPackedCSharpRuntime`.
-The [Workshop test](../examples/grpc-polyglot/README.md) stages its own Maven
-artifacts, creates a wire lock from declarations, builds clients using the
-NuGet, npm and Python packages and exchanges snapshots with both hosts.
-It can run independently of the Central rehearsal.
-Check the two npm dry runs and the wheel metadata.
-If Twine is installed, both wheels must pass `twine check --strict`. The manual
-workflow also checks them with Twine for the PyPI target.
+The runtime rehearsal runs `:vmf:verifyJournalExchange`. It checks the exact
+contents of the runtime feed, runs the NuGet consumer, installs the npm tarball
+and Python wheel in isolation and exchanges recorded edits with Java and C#.
+Check the npm dry run and wheel metadata. If Twine is installed, the wheel must
+pass `twine check --strict`. The manual workflow also checks it for PyPI.
 
 Pack tasks write to `core/build/target-runtimes`. Only the requested version
 is copied to `core/build/staged-runtimes/{nuget,npm,pypi}` for verification
-and publication. A registry selection applies to the runtime and adapter pair.
+and publication. A registry selection applies to its runtime alone.
 With `dry_run=true` the manual workflow saves the staged files for inspection.
 
 ## Sync packages
@@ -126,7 +115,7 @@ stages only the matching Sync NuGet package, symbols, npm tarball and Python
 wheel in `core/build/staged-sync/{nuget,npm,pypi}`. It installs them into
 fresh consumers using runtimes from `core/build/target-runtimes`. The second
 task exercises the shared mapping scenarios across all four languages.
-Java Sync remains a Maven local package.
+For local Java development, use `:vmf-sync:publishToMavenLocal`.
 
 For a manual rehearsal select `package_set=sync`, leave `dry_run=true` and
 leave the version override blank. The build job has read-only permissions.
@@ -135,8 +124,7 @@ upload requires an immutable version and its matching runtime on every
 selected registry. To check a version independently, run
 `python scripts/check_package_registries.py --version X --require-runtime all`
 with the intended version in place of `X`. Missing or inconclusive results
-stop the upload. The local runtime publishing scripts stay scoped to the
-runtime and gRPC pair.
+stop the upload. The local runtime publishing scripts only upload runtime packages.
 
 The Sync upload job uses the [`vmf-sync` GitHub environment](https://github.com/miho/VMF/settings/environments)
 with the `main` branch and `v*` tags. All three registries use the workflow
@@ -145,7 +133,7 @@ filename `publish-runtimes.yml` in `miho/VMF`.
 | Registry | Sync publisher configuration |
 |---|---|
 | NuGet | The `mihosoft` policy `vmf-github-release` allows new packages and versions under `Mihosoft.Vmf.*`, including `Mihosoft.Vmf.Sync`. |
-| PyPI | Register `mihosoft-vmf-sync` with environment `vmf-sync`. Keep the gRPC environment blank. PyPI requires distinct configurations for two pending project names. |
+| PyPI | Register `mihosoft-vmf-sync` with environment `vmf-sync`. Use a separate configuration for each pending project. |
 | npm | Configure `@mihosoft/vmf-sync` individually with environment `vmf-sync` at the first approved upload. [npm's two-day validation window](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry) starts when the configuration is created. |
 
 ## Local preview packages
@@ -157,7 +145,7 @@ From the repository root, use `gradlew.bat` on Windows or `./gradlew` on Linux.
 
 ```sh
 ./gradlew :vmf:verifyIncrementalQueries :vmf:verifyPackedQueries :vmf:verifySync :vmf:verifyCSharpGeneration
-./gradlew :vmf:verifyPackedSync :vmf:verifySyncGrpc
+./gradlew :vmf:verifyPackedSync :vmf:verifyJournalExchange
 ./gradlew :vmf-runtime:publishToMavenLocal :vmf-query:publishToMavenLocal :vmf-sync:publishToMavenLocal
 ./gradlew :vmf:packCSharpRuntime :vmf:packCSharpGeneration :vmf:packCSharpQuery :vmf:packCSharpSync
 ```
@@ -184,9 +172,9 @@ first); set `VMF_PUBLISH_PROPS` to use another file.
 | `mavenCentralUsername`, `mavenCentralPassword` | Central Portal user token (uploads, staging API, Portal API) |
 | `signing.keyId`, `signing.password`, `signing.secretKeyRingFile` | GPG signatures (required for releases; snapshots are signed too if present) |
 | `gradle.publish.key`, `gradle.publish.secret` | Gradle Plugin Portal |
-| `npm.token` (or env `NPM_TOKEN`) | npm Granular Access Token for `@mihosoft/vmf-runtime` and `@mihosoft/vmf-grpc` |
-| `nuget.apiKey` (or env `NUGET_API_KEY`) | NuGet.org API key for `Mihosoft.Vmf.Runtime` and `Mihosoft.Vmf.Grpc` |
-| `pypi.token` (or env `PYPI_API_TOKEN`) | PyPI API token (`pypi-...`) for `mihosoft-vmf-runtime` and `mihosoft-vmf-grpc` |
+| `npm.token` (or env `NPM_TOKEN`) | npm Granular Access Token for `@mihosoft/vmf-runtime` |
+| `nuget.apiKey` (or env `NUGET_API_KEY`) | NuGet.org API key for `Mihosoft.Vmf.Runtime` |
+| `pypi.token` (or env `PYPI_API_TOKEN`) | PyPI API token (`pypi-...`) for `mihosoft-vmf-runtime` |
 
 ## Snapshots
 
@@ -213,9 +201,8 @@ sh scripts/publish-central.sh
 ```
 
 The root build publishes `vmf`, `vmf-runtime`, `vmf-gradle-plugin` and its marker
-to Central and Maven local. Next come `vmf-jackson`, `vmf-protobuf` and
-`vmf-grpc`. The codec is also installed locally so the gRPC build resolves
-the same version. The script lists snapshot metadata for all seven coordinates.
+to Central and Maven local. Next come `vmf-jackson` and `vmf-protobuf`.
+The script lists snapshot metadata for all six coordinates.
 To check the live builds and `Build-Revision` values later, run the read-only helper.
 
 ```sh
@@ -260,9 +247,7 @@ repositories {
 dependencies {
     // only if needed
     implementation 'eu.mihosoft.vmf:vmf-jackson:0.5.1-SNAPSHOT'
-    // vmf-grpc already depends on vmf-protobuf
     implementation 'eu.mihosoft.vmf:vmf-protobuf:0.5.1-SNAPSHOT'
-    implementation 'eu.mihosoft.vmf:vmf-grpc:0.5.1-SNAPSHOT'
 }
 ```
 
@@ -279,7 +264,7 @@ Ask before publishing a release to Central: the monthly limits are shared.
 A release must not depend on `-SNAPSHOT` versions: check the dependencies
 first (`grep -n -- "-SNAPSHOT['\"]" build.gradle */build.gradle` lists the
 literal ones; the VMF version itself comes from `config/common.properties`).
-VMF pins the released VCollections version in `runtime/build.gradle`. When VMF
+VMF pins the released VCollections version in `targets/java/runtime/build.gradle`. When VMF
 requires a new VCollections fix, release VCollections first and update
 `vcollectionsVersion` before releasing VMF.
 
@@ -295,7 +280,7 @@ The journal grammar remains a [feature preview](change-journal.md), including in
 2. Resolve the proposed VCollections artifact and set `VMF_CONFORMANCE_PREPARED_MEMBERSHIP=1` for the
    Java and C# suite. The strict check requires both map and set preparation hooks. The ordinary suite
    alone can pass with earlier snapshots that lack these hooks.
-3. Run `./gradlew :vmf:verifyPortableContract :vmf:verifyGrpcPolyglot :vmf:verifyPackedGrpc :vmf:verifyCSharpConformance :vmf:verifyPythonWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonStockModels checkPerformanceTargets`.
+3. Run `./gradlew :vmf:verifyPortableContract :vmf:verifyJournalExchange :vmf:verifyCSharpConformance :vmf:verifyPythonWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonStockModels checkPerformanceTargets`.
    The Python workshop includes the TypeScript workshop. Check both the per-language results and the
    [cross-language JSON reads](../conformance/portable/README.md#running).
 4. `checkPerformanceTargets` verifies correctness locally. For timing, use the
@@ -303,9 +288,9 @@ The journal grammar remains a [feature preview](change-journal.md), including in
    known control in the same environment. Keep the results and failure status. When other work
    affects both builds, shared timing misses alone do not block a release. Investigate repeatable
    slowdowns specific to the candidate. A correctness failure still blocks the release.
-5. For Protobuf and gRPC, run [native qualification](protobuf-and-grpc.md#verify-the-contract)
+5. For Protobuf, run [native qualification](protobuf-and-grpc.md#verify-the-contract)
    with `./gradlew :vmf:verifyProtobufNative`. Check the two model revisions in both directions
-   and the C++ client with the Java and NativeAOT .NET hosts.
+   and the C++ snapshot exchange with Java, .NET, TypeScript and Python.
 6. Require [GraalVM Native Image and .NET NativeAOT compatibility](../conformance/aot/README.md).
    Run `./gradlew :vmf:verifyAot` on the candidate. A native build failure, missing registration,
    AOT or trimming warning, or failed native run blocks the release.
@@ -316,15 +301,13 @@ The journal grammar remains a [feature preview](change-journal.md), including in
 
 1. **Git** (on `main`, after `sh ./build-and-test-all.sh` and multi-target verification are green):
    - Set `publication.version=X` in `config/common.properties` and the matching
-     package version in both `typescript-runtime/package.json` and `typescript-grpc/package.json`.
-     Match the adapter's VMF peer dependency to the runtime. In `typescript-grpc/`,
-     refresh `package-lock.json` with `npm install --package-lock-only --ignore-scripts`.
-   - Set the corresponding PEP 440 version in `python-runtime/pyproject.toml`,
-     `python-runtime/src/vmf_runtime/__init__.py` and `python-grpc/pyproject.toml`,
-     including the adapter's runtime requirement. Run the local rehearsals.
+     package version in `targets/typescript/runtime/package.json`.
+   - Set the corresponding PEP 440 version in `targets/python/runtime/pyproject.toml`
+     and `targets/python/runtime/src/vmf_runtime/__init__.py`. Match optional
+     modules and their runtime requirements when building them. Run the local rehearsals.
    - Commit all those files together and tag the release commit with `git tag vX`.
    - Update the same files to the next `Y-SNAPSHOT` (`Y.dev0` for Python),
-     refresh the lock file and commit the development version.
+     refresh affected lock files and commit the development version.
    - `git push origin main && git push origin vX`
 2. **Maven Central**, from the tag (`git checkout vX`):
 
@@ -333,7 +316,7 @@ The journal grammar remains a [feature preview](change-journal.md), including in
    sh scripts/publish-central.sh automatic  # hand-off with publishing_type=automatic
    ```
 
-   The six libraries and the plugin marker are uploaded into one staging repository and handed off
+   The five libraries and the plugin marker are uploaded into one staging repository and handed off
    once, so a release is **one** Portal deployment (one release event). The
    script looks up the key of the open staging repository
    (`scripts/central-staging.sh repos open`) and passes it to
@@ -388,26 +371,25 @@ Only the staged contents remain private until approval.
 
 For a first approved upload, use the reviewed tarball and an approved immutable
 version. Configure [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)
-separately for `@mihosoft/vmf-runtime`, `@mihosoft/vmf-grpc` and `@mihosoft/vmf-sync`.
+separately for `@mihosoft/vmf-runtime` and `@mihosoft/vmf-sync`.
 Start each new configuration when its first successful trusted publish can
 follow within two days. In **Settings → Trusted Publisher**, select GitHub Actions.
 
 - **Organization / Owner:** `miho`
 - **Repository:** `VMF`
 - **Workflow filename:** `publish-runtimes.yml`
-- **Environment:** *(blank)* for runtime and gRPC, `vmf-sync` for [Sync](#sync-packages)
+- **Environment:** *(blank)* for runtime, `vmf-sync` for [Sync](#sync-packages)
 
 Preview the two new bindings with the [npm CLI](https://docs.npmjs.com/cli/commands/npm-trust/).
 These commands print the configuration locally without starting the two-day
 window. They do not check account permissions.
 
 ```sh
-npm trust github @mihosoft/vmf-grpc --repo miho/VMF --file publish-runtimes.yml --allow-publish --dry-run --json
 npm trust github @mihosoft/vmf-sync --repo miho/VMF --file publish-runtimes.yml --env vmf-sync --allow-publish --dry-run --json
 ```
 
 In **Publish Target Runtimes**, `target=npm` selects npm alone. The default
-`package_set=runtimes` covers the runtime and gRPC. Select `package_set=sync`
+`package_set=runtimes` covers the runtime. Select `package_set=sync`
 separately once the matching runtime is available. Both use OIDC and
 `--provenance` on an approved upload.
 
@@ -425,7 +407,7 @@ NuGet.org, npm, and PyPI versions are immutable — instead of a mutable `-SNAPS
   ```
 - **GitHub Actions (`Publish Target Runtimes`):**
   Run **workflow_dispatch** on `main` with `prerelease_version=0.5.0-preview.1` and `dry_run=true` first (inspect the uploaded artifacts), then re-run with `dry_run=false`.
-- If both npm packages need their first upload, use a fresh, approved prerelease version for the pair. If one already exists at that version, upload only the missing tarball.
+- For a local runtime upload, use a fresh, approved prerelease version.
   ```powershell
   # Windows (PowerShell — uses `npm login` session or npm.token / NPM_TOKEN):
   .\scripts\publish-runtimes.ps1 -Mode npm -Version 0.5.0-preview.1 -NpmTag next
@@ -439,13 +421,13 @@ NuGet.org, npm, and PyPI versions are immutable — instead of a mutable `-SNAPS
 From the release tag (`git checkout vX`):
 
 ```sh
-sh scripts/publish-runtimes.sh dry-run        # tests all six packages and both npm tarballs
-sh scripts/publish-runtimes.sh npm            # publishes @mihosoft/vmf-runtime and @mihosoft/vmf-grpc
+sh scripts/publish-runtimes.sh dry-run        # checks all three runtime packages
+sh scripts/publish-runtimes.sh npm            # publishes @mihosoft/vmf-runtime
 # For a SemVer prerelease (e.g. 0.5.0-preview.1):
 sh scripts/publish-runtimes.sh npm --version 0.5.0-preview.1 --tag next
 ```
 
-## C# runtime and gRPC adapter on NuGet.org
+## C# runtime on NuGet.org
 
 ### Consumer verification
 
@@ -486,10 +468,10 @@ Include the generator revision with each runtime version in release notes.
      - **Package Owner:** `mihosoft`
      - **CI/CD Provider:** `GitHub Actions`
      - **Repository Owner:** `miho`, **Repository:** `VMF`, **Workflow File:** `publish-runtimes.yml`, **Environment:** *(blank)*
-     - **Glob Patterns and Packages** should cover `Mihosoft.Vmf.Runtime`,
-       `Mihosoft.Vmf.Grpc` and `Mihosoft.Vmf.Sync`. Verify coverage in the organization's
+     - **Glob Patterns and Packages** should cover `Mihosoft.Vmf.Runtime`.
+       Check the [Sync policy](#sync-packages) separately. Verify coverage in the organization's
        [trusted publishing policy](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
-       before the first adapter upload. The workflow sends each package with its
+       before uploading. The workflow sends each package with its
        [adjacent symbol package](https://learn.microsoft.com/en-us/nuget/create-packages/symbol-packages-snupkg).
    - Run **Actions → Publish Target Runtimes** in GitHub on the release tag (`vX`) with `target=nuget` (or `all`) and `dry_run=false`. The workflow uses `NuGet/login@v1` with `user: miho` (the NuGet user who created the org policy) to mint a short-lived OIDC key and push `.nupkg` + `.snupkg`.
 4. **Alternative — Local CLI push with an API Key:**
@@ -501,7 +483,7 @@ NuGet.org validates and indexes new packages within ~5–15 minutes. Verify at
 README, Apache-2.0 license, `.NET 10.0` target framework, and symbol package
 status).
 
-## Python runtime and gRPC adapter on PyPI
+## Python runtime on PyPI
 
 ### First-time setup & Trusted Publishing (OIDC)
 Verify each project's Trusted Publisher separately. Use a
@@ -510,16 +492,16 @@ for a new project before its first approved publication. A pending publisher
 leaves the name unreserved until that upload succeeds.
 
 1. Sign in to <https://pypi.org> (with 2FA enabled) and open **Your Account → Publishing → Add a new pending publisher**:
-   - Use `mihosoft-vmf-grpc` for the adapter and `mihosoft-vmf-runtime` for the runtime.
+   - Use `mihosoft-vmf-runtime` for the runtime.
    - **Owner:** `miho`
    - **Repository name:** `VMF`
    - **Workflow name:** `publish-runtimes.yml`
-   - **Environment name:** *(blank)* for runtime and gRPC. Use `vmf-sync` for the separate [Sync](#sync-packages) publisher.
+   - **Environment name:** *(blank)* for runtime. Use `vmf-sync` for the separate [Sync](#sync-packages) publisher.
 2. Select the package set in **Actions → Publish Target Runtimes** with `target=pypi` and `dry_run=true` to verify wheel records, isolated installation and `twine check --strict`.
 3. For an approved immutable version, the upload job downloads the selected artifact from the same run. `pypa/gh-action-pypi-publish@release/v1` publishes its checked wheels using OIDC. Once the first upload succeeds, PyPI converts the pending publisher into a project Trusted Publisher.
 
 ### SemVer-to-PEP-440 version mapping
-`python-runtime/build_wheel.py` and `core/gradle/python-toolchain.gradle` convert VMF versions to canonical PEP 440 automatically:
+`targets/python/runtime/build_wheel.py` and `core/gradle/python-toolchain.gradle` convert VMF versions to canonical PEP 440 automatically:
 
 - `0.5.0` → `0.5.0`
 - `0.5.0-preview.1` / `0.5.0-alpha.1` → `0.5.0a1`
@@ -544,4 +526,4 @@ sh scripts/publish-runtimes.sh dry-run --version 0.5.0-preview.1
 sh scripts/publish-runtimes.sh pypi --version 0.5.0-preview.1
 ```
 
-Check both [runtime](https://pypi.org/project/mihosoft-vmf-runtime/) and [adapter](https://pypi.org/project/mihosoft-vmf-grpc/) metadata, READMEs and version requirements after publication.
+Check the [runtime](https://pypi.org/project/mihosoft-vmf-runtime/) metadata, README and version requirements after publication.

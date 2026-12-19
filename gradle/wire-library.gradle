@@ -1,11 +1,10 @@
 ext.wireProperties = new Properties()
-file('../config/common.properties').withInputStream { wireProperties.load(it) }
+new File(vmfCheckout, 'config/common.properties').withInputStream { wireProperties.load(it) }
 group = 'eu.mihosoft.vmf'
 version = wireProperties.getProperty('publication.version')
 
 if (providers.gradleProperty('vmfStagedWire').getOrElse('false').toBoolean()) {
-    ext.vmfCheckout = projectDir.parentFile
-    apply from: '../gradle/staged-wire-repositories.gradle'
+    apply from: new File(vmfCheckout, 'gradle/staged-wire-repositories.gradle')
 } else {
     repositories {
         mavenLocal()
@@ -69,4 +68,4 @@ publishing {
     }
 }
 
-apply from: '../gradle/standalone-publishing.gradle'
+apply from: new File(vmfCheckout, 'gradle/standalone-publishing.gradle')

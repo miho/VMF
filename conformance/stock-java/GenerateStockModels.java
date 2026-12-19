@@ -39,7 +39,7 @@ final class GenerateStockModels {
 
     private static void checkCoverage(Path repository, List<String> packages) throws IOException {
         var discovered = new TreeSet<String>();
-        for (String root : List.of("jackson/src/test/vmf", "test-suite/src/test/vmf")) {
+        for (String root : List.of("targets/java/jackson/src/test/vmf", "test-suite/src/test/vmf")) {
             try (var paths = Files.walk(repository.resolve(root))) {
                 paths.filter(Files::isRegularFile)
                         .filter(file -> file.getFileName().toString().endsWith(".java"))

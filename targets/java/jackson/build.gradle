@@ -1,0 +1,161 @@
+import javax.swing.OverlayLayout
+
+// enable intellij integration & load vmf version to be used
+buildscript {
+
+    ext.commonProps = new Properties()
+    file('../../../config/common.properties').
+            withInputStream { {commonProps.load(it) }}
+
+    ext.vmfPluginIntelliJIntegration = true
+
+    repositories {
+        if (providers.gradleProperty('vmfStagedWire').getOrElse('false').toBoolean()) {
+            maven { url = uri('../../../gradle-plugin/build/artifacts') }
+        } else {
+            mavenLocal()
+        }
+        mavenCentral()
+    }
+
+    dependencies {
+        classpath "eu.mihosoft.vmf:vmf-gradle-plugin:${commonProps.get("publication.version")}"
+    }
+}
+
+plugins {
+    id 'maven-publish'
+    id 'com.github.ben-manes.versions' version '0.44.0'
+}
+
+ext.commonProps = new Properties()
+ext.vmfCheckout = file('../../..')
+file(new File(vmfCheckout,'config/common.properties')).withInputStream { commonProps.load(it) }
+
+apply plugin: 'java-library'
+apply plugin: 'eu.mihosoft.vmf'
+apply from: 'gradle/publishing.gradle'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
+
+[compileJava, compileTestJava]*.options*.encoding = 'UTF-8'
+
+tasks.withType(JavaCompile) {
+    options.compilerArgs << "-Xlint:unchecked"   // << "-Werror"
+    options.compilerArgs << "-Xlint:deprecation" // << "-Werror"
+}
+
+tasks.withType(Javadoc) {
+    options.addStringOption('Xdoclint:none', '-quiet')
+    options.encoding = 'UTF-8'
+}
+
+
+wrapper {
+    gradleVersion = '9.0.0'
+}
+
+if (providers.gradleProperty('vmfStagedWire').getOrElse('false').toBoolean()) {
+    // Replace the plugin's default repositories for the isolated transport rehearsal.
+    repositories.clear()
+    apply from: new File(vmfCheckout, 'gradle/staged-wire-repositories.gradle')
+} else {
+    repositories {
+        mavenLocal()
+        mavenCentral()
+    }
+}
+
+dependencies {
+    // Keep the published dependencies and main compilation at the declared baseline.
+    def testJackson = providers.gradleProperty('vmfJacksonTestVersion')
+    if (testJackson.isPresent()) {
+        testImplementation enforcedPlatform("com.fasterxml.jackson:jackson-bom:${testJackson.get()}")
+    }
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter-api'
+    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine'
+    // Gradle 9 no longer puts the JUnit Platform launcher on the test runtime
+    // classpath automatically; declare it explicitly.
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'com.networknt:json-schema-validator:1.0.87'
+
+    // toml
+    testImplementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-toml:2.17.2'
+    // yaml
+    // xml
+    compileOnly "com.fasterxml.jackson.dataformat:jackson-dataformat-xml:${commonProps.get('deps.jackson.version')}"
+    testImplementation "com.fasterxml.jackson.dataformat:jackson-dataformat-xml:${commonProps.get('deps.jackson.version')}"
+
+    // jackson
+    implementation "com.fasterxml.jackson.core:jackson-core:${commonProps.get('deps.jackson.version')}"
+    api "com.fasterxml.jackson.core:jackson-databind:${commonProps.get('deps.jackson.version')}"
+    implementation "com.fasterxml.jackson.core:jackson-annotations:${commonProps.get('deps.jackson.version')}"
+    implementation "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:${commonProps.get('deps.jackson.version')}"
+}
+
+jar {
+    manifest {
+        attributes('Automatic-Module-Name': 'eu.mihosoft.vmf.jackson')
+    }
+}
+
+// Exercise the Maven consumer boundary without publishing to Maven local or a remote repository.
+def consumerVersion = project.version.toString()
+def consumerPackage = tasks.register('preparePackagedJackson', Sync) {
+    into layout.buildDirectory.dir('consumer/repository')
+    into("eu/mihosoft/vmf/vmf-jackson/${consumerVersion}") {
+        from tasks.named('jar')
+        from(tasks.named('generatePomFileForMavenJavaPublication')) {
+            rename { "vmf-jackson-${consumerVersion}.pom" }
+        }
+    }
+}
+
+def consumerCheck = { String taskName, String summary, List<String> checks ->
+    tasks.register(taskName, GradleBuild) {
+        group = 'verification'
+        description = summary
+        dependsOn consumerPackage
+        dir = file('consumer')
+        buildName = taskName + 'Consumer'
+        tasks = checks
+        startParameter.projectProperties = [
+            vmfVersion: consumerVersion,
+            jacksonBaseline: commonProps.getProperty('deps.jackson.version'),
+            vmfJacksonTestVersion: providers.gradleProperty('vmfJacksonTestVersion').getOrElse('')
+        ]
+    }
+}
+consumerCheck('verifyPackagedJackson', 'Runs an independent snapshot consumer with and without Jackson XML.',
+        ['withoutXml', 'withXml'])
+consumerCheck('verifyJacksonCompatibility', 'Exchanges snapshots with the published VMF 0.5.0 binaries.',
+        ['readWithRelease', 'runReleaseBinary'])
+
+idea {
+    module {
+        dependencies {
+            implementation "eu.mihosoft.vmf:vmf:${commonProps.get('publication.version')}"
+        }
+
+        sourceDirs += file('src/main/java')
+    }
+}
+
+test {
+    useJUnitPlatform()
+
+    testLogging {
+        events "passed", "skipped", "failed"
+    }
+}
+
+apply from: new File(vmfCheckout, 'gradle/license-headers.gradle')
+
+
+
+
+

@@ -11,7 +11,7 @@ def syncPackages = layout.buildDirectory.dir('sync-packages')
 def explicitRuntimeVersion = providers.gradleProperty('vmfRuntimeVersion').orNull
 def packageVersion = explicitRuntimeVersion ?: project.version.toString()
 
-[grpc: runtimePackages, sync: syncPackages].each { library, packages ->
+def packDotNet = { String library, Provider packages, File source ->
     def suffix = library.capitalize()
     def packageId = "Mihosoft.Vmf.$suffix"
     tasks.register("packCSharp$suffix", Exec) {
@@ -19,7 +19,7 @@ def packageVersion = explicitRuntimeVersion ?: project.version.toString()
         description = "Pack $packageId and its symbols with the matching runtime version."
         dependsOn 'packCSharpRuntime'
         def output = packages.get().asFile
-        workingDir rootProject.file("csharp-$library")
+        workingDir source
         commandLine 'dotnet', 'pack', "${packageId}.csproj", '--configuration', 'Release', '--nologo',
                 '--output', output.absolutePath, "-p:Version=$packageVersion", '-p:RestoreLockedMode=true'
         inputs.files fileTree(workingDir) { exclude 'bin/**', 'obj/**' }
@@ -37,10 +37,10 @@ tasks.register('packCSharpRuntime', Exec) {
     description = 'Packs the C# runtime (Mihosoft.Vmf.Runtime) as a NuGet package in build/target-runtimes.'
     def output = runtimePackages.get().asFile
     def runtimeVersion = explicitRuntimeVersion ?: project.version.toString()
-    workingDir rootProject.file('csharp-runtime')
+    workingDir rootProject.file('targets/csharp/runtime')
     commandLine 'dotnet', 'pack', 'Mihosoft.Vmf.Runtime.csproj', '--configuration', 'Release', '--nologo',
             '--output', output.absolutePath, "-p:Version=${runtimeVersion}"
-    inputs.files fileTree(rootProject.file('csharp-runtime')) { exclude 'bin/**', 'obj/**' }
+    inputs.files fileTree(rootProject.file('targets/csharp/runtime')) { exclude 'bin/**', 'obj/**' }
     inputs.property 'version', runtimeVersion
     inputs.property 'generatorRevision', rootProject.buildRevision
     outputs.file new File(output, "Mihosoft.Vmf.Runtime.${runtimeVersion}.nupkg")
@@ -57,11 +57,11 @@ tasks.register('packCSharpQuery', Exec) {
     group = 'vmf'
     description = 'Packs the optional Mihosoft.Vmf.Query library for local snapshot consumers.'
     def output = layout.buildDirectory.dir('query-packages').get().asFile
-    workingDir rootProject.file('csharp-query')
+    workingDir rootProject.file('targets/csharp/query')
     commandLine 'dotnet', 'pack', '--configuration', 'Release', '--nologo',
             '--output', output.absolutePath, "-p:Version=${project.version}"
     inputs.files fileTree(workingDir) { exclude 'bin/**', 'obj/**' }
-    inputs.files fileTree(rootProject.file('csharp-runtime')) { exclude 'bin/**', 'obj/**' }
+    inputs.files fileTree(rootProject.file('targets/csharp/runtime')) { exclude 'bin/**', 'obj/**' }
     inputs.file rootProject.file('docs/incremental-queries.md')
     inputs.property 'version', project.version.toString()
     outputs.file new File(output, "Mihosoft.Vmf.Query.${project.version}.nupkg")
@@ -72,7 +72,7 @@ tasks.register('packCSharpGeneration', Exec) {
     group = 'vmf'
     description = 'Packs the optional MSBuild targets for local model authors.'
     def output = layout.buildDirectory.dir('generation-tools').get().asFile
-    workingDir rootProject.file('csharp-generation')
+    workingDir rootProject.file('targets/csharp/generation')
     commandLine 'dotnet', 'pack', '--configuration', 'Release', '--nologo',
             '--output', output.absolutePath, "-p:Version=${project.version}"
     inputs.files fileTree(workingDir) { exclude 'bin/**', 'obj/**' }
@@ -88,7 +88,7 @@ tasks.register('packTypeScriptRuntime', Exec) {
     dependsOn 'buildWorkshopTypeScriptRuntime'
     def output = runtimePackages.get().asFile
     def runtimeVersion = explicitRuntimeVersion ?: project.version.toString()
-    def sourceDir = rootProject.file('typescript-runtime')
+    def sourceDir = rootProject.file('targets/typescript/runtime')
     def manifest = new File(sourceDir, 'package.json')
     def stageDir = layout.buildDirectory.dir('tmp/packTypeScriptRuntime').get().asFile
     def packDir = explicitRuntimeVersion != null ? stageDir : sourceDir
@@ -134,20 +134,18 @@ tasks.register('packTypeScriptRuntime', Exec) {
         } else {
             def declared = new groovy.json.JsonSlurper().parse(manifest).version
             if (declared != runtimeVersion) {
-                throw new GradleException("typescript-runtime/package.json has version ${declared}, VMF is ${runtimeVersion}")
+                throw new GradleException("targets/typescript/runtime/package.json has version ${declared}, VMF is ${runtimeVersion}")
             }
         }
         output.mkdirs()
     }
 }
 
-// Only gRPC shares the default runtime feed.
-def optionalPackage = { String target, String library ->
+def optionalPackage = { String target, String library, File source ->
     def suffix = library.capitalize()
     def node = target == 'TypeScript'
-    def source = rootProject.file(target.toLowerCase(Locale.ROOT) + '-' + library)
     def staged = layout.buildDirectory.dir("tmp/pack${target}${suffix}").get().asFile
-    def output = (library == 'grpc' ? runtimePackages : layout.buildDirectory.dir("${library}-packages")).get().asFile
+    def output = layout.buildDirectory.dir("${library}-packages").get().asFile
     def manifest = node ? 'package.json' : 'pyproject.toml'
     def base = project.version.toString()
     def version = explicitRuntimeVersion ?: base
@@ -190,10 +188,11 @@ def optionalPackage = { String target, String library ->
         outputs.file new File(output, node ? "mihosoft-vmf-${library}-${packed}.tgz" : "mihosoft_vmf_${library}-${packed}-py3-none-any.whl")
     }
 }
+packDotNet('sync', syncPackages, rootProject.file('targets/csharp/sync'))
 ['TypeScript', 'Python'].each { target ->
-    optionalPackage(target, 'grpc')
-    optionalPackage(target, 'sync')
-    optionalPackage(target, 'query')
+    ['sync', 'query'].each { library ->
+        optionalPackage(target, library, rootProject.file("targets/${target.toLowerCase(Locale.ROOT)}/$library"))
+    }
 }
 
 tasks.register('packPythonRuntime', Exec) {
@@ -202,7 +201,7 @@ tasks.register('packPythonRuntime', Exec) {
     def output = runtimePackages.get().asFile
     def runtimeVersion = explicitRuntimeVersion ?: project.version.toString()
     def pep440Version = semverToPep440(runtimeVersion)
-    def sourceDir = rootProject.file('python-runtime')
+    def sourceDir = rootProject.file('targets/python/runtime')
     workingDir sourceDir
     def argsList = [resolvePythonExecutable(), 'build_wheel.py', '--output', output.absolutePath, '--version', runtimeVersion]
     if (explicitRuntimeVersion == null) {
@@ -233,29 +232,14 @@ def stageLibraries = { taskName, destination, libraries ->
         }
     }
 }
-def stagePackages = stageLibraries('stageTargetPackages', 'staged-runtimes', ['Runtime', 'Grpc'])
+stageLibraries('stageTargetPackages', 'staged-runtimes', ['Runtime'])
 stageLibraries('stageSyncPackages', 'staged-sync', ['Sync'])
 
-// Build the Java host against the same POMs and jars that Central would serve.
-// Neither staging nor the consumer touches Maven local or any remote VMF repository.
-def stageWire = { String module, Object upstream ->
-    tasks.register("stage${module.capitalize()}ForWorkshop", GradleBuild) {
-        dependsOn upstream
-        dir = rootProject.file(module)
-        buildName = "workshop-${module}"
-        tasks = ['publishAllPublicationsToBuildDirRepository']
-        startParameter.projectProperties = [vmfStagedWire: 'true']
+// Reference applications opt into their own consumer feed, outside the upload directories.
+if (rootProject.file('advanced/grpc').isDirectory()) {
+    packDotNet('grpc', layout.buildDirectory.dir('grpc-packages'), rootProject.file('advanced/grpc/csharp'))
+    ['TypeScript', 'Python'].each { target ->
+        optionalPackage(target, 'grpc', rootProject.file("advanced/grpc/${target.toLowerCase(Locale.ROOT)}"))
     }
-}
-def stagedCodec = stageWire('protobuf', ':vmf-runtime:publishMavenJavaPublicationToBuildDirRepository')
-def stagedAdapter = stageWire('grpc', stagedCodec)
-tasks.register('verifyPackedGrpc', GradleBuild) {
-    group = 'verification'
-    description = 'Exchange Workshop messages using the staged Maven, NuGet, npm and PyPI packages.'
-    dependsOn ':publishMavenJavaPublicationToBuildDirRepository', stagedAdapter,
-            stagePackages, 'verifyGrpcSchema', 'installPythonGrpc'
-    dir = rootProject.file('examples/grpc-polyglot/maven')
-    buildName = 'workshop-maven-consumer'
-    tasks = ['verifyPackedGrpc']
-    startParameter.projectProperties = [vmfRuntimeVersion: packageVersion, pythonExecutable: resolvePythonExecutable()]
+    stageLibraries('stageGrpcPackages', 'grpc/packages', ['Runtime', 'Grpc'])
 }

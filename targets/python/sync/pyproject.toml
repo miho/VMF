@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mihosoft-vmf-sync"
+version = "0.5.1.dev0"
+description = "Local model synchronization and preview journal sessions for VMF."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+dependencies = ["mihosoft-vmf-runtime==0.5.1.dev0"]
+
+[project.urls]
+Repository = "https://github.com/miho/VMF.git"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+vmf_sync = ["py.typed"]

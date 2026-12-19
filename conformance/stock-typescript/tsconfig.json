@@ -11,7 +11,7 @@
     "noEmit": true,
     "paths": {
       "@mihosoft/vmf-runtime": [
-        "../../typescript-runtime/src/index.ts"
+        "../../targets/typescript/runtime/src/index.ts"
       ],
       "@vmftest/hosts": [
         "./hosts/index.ts"

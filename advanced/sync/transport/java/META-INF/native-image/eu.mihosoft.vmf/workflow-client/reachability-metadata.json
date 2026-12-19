@@ -1,0 +1,21 @@
+{
+  "reflection": [
+    {
+      "type": "java.util.concurrent.atomic.LongAdder",
+      "methods": [
+        {"name": "<init>", "parameterTypes": []},
+        {"name": "add", "parameterTypes": ["long"]},
+        {"name": "sum", "parameterTypes": []}
+      ]
+    },
+    {"type": "io.grpc.netty.shaded.io.grpc.netty.NettyClientHandler"},
+    {"type": "io.grpc.netty.shaded.io.grpc.netty.ProtocolNegotiators$ClientTlsHandler"},
+    {"type": "io.grpc.netty.shaded.io.grpc.netty.ProtocolNegotiators$GrpcNegotiationHandler"},
+    {"type": "io.grpc.netty.shaded.io.grpc.netty.ProtocolNegotiators$WaitUntilActiveHandler"},
+    {"type": "io.grpc.netty.shaded.io.grpc.netty.WriteBufferingAndExceptionHandler"}
+  ],
+  "resources": [
+    {"glob": "META-INF/services/java.net.spi.InetAddressResolverProvider"},
+    {"module": "java.logging", "glob": "sun/util/logging/resources/logging*.properties"}
+  ]
+}

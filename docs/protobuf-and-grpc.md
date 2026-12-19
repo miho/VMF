@@ -8,6 +8,10 @@ the [wire rules P1–P9](../conformance/portable/CONTRACT.md#protobuf-extended-v
 Their [portable tests](../conformance/portable/scenarios/protobuf.json) cover shared
 mutable and immutable identities, defaults and malformed data.
 
+The [optional gRPC adapters and Workshop](../advanced/README.md) have their own
+builds and local packages. For data-only consumers, use the snapshot APIs below
+and [verify the contract](#verify-the-contract) without installing any RPC tools.
+
 ## V1 compatibility
 
 The v1 snapshot format and the following public entry points are frozen for
@@ -42,7 +46,7 @@ The compatibility boundary excludes private codec implementations, generated
 storage and registry internals, and native Protobuf library ABIs. C++ consumers
 reconstruct references from IDs themselves. Live synchronization, journal
 transport and browser gRPC are outside this contract. The separate
-[sync preview](../examples/sync/transport/README.md) uses `GetCheckpoint` to
+[sync preview](../advanced/sync/transport/README.md) uses `GetCheckpoint` to
 download a typed VMF Protobuf snapshot and its journal position. It sends
 subsequent V1 JSON journals in an application-level Protobuf envelope.
 
@@ -57,19 +61,19 @@ and the pinned schema compiler on the first run.
 ```
 
 On Windows run `gradlew.bat :vmf:verifyPackedGrpc`. Gradle stages the Java
-artifacts locally. The [Java consumer](../examples/grpc-polyglot/maven/build.gradle)
+artifacts locally. The [Java consumer](../advanced/grpc/workshop/maven/build.gradle)
 generates the host model with the checked-in lock and compiles it using
 `vmf-grpc` and its transitive dependencies. VMF dependencies come exclusively
 from the staged Maven POMs and jars.
 
-The [example driver](../examples/grpc-polyglot/packed.py) then runs these steps.
+The [example driver](../advanced/grpc/workshop/packed.py) then runs these steps.
 
 1. Copy just [Documents.java](../conformance/portable/models/eu/mihosoft/vmf/portable/documents/vmfmodel/Documents.java)
    into a temporary directory, create its first `vmf-wire.lock` and generate
    C#, TypeScript and Python models from that lock.
 2. Install the local VMF runtime and gRPC packages from
-   `core/build/staged-runtimes/{nuget,npm,pypi}`.
-3. Call [Workshop](../examples/grpc-polyglot/workshop_service.proto) on
+   `core/build/grpc/packages/{nuget,npm,pypi}`.
+3. Call [Workshop](../advanced/grpc/workshop/workshop_service.proto) on
    Java from .NET, then on .NET from Java. Node and Python call both servers.
    In the unary `Edit` call the favorite tool's size changes from 17 to 18.
    The clients check that the favorite still refers to the same contained
@@ -77,7 +81,7 @@ The [example driver](../examples/grpc-polyglot/packed.py) then runs these steps.
 
 Look for `Verified Workshop with staged Maven artifacts`. The task
 leaves the packages available locally and removes its temporary project.
-For a [generated C++ client](../examples/grpc-polyglot/README.md) run
+For a [generated C++ client](../advanced/grpc/workshop/README.md) run
 `./gradlew :vmf:verifyGrpcCpp` with the native prerequisites installed.
 For your own application, create the lock once and share it with every target.
 
@@ -174,7 +178,7 @@ overflow and truncated input fail the entire read.
 
 The standalone JDK 11 module `eu.mihosoft.vmf:vmf-protobuf` depends on
 `vmf-runtime`. For a local checkout, build with `./gradlew publishToMavenLocal`
-and then `./gradlew -p protobuf test publishToMavenLocal`. Use the same
+and then `./gradlew -p targets/java/protobuf test publishToMavenLocal`. Use the same
 snapshot version for the plugin, runtime and codec.
 
 ```java
@@ -283,23 +287,23 @@ bindings before using custom external types.
 ## Call a service over gRPC
 
 Run `./gradlew :vmf:verifyGrpcInterop` in the VMF checkout with JDK 11 and 17,
-.NET 10 and Python 3 available. This builds the [Workshop example](../examples/grpc-polyglot/README.md)
+.NET 10 and Python 3 available. This builds the [Workshop example](../advanced/grpc/workshop/README.md)
 and starts a Java server with a .NET client, then a .NET server with a Java
-client. Both use the same [service definition](../examples/grpc-polyglot/workshop_service.proto).
+client. Both use the same [service definition](../advanced/grpc/workshop/workshop_service.proto).
 Run `./gradlew :vmf:verifyGrpcCpp` to call both servers from generated C++ too.
 
 With Node 24, npm and Python 3.12 with pip, `./gradlew :vmf:verifyGrpcPolyglot`
-also runs the [Node client](../typescript-grpc/examples/workshop.mjs) and
-[Python client](../python-grpc/examples/workshop.py) against both hosts.
+also runs the [Node client](../advanced/grpc/typescript/examples/workshop.mjs) and
+[Python client](../advanced/grpc/python/examples/workshop.py) against both hosts.
 The four RPC shapes share the same marshallers. Each message contains a
 self-contained graph. Identity is scoped to one message.
 
-The [Node adapter](../typescript-grpc/README.md) provides `marshaller` and
-`methodDefinition` for `@grpc/grpc-js`. The [Python adapter](../python-grpc/README.md)
+The [Node adapter](../advanced/grpc/typescript/README.md) provides `marshaller` and
+`methodDefinition` for `@grpc/grpc-js`. The [Python adapter](../advanced/grpc/python/README.md)
 provides `Marshaller.serialize` and `Marshaller.deserialize` for channels and
 generic handlers with grpcio and grpc.aio. Run
-`./gradlew :vmf:packTypeScriptGrpc :vmf:packPythonGrpc` for local adapter
-and runtime packages in `core/build/target-runtimes`. Browser support covers
+`./gradlew :vmf:stageGrpcPackages` for local adapter
+and runtime packages in `core/build/grpc/packages`. Browser support covers
 binary snapshots. The grpc-js adapter runs on Node.
 
 In an application, keep the service outside the model package. For example,
@@ -326,9 +330,9 @@ protoc -I. -Ibuild/generated-src/vmf-main-protobuf --grpc_out=build/cpp \
 ```
 
 For Java, build `vmf-protobuf` as above, then
-`./gradlew -p grpc test publishToMavenLocal`. Depend on the matching
+`./gradlew -p advanced/grpc/java test publishToMavenLocal`. Depend on the matching
 `eu.mihosoft.vmf:vmf-grpc` and choose a transport. The adapter exposes
-`grpc-api`. The [example host](../examples/grpc-polyglot/java/Workshop.java)
+`grpc-api`. The [example host](../advanced/grpc/workshop/java/Workshop.java)
 also uses `grpc-stub` and `grpc-netty-shaded`. Bind the service path
 `/demo.services.Inventory/Restock` to your typed model and codec.
 
@@ -346,10 +350,10 @@ This moves request parsing inside an error handler so malformed input reaches th
 client as `INVALID_ARGUMENT`. The wrapper cancels the handler on a rejected stream.
 An application that already processed earlier messages must handle its own rollback.
 
-For .NET, `./gradlew :vmf:packCSharpGrpc` packs `Mihosoft.Vmf.Grpc` and
-the matching runtime into `core/build/target-runtimes`. Reference the adapter
+For .NET, `./gradlew :vmf:stageGrpcPackages` packs `Mihosoft.Vmf.Grpc` and
+the matching runtime into `core/build/grpc/packages/nuget`. Reference the adapter
 from that local feed. It uses `Grpc.Core.Api`. The
-[example host](../examples/grpc-polyglot/csharp/Program.cs) uses
+[example host](../advanced/grpc/workshop/csharp/Program.cs) uses
 `Grpc.Net.Client` and `Grpc.AspNetCore.Server` for transport.
 
 ```csharp
@@ -368,7 +372,7 @@ root such as `Item`, use the declared VMF base type on both hosts and the
 generated `ItemVariant` message in the service. Browser transport is outside
 this contract.
 
-The [transport checks](../python-grpc/examples/transport.py) send both damaged
+The [transport checks](../advanced/grpc/python/examples/transport.py) send both damaged
 bytes and an application-invalid catalog to each server. Both produce
 `INVALID_ARGUMENT`, including on the second message of a client stream.
 A stalled stream reaches its deadline, a duplex stream can be cancelled
@@ -472,8 +476,7 @@ a changed representation must preserve its old value.
 
 Set `VMF_TEST_GRPC=1` when running `sh ./build-and-test-all.sh` or
 `build-and-test-all.bat` to include the schema checks and both the source and
-packaged Workshop tests in the Java build. CI runs these steps separately
-after setting up .NET, Node and Python.
+packaged Workshop tests in the Java build. They are opt-in.
 
 In the VMF checkout, `./gradlew :vmf:verifyProtobufSchemas` generates the portable
 schemas, compiles them together with a pinned protoc and checks independent
@@ -505,6 +508,6 @@ suite. Running `:vmf:verifyProtobufCppNet` creates a fresh C++ reply, reads it i
 
 For local native qualification, run `./gradlew :vmf:verifyProtobufNative`.
 It combines C++ schema compilation, the two-revision tests, C++ snapshot
-exchange including .NET, and the generated gRPC client against Java and
-a NativeAOT .NET host. Install the [native prerequisites](../examples/grpc-polyglot/README.md)
-before running it.
+exchange including .NET and checks of unknown fields. Install C++17, `protoc`
+and the Protobuf development libraries before running it.
+Use the separate [gRPC tasks](../advanced/README.md) to test generated RPC stubs.
