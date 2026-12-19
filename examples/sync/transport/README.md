@@ -5,7 +5,9 @@ the current workflow, adds an Inspect step between Pack and Ship and sends the c
 The diagram editor renames Ship to Dispatch and draws an arrow back to the
 first step. Both editors see the cycle. Each keeps its own selection and layout.
 
-This **snapshot preview** uses one authoritative server and one writer at a time.
+This **snapshot preview** uses one authoritative server. It accepts
+[multiple authenticated writers](#edit-with-two-authenticated-writers) or
+a single anonymous editor on plaintext loopback. Keep one writer per client file.
 All four example clients can start without a local copy by calling `GetCheckpoint`.
 
 | Target | Starting from a checkpoint | Catching up an existing session |
@@ -16,13 +18,14 @@ All four example clients can start without a local copy by calling `GetCheckpoin
 | [Python](../../../conformance/sync/recovery.py) | `JournalSession.from_checkpoint` | `session.recover(value)` |
 
 When configured with a database, the [Python example server](server.py) uses
-the `persist` hook to save the workflow, private diagram, edit count and last
-request and reply in one SQLite transaction. Each sync package leaves
+the `persist` hook to save the workflow, private diagram, edit count and the
+writer's last request and reply in one SQLite transaction. Each sync package leaves
 storage and transport to the application.
 
 ## Run the checks
 
-Use JDKs 11 and 17, .NET 10, Python 3.12 with pip and Node 24 with npm.
+Use JDKs 11 and 17, .NET 10, Python 3.12 with pip, Node 24 with npm and
+OpenSSL 3 or newer on PATH for temporary certificates.
 Start Gradle with JDK 17. On Windows use `gradlew.bat`.
 
 ```sh
@@ -57,6 +60,11 @@ The first task compiles the service schema with `protoc` and runs the following 
   and kills the client. Every runtime retries every writer's file. The test
   checks one server edit, graph identity, failed confirmation and archive
   writes, stale writers, removed files and damaged records.
+- **Authenticated writers.** The [mutual TLS test](../../../conformance/sync/secure_writers.py)
+  races two proposals, switches languages during recovery and checks the
+  original reply after an intervening commit and restart. It also checks
+  missing and untrusted certificates, a disallowed writer, a mismatched
+  server name, rollback of failed reply storage and stale authority writes.
 - **Journal exchange.** The [driver](../../../conformance/sync/exchange.py)
   runs all 16 writer and reader combinations for both model and journal wire
   names and checks a multi-index swap. All four readers distinguish malformed
@@ -95,7 +103,7 @@ The loopback clients trust the first download and pin its history ID. A
 durable client resumes with the ID on disk. A fresh server database gets a
 different ID even when it starts with the same graph. Preserve the old client
 file and explicitly bootstrap a new file to join that history. A copy of the
-same database retains its ID. Never run two writers on forks of one history.
+same database retains its ID. Never run two authorities on forks of one history.
 
 The server captures the graph and position under one lock. A request for an
 unknown root returns `NOT_FOUND`. Activity codes are stable IDs. Change the
@@ -194,7 +202,7 @@ receiver session for incoming proposals.
 2. After a disconnect, resend the saved text verbatim, including whitespace.
    Confirm the verified reply. If saving the confirmation fails, the original
    request remains pending and can be retried.
-3. If another edit has displaced the server's last reply, a stale request
+3. If a later edit by the same writer has displaced the saved reply, a stale request
    can mean either that the server already applied it or that it never
    arrived. Inspect both versions. Explicit resolution accepts a strictly
    newer checkpoint and archives the pending edit with its base. Review that
@@ -278,8 +286,8 @@ string reply = session.Receive(request, Respond,
 ```
 
 Use synchronous edits and storage callbacks. The session keeps one retry
-in memory. An application that needs retries after restart restores the
-last request and reply alongside its checkpoint, as the Python server does.
+in memory. An application that accepts multiple writers must identify the
+caller before using that retry. The Python server persists one reply per writer.
 
 ## Restart the server
 
@@ -302,7 +310,7 @@ The example stages the diagram, verifies the proposal and reply on private
 graphs, and calls the synchronous `persist` hook before publishing either
 edit. The hook receives a detached checkpoint and the reply. A SQLite
 transaction saves the Protobuf bytes, the private drawing, the edit count
-and the exact last request and reply together. A failed write returns
+and the writer's exact last request and reply together. A failed write returns
 `UNAVAILABLE` without advancing either editor. After a restart, the latest
 identical request gets its saved reply without another diagram edit.
 Both writers reserve the transaction with `BEGIN IMMEDIATE`. If a database
@@ -313,5 +321,60 @@ The store is local to one server and contains private model data.
 Malformed journals return `INVALID_ARGUMENT`. Conflicting old values, a wrong
 checkpoint or a stale sequence return `FAILED_PRECONDITION`. Each RPC message
 must fit within 4 MiB. The server checks the resulting snapshot and reply
-before saving. This loopback example uses plaintext. Authentication, multiple
-writers, offline merge and an unbounded retry log are outside this preview.
+before saving.
+
+## Edit with two authenticated writers
+
+The server still binds to loopback. Use the Python path from
+[Restart the server](#restart-the-server) in each terminal. The
+[demo helper](demo_certificates.py) creates a new private directory with
+one-day test certificates for the server, Alice and Bob. It discards the CA
+private key. Keep the directory outside the checkout.
+
+```powershell
+$keys = Join-Path $env:TEMP "vmf-example-keys"
+python examples/sync/transport/demo_certificates.py $keys
+python examples/sync/transport/server.py secure.sqlite --tls-dir "$keys/server" --writer alice --writer bob
+```
+
+In another terminal set `$keys` to the same directory and replace `ADDRESS`
+with the printed `https://localhost:PORT` address, including the scheme.
+The same environment variable works for all four clients.
+
+```powershell
+$keys = Join-Path $env:TEMP "vmf-example-keys"
+$env:VMF_SYNC_TLS_DIR = "$keys/alice"
+python examples/sync/transport/workflow_client.py ADDRESS alice.sqlite rename Wrap
+$env:VMF_SYNC_TLS_DIR = "$keys/bob"
+node examples/sync/build/bridge/app/js/client.js ADDRESS bob.sqlite rename Seal
+$env:VMF_SYNC_TLS_DIR = "$keys/alice"
+dotnet examples/sync/transport/csharp/bin/Release/net10.0/WorkflowClient.dll ADDRESS alice.sqlite catch-up
+```
+
+Alice should now see Seal at sequence 3. The first edit includes the diagram's
+reply frame. To reproduce a conflict, have both clients run `catch-up` first,
+then run two different `rename` commands from that same base. The first valid
+commit wins. The second gets `FAILED_PRECONDITION` and keeps its proposal on
+disk. [Inspect it](#restart-a-client) before accepting the newer remote state
+and archiving the outstanding edit. The service never merges offline changes.
+
+- The clients verify the server name and CA. They need `ca.pem`, `client.pem`
+  and `client.key`. A TLS address requires credentials. To use the anonymous
+  loopback demo, unset `VMF_SYNC_TLS_DIR` and use the printed `127.0.0.1:PORT`.
+- The server uses [gRPC mutual TLS](https://grpc.io/docs/guides/auth/) with
+  `ca.pem`, `server.pem` and `server.key`. Both RPCs require exactly one
+  certificate subject alternative name matching an allowed writer, such as
+  `URI:urn:vmf:writer:alice`. A trusted but unlisted identity gets
+  `PERMISSION_DENIED`. Request metadata cannot select a writer.
+- Use a distinct identity per editor. A retry must use the same identity and
+  exact journal bytes. The latest reply for that identity survives other
+  writers' edits and restarts. Confirming it restores the original position.
+  Run `catch-up` to see subsequent edits. A newer commit by the same writer
+  replaces its receipt. Never reassign a writer name to a different editor.
+- Opening a database with TLS requires TLS on future starts. Before upgrading
+  an anonymous database, resolve any pending request. Its anonymous reply
+  cannot be claimed by an authenticated writer. Keep one authority per file.
+
+These are local test credentials. The example has no certificate revocation
+service, automatic rotation or per-operation roles. Protect the PEM keys and
+the databases, and remove the test keys when finished.

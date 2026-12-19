@@ -8,7 +8,10 @@ import eu.mihosoft.vmf.sync.JournalClientState;
 import eu.mihosoft.vmf.sync.JournalSession;
 import io.grpc.CallOptions;
 import io.grpc.Channel;
+import io.grpc.Grpc;
+import io.grpc.ManagedChannel;
 import io.grpc.MethodDescriptor;
+import io.grpc.TlsChannelCredentials;
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
 import io.grpc.stub.ClientCalls;
 import io.grpc.stub.StreamObserver;
@@ -151,8 +154,23 @@ public final class WorkflowClient {
         System.out.println("Java recovered two missed frames and converged at " + editor.sequence() + ".");
     }
 
+    private static ManagedChannel connect(String address, String directory) throws java.io.IOException {
+        if (directory == null && address.matches("127\\.0\\.0\\.1:[0-9]+")) {
+            return NettyChannelBuilder.forTarget(address).usePlaintext().build();
+        }
+        if (directory == null || directory.isEmpty() || !address.matches("https://[A-Za-z0-9.-]+:[0-9]+")) {
+            throw new IllegalArgumentException("Provide an https://host:port address and VMF_SYNC_TLS_DIR together");
+        }
+        var path = Path.of(directory);
+        var credentials = TlsChannelCredentials.newBuilder()
+                .trustManager(path.resolve("ca.pem").toFile())
+                .keyManager(path.resolve("client.pem").toFile(), path.resolve("client.key").toFile())
+                .build();
+        return Grpc.newChannelBuilder(address.substring("https://".length()), credentials).build();
+    }
+
     public static void main(String[] args) throws Exception {
-        var channel = NettyChannelBuilder.forTarget(args[0]).usePlaintext().build();
+        var channel = connect(args[0], System.getenv("VMF_SYNC_TLS_DIR"));
         try {
             new WorkflowClient(channel).run(args);
         } finally {

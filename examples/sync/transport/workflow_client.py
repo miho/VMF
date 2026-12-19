@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 from contextlib import closing
 from hashlib import sha256
+import os
 from pathlib import Path
+import re
 import sqlite3
 import sys
 
@@ -110,6 +112,18 @@ class ClientStore:
         self._revision += 1
 
 
+def connect(address: str, directory: str | None) -> grpc.Channel:
+    if directory is None and re.fullmatch(r"127\.0\.0\.1:[0-9]+", address):
+        return grpc.insecure_channel(address)
+    if not directory or not re.fullmatch(r"https://[A-Za-z0-9.-]+:[0-9]+", address):
+        raise ValueError("Provide an https://host:port address and VMF_SYNC_TLS_DIR together")
+    path = Path(directory)
+    credentials = grpc.ssl_channel_credentials((path / "ca.pem").read_bytes(),
+                                               (path / "client.key").read_bytes(),
+                                               (path / "client.pem").read_bytes())
+    return grpc.secure_channel(address.removeprefix("https://"), credentials)
+
+
 def fetch_checkpoint(channel: grpc.Channel) -> JournalCheckpoint[Workflow]:
     get = channel.unary_unary("/vmf.sync.JournalSync/GetCheckpoint", REQUEST.serialize, CHECKPOINT.deserialize)
     return from_wire(get(CheckpointRequest(root=ROOT), timeout=10))
@@ -206,7 +220,7 @@ def main() -> None:
     accept.add_argument("sequence", type=int, help="Inspected server sequence")
     accept.add_argument("--revision", type=int, required=True, help="Inspected local revision")
     args = parser.parse_args()
-    with grpc.insecure_channel(args.address) as channel:
+    with connect(args.address, os.getenv("VMF_SYNC_TLS_DIR")) as channel:
         try:
             if args.action == "inspect":
                 inspect_client(channel, args.database)

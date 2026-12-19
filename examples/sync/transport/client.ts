@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import * as grpc from "@grpc/grpc-js";
 import { marshaller } from "@mihosoft/vmf-grpc";
 import { Journal, JournalConflict } from "@mihosoft/vmf-runtime";
@@ -15,7 +17,19 @@ const diagram = new Diagram();
 const selection = Object.assign(new Vertex(), { key: "A", x: 42 });
 diagram.vertices.add(selection);
 
-const client = new grpc.Client(process.argv[2], grpc.credentials.createInsecure());
+function connect(address: string, directory: string | undefined): grpc.Client {
+    if (directory === undefined && /^127\.0\.0\.1:[0-9]+$/.test(address)) {
+        return new grpc.Client(address, grpc.credentials.createInsecure());
+    }
+    if (!directory || !/^https:\/\/[A-Za-z0-9.-]+:[0-9]+$/.test(address)) {
+        throw new Error("Provide an https://host:port address and VMF_SYNC_TLS_DIR together");
+    }
+    const pem = (name: string) => readFileSync(join(directory, name));
+    const credentials = grpc.credentials.createSsl(pem("ca.pem"), pem("client.key"), pem("client.pem"));
+    return new grpc.Client(address.slice("https://".length), credentials);
+}
+
+const client = connect(process.argv[2], process.env.VMF_SYNC_TLS_DIR);
 const request = marshaller(CheckpointRequest, ModelSnapshot.registry);
 
 async function fetchCheckpoint(id = root): Promise<JournalCheckpoint<Workflow>> {

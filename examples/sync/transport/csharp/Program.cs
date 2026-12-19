@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.RegularExpressions;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Mihosoft.Vmf.Grpc;
@@ -7,7 +10,42 @@ using Probe.Workflow;
 using JournalPacket = Probe.Transport.JournalPacket;
 using Transport = Probe.Transport.ModelSnapshot;
 
-using var channel = GrpcChannel.ForAddress("http://" + args[0]);
+static X509Certificate2 LoadClient(string directory)
+{
+    var pem = X509Certificate2.CreateFromPemFile(Path.Combine(directory, "client.pem"),
+        Path.Combine(directory, "client.key"));
+    if (!OperatingSystem.IsWindows()) return pem;
+    // Schannel needs a key container for the duration of the connection.
+    using (pem)
+    {
+        var bytes = pem.Export(X509ContentType.Pkcs12);
+        try { return X509CertificateLoader.LoadPkcs12(bytes, (string?)null); }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+}
+
+var directory = Environment.GetEnvironmentVariable("VMF_SYNC_TLS_DIR");
+var address = args[0];
+if (directory is null && Regex.IsMatch(address, @"\A127\.0\.0\.1:[0-9]+\z"))
+    address = "http://" + address;
+else if (string.IsNullOrEmpty(directory) || !Regex.IsMatch(address, @"\Ahttps://[A-Za-z0-9.-]+:[0-9]+\z"))
+    throw new ArgumentException("Provide an https://host:port address and VMF_SYNC_TLS_DIR together");
+
+using var ca = directory is null ? null : X509CertificateLoader.LoadCertificateFromFile(Path.Combine(directory, "ca.pem"));
+using var client = directory is null ? null : LoadClient(directory);
+using var handler = new SocketsHttpHandler();
+if (ca is not null && client is not null)
+{
+    handler.SslOptions.CertificateChainPolicy = new X509ChainPolicy
+    {
+        TrustMode = X509ChainTrustMode.CustomRootTrust,
+        CustomTrustStore = { ca },
+        RevocationMode = X509RevocationMode.NoCheck
+    };
+    handler.SslOptions.ClientCertificates = new X509CertificateCollection { client };
+}
+
+using var channel = GrpcChannel.ForAddress(address, new GrpcChannelOptions { HttpHandler = handler });
 var invoker = channel.CreateCallInvoker();
 var binding = ModelSnapshot.CreateJournalBinding("Workflow");
 var fetch = new Method<CheckpointRequest, WorkflowCheckpoint>(MethodType.Unary, "vmf.sync.JournalSync", "GetCheckpoint",

@@ -16,6 +16,7 @@ from server import DiagramEditor, serve
 from recovery import verify_recovery
 from client_recovery import verify_client_recovery
 from durable_clients import verify_durable_clients
+from secure_writers import verify_secure_writers
 from stock_cases import stock_cases, verify_stock
 
 WORKERS = {
@@ -167,12 +168,17 @@ def editors(command, expected, start=0):
 
 
 if __name__ == "__main__":
+    # Each test supplies its own credentials or uses the original plaintext loopback fixture.
+    os.environ.pop("VMF_SYNC_TLS_DIR", None)
     journals()
     java = [sys.argv[1], "-cp", sys.argv[2], "WorkflowClient"]
     dotnet = ["dotnet", SYNC / "transport/csharp/bin/Release/net10.0/WorkflowClient.dll"]
     verify_recovery(java, dotnet)
     verify_client_recovery()
-    verify_durable_clients(java, dotnet, ["node", BRIDGE / "js/client.js"])
+    clients = {"C#": dotnet, "Java": java, "TypeScript": ["node", BRIDGE / "js/client.js"],
+               "Python": [sys.executable, "-B", SYNC / "transport/workflow_client.py"]}
+    verify_secure_writers(clients)
+    verify_durable_clients(clients)
     editors(["node", BRIDGE / "js/client.js"], 3)
     editors(java, 3, start=40)
 

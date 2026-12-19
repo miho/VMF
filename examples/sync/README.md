@@ -16,8 +16,11 @@ In the [gRPC example](transport/README.md), Java, C#, TypeScript and Python
 clients start from a typed Protobuf checkpoint. All four sync packages let
 an existing `JournalSession` catch up after missing edits and restore an
 outstanding proposal after a restart. The [durable clients](transport/README.md#restart-a-client)
-share a SQLite format. Run `./gradlew :vmf:verifySyncGrpc` from the checkout
-to terminate each client mid-exchange and retry its saved proposal in every language.
+share a SQLite format. In [mutual TLS mode](transport/README.md#edit-with-two-authenticated-writers),
+different writers can submit changes from the same checkpoint. The authority
+accepts one and keeps the other proposal available for review on its client.
+Run `./gradlew :vmf:verifySyncGrpc` with OpenSSL on PATH to exercise that race,
+terminate each client mid-exchange and retry its saved proposal in every language.
 
 ## Run the editors
 

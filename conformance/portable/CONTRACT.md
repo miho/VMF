@@ -621,6 +621,15 @@ targets with `:vmf:verifySyncGrpc`, including [server restarts](../sync/recovery
 in every writer and reader combination. The example uses SQLite. Other stores
 can implement the same commit order and recovery semantics.
 
+The [authenticated transport example](../sync/secure_writers.py) serializes
+proposals from independent replicas at one authority. The application checks
+the authenticated writer on both RPCs. It stores one exact request and reply
+per writer in the same commit as the checkpoint. A retry by that writer
+returns the original reply even after other writers advance the history.
+Identical bytes from a different writer still require a current base. A
+stale proposal remains pending for explicit resolution. These rules require
+no identity fields in the portable journal or checkpoint.
+
 ## Incremental queries (extended, preview)
 
 The optional `incremental-queries` module uses typed properties (A), edit completion (U)

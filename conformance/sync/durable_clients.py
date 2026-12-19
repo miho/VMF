@@ -1,6 +1,7 @@
 """Kill real clients at known RPC boundaries. No timing assumptions or test hooks in the clients."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
+import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -56,8 +57,9 @@ def authority(path):
             server.stop(0).wait(5)
 
 
-def run(command, address, path, *args, success=True):
-    result = subprocess.run([*command, address, path, *map(str, args)], capture_output=True, timeout=40)
+def run(command, address, path, *args, success=True, tls_dir=None):
+    env = dict(os.environ, VMF_SYNC_TLS_DIR=str(tls_dir)) if tls_dir else None
+    result = subprocess.run([*command, address, path, *map(str, args)], capture_output=True, timeout=40, env=env)
     assert (result.returncode == 0) == success, (command[-1], args, result.returncode, result.stdout, result.stderr)
 
 
@@ -208,9 +210,7 @@ def qualify(writer, readers, directory, title):
                 assert record(target) == (pending[0] + 1, *pending[1:])
 
 
-def verify_durable_clients(java, dotnet, node):
-    script = Path(__file__).resolve().parents[2] / "examples/sync/transport/workflow_client.py"
-    clients = {"C#": dotnet, "Java": java, "TypeScript": node, "Python": [sys.executable, "-B", script]}
+def verify_durable_clients(clients):
     for name, writer in clients.items():
         with tempfile.TemporaryDirectory() as folder:
             # JDK 11 on Windows decodes command-line arguments using the legacy ANSI code page.
