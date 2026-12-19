@@ -45,7 +45,10 @@ if action == "scalars":
     frames = []
     for index, change in enumerate((first, second)):
         document = scalar.record_frame(base, 40 + index, change)
+        encoded = scalar.record_frame_protobuf(base, 40 + index, change)
+        binary, end = scalar.replay_protobuf(base, 40 + index, encoded)
         base, _ = scalar.replay(base, 40 + index, document)
+        assert end == 41 + index and scalar.same_state(base, binary)
         frames.append(json.loads(document))
     print(json.dumps(frames))
 elif action == "ticks":
@@ -57,11 +60,32 @@ elif action == "ticks":
         panel.gauges[0].level_mm = 9.5
         panel.gauges[0].level_mm = 3.45
 
-    replayed, end = journal.replay(checkpoint, 40, sys.stdin.buffer.read().decode("utf-8"))
+    def unexpected_id(_):
+        raise AssertionError("A stale position must fail before reading the model")
+
+    archived = sys.stdin.buffer.read().decode("utf-8")
+    for identity, field in (("other", "checkpoint ID"), ("base", "base sequence")):
+        probe = Journal[Panel](ModelSnapshot.registry, "Panel", 1, identity, wire_names=True, id_of=unexpected_id)
+        try:
+            probe.replay(checkpoint, 39, archived)
+        except JournalConflict as exc:
+            assert field in str(exc)
+        else:
+            raise AssertionError("Accepted a stale checkpoint")
+    replayed, end = journal.replay(checkpoint, 40, archived)
     ticks = []
     current, sequence = checkpoint, 40
     for tick in (attach, lambda _: None, pulse, lambda panel: setattr(panel.gauges[1], "level_mm", 1.25)):
+        encoded = journal.record_frame_protobuf(current, sequence, tick)
+        binary, position = journal.replay_protobuf(current, sequence, encoded)
+        try:
+            journal.replay_protobuf(current, sequence - 1, encoded)
+        except JournalConflict:
+            pass
+        else:
+            raise AssertionError("Accepted a stale binary position")
         text, current, sequence = journal.record_frame_with_result(current, sequence, tick)
+        assert position == sequence and journal.same_state(binary, current)
         ticks.append(json.loads(text))
     assert sequence == end == 43 and ModelSnapshot.write(current) == ModelSnapshot.write(replayed)
     print(json.dumps({"ticks": ticks, "replayed": json.loads(ModelSnapshot.write(replayed))}))

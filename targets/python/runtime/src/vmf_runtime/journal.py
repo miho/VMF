@@ -1,15 +1,15 @@
-"""V1 JSON journals for mutable, ID-addressed graphs. No transport dependencies."""
+"""V1 JSON and Protobuf journals for mutable, ID-addressed graphs. No transport dependencies."""
 
 from __future__ import annotations
 
 import inspect
 import json
-import math
-import struct
 from typing import Any, Callable, Generic, TypeVar
 
 from .changes import ModelChange, changes_of
 from .content import deep_copy
+from .journal_protobuf import read_journal, write_journal
+from .journal_values import _hex
 from .model_types import is_instance
 from .reflection import model_type_of
 from .relationships import containment_link_of
@@ -90,20 +90,6 @@ def _array(value: object) -> list[Any]:
     return value
 
 
-def _hex(value: float, single: bool) -> str:
-    if single:
-        value = struct.unpack(">f", struct.pack(">f", value))[0]
-    if not math.isfinite(value):
-        return "NaN" if math.isnan(value) else ("Infinity" if value > 0 else "-Infinity")
-    if single and 0 < abs(value) < 2**-126:
-        sign = "-" if value < 0 else ""
-        fraction = f"{int(abs(value) * 2**150):06x}".rstrip("0")
-        return f"{sign}0x0.{fraction}p-126"
-    mantissa, exponent = float(value).hex().split("p")
-    mantissa = mantissa.rstrip("0")
-    return mantissa + ("0" if mantissa.endswith(".") else "") + "p" + str(int(exponent))
-
-
 def _scalar(prop: SnapshotProperty, value: Any) -> dict[str, Any]:
     _require(prop.scalar_type in _KINDS, "Unsupported journal scalar")
     kind = _KINDS[str(prop.scalar_type)]
@@ -128,7 +114,7 @@ def _scalar(prop: SnapshotProperty, value: Any) -> dict[str, Any]:
 
 
 class Journal(Generic[T]):
-    """Record a synchronous edit on a private copy and replay JSON against a named checkpoint."""
+    """Record a synchronous edit on a private copy and replay edits against a named checkpoint."""
 
     def __init__(self, registry: SnapshotRegistry, model: str, version: int, checkpoint: str, *,
                  wire_names: bool = False, id_of: Callable[[object], str] | None = None):
@@ -258,6 +244,22 @@ class Journal(Generic[T]):
     def record_frame_with_result(self, checkpoint: T, sequence: int,
                                  edit: Callable[[T], object]) -> tuple[str, T, int]:
         """Return the document, verified replay and sequence, isolated from the edit callback."""
+        data, working = self._capture(checkpoint, sequence, edit)
+        text = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        replayed, end = self.replay(checkpoint, sequence, text)
+        _require(self._state(working) == self._state(replayed), "Uncaptured journal edit")
+        return text, replayed, end
+
+    def record_frame_protobuf(self, checkpoint: T, sequence: int, edit: Callable[[T], object]) -> bytes:
+        """Return a verified, typed journal-v1.proto message."""
+        data, working = self._capture(checkpoint, sequence, edit)
+        encoded = write_journal(data)
+        replayed, _ = self.replay_protobuf(checkpoint, sequence, encoded)
+        _require(self._state(working) == self._state(replayed), "Uncaptured journal edit")
+        return encoded
+
+    def _capture(self, checkpoint: T, sequence: int,
+                 edit: Callable[[T], object]) -> tuple[dict[str, Any], T]:
         _number(sequence)
         working = deep_copy(checkpoint, self.registry)
         known = self._graph(working)
@@ -307,10 +309,7 @@ class Journal(Generic[T]):
         data = dict(format="vmf-journal", version=1, model=dict(id=self.model, version=self.version),
                     root=self._id(checkpoint), base=dict(checkpoint=self.checkpoint, sequence=sequence),
                     transactions=frames)
-        text = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-        replayed, end = self.replay(checkpoint, sequence, text)
-        _require(self._state(working) == self._state(replayed), "Uncaptured journal edit")
-        return text, replayed, end
+        return data, working
 
     def _introduce(self, obj: object, known: dict[str, object], created: list[dict[str, Any]]) -> None:
         key = self._id(obj)
@@ -331,6 +330,16 @@ class Journal(Generic[T]):
         try:
             doc = json.loads(text, object_pairs_hook=_object, parse_int=_unsigned,
                              parse_float=_unsigned, parse_constant=_unsigned)
+        except (TypeError, OverflowError, RecursionError) as exc:
+            raise ValueError("Invalid journal record") from exc
+        return self._replay(checkpoint, sequence, doc)
+
+    def replay_protobuf(self, checkpoint: T, sequence: int, data: bytes) -> tuple[T, int]:
+        """Apply typed journal bytes using the same binding and preconditions as JSON."""
+        return self._replay(checkpoint, sequence, read_journal(data))
+
+    def _replay(self, checkpoint: T, sequence: int, doc: Any) -> tuple[T, int]:
+        try:
             _fields(doc, "format version model root base transactions")
             _require(doc["format"] == "vmf-journal" and _number(doc["version"]) == 1, "Unsupported journal")
             _fields(doc["model"], "id version")
@@ -347,9 +356,10 @@ class Journal(Generic[T]):
                 _require(bool(_array(frame["operations"])), "Empty journal transaction")
             _match("model ID", model, self.model)
             _match("model version", version, self.version)
-            _match("root ID", root, self._id(checkpoint))
             _match("checkpoint ID", base, self.checkpoint)
             _match("base sequence", start, _number(sequence))
+            # Resolving a root may call application code. Check the entire position first.
+            _match("root ID", root, self._id(checkpoint))
             result = deep_copy(checkpoint, self.registry)
             objects = self._graph(result)
             for frame in frames:

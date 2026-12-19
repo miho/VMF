@@ -11,6 +11,7 @@ import eu.mihosoft.vmf.portable.stableid.Board;
 import eu.mihosoft.vmf.portable.stableid.Identified;
 import eu.mihosoft.vmf.portable.stableid.Slot;
 import eu.mihosoft.vmf.protobuf.VMFProtobuf;
+import eu.mihosoft.vmf.protobuf.VMFJournalProtobuf;
 import eu.mihosoft.vmf.runtime.core.ModelRegistry;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
 import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
@@ -52,6 +53,7 @@ public final class AotChecks {
             board.getActiveSlot().setLabel("B");
         });
         Files.writeString(directory.resolve("java-journal.json"), VMFJournalCodec.write(journal));
+        Files.write(directory.resolve("java-journal.pb"), VMFJournalProtobuf.write(journal));
         readDocuments(directory, "java");
         System.out.println("GraalVM verified generated snapshots and replay.");
 
@@ -64,7 +66,11 @@ public final class AotChecks {
         checkCatalog(protobuf().read(Catalog.class, Files.readAllBytes(directory.resolve(writer + ".pb"))));
         Board initial = checkpoint();
         String document = Files.readString(directory.resolve(writer + "-journal.json"));
-        Board replayed = JournalReplayer.replay(initial, binding(), "cp", 0L, VMFJournalCodec.read(document));
+        var binary = VMFJournalProtobuf.read(Files.readAllBytes(directory.resolve(writer + "-journal.pb")));
+        if (!VMFJournalCodec.write(binary).equals(VMFJournalCodec.write(VMFJournalCodec.read(document)))) {
+            throw new AssertionError("JSON and Protobuf journals differ for " + writer);
+        }
+        Board replayed = JournalReplayer.replay(initial, binding(), "cp", 0L, binary);
         if (!"Initial".equals(initial.getTitle()) || !"A".equals(initial.getActiveSlot().getLabel())
                 || !"Updated".equals(replayed.getTitle()) || !"B".equals(replayed.getActiveSlot().getLabel())
                 || replayed.getSlots().size() != 1 || replayed.getSlots().get(0) != replayed.getActiveSlot()

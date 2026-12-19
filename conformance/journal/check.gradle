@@ -30,3 +30,10 @@ tasks.register('verifyJournalExchange', Exec) {
                 layout.buildDirectory.dir('staged-runtimes').get().asFile, version, java.get().executablePath.asFile
     }
 }
+
+// Keep the full four-target profile runnable without adding a second execution to the existing CI jobs.
+tasks.register('verifyPortableJournals') {
+    group = 'verification'
+    description = 'Check portable journal rules JP1–JP6 against packaged runtimes, Draft-07 and protoc.'
+    dependsOn 'verifyJournalExchange', 'verifyProtobufEvolution'
+}

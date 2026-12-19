@@ -71,6 +71,7 @@ var journal = JournalRecorder<Stable.Board>.RecordFrame(Checkpoint(), Stable.Mod
         target.ActiveSlot!.Label = "B";
     });
 File.WriteAllText(Path.Combine(directory, "csharp-journal.json"), JournalJson.Write(journal));
+File.WriteAllBytes(Path.Combine(directory, "csharp-journal.pb"), JournalProtobuf.Write(journal));
 ReadDocuments("csharp");
 Console.WriteLine(".NET NativeAOT verified generated models, reflection, history, validation, snapshots and replay.");
 
@@ -81,8 +82,9 @@ void ReadDocuments(string writer)
     CheckCatalog(SnapshotProtobuf.Read<Catalog>(File.ReadAllBytes(path + ".pb"), ModelSnapshot.Registry));
     var initial = Checkpoint();
     var document = File.ReadAllText(path + "-journal.json");
-    var replayed = JournalReplayer.Replay(initial, Binding(), "cp", 0L,
-        JournalJson.Read(document), Stable.ModelSnapshot.Registry);
+    var binary = JournalProtobuf.Read(File.ReadAllBytes(path + "-journal.pb"));
+    Check(JournalJson.Write(binary) == JournalJson.Write(JournalJson.Read(document)), "matching journal formats");
+    var replayed = JournalReplayer.Replay(initial, Binding(), "cp", 0L, binary, Stable.ModelSnapshot.Registry);
     Check(initial.Title == "Initial" && initial.ActiveSlot!.Label == "A", "checkpoint unchanged");
     Check(replayed.Title == "Updated" && replayed.ActiveSlot!.Label == "B"
           && ReferenceEquals(replayed.Slots.Single(), replayed.ActiveSlot)

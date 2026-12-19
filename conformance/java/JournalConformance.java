@@ -390,6 +390,8 @@ final class JournalConformance {
                 "failed replay preserves even a mismatching input checkpoint");
 
         var wrongRoot = VMFJournalCodec.read(envelope.deepCopy().put("root", "unknown").toString());
+        rejectReplay("Base sequence mismatch. Caller supplied 41, journal contains 40.",
+                () -> JournalReplayer.replay(checkpoint, BINDING, CHECKPOINT, 41, wrongRoot));
         rejectReplay("Root ID mismatch. Checkpoint contains '" + ROOT + "', journal contains 'unknown'.",
                 () -> JournalReplayer.replay(checkpoint, BINDING, CHECKPOINT, wrongRoot));
 

@@ -1,0 +1,135 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "VMF portable change journal V1 (preview)",
+  "description": "Edits to a model identified by a checkpoint and a position. Replay checks identity, sequence continuity, index order, value types and old values.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "model", "root", "base", "transactions"],
+  "properties": {
+    "format": { "const": "vmf-journal" },
+    "version": { "const": 1 },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "$ref": "#/definitions/name" },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      }
+    },
+    "root": { "$ref": "#/definitions/name" },
+    "base": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checkpoint", "sequence"],
+      "properties": {
+        "checkpoint": { "$ref": "#/definitions/name" },
+        "sequence": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+      }
+    },
+    "transactions": { "type": "array", "items": { "$ref": "#/definitions/frame" } }
+  },
+  "definitions": {
+    "name": { "type": "string", "pattern": "\\S" },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sequence", "operations"],
+      "properties": {
+        "sequence": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "operations": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/edit" } }
+      }
+    },
+    "edit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "target", "property", "indices", "before", "after", "created"],
+      "properties": {
+        "kind": { "enum": ["SET", "LIST_ADD", "LIST_REMOVE", "LIST_SET"] },
+        "target": { "$ref": "#/definitions/name" },
+        "property": { "$ref": "#/definitions/name" },
+        "indices": {
+          "type": "array", "uniqueItems": true,
+          "items": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+        },
+        "before": { "$ref": "#/definitions/values" },
+        "after": { "$ref": "#/definitions/values" },
+        "created": { "type": "array", "items": { "$ref": "#/definitions/creation" } }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "kind": { "const": "SET" }, "indices": { "maxItems": 0 },
+            "before": { "minItems": 1, "maxItems": 1 }, "after": { "minItems": 1, "maxItems": 1 }
+          }
+        },
+        {
+          "properties": {
+            "kind": { "const": "LIST_ADD" }, "indices": { "minItems": 1 },
+            "before": { "maxItems": 0 }, "after": { "minItems": 1 }
+          }
+        },
+        {
+          "properties": {
+            "kind": { "const": "LIST_REMOVE" }, "indices": { "minItems": 1 },
+            "before": { "minItems": 1 }, "after": { "maxItems": 0 }, "created": { "maxItems": 0 }
+          }
+        },
+        {
+          "properties": {
+            "kind": { "const": "LIST_SET" }, "indices": { "minItems": 1 },
+            "before": { "minItems": 1 }, "after": { "minItems": 1 }
+          }
+        }
+      ]
+    },
+    "creation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "properties"],
+      "properties": {
+        "id": { "$ref": "#/definitions/name" },
+        "type": { "$ref": "#/definitions/name" },
+        "properties": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/definitions/name" },
+          "additionalProperties": { "$ref": "#/definitions/values" }
+        }
+      }
+    },
+    "values": { "type": "array", "items": { "$ref": "#/definitions/value" } },
+    "value": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "text"],
+      "properties": {
+        "kind": { "enum": ["NULL", "REFERENCE", "STRING", "BOOLEAN", "BYTE", "SHORT", "INT", "LONG", "CHAR", "FLOAT", "DOUBLE"] },
+        "text": { "type": ["string", "null"] }
+      },
+      "oneOf": [
+        { "properties": { "kind": { "const": "NULL" }, "text": { "type": "null" } } },
+        { "properties": { "kind": { "const": "REFERENCE" }, "text": { "$ref": "#/definitions/name" } } },
+        { "properties": { "kind": { "const": "STRING" }, "text": { "type": "string" } } },
+        { "properties": { "kind": { "const": "BOOLEAN" }, "text": { "enum": ["true", "false"] } } },
+        {
+          "properties": {
+            "kind": { "enum": ["BYTE", "SHORT", "INT", "LONG"] },
+            "text": { "type": "string", "pattern": "^(0|-?[1-9][0-9]{0,18})$" }
+          }
+        },
+        {
+          "properties": {
+            "kind": { "const": "CHAR" },
+            "text": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$" }
+          }
+        },
+        {
+          "properties": {
+            "kind": { "enum": ["FLOAT", "DOUBLE"] },
+            "text": { "type": "string", "pattern": "^(NaN|-?Infinity|-?0x[01]\\.[0-9a-f]{1,13}p-?[0-9]{1,4})$" }
+          }
+        }
+      ]
+    }
+  }
+}

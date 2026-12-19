@@ -178,7 +178,9 @@ def generatorClasses = tasks.register('compileProtobufEvolutionGenerator', JavaC
 def generateVersions = tasks.register('generateProtobufEvolution', JavaExec) {
     classpath = files(generatorClasses.flatMap { it.destinationDirectory }) + sourceSets.main.runtimeClasspath
     mainClass = 'GenerateVersions'
-    args revisions, models.get().asFile
+    def panel = rootProject.file('examples/journal-interop/src/main/vmf/probe/plant/vmfmodel/Panel.java')
+    args revisions, models.get().asFile, panel
+    inputs.file panel
     inputs.dir new File(revisions, 'v1')
     inputs.dir new File(revisions, 'v2')
     outputs.dir models
@@ -187,12 +189,15 @@ def generateVersions = tasks.register('generateProtobufEvolution', JavaExec) {
 
 // Compile two independent clients for every language. No class loader ever sees both revisions.
 def evolution = layout.buildDirectory.dir('protobuf/evolution').get().asFile
+// Independent Draft-07 validation for the JSON documents exchanged by the same clients.
+def schemaValidator = configurations.detachedConfiguration(
+        dependencies.create('com.networknt:json-schema-validator:1.0.87'))
 def javaPeers = ['v1', 'v2'].collect { version ->
     tasks.register("compileProtobufEvolution${version.capitalize()}", JavaCompile) {
         dependsOn generateVersions
-        source new File(revisions, 'Editor.java'), new File(evolution, "models/$version/java")
+        source new File(revisions, 'Editor.java'), new File(revisions, 'SchemaCheck.java'), new File(evolution, "models/$version/java")
         classpath = files(portableClasses.flatMap { it.destinationDirectory }) +
-                files({ portableClasses.get().classpath })
+                files({ portableClasses.get().classpath }) + schemaValidator
         destinationDirectory = new File(evolution, "classes/$version")
         javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(11) }
         options.release = 11

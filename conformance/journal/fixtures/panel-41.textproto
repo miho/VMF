@@ -1,0 +1,29 @@
+version: 1
+model: "Panel"
+model_version: 1
+root: "panel"
+checkpoint: "base"
+base_sequence: 40
+frames {
+  sequence: 41
+  edits {
+    kind: LIST_ADD
+    target: "panel"
+    property: "gauges"
+    indices: 1
+    after { reference: "gauge-1" }
+    created {
+      id: "gauge-1"
+      type: "gauge-record"
+      properties { key: "id" values { text: "gauge-1" } }
+      properties { key: "reading" values { double_value: 4.15 } }
+    }
+  }
+  edits {
+    kind: SET
+    target: "gauge-0"
+    property: "reading"
+    before { double_value: 0.75 }
+    after { double_value: 3.45 }
+  }
+}

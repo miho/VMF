@@ -39,11 +39,23 @@ if (action === "scalars") {
     }];
     console.log(JSON.stringify(edits.map((edit, index) => {
         const document = scalar.recordFrame(base, 40 + index, edit);
+        const bytes = scalar.recordFrameProtobuf(base, 40 + index, edit);
+        const binary = scalar.replayProtobuf(base, 40 + index, bytes);
         base = scalar.replay(base, 40 + index, document).model;
+        assert.equal(binary.sequence, 41 + index);
+        assert.ok(scalar.sameState(base, binary.model));
         return JSON.parse(document);
     })));
 } else if (action === "ticks") {
-    const replayed = journal.replay(checkpoint, 40, readFileSync(0, "utf8"));
+    const archived = readFileSync(0, "utf8");
+    for (const [id, field] of [["other", "checkpoint ID"], ["base", "base sequence"]]) {
+        const probe = new Journal(ModelSnapshot.registry, "Panel", 1, id, {
+            wireNames: true, idOf: () => assert.fail("A stale position must fail before reading the model"),
+        });
+        assert.throws(() => probe.replay(checkpoint, 39, archived),
+            error => error instanceof JournalConflict && error.message.includes(field));
+    }
+    const replayed = journal.replay(checkpoint, 40, archived);
     const ticks = [];
     let current = checkpoint, sequence = 40;
     for (const edit of [
@@ -58,7 +70,12 @@ if (action === "scalars") {
         },
         panel => { panel.gauges.at(1).levelMm = 1.25; },
     ]) {
+        const bytes = journal.recordFrameProtobuf(current, sequence, edit);
+        const binary = journal.replayProtobuf(current, sequence, bytes);
         const result = journal.recordFrameWithResult(current, sequence, edit);
+        assert.equal(binary.sequence, result.sequence);
+        assert.ok(journal.sameState(binary.model, result.model));
+        assert.throws(() => journal.replayProtobuf(current, sequence - 1, bytes), JournalConflict);
         ticks.push(JSON.parse(result.text));
         current = result.model;
         sequence = result.sequence;

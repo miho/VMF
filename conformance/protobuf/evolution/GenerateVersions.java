@@ -30,18 +30,28 @@ public final class GenerateVersions {
             throw new AssertionError("Failed update modified the lock");
         VMF.updateWireLock(newLock, WireLock.Change.RETIRE_CHANGED, second);
 
+        Path originalPanel = Path.of(args[2]);
+        Path panelLock = output.resolve("panel.lock");
         for (String version : List.of("v1", "v2")) {
             Path dir = output.resolve(version);
             Path lock = dir.resolve("vmf-wire.lock");
             Path expected = source.resolve(version + "/vmf-wire.lock");
             if (!Files.readAllLines(lock).equals(Files.readAllLines(expected)))
                 throw new AssertionError("Wire allocation changed. Compare " + lock + " with " + expected);
-            var model = source.resolve(version + "/Inventory.java").toFile();
-            var options = new GenerationOptions(lock);
-            for (String name : List.of("java", "csharp", "typescript", "python", "protobuf")) {
-                VMF.generate(GenerationTarget.valueOf(name.toUpperCase(java.util.Locale.ROOT)),
-                        dir.resolve(name).toFile(), options, model);
-            }
+            generate(dir, source.resolve(version + "/Inventory.java"), lock);
+
+            // The original Panel predates Protobuf. Assign its tags once, then carry them into v2.
+            Path panel = version.equals("v1") ? originalPanel : source.resolve("v2/Panel.java");
+            VMF.updateWireLock(panelLock, WireLock.Change.UPDATE, panel.toFile());
+            generate(dir, panel, panelLock);
+        }
+    }
+
+    private static void generate(Path dir, Path model, Path lock) throws Exception {
+        var options = new GenerationOptions(lock);
+        for (String name : List.of("java", "csharp", "typescript", "python", "protobuf")) {
+            VMF.generate(GenerationTarget.valueOf(name.toUpperCase(java.util.Locale.ROOT)),
+                    dir.resolve(name).toFile(), options, model.toFile());
         }
     }
 }

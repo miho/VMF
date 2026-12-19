@@ -1,0 +1,59 @@
+syntax = "proto3";
+package vmf.journal.v1;
+
+// VMF portable change journal, preview. The model binding determines the meaning
+// of each property. This message contains edits from a checkpoint, not a snapshot.
+// Only the scalar, reference and ordered list operations are portable in V1.
+// Readers reject unknown fields and edit kinds to avoid dropping changes.
+message Journal {
+  uint32 version = 1;
+  string model = 2;
+  uint32 model_version = 3;
+  string root = 4;
+  string checkpoint = 5;
+  // Base and frame numbers must fit in the interoperable range 0..2^53-1.
+  uint64 base_sequence = 6;
+  repeated Frame frames = 7;
+}
+
+message Frame {
+  uint64 sequence = 1;
+  repeated Edit edits = 2;
+}
+
+message Edit {
+  enum Kind { UNSPECIFIED = 0; SET = 1; LIST_ADD = 2; LIST_REMOVE = 3; LIST_SET = 4; }
+  Kind kind = 1;
+  string target = 2;
+  string property = 3;
+  // Strictly increasing, zero based, up to 2^31-1. Empty for SET.
+  repeated uint32 indices = 4;
+  repeated Value before = 5;
+  repeated Value after = 6;
+  repeated Creation created = 7;
+}
+message Creation {
+  string id = 1;
+  string type = 2;
+  repeated Property properties = 3;
+}
+message Property {
+  string key = 1;
+  repeated Value values = 2;
+}
+message Null {}
+message Value {
+  oneof value {
+    Null null_value = 1;
+    bool boolean = 2;
+    sint32 byte_value = 3;
+    sint32 short_value = 4;
+    sint32 int_value = 5;
+    sint64 long_value = 6;
+    float float_value = 7;
+    double double_value = 8;
+    uint32 char_unit = 9; // One UTF-16 code unit, including an isolated surrogate.
+    string text = 10;
+    string reference = 11;
+  }
+}

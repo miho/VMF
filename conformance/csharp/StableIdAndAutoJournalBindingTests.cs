@@ -33,6 +33,9 @@ public sealed class StableIdAndAutoJournalBindingTests
         Assert.Equal("Checkpoint ID mismatch. Caller supplied 'other', journal contains 'ckpt-0'.",
             Assert.Throws<InvalidOperationException>(() => Replay(binding, "other")).Message);
         root.Id = "other";
+        Assert.Equal("Base sequence mismatch. Caller supplied 1, journal contains 0.",
+            Assert.Throws<InvalidOperationException>(() =>
+                JournalReplayer.Replay(root, binding, "ckpt-0", 1, journal, StableIdSnapshot.Registry)).Message);
         Assert.Equal("Root ID mismatch. Checkpoint contains 'other', journal contains 'plant-1'.",
             Assert.Throws<InvalidOperationException>(() => Replay(binding)).Message);
         Assert.Equal("other", root.Id);

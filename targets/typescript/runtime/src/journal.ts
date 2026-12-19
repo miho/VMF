@@ -5,9 +5,9 @@ import { modelTypeOf } from "./reflection.js";
 import { containmentLinkOf } from "./relationships.js";
 import type { ModelConstructor, SnapshotProperty, SnapshotRegistry, SnapshotType } from "./snapshot-registry.js";
 import { JsonNumber, parseJson, requireValidText, type JsonValue } from "./wire-json.js";
+import { hex, unhex, type Value, type Definition, type Edit, type Document } from "./journal-values.js";
+import { readJournal, writeJournal } from "./journal-protobuf.js";
 
-type Value = { kind: string; text: string | null };
-type Definition = { id: string; type: string; properties: Record<string, Value[]> };
 type List = Iterable<unknown> & {
     at(i: number): unknown; count: number; clear(): void; insert(i: number, x: unknown): void;
     set(i: number, x: unknown): void; removeAt(i: number): void;
@@ -67,33 +67,6 @@ function array(value: unknown): unknown[] {
     return value;
 }
 
-// Java's hexadecimal notation normalizes subnormals at the minimum exponent of the declared width.
-function hex(n: number, single: boolean): string {
-    if (single && Number.isFinite(n)) {
-        n = Math.fround(n);
-        check(Number.isFinite(n), "Float32 overflow");
-    }
-    if (!Number.isFinite(n)) return String(n);
-    const bits = new DataView(new ArrayBuffer(8));
-    bits.setFloat64(0, Math.abs(n));
-    const exponent = (bits.getUint32(0) >>> 20) - 1023;
-    const min = single ? -126 : -1022;
-    const sub = exponent < min;
-    const fraction = sub && single ? BigInt(Math.abs(n) * 2 ** 150)
-        : bits.getBigUint64(0) & ((1n << 52n) - 1n);
-    const digits = fraction.toString(16).padStart(sub && single ? 6 : 13, "0").replace(/0+$/, "") || "0";
-    return (n < 0 || Object.is(n, -0) ? "-" : "") + (sub ? "0x0." : "0x1.") + digits
-        + "p" + (n === 0 ? 0 : Math.max(exponent, min));
-}
-
-function unhex(text: string): number {
-    if (["NaN", "Infinity", "-Infinity"].includes(text)) return Number(text);
-    const parts = /^(-?)0x([01])\.([a-f0-9]{1,13})p(-?\d{1,4})$/.exec(text);
-    check(parts, "Invalid hexadecimal float");
-    const mantissa = Number(parts[2]) + parseInt(parts[3], 16) / 16 ** parts[3].length;
-    return (parts[1] ? -1 : 1) * mantissa * 2 ** Number(parts[4]);
-}
-
 function scalar(prop: SnapshotProperty, value: unknown): Value {
     check("scalarType" in prop, "Expected scalar");
     const kind = kinds.get(prop.scalarType);
@@ -147,7 +120,7 @@ function sameValue(data: unknown, expected: Value): boolean {
     return data.kind === expected.kind && data.text === expected.text;
 }
 
-/** Record and replay the mutable, ID-addressed subset of V1 JSON journals. */
+/** Record and replay the mutable, ID-addressed subset of V1 JSON and Protobuf journals. */
 export class Journal<T extends object> {
     readonly #types = new Map<string, SnapshotType>();
     readonly #names = new Map<Function, string>();
@@ -283,9 +256,26 @@ export class Journal<T extends object> {
     /** Return the verified replay, isolated from any references retained by the edit callback. */
     recordFrameWithResult(checkpoint: T, sequence: number, edit: (working: T) => void):
             { text: string; model: T; sequence: number } {
+        const { document, working } = this.#capture(checkpoint, sequence, edit);
+        const text = JSON.stringify(document);
+        const replayed = this.replay(checkpoint, sequence, text);
+        check(this.#state(working) === this.#state(replayed.model), "Uncaptured journal edit");
+        return { text, ...replayed };
+    }
+
+    /** Record a verified, typed journal-v1.proto message. */
+    recordFrameProtobuf(checkpoint: T, sequence: number, edit: (working: T) => void): Uint8Array {
+        const { document, working } = this.#capture(checkpoint, sequence, edit);
+        const bytes = writeJournal(document);
+        const replayed = this.replayProtobuf(checkpoint, sequence, bytes);
+        check(this.#state(working) === this.#state(replayed.model), "Uncaptured journal edit");
+        return bytes;
+    }
+
+    #capture(checkpoint: T, sequence: number, edit: (working: T) => void): { document: Document; working: T } {
         integer(sequence);
         const working = deepCopy(checkpoint, this.registry), known = this.#graph(working);
-        const operations: object[] = [];
+        const operations: Edit[] = [];
         const capture = (change: ModelChange) => {
             // A generated @Container change is the inverse of the owning containment edit.
             const field = modelTypeOf(change.source).property(change.property);
@@ -324,14 +314,12 @@ export class Journal<T extends object> {
         } finally {
             unsubscribe();
         }
-        const text = JSON.stringify({
+        const document = {
             format: "vmf-journal", version: 1, model: { id: this.model, version: this.version },
             root: this.#id(checkpoint), base: { checkpoint: this.checkpoint, sequence },
             transactions: operations.length ? [{ sequence: integer(sequence + 1), operations }] : [],
-        });
-        const replayed = this.replay(checkpoint, sequence, text);
-        check(this.#state(working) === this.#state(replayed.model), "Uncaptured journal edit");
-        return { text, ...replayed };
+        };
+        return { document, working };
     }
 
     #introduce(obj: object, known: Map<string, object>, created: Definition[]): void {
@@ -354,7 +342,15 @@ export class Journal<T extends object> {
 
     /** Validate all transactions against a copy, including old values and the caller's base sequence. */
     replay(checkpoint: T, sequence: number, text: string): { model: T; sequence: number } {
-        const doc = unpack(parseJson(text));
+        return this.#replay(checkpoint, sequence, unpack(parseJson(text)));
+    }
+
+    /** Apply typed journal bytes using the same binding and preconditions as JSON. */
+    replayProtobuf(checkpoint: T, sequence: number, bytes: Uint8Array): { model: T; sequence: number } {
+        return this.#replay(checkpoint, sequence, readJournal(bytes));
+    }
+
+    #replay(checkpoint: T, sequence: number, doc: unknown): { model: T; sequence: number } {
         fields(doc, ["format", "version", "model", "root", "base", "transactions"]);
         check(doc.format === "vmf-journal" && doc.version === 1, "Unsupported journal");
         fields(doc.model, ["id", "version"]);
@@ -370,9 +366,10 @@ export class Journal<T extends object> {
         });
         match("model ID", id, this.model);
         match("model version", version, this.version);
-        match("root ID", root, this.#id(checkpoint));
         match("checkpoint ID", base, this.checkpoint);
         match("base sequence", start, integer(sequence));
+        // Resolving a root may call application code. Check the entire position first.
+        match("root ID", root, this.#id(checkpoint));
         const result = deepCopy(checkpoint, this.registry), objects = this.#graph(result);
         for (const operations of frames) {
             for (const op of operations) this.#apply(objects, op);

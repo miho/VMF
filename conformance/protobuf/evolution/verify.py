@@ -1,5 +1,6 @@
-"""Edit real Protobuf snapshots between two separately compiled revisions of demo.stock."""
+"""Exchange Inventory snapshots and replay a Panel journal across separate model revisions."""
 from functools import lru_cache
+import json
 import os
 from pathlib import Path
 import shutil
@@ -43,8 +44,9 @@ def run(*command, **kwargs):
 
 
 @lru_cache(None)
-def oracle(version, mode, data):
-    return run(PROTOC, f"--{mode}=demo.stock.Inventory", "demo/stock/model.proto",
+def oracle(version, mode, data, root="demo.stock.Inventory"):
+    schema = root.rsplit(".", 1)[0].replace(".", "/") + "/model.proto"
+    return run(PROTOC, f"--{mode}={root}", schema,
                cwd=MODELS / version / "protobuf", input=data, stdout=subprocess.PIPE).stdout
 
 
@@ -68,7 +70,7 @@ def clients(work, version):
     shutil.copytree(model / "typescript", js / "src")
     compiler = ROOT / "conformance/portable/typescript/node_modules/typescript/bin/tsc"
     run("node", compiler, "--strict", "--target", "ES2022", "--module", "NodeNext",
-        "--rootDir", "src", "--outDir", ".", "src/demo/stock/model.g.ts", cwd=js)
+        "--rootDir", "src", "--outDir", ".", "src/demo/stock/model.g.ts", "src/probe/plant/model.g.ts", cwd=js)
 
     peers = {
         "java": ([JAVA, "-cp", java_path, "Editor"], {}),
@@ -166,6 +168,174 @@ def exchange(work, peers, source, target):
           f"{rejected} unsupported variants rejected")
 
 
+def panel(version, levels, location=False):
+    key = "level_mm" if version == "v1" else "height_mm"
+    gauges = " ".join(f'gauges:{{id:"gauge-{i}" {key}:{value}}}' for i, value in enumerate(levels))
+    model = 'id:"panel" ' + gauges + (' location:"line-2"' if location else "")
+    return oracle(version, "encode", model.encode(), "probe.plant.Panel")
+
+
+def journal_proto(mode, data):
+    return run(PROTOC, f"--{mode}=vmf.journal.v1.Journal", "journal-v1.proto",
+               cwd=ROOT / "resources/schema", input=data, stdout=subprocess.PIPE).stdout
+
+
+def reject_extended_records(work, writers, archive):
+    """The extended JSON readers accept these records. A portable binary writer must fail without data loss."""
+    first = archive["transactions"][0]
+    attach, edit = first["operations"]
+    created = dict(attach["created"][0], setProperties=[dict(name="labels", values=[])])
+    external = dict(kind="EXTERNAL", codec="java.uuid/v1", text="d47fa7df-e99f-4f69-be09-80f02aec8b12")
+
+    def frame(operation):
+        return dict(archive, transactions=[dict(first, operations=[operation])])
+
+    cases = {
+        "set": (frame(dict(kind="SET_EDIT", target="panel", property="labels",
+                           before=[], after=[dict(kind="STRING", text="test")])), b"unsupported portable edit"),
+        "creation": (frame(dict(attach, created=[created])), b"nonportable creation properties"),
+        "external": (frame(dict(edit, before=[external], after=[dict(kind="NULL", text=None)])),
+                     b"unsupported portable value"),
+        "sequence": (dict(archive, base=dict(archive["base"], sequence=2**53), transactions=[]),
+                     b"sequence exceeds portable range"),
+    }
+    for name, (doc, reason) in cases.items():
+        source = work / f"extended-{name}.json"
+        source.write_text(json.dumps(doc), encoding="utf-8")
+        for writer in ("java", "csharp"):
+            command, env = writers[writer]
+            output = work / f"{writer}-extended-{name}.pb"
+            result = subprocess.run([*command, "--encode", source, output], env=dict(os.environ, **env),
+                                    timeout=30, capture_output=True)
+            if result.returncode == 0 or output.exists() or reason not in result.stderr.lower():
+                raise AssertionError(f"{writer} did not reject {name} at binary encoding: {result.stderr[:500]!r}")
+    print("Java and C# rejected extended operations, creations, values and sequences at binary encoding.")
+
+
+def reject_invalid(work, readers, start, good):
+    # Every failure must occur before an edited model can be returned. Keep the final
+    # value message the same size when replacing one double with two oneof members.
+    if good[-9] != 0x41:
+        raise AssertionError("Expected the last encoded double")
+    cases = {
+        "truncated": (good[:-1], b"truncated"),
+        "duplicate-version": (good + b"\x08\x01", b"duplicate journal field"),
+        "unknown-field": (good + b"\x40\x01", b"unknown journal field"),
+        "multiple-values": (good[:-9] + b"\x10\x01\x52\x05hello", b"multiple alternatives"),
+        "stale-position": (good, b"base sequence"),
+    }
+    for name, (data, reason) in cases.items():
+        position = "39" if name == "stale-position" else "40"
+        bad = work / f"{name}.pb"
+        bad.write_bytes(data)
+        for reader in ("java", "csharp", "typescript", "python"):
+            command, env = readers[reader]
+            result = work / f"invalid-{reader}-{name}.pb"
+            check_args = [*command, "--replay", start, "base", position, bad, result]
+            process = subprocess.run(check_args, env=dict(os.environ, **env), timeout=30, capture_output=True)
+            if process.returncode == 0 or result.exists():
+                raise AssertionError(f"{reader} accepted {name}")
+            if reason not in process.stderr.lower():
+                raise AssertionError(f"{reader} failed for the wrong reason on {name}: {process.stderr[-500:]!r}")
+    print(f"All four readers rejected {len(cases)} invalid binary journals.")
+
+
+def replay_checkpoints(work, peers):
+    archive = ROOT / "conformance/journal/fixtures/panel-0.5.0.json"
+    document = json.loads(archive.read_bytes())
+    frames = document["transactions"]
+
+    def replay(version, language, checkpoint, name, sequence, journal, expected, *snapshot):
+        command, env = peers[version][language]
+        result = work / f"{version}-{language}-{checkpoint.stem}-{journal.stem}.pb"
+        run(*command, "--replay", checkpoint, name, str(sequence), journal, result, *snapshot, env=dict(os.environ, **env))
+        check(result, expected)
+        return result
+
+    # Panel acquired a binary checkpoint after the .NET archive was captured.
+    start = work / "start.pb"
+    start.write_bytes(bytes.fromhex("0a120a0767617567652d3011000000000000e83f120570616e656c"))
+    cut, end = (3.45, 4.15), (3.45, 1.25)
+    languages = ("java", "csharp", "typescript", "python")
+    for version in ("v1", "v2"):
+        check(start, panel(version, (0.75,)))
+        snapshots = [work / f"{version}-{language}.json" for language in languages]
+        for language, snapshot in zip(languages, snapshots):
+            replay(version, language, start, "base", 40, archive, panel(version, end), snapshot)
+        command, _ = peers[version]["java"]
+        schemas = BUILD / "schemas" / version
+        schemas.mkdir(parents=True, exist_ok=True)
+        run(*command[:-1], "SchemaCheck", schemas / "Panel.schema.json",
+            ROOT / "resources/schema/journal-v1.schema.json", archive,
+            ROOT / "conformance/fixtures/scalar-journal.json", *snapshots)
+        print(f"Draft-07 validated journal fixtures and all four {version} JSON snapshots.")
+
+    def resume(count):
+        position = frames[count - 1]["sequence"]
+        name = f"at-{position}"
+        prefix, suffix = work / f"through-{position}.json", work / f"after-{position}.json"
+        prefix.write_text(json.dumps(dict(document, transactions=frames[:count])), encoding="utf-8")
+        suffix.write_text(json.dumps(dict(document, base=dict(checkpoint=name, sequence=position),
+                                          transactions=frames[count:])), encoding="utf-8")
+        for writer in languages:
+            saved = replay("v1", writer, start, "base", 40, prefix, panel("v1", cut))
+            for reader in languages:
+                replay("v2", reader, saved, name, position, suffix, panel("v2", end))
+        print(f"Panel resumed at {position} across {len(languages) ** 2} writer/reader pairs.")
+        return suffix
+
+    # Frame 42 undoes its own changes. Equal model bytes can have different positions.
+    resume(1)
+    last_frame = resume(2)
+
+    # Java and .NET encode the original records. Node and Python record equivalent live edits.
+    expected = journal_proto("encode", (archive.parent / "panel-41.textproto").read_bytes())
+    for writer in languages:
+        command, env = peers["v1"][writer]
+        encoded = work / f"{writer}-41.pb"
+        if writer in ("java", "csharp"):
+            docs = [(work / "through-41.json", encoded), (archive, work / f"{writer}-archive.pb"),
+                    (ROOT / "conformance/fixtures/scalar-journal.json", work / f"{writer}-scalar.pb")]
+            run(*command, "--encode", *(path for pair in docs for path in pair), env=dict(os.environ, **env))
+            for source, output in docs:
+                if json.loads(Path(str(output) + ".json").read_bytes()) != json.loads(source.read_bytes()):
+                    raise AssertionError(f"Lost records from {source} in {writer}")
+                data = output.read_bytes()
+                check(output, journal_proto("encode", journal_proto("decode", data)))
+            for reader in languages:
+                replay("v2", reader, start, "base", 40, docs[1][1], panel("v2", end))
+        else:
+            run(*command, "--record", start, encoded, env=dict(os.environ, **env))
+        check(encoded, expected)
+        if CPP:
+            command, _ = peers["v2"]["cpp"]
+            run(*command, "--journal", encoded.relative_to(ROOT).as_posix())
+        for reader in languages:
+            replay("v2", reader, start, "base", 40, encoded, panel("v2", cut))
+    print("All 16 binary journal pairs matched protoc and replayed the renamed reading.")
+    reject_invalid(work, peers["v2"], start, expected)
+    reject_extended_records(work, peers["v1"], document)
+
+    # Preserve a new root field when the last frame changes a child.
+    extended = work / "extended.pb"
+    extended.write_bytes(panel("v2", cut, location=True))
+    for reader in languages:
+        final = replay("v2", reader, extended, "at-42", 42, last_frame, panel("v2", end, location=True))
+        if CPP:
+            for version in ("v1", "v2"):
+                command, _ = peers[version]["cpp"]
+                edited = work / f"{reader}-{version}-native.pb"
+                run(*command, "--panel", final.relative_to(ROOT).as_posix(), edited.relative_to(ROOT).as_posix())
+                # C++ may serialize unknown fields in a different order. Check presence and sign too.
+                expected = panel("v2", (-0.0, 1.25), location=True)
+                actual = oracle("v2", "decode", edited.read_bytes(), "probe.plant.Panel")
+                if actual != oracle("v2", "decode", expected, "probe.plant.Panel"):
+                    raise AssertionError(f"{edited} lost a field or changed another reading")
+    if CPP:
+        print("Both C++ revisions edited all four replay results and kept the added field.")
+    print("All four targets replayed the 0.5.0 archive on both Panel revisions and resumed after a field rename.")
+
+
 def main():
     with tempfile.TemporaryDirectory(dir=BUILD) as temp:
         work = Path(temp)
@@ -177,6 +347,7 @@ def main():
         print("Checking both model revisions with", ", ".join(peers["v1"]), flush=True)
         exchange(work, peers, "v1", "v2")
         exchange(work, peers, "v2", "v1")
+        replay_checkpoints(work, peers)
 
 
 if __name__ == "__main__":
