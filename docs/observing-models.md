@@ -28,9 +28,12 @@ which changes reach one listener. Choose local scope when observations only conc
 root. JavaBeans property-change listeners continue to support existing beans integrations.
 For an unrelated edit, VMF can skip creating the change when every interested
 listener selects a different property by name. Newly generated Java models can
-also skip boxing values for plain primitive setters with a single VMF relay.
-C# checks the property names across the active observation scopes before creating
-the scalar notification. General listeners, predicates, direct callbacks and
+also skip boxing values for plain primitive setters when all VMF scopes and
+named JavaBeans listeners can skip the edit. C# checks the property names
+across the active observation scopes before creating the scalar notification.
+Both runtimes reuse registration order across the local and recursive scopes
+on one object. If a callback changes the subscriptions, a nested edit takes
+the new order while the current delivery finishes with its original listeners. General listeners, predicates, direct callbacks and
 recorders still receive the events they need. Recursive observation follows
 containment edits even when no listener selects the containment property.
 Recordings and edit batches include changes regardless of subscriber filters.

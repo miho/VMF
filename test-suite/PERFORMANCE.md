@@ -138,7 +138,11 @@ C#. These reports cover exact-name, predicate and mixed listeners, matching
 and unrelated edits, recording and observed reparenting. The sparse workload
 matches one in eight assignments. The distinct-name workload registers one
 listener for `id` and 15 for `value`, then edits either `value` or `weight`.
-The runtime's direct callbacks (JavaBeans or .NET) have their own cases.
+The `native-both-scopes` cases place a local and a recursive subscription on
+the same leaf. They measure unrelated edits, matching edits and sparse edits
+with recording enabled. The last case checks that history includes all edits.
+The direct JavaBeans and .NET cases include an exact-name listener whose
+property never changes. Compare allocation as well as latency for these cases.
 Use `performancePairedObserverReport -PperformanceControl=../VMF-control` for
 the same two-checkout comparison without a baseline or pass/fail limits.
 

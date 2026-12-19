@@ -6,7 +6,7 @@ namespace Vmf.Performance;
 // Separate diagnostics corresponding to ModelScenarios.observerCases() in the Java lane.
 static partial class ModelScenarios
 {
-    private enum Observer { None, Direct, DirectNamed, Manual, Named, Predicate, Mixed, Distinct }
+    private enum Observer { None, Direct, DirectNamed, Manual, Named, Predicate, Mixed, Distinct, Both }
     private enum Selection { Sparse, Match, Miss }
 
     public static List<Scenario> ObserverCases() =>
@@ -37,7 +37,11 @@ static partial class ModelScenarios
         Scalar("native-named-16", Observer.Named, 16, Selection.Match, true),
         Scalar("native-named-16", Observer.Named, 16, Selection.Miss, true),
         Scalar("native-distinct-16", Observer.Distinct, 16, Selection.Match),
-        Scalar("native-distinct-16", Observer.Distinct, 16, Selection.Miss)
+        Scalar("native-distinct-16", Observer.Distinct, 16, Selection.Miss),
+        Scalar("native-both-scopes", Observer.Both, 2, Selection.Miss),
+        Scalar("native-both-scopes", Observer.Both, 2, Selection.Match),
+        Scalar("native-both-scopes", Observer.Both, 2, Selection.Sparse, true),
+        Scalar("direct-named-1", Observer.DirectNamed, 1, Selection.Miss)
     ];
 
     private static Scenario Scalar(string name, Observer observer, int subscribers,
@@ -51,7 +55,7 @@ static partial class ModelScenarios
     {
         var root = Node("root", 0);
         var leaf = Chain(root);
-        var changes = root.VmfChanges;
+        var changes = (observer == Observer.Both ? leaf : root).VmfChanges;
         var counters = new int[subscribers];
         var subscriptions = new IDisposable[subscribers];
         int unexpected = 0;
@@ -82,6 +86,8 @@ static partial class ModelScenarios
                 Observer.Mixed when broad => changes.AddRecursiveListener(Receive),
                 Observer.Distinct when slot == 0 =>
                     changes.AddPropertyListener("id", _ => unexpected++, ModelChangeScope.Recursive),
+                Observer.Both => changes.AddPropertyListener("value", Receive,
+                    slot == 0 ? ModelChangeScope.Local : ModelChangeScope.Recursive),
                 Observer.Named or Observer.Mixed or Observer.Distinct =>
                     changes.AddPropertyListener("value", Receive, ModelChangeScope.Recursive),
                 Observer.Predicate => changes.AddFilteredListener(

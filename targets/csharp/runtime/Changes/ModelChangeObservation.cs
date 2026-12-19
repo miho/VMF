@@ -7,6 +7,7 @@ public sealed partial class ModelChanges
     // The observation state of objects that do not name a containment link to keep it at.
     private static readonly ConditionalWeakTable<object, ObservationNode> ObservationNodes = new();
     private static long observationOrder;
+    private ModelListeners<ModelChange>.Subscription[]? mergedListeners;
 
     internal static long NextObservationOrder() => Interlocked.Increment(ref observationOrder);
 
@@ -169,13 +170,14 @@ public sealed partial class ModelChanges
         /// <summary>The listeners of this group and its peer, in the order they were added (E7).</summary>
         internal ModelListeners<ModelChange>.Subscription[] MergeListeners(ObserverGroup peer)
         {
+            if (Stream.mergedListeners is { } snapshot) return snapshot;
             var mine = listeners.Snapshot;
             var theirs = peer.listeners.Snapshot;
             if (theirs.Length == 0) return mine;
             if (mine.Length == 0) return theirs;
             ModelListeners<ModelChange>.Subscription[] both = [.. mine, .. theirs];
             // Stable: listeners keep the order in which they were added.
-            return both.OrderBy(subscription => subscription.Order).ToArray();
+            return Stream.mergedListeners = both.OrderBy(subscription => subscription.Order).ToArray();
         }
 
         internal IDisposable AddListener(Action<ModelChange> callback)
@@ -187,6 +189,8 @@ public sealed partial class ModelChanges
 
         internal void Refresh()
         {
+            // A reentrant edit takes a fresh snapshot. The current delivery keeps its original order.
+            Stream.mergedListeners = null;
             scalarSelection = ScalarSelection.Create(listeners.Snapshot);
             bool shouldEnable = listeners.Snapshot.Length != 0 || (recordingScope && Stream.IsRecording);
             if (shouldEnable == enabled) return;

@@ -295,6 +295,17 @@ public sealed partial class ModelChanges
     private static void DeliverAtRecordingRelay(ObservationRegistration[] groups, List<Recording>? recorders,
         ModelChange change, IContainment? relationship)
     {
+        // Two scopes at the source share one recording relay and one ordered listener snapshot.
+        // Without a containment change there is no second group to reconcile.
+        if (relationship is null && groups.Length == 2 && ReferenceEquals(groups[0].Group.Owner, change.Source)
+            && ReferenceEquals(groups[0].Group.Peer, groups[1].Group))
+        {
+            var first = groups[0].Group;
+            ModelObserverFailures.Rethrow(NotifyRecordingRelay(first, recorders, change, null, null, null,
+                delivery: first.MergeListeners(first.Peer)));
+            return;
+        }
+
         HashSet<ModelChanges>? delivered = groups.Length > 1 ? new(ReferenceEqualityComparer.Instance) : null;
         HashSet<ModelChanges>? merged = null;
         Exception? failure = null;

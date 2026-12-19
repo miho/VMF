@@ -47,6 +47,35 @@ public sealed class SelectivePropertyTests
     }
 
     [Fact]
+    public void AReplacementInTheOtherScopeSeesNestedAndFutureWritesOnly()
+    {
+        var sample = new ScalarSample();
+        var changes = sample.VmfChanges;
+        var trace = new List<string>();
+        IDisposable? recursive = null;
+        using var local = changes.AddPropertyListener("intValue", change =>
+        {
+            trace.Add($"local {change.NewValue}");
+            if (change.NewValue is not 1) return;
+            recursive!.Dispose();
+            recursive = changes.AddPropertyListener("intValue", next => trace.Add($"new {next.NewValue}"),
+                ModelChangeScope.Recursive);
+            sample.IntValue = 2;
+        });
+        recursive = changes.AddPropertyListener("intValue", _ => trace.Add("old"), ModelChangeScope.Recursive);
+        sample.DoubleValue = 1;
+        sample.IntValue = 1;
+        sample.IntValue = 3;
+        Assert.Equal(["local 1", "local 2", "new 2", "old", "local 3", "new 3"], trace);
+        changes.Start();
+        sample.DoubleValue = 2;
+        sample.LongValue = 2;
+        changes.Stop();
+        Assert.Equal(["doubleValue", "longValue"], changes.History.Select(c => c.PropertyName));
+        recursive.Dispose();
+    }
+
+    [Fact]
     public void NestedWritesUseTheNewSelectionEvenWhenAnOuterListenerFails()
     {
         var sample = new ScalarSample();

@@ -2,6 +2,8 @@ package eu.mihosoft.vmf.conformance;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.mihosoft.vmf.conformance.values.ArchiveNode;
+import eu.mihosoft.vmf.conformance.values.ScalarSample;
+import eu.mihosoft.vmf.runtime.core.ObservableObject;
 import eu.mihosoft.vmf.jackson.VMFDocumentFormat;
 import eu.mihosoft.vmf.jackson.VMFJacksonModule;
 import eu.mihosoft.vmf.jackson.VMFJournalCodec;
@@ -14,6 +16,7 @@ import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
 import eu.mihosoft.vmf.runtime.core.journal.JournalReplayer;
 import vjavax.observer.Subscription;
 
+import java.beans.PropertyChangeListenerProxy;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,6 +43,7 @@ final class ObserverOrderConformance {
                 "root nested", "old again", "late again", "root again"));
         checkSubscriptionChanges(true, true,
                 List.of("old outer", "root outer", "late nested", "root nested", "late again", "root again"));
+        checkNamedScopes();
         checkReparentingOrder();
         checkSubscriptionDuringInverse(false);
         checkSubscriptionDuringInverse(true);
@@ -58,6 +62,58 @@ final class ObserverOrderConformance {
         checkReentrantDirectReferenceRecording();
         checkCallbackInitializationOfCreatedReferences();
         System.out.println("Java verified live ordering of recursively attached and local observer groups.");
+    }
+
+    private static void checkNamedScopes() {
+        var sample = ScalarSample.newInstance();
+        var changes = sample.vmf().changes();
+        var trace = new ArrayList<String>();
+        var recursive = new Subscription[1];
+        var local = changes.addPropertyListener("intValue", change -> {
+            var value = change.propertyChange().orElseThrow().newValue();
+            trace.add("local " + value);
+            if (value.equals(1)) {
+                recursive[0].unsubscribe();
+                recursive[0] = changes.addPropertyListener("intValue",
+                        next -> trace.add("new " + next.propertyChange().orElseThrow().newValue()), Changes.Scope.RECURSIVE);
+                sample.setIntValue(2);
+            }
+        });
+        recursive[0] = changes.addPropertyListener("intValue", ignored -> trace.add("old"), Changes.Scope.RECURSIVE);
+        var direct = (ObservableObject) sample;
+        var named = new PropertyChangeListenerProxy("longValue", e -> trace.add("bean " + e.getNewValue()));
+        direct.addPropertyChangeListener(named);
+        try {
+            sample.setDoubleValue(1);
+            sample.setLongValue(1);
+            sample.setIntValue(1);
+            sample.setIntValue(3);
+            same(List.of("bean 1", "local 1", "local 2", "new 2", "old", "local 3", "new 3"), trace,
+                    "named delivery snapshots across scopes");
+            trace.clear();
+            changes.start();
+            sample.setDoubleValue(2);
+            sample.setLongValue(2);
+            changes.stop();
+            same(List.of("doubleValue", "longValue"), changes.all().stream().map(Change::propertyName)
+                    .collect(Collectors.toList()), "recording with two named scopes");
+            var filter = changes.addFilteredListener(change -> {
+                trace.add("test " + change.propertyName());
+                return false;
+            }, ignored -> { throw new AssertionError(); }, Changes.Scope.LOCAL);
+            sample.setDoubleValue(3);
+            filter.unsubscribe();
+            sample.setDoubleValue(4);
+            var completion = changes.afterEdit(batch -> trace.add("batch " + batch.changes().get(0).propertyName()));
+            sample.vmf().edit(() -> sample.setDoubleValue(5));
+            completion.unsubscribe();
+            same(List.of("bean 2", "test doubleValue", "batch doubleValue"), trace,
+                    "named beans, general predicates and edit completion");
+        } finally {
+            direct.removePropertyChangeListener(named);
+            recursive[0].unsubscribe();
+            local.unsubscribe();
+        }
     }
 
     private static void checkRegistrationOrder(boolean ancestorFirst, boolean attachedFirst) {

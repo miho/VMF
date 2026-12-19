@@ -123,6 +123,19 @@ public class VMFPropertyChangeSupport extends PropertyChangeSupport {
         fireToListeners(event, modelValue);
     }
 
+    // A named JavaBeans listener only receives its own property. Every other listener
+    // must receive the event unless it is a VMF relay that can rule out this property.
+    boolean needsPrimitiveChange(String name) {
+        for (var listener : dispatchSnapshot()) {
+            if (listener instanceof PropertyChangeListenerProxy) {
+                if (name.equals(((PropertyChangeListenerProxy) listener).getPropertyName())) return true;
+            } else if (ChangesImpl.needsPrimitiveChange(listener, name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private PropertyChangeListener[] dispatchSnapshot() {
         PropertyChangeListener[] snapshot = dispatchListeners;
         if (snapshot != null) return snapshot;

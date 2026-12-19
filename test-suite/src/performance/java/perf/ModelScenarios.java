@@ -98,11 +98,15 @@ final class ModelScenarios {
                 observer("native-named-16", Observer.NATIVE_NAMED, OBSERVER_FANOUT, Selection.MISS, true),
                 new Scenario("observer-reparent-named-match-recording", 255, () -> reparent(true, "children", true)),
                 observer("native-distinct-16", Observer.NATIVE_DISTINCT, OBSERVER_FANOUT, Selection.MATCH, false),
-                observer("native-distinct-16", Observer.NATIVE_DISTINCT, OBSERVER_FANOUT, Selection.MISS, false)
+                observer("native-distinct-16", Observer.NATIVE_DISTINCT, OBSERVER_FANOUT, Selection.MISS, false),
+                observer("native-both-scopes", Observer.NATIVE_BOTH, 2, Selection.MISS, false),
+                observer("native-both-scopes", Observer.NATIVE_BOTH, 2, Selection.MATCH, false),
+                observer("native-both-scopes", Observer.NATIVE_BOTH, 2, Selection.SPARSE, true),
+                observer("beans-named-1", Observer.BEANS_NAMED, 1, Selection.MISS, false)
         );
     }
 
-    private enum Observer { NONE, BEANS_MANUAL, BEANS_NAMED, NATIVE_MANUAL, NATIVE_NAMED, NATIVE_PREDICATE, NATIVE_MIXED, NATIVE_DISTINCT }
+    private enum Observer { NONE, BEANS_MANUAL, BEANS_NAMED, NATIVE_MANUAL, NATIVE_NAMED, NATIVE_PREDICATE, NATIVE_MIXED, NATIVE_DISTINCT, NATIVE_BOTH }
 
     private enum Selection {
         SPARSE, MATCH, MISS;
@@ -126,7 +130,7 @@ final class ModelScenarios {
     private static Scenario.Batch scalarObserver(Observer method, int subscribers, Selection selection, boolean record) {
         var root = node("root", 0);
         var leaf = chain(root);
-        var changes = root.vmf().changes();
+        var changes = (method == Observer.NATIVE_BOTH ? leaf : root).vmf().changes();
         var counters = new ArrayList<Count>();
         var subscriptions = new ArrayList<Subscription>();
         for (int i = 0; i < subscribers; i++) {
@@ -137,7 +141,7 @@ final class ModelScenarios {
             } else if (isBroadObserver(method, i)) {
                 subscriptions.add(changes.addListener(change -> counter.observe(change, leaf, Change.ChangeType.PROPERTY), true));
             } else {
-                subscriptions.add(subscribeObserver(method, changes, leaf, counter));
+                subscriptions.add(subscribeObserver(method, changes, leaf, counter, i));
             }
         }
         if (record) changes.start();
@@ -169,7 +173,7 @@ final class ModelScenarios {
         return method == Observer.NATIVE_MIXED && index == 0;
     }
 
-    private static Subscription subscribeObserver(Observer method, Changes changes, TreeNode leaf, Count counter) {
+    private static Subscription subscribeObserver(Observer method, Changes changes, TreeNode leaf, Count counter, int index) {
         ChangeListener handler = change -> {
             if (!"value".equals(change.propertyName())) counter.unexpected++;
             counter.observe(change, leaf, Change.ChangeType.PROPERTY);
@@ -191,6 +195,8 @@ final class ModelScenarios {
                 return changes.addListener(change -> {
                     if ("value".equals(change.propertyName())) handler.onChange(change);
                 }, true);
+            case NATIVE_BOTH:
+                return changes.addPropertyListener("value", handler, index == 0 ? Changes.Scope.LOCAL : Changes.Scope.RECURSIVE);
             case NATIVE_NAMED:
             case NATIVE_DISTINCT:
             case NATIVE_MIXED:

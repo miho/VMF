@@ -59,6 +59,7 @@ public class ChangesImpl implements Changes {
 
     private final List<Registration> changeListeners = new CopyOnWriteArrayList<>();
     private final List<Registration> nonRecursiveChangeListeners = new CopyOnWriteArrayList<>();
+    private List<Registration> mergedListeners;
     // A null index means at least one listener needs every change in that scope.
     private Set<String> recursivePropertyNames = Collections.emptySet();
     private Set<String> localPropertyNames = Collections.emptySet();
@@ -263,14 +264,16 @@ public class ChangesImpl implements Changes {
 
     /**
      * Called before a generated plain primitive setter boxes the old and new values.
-     * Only a sole VMF relay can rule out delivery here. A JavaBeans listener or
-     * full support object must still see the ordinary dispatch.
+     * All registered scopes and JavaBeans listeners must agree that they can skip this edit.
      * @param listeners the generated model's non-null listener slot
      * @param name logical property name
      * @return whether the setter should send the event
      */
     public static boolean needsPrimitiveChange(Object listeners, String name) {
-        if (!(listeners instanceof PropertyRelay)) return true;
+        if (!(listeners instanceof PropertyRelay)) {
+            return !(listeners instanceof VMFPropertyChangeSupport)
+                    || ((VMFPropertyChangeSupport) listeners).needsPrimitiveChange(name);
+        }
         var relay = (PropertyRelay) listeners;
         var observer = relay.observer;
         return observer.needsChange(relay.recursive ? observer.recursivePropertyNames : observer.localPropertyNames, name);
@@ -566,10 +569,12 @@ public class ChangesImpl implements Changes {
     /** The listeners an event of this relay reaches (E7). */
     private List<Registration> deliveryTargets(Object source, List<Registration> listeners) {
         if (source != model || !bothRelaysObserveModel()) return listeners;
+        if (mergedListeners != null) return mergedListeners;
         var merged = new ArrayList<Registration>(changeListeners.size() + nonRecursiveChangeListeners.size());
         merged.addAll(changeListeners);
         merged.addAll(nonRecursiveChangeListeners);
         merged.sort(Comparator.comparingLong(registration -> registration.sequence));
+        mergedListeners = merged;
         return merged;
     }
 
@@ -1257,6 +1262,8 @@ public class ChangesImpl implements Changes {
     }
 
     private void updateSubscriptions(boolean recursive) {
+        // A callback may change subscriptions. Keep the current dispatch's snapshot intact.
+        mergedListeners = null;
         if (recursive) {
             recursivePropertyNames = exactPropertyNames(changeListeners);
             updateRecursiveObservation();
