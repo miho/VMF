@@ -1,9 +1,11 @@
 VMF
 =======
 
-[![Javadocs](https://www.javadoc.io/badge/eu.mihosoft.vmf/vmf.svg?color=blue&label=javadoc-core)](https://www.javadoc.io/doc/eu.mihosoft.vmf/vmf) [![Javadocs](https://www.javadoc.io/badge/eu.mihosoft.vmf/vmf-runtime.svg?color=blue&label=javadoc-runtime)](https://www.javadoc.io/doc/eu.mihosoft.vmf/vmf-runtime) [![Javadocs](https://www.javadoc.io/badge/eu.mihosoft.vmf/vmf-jackson.svg?color=blue&label=javadoc-jackson)](https://www.javadoc.io/doc/eu.mihosoft.vmf/vmf-jackson)
-![VMF CI](https://github.com/miho/VMF/workflows/VMF%20CI/badge.svg)
-[![Join the chat at https://gitter.im/VMF_/Lobby](https://badges.gitter.im/VMF_/Lobby.svg)](https://gitter.im/VMF_/Lobby?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge)
+[![Java on Maven Central](https://img.shields.io/maven-central/v/eu.mihosoft.vmf/vmf-runtime?label=Java&color=b84c2a)](https://central.sonatype.com/artifact/eu.mihosoft.vmf/vmf-runtime)
+[![C# on NuGet](https://img.shields.io/nuget/v/Mihosoft.Vmf.Runtime?label=C%23&color=744ac0)](https://www.nuget.org/packages/Mihosoft.Vmf.Runtime)
+[![TypeScript on npm](https://img.shields.io/npm/v/@mihosoft/vmf-runtime?label=TypeScript&color=2878b1)](https://www.npmjs.com/package/@mihosoft/vmf-runtime)
+[![Python on PyPI](https://img.shields.io/pypi/v/mihosoft-vmf-runtime?label=Python&color=16776e)](https://pypi.org/project/mihosoft-vmf-runtime/)
+[![VMF CI](https://github.com/miho/VMF/actions/workflows/gradle.yml/badge.svg?branch=main)](https://github.com/miho/VMF/actions/workflows/gradle.yml)
 <a href="https://foojay.io/today/works-with-openjdk">
    <img align="right" 
         src="https://github.com/foojayio/badges/raw/main/works_with_openjdk/Works-with-OpenJDK.png"   
@@ -41,7 +43,7 @@ It generates/supports:
 - [managed map properties](docs/typed-model-properties.md)
 - [generic model interfaces and inherited relationships](docs/generic-model-interfaces.md)
 - [Jackson serialization for existing JSON and reference-aware JSON, YAML, and XML](targets/java/jackson/README.md)
-- [Protobuf snapshots](docs/protobuf-and-grpc.md) with generated C++ messages and [optional gRPC adapters](advanced/README.md) (v1 contract, snapshot builds)
+- [Protobuf v1 snapshots](docs/protobuf-and-grpc.md) with generated C++ messages and [optional gRPC examples](advanced/README.md)
 - [model validation and custom rules](docs/model-validation.md)
 - [JSON Schema generation](docs/model-validation.md#share-a-model-schema-with-editors) for validation and visual editors
 - ...
@@ -103,7 +105,14 @@ The [Workshop example](examples/csharp-workshop/README.md) exchanges plain and r
 
 ## Using VMF
 
-Checkout the tutorial projects: https://github.com/miho/VMF-Tutorials
+Start with the [VMF tutorials](https://github.com/miho/VMF-Tutorials). Build a playlist
+in Java, C#, TypeScript or Python, save it as JSON and open it in a second language.
+
+Download the VMF 0.6.0 Javadoc archives from Maven Central for
+[core](https://repo.maven.apache.org/maven2/eu/mihosoft/vmf/vmf/0.6.0/vmf-0.6.0-javadoc.jar),
+[runtime](https://repo.maven.apache.org/maven2/eu/mihosoft/vmf/vmf-runtime/0.6.0/vmf-runtime-0.6.0-javadoc.jar) or
+[Jackson](https://repo.maven.apache.org/maven2/eu/mihosoft/vmf/vmf-jackson/0.6.0/vmf-jackson-0.6.0-javadoc.jar).
+Extract the JAR and open `index.html`.
 
 For Maven projects, see the [VMF Maven plugin guide](maven-plugin/README.md).
 
