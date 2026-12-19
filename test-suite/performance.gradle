@@ -152,7 +152,10 @@ def pairedTask = { String name, String mode ->
             }
             def properties = new Properties()
             new File(root, 'config/common.properties').withInputStream { properties.load(it) }
-            def runtime = new File(root, "runtime/build/libs/vmf-runtime-${properties['publication.version']}.jar")
+            // Controls may predate targets/. A stale JAR from a previous checkout must not select the layout.
+            def runtimeModule = ['targets/java/runtime', 'runtime'].find { new File(root, "$it/build.gradle").isFile() }
+            if (!runtimeModule) throw new GradleException("Cannot locate the VMF Java runtime project in $root")
+            def runtime = new File(root, "$runtimeModule/build/libs/vmf-runtime-${properties['publication.version']}.jar")
             def classes = new File(root, 'build/performance/classes')
             if (!runtime.isFile() || !new File(classes, 'eu/mihosoft/vmftest/performance').isDirectory()) {
                 throw new GradleException("Run compilePerformanceBenchmarks in $root first")

@@ -27,8 +27,10 @@ checkout with the same JDK, then run the comparison from the candidate checkout.
 ./gradlew performancePairedTest -PperformanceControl=../VMF-control
 ```
 
-The two checkouts must have the same performance model declarations. Recompile
-the control after changing its sources. Both use the candidate's measurement
+The two checkouts must have the same performance model declarations. The runner
+uses the control's Java runtime project in `targets/java/runtime` or, for older
+checkouts, `runtime`. Recompile the control after changing revisions so the JAR
+and generated classes match. Both use the candidate's measurement
 code and external dependencies. Each uses its own generated model, Jackson
 implementation and runtime JAR. The control's classes are staged with the
 current driver in a single directory. Both classpaths then have the same layout,
