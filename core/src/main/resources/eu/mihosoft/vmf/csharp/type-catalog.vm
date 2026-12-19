@@ -12,7 +12,13 @@
                     ${field},
 #end
                 },
-                annotations: ${type.annotations}${type.factories}),
+                annotations: ${type.annotations}
+#if(!$type.factories.isEmpty())
+#[[#if !VMF_LEGACY_RUNTIME]]#
+                ${type.factories}
+#[[#endif]]#
+#end
+                ),
 #end
         },
         UnwrapReadOnly);

@@ -79,7 +79,10 @@
 #end
     public ${type.immutableBuilder.modifier}static Builder NewBuilder() => new();
 
-    public ${type.immutableBuilder.modifier}sealed class Builder : global::Mihosoft.Vmf.Runtime.IModelBuilder<${type.name}>, global::Mihosoft.Vmf.Runtime.IModelBuilder
+    public ${type.immutableBuilder.modifier}sealed class Builder : global::Mihosoft.Vmf.Runtime.IModelBuilder<${type.name}>
+#[[#if !VMF_LEGACY_RUNTIME]]#
+        , global::Mihosoft.Vmf.Runtime.IModelBuilder
+#[[#endif]]#
     {
 #set($builderInputs = $type.immutableBuilder.fields)
 #parse("eu/mihosoft/vmf/csharp/builder-inputs.vm")

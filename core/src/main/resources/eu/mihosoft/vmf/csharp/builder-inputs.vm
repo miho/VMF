@@ -1,3 +1,4 @@
+#[[#if !VMF_LEGACY_RUNTIME]]#
         object global::Mihosoft.Vmf.Runtime.IModelBuilder.Build() => Build();
 
         global::Mihosoft.Vmf.Runtime.IModelBuilder global::Mihosoft.Vmf.Runtime.IModelBuilder.With(string property, object? value) =>
@@ -8,3 +9,4 @@
 #end
                 _ => throw new global::System.ArgumentException($"No builder input for '{property}'.", nameof(property))
             };
+#[[#endif]]#

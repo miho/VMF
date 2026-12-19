@@ -1,6 +1,9 @@
     public ${type.builder.modifier}static Builder NewBuilder() => new();
 
-    public ${type.builder.modifier}sealed class Builder : global::Mihosoft.Vmf.Runtime.IModelBuilder<${type.builder.type}>, global::Mihosoft.Vmf.Runtime.IModelBuilder
+    public ${type.builder.modifier}sealed class Builder : global::Mihosoft.Vmf.Runtime.IModelBuilder<${type.builder.type}>
+#[[#if !VMF_LEGACY_RUNTIME]]#
+        , global::Mihosoft.Vmf.Runtime.IModelBuilder
+#[[#endif]]#
     {
 #set($builderInputs = $type.builder.properties)
 #parse("eu/mihosoft/vmf/csharp/builder-inputs.vm")
