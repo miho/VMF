@@ -3,9 +3,16 @@
 How the rules of the [portable contract](../../conformance/portable/CONTRACT.md) appear in the generated
 TypeScript API. Rule ids (T1, C2, ...) refer to the contract.
 
-Claimed modules: core, views, events, history, reflection, identity-equality, json, validation, collections,
+Portable modules include core, views, events, history, reflection, identity-equality, json, validation, collections,
 externals, behavior, traversal. JavaScript has no equality that a class can define, so TypeScript follows N3 instead of
 N2 (see [Equality](#equality-and-copies-q-n)).
+
+All four targets implement [Protobuf v1 snapshots](../protobuf-and-grpc.md) (P),
+[portable journals](../../conformance/portable/CONTRACT.md#portable-journal-profile)
+(JP1–JP6, JSON and typed Protobuf) and the [modeling extensions](../../conformance/portable/CONTRACT.md#modules)
+for edits, incoming references, typed properties, queries and local sync.
+Journal support is in preview. The [extended journal profile](../../conformance/portable/CONTRACT.md#extended-journal-profile)
+(D1–D12) and XML and YAML snapshots are currently available in Java and C#.
 
 ## Generating
 
@@ -227,7 +234,9 @@ its properties.
 
 Use `Journal` from `@mihosoft/vmf-runtime` to record a synchronous edit with
 `recordFrame` or replay [V1 JSON frames](../change-journal.md#typescript-and-python-json-preview)
-against a copy of a checkpoint. The optional `JournalSession` from `@mihosoft/vmf-sync`
+against a copy of a checkpoint. Use `recordFrameProtobuf` and `replayProtobuf`
+for the [same edits as Protobuf](../change-journal.md#portable-journal-formats).
+The optional `JournalSession` from `@mihosoft/vmf-sync`
 tracks a pending proposal and verifies the reply before advancing the checkpoint.
 Start with `JournalSession.fromCheckpoint(journal, root, value)` and call
 `recover(value)` to catch up after missing frames. Use
@@ -336,10 +345,10 @@ redeclared or declared by interface-only or generic types, delegated methods of 
 with the same number of parameters, delegated `Object` methods other than `toString()` (`equals`, `hashCode`)
 and immutable types that implement a getter-only trait whose supertypes are not getter-only traits. External
 types and default expressions need their TypeScript binding (`vmf:typescript:external-type`,
-`vmf:typescript:bind-default`); a model that has only the C# one is rejected. TypeScript does not claim the full
-[extended contract modules](../../conformance/portable/CONTRACT.md#extended-modules) (`xml`, `yaml`, `journal`), and
-the optional target-specific features outside the contract — Draft-07 JSON Schema, feature bundles, builders, shallow
-copy, list `sort`/`removeIf` — are not included in the TypeScript runtime.
+`vmf:typescript:bind-default`); a model that has only the C# one is rejected. For JSON
+editing, use the [shared schema generated in Java](../model-validation.md#share-a-model-schema-with-editors).
+The TypeScript runtime omits local schema generation, feature bundles, builders,
+shallow copy and list `sort`/`removeIf`.
 
 `:vmf:verifyTypeScriptStockModels` generates every model package of the test-suite and of vmf-jackson and
 type-checks the output.

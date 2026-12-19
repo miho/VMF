@@ -31,7 +31,7 @@ It generates/supports:
 - [explicit edit completion](docs/observing-models.md#explicit-edit-completion) and [incoming reference lookup and indexing](docs/reference-usages.md) on all four targets (preview)
 - [native .NET list binding](examples/csharp-binding/README.md) and [building C# model libraries with MSBuild](examples/csharp-generation/README.md)
 - undo/redo
-- [portable change journals in JSON, YAML, and XML (feature preview)](docs/change-journal.md)
+- [recording and replaying model changes](docs/change-journal.md) in JSON and typed Protobuf (preview)
 - object graph traversal API via iterators and streams
 - immutable types and read-only wrappers
 - delegation
@@ -43,34 +43,61 @@ It generates/supports:
 - [Jackson serialization for existing JSON and reference-aware JSON, YAML, and XML](targets/java/jackson/README.md)
 - [Protobuf snapshots](docs/protobuf-and-grpc.md) with generated C++ messages and [optional gRPC adapters](advanced/README.md) (v1 contract, snapshot builds)
 - [model validation and custom rules](docs/model-validation.md)
-- JSON Schema generation for validation and visual editors
+- [JSON Schema generation](docs/model-validation.md#share-a-model-schema-with-editors) for validation and visual editors
 - ...
 
-A VMF model consists of annotated Java interfaces. We could call this "wannabe" code. Just specify the interface and its properties and get a fully functional  implementation including property setters and getters, builders, iterators, and much more. Even for a simple model VMF provides a lot of useful APIs:
+A VMF model consists of annotated Java interfaces. We could call this "wannabe" code.
 
-<img src="resources/img/vmf-01.svg">
+Take the `Parent` and `Child` interfaces below. Add a child to `parent.getChildren()` and
+`child.getParent()` returns `parent`. Now call `child.setParent(other)`. VMF updates both
+parents' lists for you.
 
-## Multi-target support: portable vs. language-specific features
+<img src="resources/img/vmf-01.svg" alt="Parent and Child interfaces and the Java API that VMF generates for them">
 
-See the [source layout and checks for each target](targets/README.md).
+<a id="multi-target-support-portable-vs-language-specific-features"></a>
 
-VMF models are declared once as annotated Java interfaces and can generate native code for **Java**, **C# (.NET 10)**, **TypeScript (ES2022)**, and **Python (3.10+)**. VMF separates **core modeling behavior** from **serialization** and **platform-specific integrations**:
+## What do the four targets have in common?
 
-| Category | Multilingual (Portable Contract: Java, C#, TypeScript, Python) | Java + C# (Extended contract modules & target-specific extras) | Single-language / Platform-specific |
-|---|---|---|---|
-| **Core modeling** | Types, multiple inheritance, `@InterfaceOnly`, redeclaration, generics, scalars & defaults, containment & cycles, opposite references, content equality & deep copy, read-only views & `@Immutable`, sets/ordered sets/maps/keyed containment, `@DelegateTo` behaviors & hooks, external types/enums/UUID/untyped `Object`, reflection order & annotations, declared validation (`@Multiplicity`, `@Range`, `@Length`, `@Pattern`), depth-first graph traversal & writable cursors (`traversal`), [typed properties](docs/typed-properties.md), [incoming references](docs/reference-usages.md), [incremental queries](docs/incremental-queries.md) and [local synchronization](examples/sync/README.md) (optional previews) | builders (`applyFrom`/`applyTo`), static type catalog & reflection writes, `ModelValidator` application rules & reference-following, shallow copy*, list `sort` / `removeIf`* | **Java:** generator host (Gradle/Maven plugins, IntelliJ integration, `vmfedit`), VCollections interop.<br>**C#:** `IEquatable<T>`, object initializers, partial binding methods.<br>**TypeScript:** `vmf.edit(...)` rollback blocks, `installModelBindings(...)`, `bigint` for 64-bit `long`, identity-only `===` (`N3`) with `contentEquals()`.<br>**Python:** PEP 8 `snake_case`, PEP 484/561 typing, `with vmf.edit(origin):` rollback blocks, `install_model_bindings(...)`, native `__eq__`/`__hash__` (`N2`). |
-| **Events & history** | Local & recursive listeners, registration order (`E7`), nearest-ancestor delivery (`E8`), immediate reentrant listener edits (`E9`), recording & undo/redo with causal recording order (`H4`), [explicit edit completion](docs/observing-models.md#explicit-edit-completion) (preview) | Direct property & raw collection listeners, native transactions | **Java:** JavaBeans `PropertyChangeListener`.<br>**C#:** `INotifyPropertyChanged` (WPF/MAUI/Avalonia binding) on mutable models & read-only views, [`INotifyCollectionChanged` on ordered lists](docs/targets/csharp.md#native-collection-binding). |
-| **Serialization & interchange** | **JSON** (`json` module): reference-aware snapshots (stable `@Id` references `J7` or synthetic `@vmf-id`, plus `@vmf-type` and `@WireName`) and plain external JSON (`ReferenceMode`: `IDS` / `REJECT` / `OMIT`), [Protobuf v1 snapshots](docs/protobuf-and-grpc.md) | XML & YAML snapshots (extended modules `xml` and `yaml`; via Jackson in Java), per-format `@WireName(format = ...)` overrides, Draft-07 JSON Schema generation, feature bundles (plugin persistence), V1 preview change journals (`JournalBinding.forModel` / `CreateJournalBinding`) / diff / merge / patches** | **Java:** arbitrary Jackson-serializable untyped `Object` payloads; direct `ChangeJournal` JSON/YAML/XML via `VMFJacksonModule`; custom formats via `VMFJacksonModule.withFormat(...)`. |
+VMF generates native code for **Java**, **C# (.NET 10)**, **TypeScript (ES2022)** and **Python (3.10+)** from the same model.
+The table covers `0.5.1-SNAPSHOT`. For the published release, see [VMF 0.5.0](https://github.com/miho/VMF/tree/v0.5.0).
 
-\* Shallow copy and list `sort`/`removeIf` are kept Java+C# for now and recorded as candidates for future contract extension.  
-\*\* Portable change journals remain a feature preview (envelope v1). Their cross-language rules are the preview module `journal` of the extended contract (below).
+| All four targets | Java and C# additions |
+|:---|:---|
+| **Types**<br>Multiple inheritance, generics, defaults, immutable types and read-only views | Builders, `applyFrom` and `applyTo` |
+| **Object graphs**<br>Containment, cycle checks, opposite references, traversal and deep copies | Shallow copies |
+| **Collections**<br>Lists, sets, ordered sets, maps and keyed containment | List sorting and removal by predicate |
+| **Reflection**<br>Annotations, object creation and delegated methods | Static type catalog and reflective writes |
+| **Validation**<br>Multiplicity, range, length and pattern constraints | Custom rules and validation across references |
+| **Events and history**<br>Local and recursive listeners, recording and undo/redo | Property and collection listeners, transactions |
+| **Snapshots**<br>Plain and reference-aware JSON, [Protobuf v1](docs/protobuf-and-grpc.md) | XML, YAML and feature bundles |
+| **Journals** (preview)<br>[Portable edits](docs/change-journal.md#portable-journal-formats) in JSON and typed Protobuf | [Extended edits](conformance/portable/CONTRACT.md#extended-journal-profile) in JSON, YAML and XML |
 
-- `./gradlew :vmf:verifyPortableContract` runs [shared contract scenarios](conformance/portable/CONTRACT.md) on Java, C#, TypeScript and Python, including cross-language JSON and Protobuf reads.
-- [Extended modules](conformance/portable/CONTRACT.md#extended-modules) are optional. `./gradlew :vmf:verifyIncrementalQueries :vmf:verifySync` checks queries and local sync on all four targets. The portable check covers edit completion and incoming references in TypeScript and Python. `:vmf:verifyCSharpConformance` covers both in Java and C# alongside XML, YAML and journals.
-- **Language mappings:** [Java](docs/targets/java.md), [C#](docs/targets/csharp.md), [TypeScript](docs/targets/typescript.md), and [Python](docs/targets/python.md).
-- **[Recording a simulation or digital twin](docs/change-journal.md#record-a-simulation-run)** uses a checkpoint and domain edits. Run `./gradlew :vmf:verifyJournalExchange` to check all four writers and readers with local packages.
-- **[Live journal exchange](examples/journal-interop/README.md)** uses one generated model in four runtimes. Java and C# record and replay a frame in either direction. Python measures the result and TypeScript displays it. Run `./gradlew :vmf:verifyJournalDemo` to build and check the demo.
-- **Workshop & C# conformance:** The [Workshop example](examples/csharp-workshop/README.md) exchanges reference-aware and plain JSON across all four targets; [conformance/TEST-AREAS.md](conformance/TEST-AREAS.md) records the classification of every C# conformance area.
+The generated APIs follow each language's conventions.
+[Java](docs/targets/java.md) uses JavaBeans and VCollections.
+[C#](docs/targets/csharp.md) supports `INotifyPropertyChanged` and [collection notifications](docs/targets/csharp.md#native-collection-binding).
+[TypeScript](docs/targets/typescript.md) uses `bigint` for 64-bit integers and `contentEquals()` for value comparisons.
+[Python](docs/targets/python.md) uses `snake_case`, type hints and native equality.
+
+You can [generate a JSON Schema](docs/model-validation.md#share-a-model-schema-with-editors) once in Java
+and use it in an editor for any of the four targets. C# can also generate schemas.
+
+For a [simulation or digital twin](docs/change-journal.md#record-a-simulation-run), save a snapshot and record the
+edits that follow. The [journal example](examples/journal-interop/README.md) shows how a change made in one
+language can be replayed in another.
+
+<details>
+<summary>How we check that the targets agree</summary>
+
+The [VMF contract](conformance/portable/CONTRACT.md) defines the shared rules and [extended modules](conformance/portable/CONTRACT.md#extended-modules).
+See [which modules each target supports](conformance/portable/CONTRACT.md#modules) and [how to run its checks](targets/README.md).
+The [Workshop example](examples/csharp-workshop/README.md) exchanges plain and reference-aware JSON across all four targets.
+
+- `./gradlew :vmf:verifyPortableContract` runs the shared scenarios and exchanges JSON and Protobuf snapshots.
+- `./gradlew :vmf:verifyPortableJournals` checks JSON and typed Protobuf recording and replay across all four targets.
+- `./gradlew :vmf:verifyCSharpConformance` checks the [Java and C# extensions](conformance/TEST-AREAS.md), including XML, YAML and extended journals.
+- `./gradlew :vmf:verifyIncrementalQueries :vmf:verifySync` checks optional queries and local model synchronization.
+
+</details>
 
 ## Using VMF
 

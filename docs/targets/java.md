@@ -1,16 +1,21 @@
 # Java language mapping
 
-Java is the reference target: the rules of the [portable contract](../../conformance/portable/CONTRACT.md)
-restate what VMF's Java code does. This page says how each rule appears in the generated Java API. Rule ids
-(T1, C2, ...) refer to the contract.
+Java hosts the generator and serves as a reference implementation. The
+[portable contract](../../conformance/portable/CONTRACT.md) applies to Java
+and its peers. Rule IDs such as T1 and C2 refer to that contract.
 
-Claimed modules: core, views, events, history, reflection, equality-modes, json, validation, collections,
+Portable modules include core, views, events, history, reflection, equality-modes, json, validation, collections,
 externals, behavior, traversal.
 
-Java implements the [extended modules](../../conformance/portable/CONTRACT.md#extended-modules)
-`xml`, `yaml` and preview `journal` (M, Y, D) in `vmf-jackson` and `vmf-runtime`. The runtime also
-supports preview [`edits` (U)](../observing-models.md#explicit-edit-completion) and
-[`reference-usages` (I)](../reference-usages.md).
+All four targets implement [Protobuf v1 snapshots](../protobuf-and-grpc.md) (P),
+[portable journals](../../conformance/portable/CONTRACT.md#portable-journal-profile)
+(JP1–JP6, JSON and typed Protobuf) and the [modeling extensions](../../conformance/portable/CONTRACT.md#modules)
+for edits, incoming references, typed properties, queries and local sync.
+Java and C# also implement XML and YAML snapshots (M, Y) and the
+[extended journal profile](../../conformance/portable/CONTRACT.md#extended-journal-profile)
+(D1–D12, JSON, YAML and XML). Both journal profiles are previews.
+Use `VMFJournalCodec` in `vmf-jackson` for text documents and
+`VMFJournalProtobuf` in `vmf-protobuf` for portable binary records.
 
 ## Generating
 
@@ -205,6 +210,5 @@ ran, so what the hook set does not survive `newBuilder()...build()` (the contrac
 Java is the generator host (Gradle & Maven plugins, IntelliJ integration, `vmfedit`) and additionally offers
 Draft-07 JSON Schema generation, feature bundles, diff/merge/patches, `ModelValidator` application rules & reference
 following, shallow copy, list `sort`/`removeIf`, JavaBeans `PropertyChangeListener`, raw VCollections list listeners,
-and native transactions. Java supports the extended XML and YAML snapshot modules and V1 preview change journals.
-The standalone `vmf-protobuf` module adds [Protobuf v1 snapshots](../protobuf-and-grpc.md).
+and native transactions.
 The optional `vmf-grpc` module provides [typed gRPC descriptors](../protobuf-and-grpc.md#call-a-service-over-grpc).

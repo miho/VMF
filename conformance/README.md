@@ -7,11 +7,11 @@ SDK that can build and run .NET 10.
 ./gradlew :vmf:verifyCSharpConformance
 ```
 
-The cross-language rules are the [portable contract](portable/CONTRACT.md);
-this suite tests the C# implementation in much more detail. The contract's
-[extended modules](portable/CONTRACT.md#extended-modules) (`xml`, `yaml`, and the
-preview `edits`, `reference-usages`, `typed-properties`, `incremental-queries`, `sync` and `journal`) are checked by this suite. For each rule the contract
-names the Java program, C# test class and any documents the two exchange.
+The [portable contract](portable/CONTRACT.md#modules) lists the claims of
+each target. This suite checks the Java and C# extensions, including XML,
+YAML and [extended journal records](portable/CONTRACT.md#extended-journal-profile)
+(D1–D12). To check [portable journals](portable/CONTRACT.md#portable-journal-profile)
+(JP1–JP6) in all four languages, run `./gradlew :vmf:verifyPortableJournals`.
 [TEST-AREAS.md](TEST-AREAS.md) assigns its tests to areas, says which areas
 the contract covers, and describes how the suite was trimmed to the tests
 that detect something the others do not.

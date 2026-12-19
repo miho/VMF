@@ -1,13 +1,9 @@
 # Portable VMF contract
 
-A VMF model is declared once, as Java interfaces. This contract says what every generated target language
-(Java, C#, TypeScript, Python, ...) must do with such a model so that the model can be recreated in that language
-and behaves the same way where it matters.
-
-The contract is about **what the model looks like after an edit**, not about how or when an implementation
-gets there. Naming, API shape, exception types, and platform hooks stay with each language. Every rule has an id;
-the scenarios in [`scenarios/`](scenarios) cite the ids they check, and every target, Java included, runs the same
-scenarios ([README](README.md)).
+Declare a model once as annotated Java interfaces. Its generated implementations
+follow one contract. Targets that claim the same capability must agree on its
+observable behavior. See the [module table](#modules) for current claims and the
+[language mappings](#language-mappings) for each target's API.
 
 ## Native compilation
 
@@ -18,23 +14,23 @@ Model generation itself runs on a build JDK.
 
 ## Portable and extended modules
 
-The contract has two tiers.
+A new model target starts with `core`. It claims additional capabilities as it passes
+their tests. The two tiers describe how the rules are specified and tested.
 
-- **Portable modules** are the minimum: what a model does in every target language. Every target claims them as far
-  as its language allows (only the equality modules differ between languages). Their rules are checked by the shared
-  scenarios.
-- **Extended modules** state rules for features beyond the minimum, including edit completion, incoming references,
-  further document formats and change journals. A target is free to claim an extended module, and once it does, the rules bind it like portable
-  rules. The table below lists claims. A further target can take them one module at a
-  time.
+- **Portable modules** have shared [scenarios](README.md) for every applicable target.
+  The four current targets implement the same set, with the equality module chosen
+  according to the host language (N1–N3).
+- **Extended modules** add capabilities such as Protobuf snapshots, edit completion
+  and change journals. The checks can be shared scenarios, paired tests or exchanges
+  between independent implementations. Each section identifies its required checks.
 
-An extended module can be a **preview**. Its rules say what the claiming targets do today, and those targets must
-agree, but the rules and the document format they describe may change in any release until the module is declared
-stable.
+**Preview** marks a stability level. Implementations of a preview must agree
+within a build. Rules and formats can change before stabilization.
 
-Extended rules are checked in one of two ways, and each module says which: by shared scenarios, like portable rules,
-or, until a module has scenarios, by paired tests: one in each claiming language, checking the same statements and,
-for documents, reading what the other language wrote ([Extended modules](#extended-modules)).
+A module can expose more than one profile. All four targets exchange the
+[portable journal profile](#portable-journal-profile). Java and C# also implement the
+[extended journal profile](#extended-journal-profile). The portable profile is
+the common part of an optional feature. It adds no requirement to `core`.
 
 ## Core modeling vs. serialization
 
@@ -46,13 +42,13 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
   depend on any wire format.
 - **Serialization (`json`)** specifies JSON as the universal cross-language interchange format that every target
   supports (reference-aware snapshots with `@vmf-id`/`@vmf-type`, plus plain external JSON).
-- **Extended serialization (`xml`, `yaml`, `protobuf`, `journal`)** specifies XML and YAML snapshots.
-  All four targets implement Protobuf snapshot format v1. Java and C# support the full journal preview.
-  TypeScript and Python support a [JSON subset](../../docs/change-journal.md#typescript-and-python-json-preview).
+- **Extended serialization** covers Protobuf v1 model snapshots (P), XML and YAML snapshots
+  (M, Y), and both journal profiles (JP, D). Snapshot support and journal support are
+  separate claims, even when both use JSON or Protobuf.
 - **Extended modeling (`edits`, `reference-usages`, `typed-properties`, `incremental-queries`, `sync`)** covers edit completion, incoming references, typed property access, live queries and local synchronization.
-- **Other optional and platform features** — Draft-07 JSON Schema generation, feature bundles, model patches, diff and
-  merge, builder-specific copy operations, and native UI/platform notifiers (`INotifyPropertyChanged`, JavaBeans `PropertyChangeListener`) —
-  stay target-specific unless promoted to a contract module.
+- **Native integrations** include JavaBeans listeners, .NET collection binding and
+  build tooling. They adapt shared model behavior to each language. See
+  [language mappings](#language-mappings) and [target-specific features](#not-part-of-the-cross-language-contract).
 
 ## Modules
 
@@ -79,21 +75,31 @@ VMF separates **core modeling behavior** from **serialization and interchange** 
 | xml | extended | serialization | M (XML snapshot documents) | Java, C# |
 | yaml | extended | serialization | Y (YAML snapshot documents) | Java, C# |
 | protobuf | extended, v1 | serialization | P (binary snapshots and schema evolution) | all four |
-| journal | extended, preview | serialization | D (change journals: recording, documents, replay) | Java, C# |
+| journal · [portable profile](#portable-journal-profile) | extended, preview | serialization | JP1–JP6 (JSON and typed Protobuf edits) | all four |
+| journal · [extended profile](#extended-journal-profile) | extended, preview | serialization | JP1–JP6 plus D1–D12 (additional values, operations, XML and YAML) | Java, C# |
 
-"All four" are Java, C#, TypeScript and Python. Only `core` is required. A target claims the other modules it
-implements. Scenarios of modules it does not claim are skipped and reported as skipped, not as passed.
+"All four" means Java, C#, TypeScript and Python. Scenarios for unclaimed
+modules are reported as skipped. For interoperability, choose a profile that
+both peers implement. A consumer of generated Protobuf messages, such as a
+C++ or Rust program, can read data without claiming VMF modeling or replay.
 
 ## Language mappings
 
-Every target documents how the model and the rules of the modules it claims appear in its language: names,
-creation, lists, numbers, rejected edits, equality, listeners, recording and documents. The rules say what
-must hold; the mapping says how to reach it in that language.
+Each mapping describes how to reach the same model behavior using native APIs.
+Names, exception classes, collection interfaces and tooling can differ.
+For instance, a .NET list can notify a UI through `INotifyCollectionChanged`
+while still satisfying the same containment and event rules as a Java list.
 
-- [Java](../../docs/targets/java.md) (the reference)
-- [C#](../../docs/targets/csharp.md)
-- [TypeScript](../../docs/targets/typescript.md)
-- [Python](../../docs/targets/python.md)
+| Target | Examples of native integration | Additional verification |
+|---|---|---|
+| [Java](../../docs/targets/java.md) | JavaBeans, VCollections, Jackson, build plugins | [GraalVM Native Image](../aot/README.md) |
+| [C#](../../docs/targets/csharp.md) | Properties, [collection notifications](../../docs/targets/csharp.md#native-collection-binding), MSBuild | [.NET NativeAOT and trimming](../aot/README.md) |
+| [TypeScript](../../docs/targets/typescript.md) | `bigint`, identity equality and `contentEquals()` | [Compiled package consumer](../journal/journal-worker.mjs) |
+| [Python](../../docs/targets/python.md) | `snake_case`, type hints and native equality | [Installed wheel consumer](../journal/journal_worker.py) |
+
+The Java build can generate [Draft-07 model schemas](../../docs/model-validation.md#share-a-model-schema-with-editors)
+for all four targets. Each schema describes a JSON profile and model revision.
+C# also offers a schema generator. Consumers can use the schema file directly.
 
 ## Core
 
@@ -505,16 +511,12 @@ strategies, enter/exit visitors, and writable cursors: Java `VIterator`/`content
 
 ## Extended modules
 
-The modules below go beyond the minimum ([Portable and extended modules](#portable-and-extended-modules)). Java and
-C# claim these modules. TypeScript and Python also claim Protobuf. For those without shared scenarios a table names, for every rule, the paired
-tests that check it. Most pairs run in `./gradlew :vmf:verifyCSharpConformance`. A Java program and a C# test
-class use the same model declarations and check the same statements. For document exchanges each reads what the other wrote
-(`conformance/build/interchange`). Java tests under `jackson/` and `test-suite/` run in the Java build
-(`build-and-test-all`). A table names the test classes; a document kind such as `catalog` is the name of the file
-both sides exchange.
-
-Scenarios will replace the pairs module by module. A target claiming a module before that must pass the same
-checks, including any document exchanges with Java and C#.
+See [Modules](#modules) for the claimants of each extension. To add a target,
+run the checks for the capability it claims, including exchanges with existing
+readers and writers. The Java and C# paired tests use the same model declarations.
+Most run under `:vmf:verifyCSharpConformance` and exchange documents through
+`conformance/build/interchange`. The Java tests under `targets/java/jackson/`
+and `test-suite/` run in the Java build (`build-and-test-all`).
 
 ## Model synchronization (extended, preview)
 
@@ -616,7 +618,7 @@ accept a [two-frame journal](../sync/client-batch.json) for replay but reject it
 a single pending proposal, distinguish [malformed edits from conflicts](../sync/client-preconditions.json),
 and verify retry, rejection, failed writes and archival.
 
-Use `:vmf:verifyJournalExchange` to check the [JSON journal subset](../../docs/change-journal.md#typescript-and-python-json-preview)
+Use `:vmf:verifyPortableJournals` to check [portable journals](#portable-journal-profile)
 across all four runtimes independently of the session API. Transport, authentication
 and persistent storage formats belong to the [example application](../../advanced/README.md).
 
@@ -899,16 +901,85 @@ same fields, the same names, the same nesting. This module says what YAML adds. 
 
 ## Change journal (extended, preview)
 
-A change journal holds the edits made to one model graph since a checkpoint, so that another program can replay them
-on its own copy of that checkpoint. Java (`JournalRecorder`, `JournalReplayer`, `VMFJournalCodec`) and C#
-(`JournalRecorder<T>`, `JournalReplayer`, `JournalJson`, `JournalXml`, `JournalYaml`) record, write, read and replay
-the same journals. TypeScript and Python implement a [JSON subset](../../docs/change-journal.md#typescript-and-python-json-preview)
-for mutable graphs with scalar, reference and list edits. Only Java and C# claim the full D module.
-[Portable change journals](../../docs/change-journal.md) has the API and examples of every record.
+A change journal records domain edits relative to a checkpoint. To exchange a
+simulation history, choose the [portable profile](#portable-journal-profile)
+unless both peers implement the [extended profile](#extended-journal-profile).
+For example, all four runtimes can replay a new gauge and changes to its
+reading. A recording that edits a map requires the extended profile, even
+though all four runtimes support maps in memory.
 
-The module is a **preview**: envelope version `1` is the only grammar, and it may change in any release, also
-between builds that write the same version number. Seeking through a history of checkpoints, model patches, diff and
-merge are not part of this module.
+Both profiles use envelope version `1`. The version alone does not identify
+the profile. Agree on the model binding, profile, encoding and checkpoint
+position before replay. Both profiles remain in preview and can change between
+builds. [Recording examples](../../docs/change-journal.md) show how to use them.
+Simulation time, checkpoint storage, network sessions, diff and merge are
+outside these rules.
+
+### Portable journal profile
+
+Java, C#, TypeScript and Python implement JP1–JP6. A target claiming this
+profile must both write and replay the shared records in JSON and typed
+Protobuf. The same operations have the same meaning in both encodings.
+
+- **JP1 — Identity and position.** Identify the model and its positive version,
+  root, checkpoint and base sequence. Use stable string IDs for mutable objects.
+  Use the binding's type names and the agreed model or wire property names
+  for both edits and creations (D3). Frames are consecutive from base + 1.
+  Sequences range from 0 to 2^53−1 and list indices from 0 to 2^31−1.
+  Model versions range from 1 to 2^31−1.
+- **JP2 — Graph and edits.** Record `SET`, `LIST_ADD`, `LIST_REMOVE` and
+  `LIST_SET` with the positions and old and new values in D4. Values are the
+  built-in scalars or `REFERENCE` to a mutable object (D5). Introduce each new
+  object once with its ID, type and complete `properties` (D6). Resolve forward
+  references within the frame. Record the owning containment edit and derive
+  the container. Every reference target belongs to the containment graph by
+  frame end. General reciprocal `@Refers` updates require the extended profile.
+- **JP3 — Recording.** A published, nonempty group produces one frame.
+  Preserve edit order, including a change followed by its reversal. A group
+  without operations leaves the sequence unchanged. Verify the captured
+  operations by independent replay before returning them. Each runtime
+  chooses how to expose a working copy and delimit a group.
+- **JP4 — Replay.** Reject missing or unsupported versions and gapped frames.
+  With an explicit position, check the model ID, model version, checkpoint ID
+  and base sequence before resolving the root ID, even for an empty segment.
+  Reject unknown objects, invalid property values and conflicting old values.
+  Return an independent model on success. Leave the input checkpoint unchanged
+  on success and failure. D11 gives the mismatch details.
+- **JP5 — JSON.** Use the [Draft-07 journal schema](../../resources/schema/journal-v1.schema.json)
+  for document shape. Apply D5's canonical scalar text, including decimal
+  `LONG` values and hexadecimal floats, and unsigned integer tokens for
+  positions. Reject duplicate keys. Schema validation cannot establish
+  binding compatibility, consecutive frames or replay preconditions.
+- **JP6 — Typed Protobuf.** Use [`vmf.journal.v1.Journal`](../../resources/schema/journal-v1.proto)
+  with one typed alternative per value. Preserve signed integer widths,
+  the sign of floating-point zero, UTF-16 character units and exact references.
+  Limit a message to 16 MiB. Write packed indices and read either packed or
+  unpacked indices. Reject unknown fields, duplicate singular fields and multiple
+  alternatives in one value. Reject unrepresentable records before returning bytes.
+
+Run `./gradlew :vmf:verifyPortableJournals` for both required checks. They use
+local artifacts and require no server. A new target must join the writer and
+reader exchanges and pass the same checks to claim this profile.
+
+| Required check | Rules exercised | Evidence |
+|---|---|---|
+| `:vmf:verifyJournalExchange` | JP1–JP5, JP6 scalar and frame checks in the TypeScript and Python packages | [JSON exchange](../journal/exchange.py) in both naming modes, [old recording](../journal/fixtures/panel-0.5.0.json), [graph edits](../journal/stock_cases.py) and [rejections](../journal/rejections.py) |
+| `:vmf:verifyProtobufEvolution` | JP1–JP6 across model revisions | [Binary exchange and negative cases](../protobuf/evolution/verify.py), [independent protoc fixture](../journal/fixtures/panel-41.textproto) and [Draft-07 validation](../protobuf/evolution/SchemaCheck.java) |
+
+### Extended journal profile
+
+Java and C# implement JP1–JP6 **and** D1–D12. Their JSON, YAML and XML
+codecs additionally support map edits, unordered membership, immutable
+objects, reciprocal references and registered external values. These records
+are outside the portable JSON schema and the typed Protobuf format. The full
+JSON codecs also accept nonnegative signed 64-bit sequence numbers beyond
+JP1's portable range. A valid extended document can therefore be unusable by
+a portable reader. Select the portable profile when recording for all four targets.
+
+Run `:vmf:verifyPortableJournals` and `:vmf:verifyCSharpConformance`.
+The [rule table](#extended-journal-checks) identifies the paired tests,
+including the Java suites. Java and C# must also pass [native compilation
+and replay](#native-compilation).
 
 - **D1** A journal names the model it belongs to (an id and a model version, both chosen by the application), the id
   of the root object, its base (the id of the checkpoint it starts from and that checkpoint's sequence number) and an
@@ -964,6 +1035,8 @@ merge are not part of this module.
 - **D11** Replay checks the checkpoint id, the model id and version and the root id against the journal.
   When the caller supplies the checkpoint's sequence, replay also checks it against the journal's base
   sequence before applying any edits. This check also applies to an empty journal.
+  Check the model id, model version, checkpoint id and supplied base sequence in that order before
+  resolving the root id. A stale position must fail before invoking an application's id lookup.
   On a header mismatch, identify the field, its value in the journal and its value from the binding,
   caller or loaded checkpoint. Each target chooses how to report these details.
   For every operation replay checks the old values at the edited positions, that added keys and members are absent and that
@@ -979,6 +1052,8 @@ merge are not part of this module.
     (`<transactions><transaction>…</transaction></transactions>`), a `null` text as `<text null="true"/>`, and text
     that XML cannot carry verbatim (control characters, carriage returns) as `<text encoding="base64">` holding its
     UTF-8 bytes.
+
+### Extended journal checks
 
 | Rule | Java | C# | Exchanged documents and shared fixtures |
 |---|---|---|---|
@@ -1046,10 +1121,10 @@ In the extended modules, these differ between Java and C#:
 
 Target-specific features may exist and are tested by each target's own suite:
 
-- **Optional serialization & interchange (Java + C#):** Draft-07 JSON Schema generation, feature bundles (plugin
-  composition persistence), model patches, diff and merge, and seeking through a history of checkpoints and journals.
-  These are candidates for further extended modules. XML and YAML snapshots and change journals are extended modules
-  now (`xml`, `yaml`, and `journal` as a preview).
+- **Optional serialization and interchange APIs (Java and C#)** include generating Draft-07 model schemas,
+  feature bundles, model patches, diff and merge, and seeking through a history of checkpoints and journals.
+  All four targets can consume the same model schema for a matching JSON profile. JP5 specifies the
+  separate schema for portable journal records.
 - **Target-specific modeling & collection extras (Java + C#):** builder merge semantics (`applyFrom`, `applyTo`,
   appended collections), reflection writes and static type catalogs, `ModelValidator` application rules and
   reference-following validation, shallow copy, and list `sort` / `removeIf` (`RemoveWhere`) — shallow copy and list

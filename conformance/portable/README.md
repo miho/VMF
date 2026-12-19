@@ -6,8 +6,8 @@ One set of scenario files, one small runner per target language. The rules are i
 ```
 conformance/portable/
   CONTRACT.md                 the rules (T, C, R, Q core; V, E, H, F, N, J, L, K, X, B, G optional portable modules;
-                              P, A, S, U, I, W extended modules checked across all four targets;
-                              M, Y, D extended modules checked by paired Java and C# tests)
+                              P, A, S, U, I, W and the JP journal rules checked across all four targets;
+                              M, Y and the additional D journal rules checked by paired Java and C# tests)
   models/                     model declarations, one small package per topic (eu.mihosoft.vmf.portable.<model>);
                               Java host code (enums, value types, delegation classes) next to the vmfmodel package
   scenarios/*.json            the scenarios, each citing the rules it checks and, where one exists, the Java test it came from
@@ -29,7 +29,9 @@ conformance/portable/
 ./gradlew :vmf:runPortableCSharp        # C# (.NET 10)
 ./gradlew :vmf:runPortableTypeScript    # TypeScript (Node.js 22 or newer)
 ./gradlew :vmf:runPortablePython        # Python (3.10 or newer)
-./gradlew :vmf:verifyPortableContract   # all four
+./gradlew :vmf:verifyPortableContract   # shared model scenarios and snapshot exchange
+./gradlew :vmf:verifyPortableJournals   # both portable journal encodings across all four targets
+./gradlew :vmf:verifyCSharpConformance  # additional Java and C# rules, including extended journals
 ./gradlew :vmf:runPortableJava -PportableFilter=containment/   # only matching scenario ids
 ```
 
@@ -206,8 +208,23 @@ applicable targets. All four targets check `edits`, `reference-usages`, `typed-p
 edit traces, run `./gradlew :vmf:verifyTypeScriptEdits :vmf:verifyPythonEdits`. For incoming references,
 run `./gradlew :vmf:verifyTypeScriptReferences :vmf:verifyPythonReferences`. For queries, run
 `./gradlew :vmf:verifyIncrementalQueries` for all four targets and `:vmf:verifyPackedQueries` for
-local npm and wheel consumers. Paired Java and C# tests check `xml`, `yaml` and `journal`.
-The contract lists the tests for each rule (`./gradlew :vmf:verifyCSharpConformance`).
+local npm and wheel consumers.
+
+### Journal checks
+
+Journals have two profiles in the [same contract](CONTRACT.md#change-journal-extended-preview).
+The journal exchanges run separately from the scenario counts above.
+
+| Claim | Targets | Required checks |
+|---|---|---|
+| [Portable JP1–JP6](CONTRACT.md#portable-journal-profile) | All four | `:vmf:verifyPortableJournals` runs the [packaged JSON exchange](../journal/exchange.py) and [typed Protobuf and schema checks](../protobuf/evolution/README.md) |
+| [Extended D1–D12](CONTRACT.md#extended-journal-profile) | Java, C# | Portable checks plus `:vmf:verifyCSharpConformance` and the [paired Java tests](CONTRACT.md#extended-journal-checks) |
+
+For a new writer, exchange its output with every existing reader. A new
+reader must handle the existing writers and archived examples. The native
+Java and C# binaries must also pass [`:vmf:verifyAot`](../aot/README.md).
+
+### Earlier findings
 
 The first runs found three bugs that are fixed now: clearing a many-to-one reference notified the owner twice
 (Java and C#), and content equality of `@Immutable` types was identity (Java). The JSON module led to one

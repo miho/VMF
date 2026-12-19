@@ -25,8 +25,10 @@ All use the same `Mihosoft.Vmf.Runtime` namespace and package.
   as C# collection notifications where applications expect them.
 * **Recording and replay.** For a simulation or digital twin, save a checkpoint and
   [record frames](../docs/change-journal.md#record-a-simulation-run) of domain edits.
-  All four targets exchange the documented JSON subset. Java and C# additionally
-  support richer operations and XML and YAML journals. The journal format is in preview.
+  All four targets exchange [portable journals](../conformance/portable/CONTRACT.md#portable-journal-profile)
+  in JSON and typed Protobuf. Run `:vmf:verifyPortableJournals` for JP1–JP6.
+  Java and C# add the [extended profile](../conformance/portable/CONTRACT.md#extended-journal-profile)
+  (D1–D12) in JSON, YAML and XML. Both profiles are in preview.
 * **Data exchange.** Reference-aware JSON and [Protobuf snapshots](../docs/protobuf-and-grpc.md)
   work across targets. Generated Protobuf messages let C++ applications exchange
   data without a VMF runtime. Java and C# retain their existing format extensions.

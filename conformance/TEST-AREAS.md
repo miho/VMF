@@ -2,6 +2,11 @@
 
 The original classification below covered 1,002 test cases in 206 classes. They were written while
 comparing the C# target with Java feature by feature, so they test C#'s implementation, not a contract.
+For current target claims, see the [module table](portable/CONTRACT.md#modules).
+All four targets now share the [portable journal profile](portable/CONTRACT.md#portable-journal-profile)
+(JP1–JP6) in JSON and typed Protobuf. The D rules in the historical counts below
+describe the extended Java and C# profile.
+
 This list assigns every class to one area, says whether the [portable contract](portable/CONTRACT.md)
 covers the area, and records the architectural decision for every area:
 

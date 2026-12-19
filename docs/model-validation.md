@@ -91,6 +91,33 @@ The hook runs once on the outermost VMF model after builder defaults, containmen
 
 The generated schema describes the document fields. It uses Jackson names for required fields and accounts for values that the reader can supply by default or reconstruct from relationships. A serialized legacy model list may contain null slots. Its Draft-07 schema can check whether at least one target is present, while the model validator checks the exact bounds on actual targets. Identity, resolved reference types, and key uniqueness are checked by the model or codec. Java-only regexes and arbitrary application rules execute in the model validator. The `withTypeConstraint` call above expresses the schedule rule for the exact type in its wire schema, using serialized field names. The comparison between `start` and `end` runs in the model validator.
 
+## Share a model schema with editors
+
+Generate a Draft-07 file on the build JVM from the compiled Java root type.
+Ship that file alongside the generated C#, TypeScript or Python models. A JSON
+editor or validator can load it without running Java or installing VMF.
+For a reference-aware model with the declared wire type aliases, use
+
+```java
+var schema = VMFJsonSchemaGenerator.newInstance()
+        .withModelWireTypeAliases(Panel.class)
+        .withReferences(true)
+        .generateSchemaAsString(Panel.class);
+Files.writeString(Path.of("Panel.schema.json"), schema);
+```
+
+Match the writer's reference mode, type names and custom wire constraints.
+Regenerate the file when the model or profile changes. Associate the schema
+with the document in the editor configuration so that the model acquires
+no extra field. The [four-target test](../conformance/protobuf/evolution/SchemaCheck.java)
+validates actual output from two revisions against their Java-generated schemas.
+Run `:vmf:verifyProtobufEvolution` and inspect
+`core/build/protobuf/evolution/schemas/{v1,v2}/Panel.schema.json`.
+
+A [portable journal](change-journal.md#portable-journal-formats) has a separate
+schema. A snapshot describes the model at one position. A journal describes
+operations relative to that position.
+
 ## Design references
 
 - EMF's base validator checks feature multiplicity and datatype conformance and can dispatch further invariants to a validation delegate. Eclipse OCL and Epsilon plug into that mechanism. [EMF validator](https://github.com/eclipse-emf/org.eclipse.emf/blob/b940729ba08b2499b08ff505d9f038e2e33cdc73/plugins/org.eclipse.emf.ecore/src/org/eclipse/emf/ecore/util/EObjectValidator.java) · [Eclipse OCL delegates](https://help.eclipse.org/latest/topic/org.eclipse.ocl.doc/help/Delegates.html) · [Epsilon EMF integration](https://eclipse.dev/epsilon/doc/articles/evl-emf-integration/)

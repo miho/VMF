@@ -12,6 +12,12 @@ The [optional gRPC adapters and Workshop](../advanced/README.md) have their own
 builds and local packages. For data-only consumers, use the snapshot APIs below
 and [verify the contract](#verify-the-contract) without installing any RPC tools.
 
+For recorded edits, use the separate [typed journal preview](change-journal.md#portable-journal-formats).
+A generated model `.proto` describes a snapshot of one model. The shared
+[journal schema](../resources/schema/journal-v1.proto) describes a sequence of
+changes and identifies its starting checkpoint. The snapshot compatibility
+commitment below applies only to model messages.
+
 ## V1 compatibility
 
 The v1 snapshot format and the following public entry points are frozen for
@@ -456,6 +462,11 @@ The [inventory example](../conformance/protobuf/evolution/) runs
 under the same package name. It checks the original saved bytes, the locks
 and every pair of editors, including two versions of the same language.
 Both revisions use the current runtime for their respective target.
+
+The same tasks [resume a Panel recording](change-journal.md#use-binary-checkpoints-with-recorded-edits)
+from Protobuf checkpoints before and after a property rename. The four VMF
+targets replay the archived JSON. C++ reads and edits the resulting binary
+model using only the generated messages.
 
 | Change | What the receiving application sees |
 |---|---|

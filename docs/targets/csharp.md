@@ -5,13 +5,18 @@ API. Rule ids (T1, C2, ...) refer to the contract.
 
 Generated models must also pass the [.NET NativeAOT and trimming checks](../../conformance/aot/README.md).
 
-Claimed modules: core, views, events, history, reflection, equality-modes, json, validation, collections,
+Portable modules include core, views, events, history, reflection, equality-modes, json, validation, collections,
 externals, behavior, traversal.
 
-C# implements the [extended modules](../../conformance/portable/CONTRACT.md#extended-modules)
-`xml`, `yaml` and preview `journal` (M, Y, D) in `SnapshotXml`, `SnapshotYaml` and the journal
-classes of `Mihosoft.Vmf.Runtime`. The runtime also supports preview
-[`edits` (U)](../observing-models.md#explicit-edit-completion) and [`reference-usages` (I)](../reference-usages.md).
+All four targets implement [Protobuf v1 snapshots](../protobuf-and-grpc.md) (P),
+[portable journals](../../conformance/portable/CONTRACT.md#portable-journal-profile)
+(JP1–JP6, JSON and typed Protobuf) and the [modeling extensions](../../conformance/portable/CONTRACT.md#modules)
+for edits, incoming references, typed properties, queries and local sync.
+Java and C# also implement XML and YAML snapshots (M, Y) and the
+[extended journal profile](../../conformance/portable/CONTRACT.md#extended-journal-profile)
+(D1–D12, JSON, YAML and XML). Both journal profiles are previews.
+Use `JournalJson`, `JournalYaml` and `JournalXml` for text documents and
+`JournalProtobuf` for portable binary records in `Mihosoft.Vmf.Runtime`.
 
 ## Generating
 
@@ -300,8 +305,6 @@ In addition to the portable contract, C# provides idiomatic .NET `INotifyPropert
 read-only views (reporting CLR property names for scalars, containment, inverse containers, and opposite references),
 object initializers and builders (`NewBuilder`, `ApplyFrom`/`ApplyTo`), Draft-07 JSON Schema generation, feature
 bundles, diff/merge/patches, `ModelValidator` custom rules, shallow copy, list `Sort`/`RemoveWhere`,
-`ModelSnapshot.TypeCatalog`, direct property/collection listeners, and `FormatSummary`/`ToString`. C# supports
-the extended XML and YAML snapshot modules and V1 preview change journals.
-`SnapshotProtobuf` adds [Protobuf v1 snapshots](../protobuf-and-grpc.md).
+`ModelSnapshot.TypeCatalog`, direct property/collection listeners, and `FormatSummary`/`ToString`.
 The optional `Mihosoft.Vmf.Grpc` package adds [contextual gRPC marshallers](../protobuf-and-grpc.md#call-a-service-over-grpc).
 See [conformance/TEST-AREAS.md](../../conformance/TEST-AREAS.md) for the recorded boundary.

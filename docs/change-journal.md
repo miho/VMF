@@ -1,11 +1,19 @@
 # Portable change journals
 
-**Feature preview.** The current journal grammar uses envelope version `1`
-in JSON, YAML, and XML. It includes every record described below. The wire
-format can change during preview, even between builds with the same envelope
-version. Readers reject other envelope versions, including `2` through `6`
-from earlier previews. Once the format is stable, each supported version
-will keep its own reader and writer so newer releases can read old journals.
+**Feature preview.** Choose the profile that every reader of your recording supports.
+
+| Profile | Targets | Edits | Formats |
+|---|---|---|---|
+| [Portable (JP1–JP6)](../conformance/portable/CONTRACT.md#portable-journal-profile) | Java, C#, TypeScript, Python | Scalars, mutable references, object creation and ordered list edits | JSON and typed Protobuf |
+| [Extended (D1–D12)](../conformance/portable/CONTRACT.md#extended-journal-profile) | Java, C# | Also maps, unordered membership, immutable values, reciprocal references and registered codecs | JSON, YAML and XML |
+
+For example, a simulation can record changes to gauge readings in either
+portable format. Editing a map of calibration values requires the extended
+profile. Java and C# also use the portable profile for binary journals.
+
+Both profiles use envelope version `1`. The format can change during preview,
+even between builds with the same version number. Readers reject other envelope
+versions, including `2` through `6` from earlier previews.
 
 For JSON, YAML or XML written by **VMF 0.4.0**, Java provides an explicit migration path.
 Call `VMFJournalCodec.importV04(document, format)` on a copy. The importer accepts the scalar and list
@@ -70,7 +78,7 @@ To inspect a run, load the matching checkpoint and replay the recorded frames in
 a copy. The journal captures model changes. Keep solver state, random inputs and
 device readings needed to restart the simulation separately unless they are part
 of the model. For exchange across all four targets, use the
-[portable JSON subset](#typescript-and-python-json-preview). While the format is in
+[portable records](#portable-journal-formats). While the format is in
 preview, retain the matching reader and verify archived recordings before upgrading.
 
 For a sequence of ticks, keep one recorder and its shadow graph open. Call `publishFrame()` after the edits for each group and let it manage native publication. It returns the new portable frame once the synchronous publication listeners have returned and the recorder has checked the live graph again. An empty result means the current group had no portable operations. `finish()` still checks native history and returns the complete journal.
@@ -112,11 +120,13 @@ var next = JournalReplayer.Replay(checkpoint, binding, checkpointId, expectedBas
     journal, ModelSnapshot.Registry);
 ```
 
-The sequence overloads are available in the 0.5.1 snapshot. Java and C# check
-the model ID, model version, checkpoint ID, expected base sequence and root ID
-in that order. Even an empty segment must start at the expected sequence.
-The original overloads accept the journal's own starting sequence. All readers
-check consecutive frame numbers and the old values at edited positions.
+The Java and C# sequence overloads are available in the 0.5.1 snapshot.
+The original overloads accept the journal's own starting sequence.
+With an explicit position, all four runtimes check the model ID, model version,
+checkpoint ID, expected base sequence and root ID in that order. A stale
+position fails before the application has to look up the root ID. Even an empty
+segment must start at the expected sequence. All readers check consecutive
+frame numbers and the old values at edited positions.
 
 Advance the saved position by the number of frames **after** successful replay.
 An idle tick can leave it unchanged. Keep simulation time separately. Verify
@@ -140,6 +150,59 @@ the shared V1 JSON subset. Other preview documents can still require their
 original reader.
 
 Regenerating a model can change its mutation behavior. Older generated one-to-many `@Refers` lists could retain the former owner's entry after a list-side move. An older journal containing just the destination addition will remove that former entry when replayed with regenerated models. Keep the matching generated model and binding version for exact replay of affected archived histories, or migrate those histories explicitly. The fixed generator records the removal and addition in order using the existing journal format.
+
+### Use binary checkpoints with recorded edits
+
+A [Protobuf snapshot](protobuf-and-grpc.md#v1-compatibility) can hold the model
+at a frame boundary. Keep its checkpoint ID, sequence and model binding alongside
+the bytes. Decode the snapshot with the agreed root type, then replay the matching
+journal segment. A native data consumer can read the resulting snapshot using
+ordinary generated Protobuf types.
+
+A source rename must preserve both the snapshot field number and the journal
+key. Keep the JSON wire name too when editors depend on it. The [Panel test](../conformance/protobuf/evolution/README.md#replay-a-recording-on-a-renamed-property)
+keeps `@WireTag(2)`, the JSON name `level_mm` and the journal name `reading`
+when `levelMm` becomes `heightMm`. Use wire property names on both sides.
+Changing the units, value type or meaning of a reading needs an explicit model
+revision or conversion. A successful snapshot decode alone cannot establish
+that an old edit is valid for a new model.
+
+## Portable journal formats
+
+All four targets support `SET`, `LIST_ADD`, `LIST_REMOVE` and `LIST_SET`,
+including mutable object creation, scalar values and references. Use a
+[model schema](model-validation.md#share-a-model-schema-with-editors) to
+validate a JSON snapshot. Use these two shared files for edit records.
+
+| Document | Schema | Use |
+|---|---|---|
+| Journal JSON | [Draft-07](../resources/schema/journal-v1.schema.json) | Editor completion and structural validation of the portable subset |
+| Journal Protobuf | [`vmf.journal.v1.Journal`](../resources/schema/journal-v1.proto) | Typed edit records for all models, including generated C++ and Rust data readers |
+
+The JSON schema checks the envelope, operation shape, value tags and text
+forms. Replay checks the model binding, sequence continuity, index order,
+scalar ranges, identity and expected old values. An editor can associate the
+schema externally. Adding `$schema` to a journal would add an unknown field.
+
+The Protobuf message stores values in a `oneof`. Integers retain their signed
+width, floats use IEEE 754 values, and a character uses one UTF-16 code unit.
+IDs and property keys stay as strings. Each binary document is bounded to 16 MiB.
+For both portable formats use sequences from 0 to 2^53−1 and list indices
+from 0 to 2^31−1. The binary writer rejects unsupported operations, creation
+properties and values before returning any bytes. A native reader must check the version and edit kinds before
+interpreting the data. A Protobuf library alone cannot validate a model edit.
+
+| Target | Write a binary journal | Read it |
+|---|---|---|
+| Java (`vmf-protobuf`) | `VMFJournalProtobuf.write(journal)` | `VMFJournalProtobuf.read(bytes)` |
+| C# | `JournalProtobuf.Write(journal)` | `JournalProtobuf.Read(bytes)` |
+| TypeScript | `journal.recordFrameProtobuf(base, sequence, edit)` | `journal.replayProtobuf(base, sequence, bytes)` |
+| Python | `journal.record_frame_protobuf(base, sequence, edit)` | `journal.replay_protobuf(base, sequence, data)` |
+
+Java and C# return a `ChangeJournal` for the normal sequence-aware replayer.
+TypeScript and Python record one frame and replay one or more directly on
+an independent copy. The JSON and binary entry points use the same binding.
+Neither format stores simulation time or includes a model snapshot.
 
 ## TypeScript and Python JSON preview
 
@@ -201,7 +264,7 @@ of both the checkpoint and the callback's working copy.
   attaching entries. A multi-index `LIST_SET` can reorder a unique list.
 - This subset covers strings, booleans, UTF-16 characters, signed integers
   and exact hexadecimal floats. Sequences and indices must be nonnegative
-  JavaScript safe integers. A `LONG` value is decimal text and retains all 64 bits.
+  integers bounded by the [portable limits](#portable-journal-formats). A JSON `LONG` retains all 64 bits as decimal text.
   Finite values that overflow a `FLOAT` are rejected. Explicit positive
   and negative infinity remain valid.
 - Use Java or C# for the full D1–D12 preview. Maps, unordered sets, reciprocal
@@ -209,13 +272,12 @@ of both the checkpoint and the callback's working copy.
   are outside this subset. The JSON exchange has no automatic migration or
   persistent history store.
 
-Run `./gradlew :vmf:verifyJournalExchange` for the
-[four-runtime exchange](../conformance/journal/exchange.py) with local packages.
-It checks all 16 writer/reader combinations using both model and wire names,
-including conflicting changes. Node and Python also classify malformed documents.
-`:vmf:verifySync` checks those same cases at the Java and C# session boundary.
-The runtime exchange requires
-neither a running service nor the optional Sync library.
+Run `./gradlew :vmf:verifyPortableJournals` locally. The
+[packaged exchange](../conformance/journal/exchange.py) checks JSON in both naming
+modes. The [schema evolution test](../conformance/protobuf/evolution/README.md)
+checks typed Protobuf across all 16 writer and reader combinations and
+validates JSON against Draft-07. Neither check needs a service or Sync.
+Run `:vmf:verifyCSharpConformance` for the additional Java and C# records.
 
 ## Live edits and portable replay
 
@@ -242,10 +304,10 @@ The deprecated `ModelDiff.apply(source, diff)` accepts changes bound to the orig
 
 ### Runtime behavior contract
 
-**Scope:** Portable change journals are a **Java + C# feature preview**. Their cross-language rules are the preview
-module `journal` (rules D1 to D12) in the
-[extended part of the contract](../conformance/portable/CONTRACT.md#change-journal-extended-preview); as a preview,
-the rules and the envelope may still change. TypeScript and Python do not claim the module.
+The [portable rules](../conformance/portable/CONTRACT.md#portable-journal-profile)
+apply in all four languages. The [extended rules](../conformance/portable/CONTRACT.md#extended-journal-profile)
+also cover Java and C# transactions and their richer document formats.
+The recorder lifecycle and native listener APIs differ by target.
 
 For modeled VMF change listeners (`vmf().changes()` / `VmfChanges` / `vmfChanges`), all targets follow the portable
 contract rules **`E7`–`E9` and `H4`**: listeners on one object run in registration order (`E7`), changes reach the

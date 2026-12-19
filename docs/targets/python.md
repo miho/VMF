@@ -3,9 +3,16 @@
 How the rules of the [portable contract](../../conformance/portable/CONTRACT.md) appear in the generated
 Python API. Rule ids (T1, C2, ...) refer to the contract.
 
-Claimed modules: core, views, events, history, reflection, equality-modes, json, validation, collections,
+Portable modules include core, views, events, history, reflection, equality-modes, json, validation, collections,
 externals, behavior, traversal. Python supports custom `__eq__` and `__hash__`, so Python follows N2
 (`equality-modes`) alongside Java and C# (see [Equality](#equality-and-copies-q-n)).
+
+All four targets implement [Protobuf v1 snapshots](../protobuf-and-grpc.md) (P),
+[portable journals](../../conformance/portable/CONTRACT.md#portable-journal-profile)
+(JP1–JP6, JSON and typed Protobuf) and the [modeling extensions](../../conformance/portable/CONTRACT.md#modules)
+for edits, incoming references, typed properties, queries and local sync.
+Journal support is in preview. The [extended journal profile](../../conformance/portable/CONTRACT.md#extended-journal-profile)
+(D1–D12) and XML and YAML snapshots are currently available in Java and C#.
 
 ## Generating
 
@@ -215,7 +222,9 @@ and reject `__setattr__` / `__delattr__` with `AttributeError`. Their collection
 
 Use `Journal` from `vmf_runtime` to record a synchronous edit with
 `record_frame` or replay [V1 JSON frames](../change-journal.md#typescript-and-python-json-preview)
-against a copy of a checkpoint. The optional `JournalSession` from `vmf_sync`
+against a copy of a checkpoint. Use `record_frame_protobuf` and `replay_protobuf`
+for the [same edits as Protobuf](../change-journal.md#portable-journal-formats).
+The optional `JournalSession` from `vmf_sync`
 tracks a pending proposal and verifies the reply before advancing the checkpoint.
 Start with `JournalSession.from_checkpoint(journal, root, value)` and call
 `recover(value)` to catch up after missing frames. Use
@@ -320,10 +329,10 @@ or declared by interface-only or generic types, delegated methods on generic typ
 number of parameters, delegated `Object` methods other than `toString()` (`equals`, `hashCode`), and
 immutable types implementing a getter-only trait whose supertypes are not getter-only traits. External types,
 non-literal defaults, and non-portable regex patterns require Python bindings (`vmf:python:external-type`,
-`vmf:python:bind-default`, `vmf:pattern:python`). Python does not claim the full
-[extended contract modules](../../conformance/portable/CONTRACT.md#extended-modules) (`xml`, `yaml`, `journal`), and
-the optional target-specific features outside the contract — Draft-07 JSON Schema, feature bundles, builders, shallow
-copy, list `sort`/`removeIf` — are not included in the Python runtime.
+`vmf:python:bind-default`, `vmf:pattern:python`). For JSON
+editing, use the [shared schema generated in Java](../model-validation.md#share-a-model-schema-with-editors).
+The Python runtime omits local schema generation, feature bundles, builders,
+shallow copy and list `sort`/`removeIf`.
 
 `:vmf:verifyPythonStockModels` generates all 73 stock model packages of `test-suite` and `vmf-jackson`,
 compiles them, and imports every generated module; `:vmf:verifyPythonWorkshop` verifies four-way JSON

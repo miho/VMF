@@ -10,15 +10,17 @@ can be added without copying Java templates.
   target shares (`core`, `views`, `events`, `history`, `reflection`, `equality-modes`/`identity-equality`,
   `validation`, `collections`, `externals`, `behavior`, `traversal`). Verified across Java, C#, TypeScript, and Python by
   `./gradlew :vmf:verifyPortableContract`.
-- **Universal interchange (`json` module):** JSON is the portable cross-language serialization format (reference-aware
-  `@vmf-id`/`@vmf-type` snapshots and plain external JSON).
-- **Extended contract modules** cover XML and YAML snapshots, preview change journals (M, Y, D)
-  and the preview modeling features `edits` (U), `reference-usages` (I), `typed-properties` (A),
-  `incremental-queries` (W) and `sync` (S). See the
-  [extended part of the contract](../conformance/portable/CONTRACT.md#extended-modules). A target may claim them one
-  at a time. All four targets cover edits, incoming references, typed properties, incremental queries and local sync.
-  Paired Java and C# tests also check the other extended modules (`./gradlew :vmf:verifyCSharpConformance`).
-- **Optional & language-specific features:** Draft-07 JSON Schema generation, feature bundles, diff/merge/patches,
+- **Model snapshots.** All four targets exchange plain and reference-aware JSON (J)
+  and [Protobuf v1 snapshots](protobuf-and-grpc.md) (P). Java and C# also exchange
+  XML (M) and YAML (Y). A [Java-generated Draft-07 schema](model-validation.md#share-a-model-schema-with-editors)
+  describes the same JSON model revision and profile for every target.
+- **Recorded changes.** All four targets implement the [portable journal profile](../conformance/portable/CONTRACT.md#portable-journal-profile)
+  (JP1–JP6, JSON and typed Protobuf). Java and C# add the [extended profile](../conformance/portable/CONTRACT.md#extended-journal-profile)
+  (D1–D12, JSON, YAML and XML). Both are previews. Run `:vmf:verifyPortableJournals` for the
+  shared rules and `:vmf:verifyCSharpConformance` for the additional Java and C# rules.
+- **Extended modeling.** All four targets implement edit completion (U), incoming
+  references (I), typed properties (A), incremental queries (W) and local synchronization (S).
+- **Optional & language-specific features:** Runtime schema generator APIs, feature bundles, diff/merge/patches,
   builders, shallow copy, list `sort`/`removeIf`, and native platform notifiers (`INotifyPropertyChanged`, `INotifyCollectionChanged`, JavaBeans
   `PropertyChangeListener`) stay target-specific unless promoted to a contract module. See
   [conformance/TEST-AREAS.md](../conformance/TEST-AREAS.md) for the per-area classification.
@@ -108,9 +110,8 @@ C#, TypeScript and Python were added the same way; a further language follows th
    implements their steps ([adding a target](../conformance/portable/README.md#adding-a-target)), an empty
    `expected-failures/<target>.txt`, and `generatePortable<Target>` / `runPortable<Target>` tasks in
    `conformance/portable/portable.gradle`, included in `verifyPortableContract`. The runner claims the modules the
-   target implements; claim `core` first, then the optional modules one by one. The extended modules (`xml`, `yaml`,
-   `journal`, `edits`, `reference-usages`) are claimed separately, each once the target passes its check
-   ([extended modules](../conformance/portable/CONTRACT.md#extended-modules)).
+   target implements. Claim `core` first. Add each [extended capability](../conformance/portable/CONTRACT.md#extended-modules)
+   after passing its checks. For journals implement JP1–JP6 before adding the extended D rules.
 4. **Language mapping.** Write `docs/targets/<target>.md`: claimed modules, how each rule appears in the language
    (names, creation, collections, numbers, equality, listeners, documents) and what it does not support.
 5. **Build integration.** Accept the target in the Gradle plugin (`vmf { targets = [...] }`) and the Maven plugin
