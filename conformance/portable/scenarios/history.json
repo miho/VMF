@@ -36,6 +36,28 @@
       ]
     },
     {
+      "id": "undo-and-redo-removal-from-containment-without-opposite",
+      "model": "documents",
+      "from": "VMF #158",
+      "requires": ["history"],
+      "rules": ["H1", "H2", "H3"],
+      "steps": [
+        {"new": "section", "type": "Section"},
+        {"new": "a", "type": "Item", "with": {"name": "a"}},
+        {"new": "b", "type": "Item", "with": {"name": "b"}},
+        {"new": "c", "type": "Item", "with": {"name": "c"}},
+        {"add": "section.items", "objs": ["a", "b", "c"]},
+        {"record": "section"},
+        {"remove": "section.items", "at": 1},
+        {"recorded": "section", "count": 1},
+        {"check": "section.items", "objs": ["a", "c"]},
+        {"undoAll": "section"},
+        {"check": "section.items", "objs": ["a", "b", "c"]},
+        {"redoAll": "section"},
+        {"check": "section.items", "objs": ["a", "c"]}
+      ]
+    },
+    {
       "id": "edit-through-container-property-is-recorded-by-owner",
       "from": "UndoRedoWithContainmentTest.unoRedoWithListContainmentTestViaSetParent, unoRedoWithSingleContainmentTest2",
       "requires": ["history"],

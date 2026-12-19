@@ -84,18 +84,18 @@ final class RefSetChangeImpl extends ListChangeImpl implements RefSetChange {
         return present.stream().allMatch(source::contains) && absent.stream().noneMatch(source::contains);
     }
 
-    @Override public void undo() {
+    @Override void undoChange() {
         if (source instanceof OrderedRefSet) {
-            if (isUndoable()) super.undo();
-        } else if (isUndoable()) {
+            super.undoChange();
+        } else {
             editMembership(added, removed);
         }
     }
 
-    @Override public void apply(VObject target) {
+    @Override void applyChange(VObject target) {
         if (target != object()) throw new IllegalArgumentException("A native reference edit requires its original owner");
         if (source instanceof OrderedRefSet) {
-            super.apply(target);
+            super.applyChange(target);
         } else {
             if (!matches(removed, added)) throw new IllegalArgumentException("Reference membership precondition differs");
             editMembership(removed, added);

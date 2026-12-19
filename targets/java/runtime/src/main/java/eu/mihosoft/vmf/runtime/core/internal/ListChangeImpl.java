@@ -48,7 +48,7 @@ import java.util.Optional;
  * @author Michael Hoffer (info@michaelhoffer.de)
  */
 @Deprecated
-class ListChangeImpl implements ChangeInternal {
+class ListChangeImpl extends NativeChange implements ChangeInternal {
     private final VObject object;
     private final String propertyName;
     private final CollectionChangeEvent<Object,VList<Object>, VListChange<Object>> evt;
@@ -111,7 +111,7 @@ class ListChangeImpl implements ChangeInternal {
 
     @Override
     @SuppressWarnings("unchecked")
-    public void apply(VObject obj) {
+    void applyChange(VObject obj) {
         if (obj != object && (evt.added().elements().stream().anyMatch(VObject.class::isInstance)
                 || evt.removed().elements().stream().anyMatch(VObject.class::isInstance))) {
             throw new IllegalArgumentException("Model-valued changes require their original object. "
@@ -138,10 +138,7 @@ class ListChangeImpl implements ChangeInternal {
 
     @Override
     @SuppressWarnings("unchecked")
-    public void undo() {
-
-        if (!isUndoable()) return;
-
+    void undoChange() {
         if (evt instanceof ContainmentList.RangeChange<?>) {
             ((ContainmentList.RangeChange<?>) evt).replay(true);
         } else if (evt.wasSet()) {

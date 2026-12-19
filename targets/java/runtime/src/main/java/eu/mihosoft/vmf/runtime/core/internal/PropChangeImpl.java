@@ -42,7 +42,7 @@ import java.util.Optional;
  * @author Michael Hoffer (info@michaelhoffer.de)
  */
 @Deprecated
-class PropChangeImpl implements ChangeInternal, PropertyChange {
+class PropChangeImpl extends NativeChange implements ChangeInternal, PropertyChange {
 
     private final VObject object;
     private final String propertyName;
@@ -107,7 +107,7 @@ class PropChangeImpl implements ChangeInternal, PropertyChange {
 
     @Override
     @SuppressWarnings({"deprecation", "unchecked"})
-    public void apply(VObject obj) {
+    void applyChange(VObject obj) {
         if (obj != object && (oldValue instanceof VObject || newValue instanceof VObject)) {
             throw new IllegalArgumentException("Model-valued changes require their original object. "
                     + "Use JournalRecorder and JournalReplayer to replay onto another graph.");
@@ -119,10 +119,9 @@ class PropChangeImpl implements ChangeInternal, PropertyChange {
         internal._vmf_setPropertyValueById(propId, newValue);
     }
 
+    @Override
     @SuppressWarnings("deprecation")
-    public void undo() {
-        if (!isUndoable()) return;
-
+    void undoChange() {
         VObjectInternalModifiable internal = (VObjectInternalModifiable) object;
         int propId = internal._vmf_getPropertyIdByName(propertyName);
 
@@ -133,9 +132,12 @@ class PropChangeImpl implements ChangeInternal, PropertyChange {
     @SuppressWarnings({"deprecation", "unchecked"})
     public boolean isUndoable() {
 
+        if (!(object instanceof VObjectInternalModifiable)) return false;
         VObjectInternalModifiable internal = (VObjectInternalModifiable) object;
         int propId = internal._vmf_getPropertyIdByName(propertyName);
 
+        // A live listener can also receive a synthetic ownership notification.
+        if (propId < 0) return false;
         Object currentValue = internal._vmf_getPropertyValueById(propId);
         return newValue instanceof VObject || currentValue instanceof VObject
                 ? newValue == currentValue : Objects.equals(newValue, currentValue);

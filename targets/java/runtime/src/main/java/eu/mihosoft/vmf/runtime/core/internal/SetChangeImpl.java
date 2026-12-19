@@ -25,7 +25,6 @@ package eu.mihosoft.vmf.runtime.core.internal;
 
 import eu.mihosoft.vcollections.VSet;
 import eu.mihosoft.vcollections.VSetChangeEvent;
-import eu.mihosoft.vmf.runtime.core.Change;
 import eu.mihosoft.vmf.runtime.core.Property;
 import eu.mihosoft.vmf.runtime.core.VObject;
 
@@ -35,7 +34,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /** One membership edit, including a bulk replacement, on a scalar set. */
-final class SetChangeImpl implements Change {
+final class SetChangeImpl extends NativeChange {
     private final VObject object;
     private final String name;
     private final VSetChangeEvent<Object> event;
@@ -66,13 +65,13 @@ final class SetChangeImpl implements Change {
     }
 
     @Override
-    public void undo() {
-        if (isUndoable()) edit(event.source(), event.added(), event.removed());
+    void undoChange() {
+        edit(event.source(), event.added(), event.removed());
     }
 
     @Override
     @SuppressWarnings("unchecked")
-    public void apply(VObject target) {
+    void applyChange(VObject target) {
         Property destination = property(target);
         if (!destination.getType().isSetType()
                 || !destination.getType().getDescriptor().equals(property(object).getType().getDescriptor())) {

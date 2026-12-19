@@ -60,6 +60,19 @@ public interface Change {
     String propertyName();
 
     /**
+     * Whether this event reports a write to the original object and property by
+     * {@link #undo()} or {@link #apply(VObject)} of a recorded native change.
+     * This includes {@link Transaction#undo()}. A listener whose derived edits
+     * are part of the same history can skip recomputing them during replay.
+     * Listeners still run. New edits made by model listeners, applying a value
+     * to a different object, and portable journal replay are outside this scope.
+     *
+     * @return true for a native history replay event
+     * @since 0.6.1
+     */
+    default boolean isReplay() { return false; }
+
+    /**
      * Performs an undo operation (if possible).
      */
     void undo();

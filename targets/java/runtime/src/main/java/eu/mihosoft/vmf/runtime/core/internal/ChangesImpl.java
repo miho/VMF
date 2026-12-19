@@ -314,7 +314,7 @@ public class ChangesImpl implements Changes {
         }
     }
 
-    private static Change listChange(VObject object, String name,
+    private static ListChangeImpl listChange(VObject object, String name,
                                      CollectionChangeEvent<Object, VList<Object>, VListChange<Object>> event,
                                      boolean referenceSet) {
         return referenceSet ? new RefSetChangeImpl(object, name, event) : new ListChangeImpl(object, name, event);
@@ -438,7 +438,16 @@ public class ChangesImpl implements Changes {
         return failure;
     }
 
-    private void fireChange(Change change, boolean firstDelivery, boolean record, List<Registration> listeners, long stamp) {
+    private void fireChange(NativeChange change, boolean firstDelivery, boolean record, List<Registration> listeners, long stamp) {
+        var replay = change.beginDelivery();
+        try {
+            deliverChange(change, firstDelivery, record, listeners, stamp);
+        } finally {
+            if (replay != null) replay.resumeReplay();
+        }
+    }
+
+    private void deliverChange(NativeChange change, boolean firstDelivery, boolean record, List<Registration> listeners, long stamp) {
         // A local listener can unregister itself before the recursive relay sees the same event.
         if (firstDelivery && capturingEdit() && !isRecordingOnlyClear(change)) currentEdit.add(new EditEntry(change, stamp));
         if (!record || !isPrimaryChange(change)) {
@@ -479,13 +488,16 @@ public class ChangesImpl implements Changes {
     private static boolean isPrimaryChange(Change change) {
         var object = (VObjectInternal) change.object();
         int property = object._vmf_getPropertyIdByName(change.propertyName());
+        // An @Contains without an opposite announces ownership on the child,
+        // but has no child property to write. Only the owner's edit replays.
+        if (property < 0) return false;
         for (int parent : object._vmf_getParentIndices()) {
             if (parent == property) return false;
         }
         return !ChangeInternal.isCrossRefChange(change);
     }
 
-    private Throwable recordChange(Change change, long generation, Throwable failure, long stamp) {
+    private Throwable recordChange(NativeChange change, long generation, Throwable failure, long stamp) {
         if (!recording || generation != historyGeneration) return failure;
         if (change instanceof PropChangeImpl) {
             var property = (PropChangeImpl) change;
@@ -512,16 +524,16 @@ public class ChangesImpl implements Changes {
         }
     }
 
-    private void deferChange(Change change, long stamp) {
+    private void deferChange(NativeChange change, long stamp) {
         if (deferredHistory == null) deferredHistory = new ArrayDeque<>();
         deferredHistory.addLast(new Object[]{change, stamp});
     }
 
-    private Throwable appendHistory(Change change, long generation, Throwable failure, long stamp) {
+    private Throwable appendHistory(NativeChange change, long generation, Throwable failure, long stamp) {
         if (recording && generation == historyGeneration) failure = addHistory(change, failure, stamp);
         while (deferredHistory != null && !deferredHistory.isEmpty()) {
             Object[] nested = deferredHistory.removeFirst();
-            if (recording) failure = addHistory((Change) nested[0], failure, (Long) nested[1]);
+            if (recording) failure = addHistory((NativeChange) nested[0], failure, (Long) nested[1]);
         }
         return failure;
     }
@@ -530,12 +542,13 @@ public class ChangesImpl implements Changes {
      * Adds a change in delivery order (H4): before the changes of the current group whose events were stamped
      * later. Those were made by listeners while this change was delivered to other observers first.
      */
-    private Throwable addHistory(Change change, Throwable failure, long stamp) {
+    private Throwable addHistory(NativeChange change, Throwable failure, long stamp) {
         int index = all.size();
         if (stamp > 0) {
             while (index > currentTransactionStartIndex && historyStamps.get(index - 1) > stamp) index--;
         }
         try {
+            change.markRecorded();
             all.add(index, change);
             historyStamps.add(index, stamp);
         } catch (RuntimeException | Error ex) {

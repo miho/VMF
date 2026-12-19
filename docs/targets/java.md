@@ -90,6 +90,18 @@ and an object of such a type must not change while it is a key in one.
 | record | `x.vmf().changes().start()`, `stop()`; `all()` lists the recorded changes |
 | undo, redo | `change.undo()`; `change.apply(change.object())` |
 
+When a listener maintains derived model data, record both the original edit and
+the derived edits in the same transaction. The listener can use
+`if (change.isReplay()) return;` to avoid applying its updates twice. VMF sets
+this flag on notifications for the recorded property's own undo and redo on
+the original object. Other observers still receive those notifications.
+Edits made by a model listener during replay are fresh edits. Applying a value
+to another object and replaying a portable journal also leave the flag false.
+
+An `@Contains` relationship without a declared opposite still announces
+ownership changes on the child. Native history records the owning edit once.
+Undo and redo restore ownership through that edit.
+
 Local and recursive listeners of one object run in the order they were added (E7). A change reaches the changed
 object's listeners first, then the recursive listeners of its container, nearest first, whatever the order in
 which they were added (E8). A listener may edit the model: the edit is delivered at once, before the remaining

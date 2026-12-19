@@ -27,6 +27,10 @@ import eu.mihosoft.vcollections.VList;
 import eu.mihosoft.vmf.runtime.core.Change;
 import eu.mihosoft.vmf.runtime.core.Changes;
 import eu.mihosoft.vmf.runtime.core.Transaction;
+import eu.mihosoft.vmf.runtime.core.VObject;
+import eu.mihosoft.vmftest.collectioncontract.Catalog;
+import eu.mihosoft.vmftest.referenceends.Station;
+import eu.mihosoft.vmftest.referenceends.Workshop;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -40,6 +44,98 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class TransactionPublicationTest {
+    @Test
+    public void replayIsVisibleToLocalAndRecursiveObserversButNotInheritedByTheirEdits() {
+        var parent = ParentListContainment.newInstance();
+        var child = ChildListContainment.newInstance();
+        parent.getChildren().add(child);
+        var changes = parent.vmf().changes();
+        var local = new ArrayList<Change>();
+        var recursive = new ArrayList<Change>();
+        child.vmf().changes().addLocalListener(event -> {
+            local.add(event);
+            if (event.isReplay() && child.getName() == null) child.setName("listener");
+        });
+        changes.addRecursiveListener(recursive::add);
+        changes.start();
+        child.setName("recorded");
+        changes.stop();
+        var tx = changes.transactions().get(0);
+        var entry = tx.changes().get(0);
+        tx.undo();
+        assertEquals("listener", child.getName());
+        entry.apply(child);
+        assertEquals("recorded", child.getName());
+
+        // The listener's edit reaches the parent before the original notification.
+        assertEquals(List.of(false, true, false, true), replayFlags(local));
+        assertEquals(List.of(false, false, true, true), replayFlags(recursive));
+        assertFalse(entry.isReplay());
+
+        var other = ChildListContainment.newInstance();
+        var copies = new ArrayList<Change>();
+        other.vmf().changes().addLocalListener(copies::add);
+        entry.apply(other);
+        assertEquals("recorded", other.getName());
+        assertFalse(copies.get(0).isReplay());
+        copies.get(0).undo(); // an unrecorded live event
+        assertFalse(copies.get(1).isReplay());
+    }
+
+    @Test
+    public void nativeCollectionEditsMarkBothUndoAndRedo() {
+        var catalog = Catalog.newInstance();
+        var workshop = Workshop.newInstance();
+        var station = Station.newInstance();
+        assertReplay(catalog, () -> catalog.getTags().add("tag"));
+        assertReplay(catalog, () -> catalog.getLabels().put(1, "label"));
+        assertReplay(workshop, () -> workshop.getStations().add(station));
+        assertReplay(workshop, () -> workshop.getFavorites().add(station));
+        var parent = HistoryNode.newInstance();
+        assertReplay(parent, () -> parent.getChildren().add(HistoryNode.newInstance()));
+    }
+
+    private static void assertReplay(VObject owner, Runnable edit) {
+        var changes = owner.vmf().changes();
+        var events = new ArrayList<Change>();
+        var projected = new ArrayList<Change>();
+        var listener = changes.addLocalListener(events::add);
+        var view = owner.asReadOnly().vmf().changes().addLocalListener(projected::add);
+        changes.start();
+        edit.run();
+        changes.stop();
+        var tx = changes.transactions().get(0);
+        tx.undo();
+        tx.changes().forEach(change -> change.apply(change.object()));
+        listener.unsubscribe();
+        view.unsubscribe();
+        assertEquals(List.of(false, true, true), replayFlags(events));
+        assertEquals(replayFlags(events), replayFlags(projected));
+    }
+
+    private static List<Boolean> replayFlags(List<Change> events) {
+        return events.stream().map(Change::isReplay).collect(Collectors.toList());
+    }
+
+    @Test
+    public void replayScopeEndsEvenIfAnObserverThrows() {
+        var node = ChildListContainment.newInstance();
+        var changes = node.vmf().changes();
+        changes.start();
+        node.setName("recorded");
+        changes.stop();
+        var failure = new IllegalStateException("during undo");
+        var events = new ArrayList<Change>();
+        changes.addLocalListener(event -> {
+            events.add(event);
+            if (event.isReplay()) throw failure;
+        });
+        assertSame(failure, assertThrows(IllegalStateException.class, changes.all().get(0)::undo));
+        node.setName("fresh");
+        assertTrue(events.get(0).isReplay());
+        assertFalse(events.get(1).isReplay());
+    }
+
     @Test
     public void historyViewsStayLiveAndRejectMembershipChanges() {
         var node = ChildListContainment.newInstance();

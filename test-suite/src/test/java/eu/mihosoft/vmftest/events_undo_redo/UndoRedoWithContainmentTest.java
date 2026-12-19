@@ -26,7 +26,17 @@ package eu.mihosoft.vmftest.events_undo_redo;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 
+import eu.mihosoft.vmf.runtime.core.Change;
+import eu.mihosoft.vmf.runtime.core.Transaction;
+import eu.mihosoft.vmf.runtime.core.VObject;
+import eu.mihosoft.vmf.runtime.core.internal.VObjectInternal;
+import eu.mihosoft.vmftest.diff.NodeToDiff;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -35,6 +45,111 @@ import java.util.concurrent.atomic.AtomicInteger;
 import vjavax.observer.Subscription;
 
 public class UndoRedoWithContainmentTest {
+    private static Transaction record(VObject owner, Runnable edit) {
+        var changes = owner.vmf().changes();
+        changes.start();
+        try {
+            changes.startTransaction();
+            edit.run();
+            changes.publishTransaction();
+        } finally {
+            changes.stop();
+        }
+        assertEquals(1, changes.transactions().size());
+        return changes.transactions().get(0);
+    }
+
+    @Test
+    public void unnamedContainerRemovalRestoresTheSameChild() {
+        var parent = NodeToDiff.newInstance();
+        var child = NodeToDiff.newInstance();
+        parent.getChildren().add(child);
+        var tx = record(parent, () -> parent.getChildren().remove(0));
+        assertTrue(tx.isUndoable());
+        tx.undo();
+        assertEquals(1, parent.getChildren().size());
+        assertSame(child, parent.getChildren().get(0));
+        assertSame(parent, ((VObjectInternal) child)._vmf_getContainer());
+        tx.changes().forEach(change -> change.apply(change.object()));
+        assertTrue(parent.getChildren().isEmpty());
+        assertNull(((VObjectInternal) child)._vmf_getContainer());
+    }
+
+    @Test
+    public void unnamedContainerNotifiesButOnlyTheOwningListReplays() {
+        var parent = HistoryNode.newInstance();
+        var first = HistoryNode.newInstance();
+        var middle = HistoryNode.newInstance();
+        var last = HistoryNode.newInstance();
+        parent.getChildren().addAll(List.of(first, middle, last));
+        assertEquals(first, middle);
+        assertEquals(middle, last);
+        var ownership = new ArrayList<Change>();
+        middle.vmf().changes().addLocalListener(ownership::add);
+
+        for (int cycle = 0; cycle < 2; cycle++) {
+            var tx = record(parent, () -> parent.getChildren().remove(1));
+            assertEquals(1, tx.changes().size());
+            assertEquals("children", tx.changes().get(0).propertyName());
+            for (int undo = 0; undo < 2; undo++) {
+                if (undo > 0) tx.changes().forEach(change -> change.apply(change.object()));
+                assertChildren(parent, first, last);
+                assertNull(((VObjectInternal) middle)._vmf_getContainer());
+                assertTrue(tx.isUndoable());
+                tx.undo();
+                assertChildren(parent, first, middle, last);
+                assertEquals(2, ownership.size());
+                assertFalse(ownership.get(0).isUndoable());
+                assertFalse(ownership.get(1).isUndoable());
+                var detach = ownership.get(0).propertyChange().orElseThrow();
+                var attach = ownership.get(1).propertyChange().orElseThrow();
+                assertSame(parent, detach.oldValue());
+                assertNull(detach.newValue());
+                assertNull(attach.oldValue());
+                assertSame(parent, attach.newValue());
+                ownership.clear();
+            }
+        }
+    }
+
+    private static void assertChildren(HistoryNode owner, HistoryNode... children) {
+        assertEquals(children.length, owner.getChildren().size());
+        for (int i = 0; i < children.length; i++) {
+            assertSame(children[i], owner.getChildren().get(i));
+            assertSame(owner, ((VObjectInternal) children[i])._vmf_getContainer());
+        }
+    }
+
+    @Test
+    public void staleUnnamedRemovalDoesNotOverwriteInterveningEdit() {
+        var parent = HistoryNode.newInstance();
+        var child = HistoryNode.newInstance();
+        var other = HistoryNode.newInstance();
+        parent.getChildren().add(child);
+        var tx = record(parent, () -> parent.getChildren().remove(0));
+        parent.getChildren().add(other);
+        assertFalse(tx.isUndoable());
+        tx.undo();
+        assertChildren(parent, other);
+        assertNull(((VObjectInternal) child)._vmf_getContainer());
+    }
+
+    @Test
+    public void declaredOppositeStillFollowsOwningListDuringReplay() {
+        var parent = ParentListContainment.newInstance();
+        var child = ChildListContainment.newInstance();
+        parent.getChildren().add(child);
+        var tx = record(parent, () -> parent.getChildren().remove(0));
+        assertEquals(1, tx.changes().size());
+        assertTrue(tx.isUndoable());
+        tx.undo();
+        assertSame(parent, child.getParent());
+        assertSame(child, parent.getChildren().get(0));
+        tx.changes().forEach(change -> change.apply(change.object()));
+        assertNull(child.getParent());
+        assertTrue(parent.getChildren().isEmpty());
+    }
+
     @Test
     public void listenerChangesAffectNestedEventsButPreserveOuterDispatchOrder() {
         for (boolean recursive : new boolean[]{false, true}) {

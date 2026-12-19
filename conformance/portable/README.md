@@ -194,10 +194,10 @@ installed codecs, and takes replacement behaviors from its `replacements`.
 
 | Target | Models generated | Scenarios passed | Known failures |
 |---|---|---|---|
-| Java | 25 of 25 | 287 of 287 (2 identity-equality scenarios excluded) | none |
-| C# | 25 of 25 | 287 of 287 (2 identity-equality scenarios excluded) | none |
-| TypeScript | 25 of 25 | 285 of 285 (4 equality-mode scenarios excluded) | none |
-| Python | 25 of 25 | 287 of 287 (2 identity-equality scenarios excluded) | none |
+| Java | 25 of 25 | 288 of 288 (2 identity-equality scenarios excluded) | none |
+| C# | 25 of 25 | 288 of 288 (2 identity-equality scenarios excluded) | none |
+| TypeScript | 25 of 25 | 286 of 286 (4 equality-mode scenarios excluded) | none |
+| Python | 25 of 25 | 288 of 288 (2 identity-equality scenarios excluded) | none |
 
 Each reader also runs 135 scenarios from its three peers. Across the 12 directed pairs,
 that gives 468 cross-language JSON reads and 156 cross-language Protobuf reads.

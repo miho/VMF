@@ -25,7 +25,6 @@ package eu.mihosoft.vmf.runtime.core.internal;
 
 import eu.mihosoft.vcollections.VMap;
 import eu.mihosoft.vcollections.VMapChangeEvent;
-import eu.mihosoft.vmf.runtime.core.Change;
 import eu.mihosoft.vmf.runtime.core.VObject;
 
 import java.util.Map;
@@ -33,7 +32,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /** An edit to the keys of one scalar map property. */
-final class MapChangeImpl implements Change {
+final class MapChangeImpl extends NativeChange {
     private final VObject object;
     private final String property;
     private final VMapChangeEvent<Object, Object> event;
@@ -71,13 +70,13 @@ final class MapChangeImpl implements Change {
     }
 
     @Override
-    public void undo() {
-        if (isUndoable()) edit(event.source(), event.added().entries(), event.removed().entries());
+    void undoChange() {
+        edit(event.source(), event.added().entries(), event.removed().entries());
     }
 
     @Override
     @SuppressWarnings("unchecked")
-    public void apply(VObject target) {
+    void applyChange(VObject target) {
         var propertyInfo = target.vmf().reflect().propertyByName(property)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown map property: " + property));
         if (!propertyInfo.getType().isMapType()
