@@ -33,10 +33,13 @@ then reads `build/workshops.json` and checks identity and the inverse link.
 
 ## Build and pack the library yourself
 
-For this **local 0.5.1 snapshot**, first prepare the tooling from the checkout.
-The first command below is needed once per tooling build. With the packages
-already available in configured repositories, a model author starts with
-`dotnet build`. These PowerShell commands run at the repository root.
+For VMF 0.6.0, use NuGet.org for `Mihosoft.Vmf.Generation` and `Mihosoft.Vmf.Runtime`.
+With the JDK, .NET SDK and Gradle wrapper installed, run
+`dotnet build examples/csharp-generation/Workshop.Model -c Release`.
+The generator comes from Maven Central. Use `PrivateAssets="all"` for Generation.
+
+For a **local development build**, prepare the tooling from the checkout instead.
+These PowerShell commands run at the repository root.
 
 ```powershell
 .\gradlew.bat :publishToMavenLocal :vmf-runtime:publishToMavenLocal :vmf:packCSharpGeneration :vmf:packCSharpRuntime

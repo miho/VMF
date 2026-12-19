@@ -20,8 +20,9 @@ commitment below applies only to model messages.
 
 ## V1 compatibility
 
-The v1 snapshot format and the following public entry points are frozen for
-compatibility testing on the 0.5.1 development line. Packages remain snapshots.
+The Protobuf v1 model snapshot format and the **Snapshot API** column are
+stable as of VMF 0.6.0. The optional gRPC adapters have a separate lifecycle.
+The typed journal codec remains in preview.
 Applications should generate models and use the matching runtime. Peers can
 use different compatible revisions of the same model.
 

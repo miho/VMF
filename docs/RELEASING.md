@@ -6,29 +6,27 @@ npm and PyPI packages can use Trusted Publishing from
 [`publish-runtimes.yml`](../.github/workflows/publish-runtimes.yml) or the
 local `scripts/publish-runtimes.sh` and `scripts/publish-runtimes.ps1` scripts.
 
-## Next release scope
+<a id="next-release-scope"></a>
+## VMF 0.6.0 release scope
 
-Qualify `0.5.1-SNAPSHOT` with the current package versions. We propose **0.6.0**
-for the next feature release. Since 0.5.0, consumers can generate a locked Protobuf schema,
-exchange model snapshots between four runtimes and C++ applications, construct
-objects through reflection and invoke delegated methods across targets.
-These are new public capabilities. A separate 0.5.1 release makes sense if
-0.5.0 users need a fix before the feature set is ready. In that case, backport
-the fix to the 0.5.0 line and qualify that smaller change independently.
+VMF 0.6.0 adds locked Protobuf schemas, C++ data interchange, reflective construction
+and delegation. The generator and runtime versions must match. Regenerate models
+on upgrade. VCollections 0.3.7 remains the runtime dependency.
 
-| Area | Proposed commitment for 0.6.0 | Evidence before promotion |
+**The entire Sync API is in preview on all four targets.** The package version
+matches the runtime. Local mapping, journal sessions and persisted state may change
+in later releases. Pin the exact versions and exercise migrations before upgrading.
+
+| Area | Commitment for 0.6.0 | Evidence before promotion |
 |---|---|---|
 | [Jackson 2](../targets/java/jackson/README.md) | Model snapshots in JSON, YAML and XML, plus Draft-07 schemas for model JSON | Exercise both selectors and the default factory, published 0.5.0 binaries, optional XML, cross-language documents and Native Image |
 | [Protobuf v1](protobuf-and-grpc.md#v1-compatibility) | Self-contained model snapshots within P1–P9 | Recheck frozen bytes, wire locks, malformed input, schema evolution, C++ exchange and both native builds on the candidate |
 | [Journal profiles](../conformance/portable/CONTRACT.md#portable-journal-profile) | Keep both profiles in preview, including typed Protobuf journals | Replay the 0.5.0 recording, check both revisions and all writer/reader pairs |
 | [Optional modeling modules](../conformance/portable/CONTRACT.md#modules) | Keep typed properties, edit completion, reference lookup, queries and Sync in preview | Run their shared scenarios and verify the selected packages separately |
 
-Keep gRPC and the transport examples under `advanced/` independent. A successful
-snapshot rehearsal does not itself promote an API or publish a version. When the
-candidate is ready, run [VMF CI](../.github/workflows/gradle.yml) manually on the
-chosen revision. This also runs the C++ and packed query checks on Linux. Check
-the actual revision and results before tagging. Rebuild and recheck all packages
-with the final coordinates before uploading.
+Keep gRPC and the transport examples under `advanced/` independent. Query remains
+a local preview. Run [VMF CI](../.github/workflows/gradle.yml) on the candidate,
+check the actual revision and results, then recheck packages with final coordinates.
 
 ## Artifacts and versions
 
@@ -43,13 +41,13 @@ with the final coordinates before uploading.
 | `Mihosoft.Vmf.Runtime` (`.nupkg` + `.snupkg`) | NuGet.org | `:vmf:packCSharpRuntime` (`targets/csharp/runtime/`) |
 | `@mihosoft/vmf-runtime` (`.tgz`) | npm | `:vmf:packTypeScriptRuntime` (`targets/typescript/runtime/`) |
 | `mihosoft-vmf-runtime` (`.whl`) | PyPI | `:vmf:packPythonRuntime` (`targets/python/runtime/`) |
-| `eu.mihosoft.vmf:vmf-sync` | Optional in the combined Central bundle | root build, project `:vmf-sync` (`targets/java/sync/`) |
+| `Mihosoft.Vmf.Generation` (`.nupkg`) | NuGet.org, optional MSBuild tool | `:vmf:packCSharpGeneration` (`targets/csharp/generation/`) |
+| `eu.mihosoft.vmf:vmf-sync` | Maven Central, include in the combined bundle | root build, project `:vmf-sync` (`targets/java/sync/`) |
 | `Mihosoft.Vmf.Sync` (`.nupkg` + `.snupkg`) | NuGet.org, separate Sync selection | `:vmf:packCSharpSync` (`targets/csharp/sync/`) |
 | `@mihosoft/vmf-sync` (`.tgz`) | npm, separate Sync selection | `:vmf:packTypeScriptSync` (`targets/typescript/sync/`) |
 | `mihosoft-vmf-sync` (`.whl`) | PyPI, separate Sync selection | `:vmf:packPythonSync` (`targets/python/sync/`) |
 
-The [Protobuf v1 contract](protobuf-and-grpc.md#v1-compatibility) is frozen for testing.
-The current builds remain snapshots. The local runtime publishing scripts and
+The [Protobuf v1 contract](protobuf-and-grpc.md#v1-compatibility) covers self-contained model snapshots. The local runtime publishing scripts and
 `package_set=runtimes` stage the C#, TypeScript and Python runtimes.
 The [gRPC adapters](../advanced/README.md) stay in local builds outside the
 Central and runtime publication workflows.
@@ -133,6 +131,15 @@ is copied to `core/build/staged-runtimes/{nuget,npm,pypi}` for verification
 and publication. A registry selection applies to its runtime alone.
 With `dry_run=true` the manual workflow saves the staged files for inspection.
 
+## MSBuild package
+
+On a release tag, select `package_set=runtimes`, `target=all` or `nuget` and
+`include_generation=true`. The workflow tests the generation targets with a
+fresh model library and a .NET-only application, then stages the matching
+`Mihosoft.Vmf.Generation` package for NuGet. The option uses the checkout
+version and cannot be combined with a version override. Keep the tool private
+to model library authors with `PrivateAssets="all"`.
+
 ## Sync packages
 
 Run `./gradlew :vmf:verifyPackedSync :vmf:verifySync` locally. The first task
@@ -146,12 +153,14 @@ The default Central scripts still exclude it from remote publication.
 
 For a manual rehearsal select `package_set=sync`, leave `dry_run=true` and
 leave the version override blank. The build job has read-only permissions.
-Only a separate upload job can request OIDC tokens. An approved future Sync
+Only a separate upload job can request OIDC tokens. A Sync
 upload requires an immutable version and its matching runtime on every
 selected registry. To check a version independently, run
 `python scripts/check_package_registries.py --version X --require-runtime all`
 with the intended version in place of `X`. Missing or inconclusive results
-stop the upload. The local runtime publishing scripts only upload runtime packages.
+stop the upload. For a first npm publication, use the verified tarball with an
+authenticated maintainer account and select `target=nuget-pypi` for the other
+two registries. The local runtime publishing scripts only upload runtime packages.
 
 The Sync upload job uses the [`vmf-sync` GitHub environment](https://github.com/miho/VMF/settings/environments)
 with the `main` branch and `v*` tags. All three registries use the workflow
@@ -163,7 +172,7 @@ filename `publish-runtimes.yml` in `miho/VMF`.
 | PyPI | Register `mihosoft-vmf-sync` with environment `vmf-sync`. Use a separate configuration for each pending project. |
 | npm | Configure `@mihosoft/vmf-sync` individually with environment `vmf-sync` at the first approved upload. [npm's two-day validation window](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry) starts when the configuration is created. |
 
-## Local preview packages
+## Build optional packages locally
 
 The optional [query](incremental-queries.md), [synchronization](../examples/sync/README.md)
 and [MSBuild](../examples/csharp-generation/README.md) packages use the checkout's
@@ -259,7 +268,7 @@ pluginManagement {
 
 ```groovy
 plugins {
-    id 'eu.mihosoft.vmf' version '0.5.1-SNAPSHOT'
+    id 'eu.mihosoft.vmf' version '0.6.1-SNAPSHOT'
 }
 
 repositories {
@@ -272,8 +281,8 @@ repositories {
 
 dependencies {
     // only if needed
-    implementation 'eu.mihosoft.vmf:vmf-jackson:0.5.1-SNAPSHOT'
-    implementation 'eu.mihosoft.vmf:vmf-protobuf:0.5.1-SNAPSHOT'
+    implementation 'eu.mihosoft.vmf:vmf-jackson:0.6.1-SNAPSHOT'
+    implementation 'eu.mihosoft.vmf:vmf-protobuf:0.6.1-SNAPSHOT'
 }
 ```
 

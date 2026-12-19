@@ -1,11 +1,26 @@
 # Synchronize a workflow and a diagram
 
+**API status: Preview.** This applies to the entire Sync API, including
+`SyncMapping`, `SyncSession` and `JournalSession`. The 0.6.0 package version
+matches the VMF runtime. Sync APIs and saved session formats may change
+in later releases. Pin matching versions, regenerate models and test your
+mappings and saved sessions before upgrading.
+
 A workflow stores a successor as `activity.next`. A diagram draws an arrow between two
 vertices. Renaming a step should update the selected vertex without moving it. Drawing
 two outgoing arrows should ask the user to resolve the ambiguity before either editor
 receives any changes.
 
-This example uses the optional **0.5.1-SNAPSHOT** synchronization libraries. The
+## Install VMF Sync 0.6.0
+
+| Target | Dependency |
+|---|---|
+| Java | `implementation("eu.mihosoft.vmf:vmf-sync:0.6.0")` |
+| C# | `dotnet add package Mihosoft.Vmf.Sync --version 0.6.0` |
+| TypeScript | `npm install --save-exact @mihosoft/vmf-runtime@0.6.0 @mihosoft/vmf-sync@0.6.0` |
+| Python | `python -m pip install mihosoft-vmf-sync==0.6.0` |
+
+The
 [workflow](src/main/vmf/probe/workflow/vmfmodel/Workflow.java) and
 [diagram](src/main/vmf/probe/diagram/vmfmodel/Diagram.java) are independent VMF models.
 The [Java](java/WorkflowDemo.java), [C#](csharp/WorkflowDemo.cs), [TypeScript](typescript/workflow-demo.ts)
@@ -176,10 +191,10 @@ mapping operations, while a native setter may emit extra VMF events.
 ./gradlew :vmf:packTypeScriptSync :vmf:packPythonSync :vmf:verifyPackedSync
 ```
 
-For Java, add `eu.mihosoft.vmf:vmf-sync:0.5.1-SNAPSHOT` from Maven local.
+For Java, add `eu.mihosoft.vmf:vmf-sync:0.6.0` from Maven local.
 For .NET, restore `Mihosoft.Vmf.Sync` from `core/build/sync-packages` and
 the matching runtime from `core/build/target-runtimes`. Generate the models
-with the same snapshot. Install [`@mihosoft/vmf-sync`](../../targets/typescript/sync/README.md)
+with the same version. Install [`@mihosoft/vmf-sync`](../../targets/typescript/sync/README.md)
 or [`mihosoft-vmf-sync`](../../targets/python/sync/README.md) from `core/build/sync-packages`
 with its matching runtime from `core/build/target-runtimes`. The `verifyPackedSync`
 task [stages Sync separately](../../docs/RELEASING.md#sync-packages), installs

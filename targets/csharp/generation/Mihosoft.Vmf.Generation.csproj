@@ -5,7 +5,10 @@
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <PackageId>Mihosoft.Vmf.Generation</PackageId>
     <Authors>Michael Hoffer</Authors>
-    <Description>Private MSBuild integration for C# model libraries generated from VMF Java declarations.</Description>
+    <Description>MSBuild integration for C# model libraries generated from VMF Java declarations.</Description>
+    <RepositoryUrl>https://github.com/miho/VMF</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>vmf;modeling;code-generation;msbuild</PackageTags>
     <PackageProjectUrl>https://github.com/miho/VMF</PackageProjectUrl>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>

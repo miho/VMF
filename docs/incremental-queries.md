@@ -1,6 +1,6 @@
 # Incremental queries and validation
 
-The optional 0.5.1 snapshot libraries maintain a filtered selection and one application
+The optional local preview libraries maintain a filtered selection and one application
 warning over a containment tree. They use VMF's typed properties and edit completion.
 An application using only the model runtime creates no query, cache or subscription.
 The scope is one observed property per rule (`where` or `warnWhen`). Joins,
@@ -200,7 +200,7 @@ From the checkout, use `gradlew.bat` on Windows or `./gradlew` on Linux.
 ./gradlew :vmf:packCSharpRuntime :vmf:packCSharpQuery
 ```
 
-For Java, add `eu.mihosoft.vmf:vmf-query:0.5.1-SNAPSHOT` from Maven local.
+For Java, add `eu.mihosoft.vmf:vmf-query:0.6.0` from Maven local.
 For .NET 10, add a project reference to `targets/csharp/query/Mihosoft.Vmf.Query.csproj`
 or restore `Mihosoft.Vmf.Query` from `core/build/query-packages` with its runtime
 from `core/build/target-runtimes`. Generate models using the same snapshot.

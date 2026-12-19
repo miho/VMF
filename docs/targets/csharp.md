@@ -29,7 +29,7 @@ namespace has a static `ModelSnapshot` class for documents, reflection and copie
 
 ### Build a model library during dotnet build
 
-The [0.5.1 snapshot example](../../examples/csharp-generation/README.md) uses the private
+The [MSBuild example](../../examples/csharp-generation/README.md) uses the private
 [`Mihosoft.Vmf.Generation` build package](../../targets/csharp/generation/README.md) to compile the
 shared Java declarations directly into a C# library. Run `dotnet build` and `dotnet pack` in
 the library project. Applications consuming its NuGet package need only .NET.
@@ -38,16 +38,16 @@ the library project. Applications consuming its NuGet package need only .NET.
 
 ### Install the published runtime
 
-Use the .NET 10 SDK with the [VMF 0.5.0 generator](https://github.com/miho/VMF/tree/v0.5.0)
-and [Mihosoft.Vmf.Runtime 0.5.0](https://www.nuget.org/packages/Mihosoft.Vmf.Runtime/0.5.0).
+Use the .NET 10 SDK with the [VMF 0.6.0 generator](https://github.com/miho/VMF/tree/v0.6.0)
+and [Mihosoft.Vmf.Runtime 0.6.0](https://www.nuget.org/packages/Mihosoft.Vmf.Runtime/0.6.0).
 
 ```sh
 dotnet new console -n PanelDemo --no-restore --framework net10.0
 cd PanelDemo
-dotnet add package Mihosoft.Vmf.Runtime --version 0.5.0
+dotnet add package Mihosoft.Vmf.Runtime --version 0.6.0
 ```
 
-For 0.5.0, link the generated file from the Java project's output in the application project.
+For manual integration, link the generated file from the Java project's output in the application project.
 Adjust the path to the model project and run its generation task before compiling.
 
 ```xml
@@ -136,7 +136,7 @@ The [gRPC client](../../advanced/sync/transport/csharp/Program.cs) demonstrates 
 
 ### Native collection binding
 
-The 0.5.1 snapshot exposes `INotifyCollectionChanged` and `INotifyPropertyChanged` on live ordered
+VMF 0.6.0 exposes `INotifyCollectionChanged` and `INotifyPropertyChanged` on live ordered
 collections and their read-only projections. This covers scalar and reference lists, containment
 lists, keyed lists and ordered sets. Bind WPF directly to `workshop.Stations` or
 `workshop.AsReadOnly().Stations`. To observe a read-only list in application code, use its native

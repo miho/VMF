@@ -3,7 +3,7 @@ plugins {
     id 'maven-publish'
 }
 
-description = 'Local model synchronization and preview journal sessions for VMF.'
+description = 'Preview API for local model synchronization and journal sessions in VMF. Pin the matching runtime version.'
 apply from: rootProject.file('gradle/model-library.gradle')
 
 // File repository for the independent workflow consumer.

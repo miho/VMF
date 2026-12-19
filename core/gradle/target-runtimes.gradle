@@ -24,7 +24,6 @@ def packDotNet = { String library, Provider packages, File source ->
                 '--output', output.absolutePath, "-p:Version=$packageVersion", '-p:RestoreLockedMode=true'
         inputs.files fileTree(workingDir) { exclude 'bin/**', 'obj/**' }
         inputs.files tasks.named('packCSharpRuntime')
-        if (library == 'sync') inputs.file rootProject.file('examples/sync/README.md')
         inputs.property 'version', packageVersion
         inputs.property 'generatorRevision', rootProject.buildRevision
         outputs.file new File(output, "${packageId}.${packageVersion}.nupkg")

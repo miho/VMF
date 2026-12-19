@@ -1,9 +1,16 @@
 # Local VMF synchronization for TypeScript
 
-Use the optional `@mihosoft/vmf-sync` package with the same snapshot of
-`@mihosoft/vmf-runtime` and generated models. Both packages are available as
-local development builds. A session uses synchronous listeners and has no
-dependency on a network transport.
+**API status: Preview.** This applies to the entire Sync API, including
+`SyncMapping`, `SyncSession` and `JournalSession`. The 0.6.0 package version
+matches the VMF runtime. Sync APIs and saved session formats may change
+in later releases. Pin matching versions, regenerate models and test your
+mappings and saved sessions before upgrading.
+
+A session uses synchronous listeners. Install both packages together.
+
+```sh
+npm install --save-exact @mihosoft/vmf-runtime@0.6.0 @mihosoft/vmf-sync@0.6.0
+```
 
 ```ts
 import { SyncMapping } from "@mihosoft/vmf-sync";

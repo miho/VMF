@@ -19,8 +19,13 @@ on:
         options:
           - all
           - nuget
+          - nuget-pypi
           - npm
           - pypi
+      include_generation:
+        description: 'Also verify and upload the NuGet MSBuild tool with the runtime (checkout version only)'
+        type: boolean
+        default: false
       dry_run:
         description: 'Pack and verify without uploading to NuGet, npm, or PyPI'
         required: true
@@ -90,10 +95,18 @@ jobs:
         id: meta
         env:
           DRY_RUN: ${{ inputs.dry_run }}
+          INCLUDE_GENERATION: ${{ inputs.include_generation }}
+          TARGET: ${{ inputs.target }}
           PACKAGE_SET: ${{ inputs.package_set }}
           PRERELEASE: ${{ inputs.prerelease_version }}
           NPM_TAG: ${{ inputs.npm_tag }}
         run: |
+          if [[ "$INCLUDE_GENERATION" == true ]]; then
+            if [[ "$PACKAGE_SET" != runtimes || -n "$PRERELEASE" || "$TARGET" == npm || "$TARGET" == pypi ]]; then
+              echo "::error::MSBuild requires runtimes, a NuGet target and the checkout version."
+              exit 1
+            fi
+          fi
           case "$PACKAGE_SET" in
             runtimes) libraries="runtime" ;;
             sync) libraries="sync" ;;
@@ -150,7 +163,13 @@ jobs:
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           TARGET: ${{ inputs.target }}
-        run: python scripts/check_package_registries.py --version "$VERSION" --require-runtime "$TARGET"
+        run: |
+          if [[ "$TARGET" == nuget-pypi ]]; then
+            python scripts/check_package_registries.py --version "$VERSION" --require-runtime nuget
+            python scripts/check_package_registries.py --version "$VERSION" --require-runtime pypi
+          else
+            python scripts/check_package_registries.py --version "$VERSION" --require-runtime "$TARGET"
+          fi
 
       - name: Exchange change journals using the staged NuGet, npm and Python runtimes
         if: inputs.package_set == 'runtimes'
@@ -165,10 +184,18 @@ jobs:
         run: sh ./gradlew --no-daemon --console=plain :vmf:verifyPackedSync :vmf:verifySync $GRADLE_ARG
 
       - name: Check .NET NativeAOT and replay journals for NuGet
-        if: inputs.target == 'nuget' || inputs.target == 'all'
+        if: inputs.target == 'nuget' || inputs.target == 'nuget-pypi' || inputs.target == 'all'
         env:
           GRADLE_ARG: ${{ steps.meta.outputs.gradle_arg }}
         run: sh ./gradlew --no-daemon --console=plain :vmf:verifyPackedCSharpRuntime :vmf:verifyCSharpAot $GRADLE_ARG
+
+      - name: Check the MSBuild tool with the matching generator and runtime
+        if: inputs.include_generation
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          sh ./gradlew --no-daemon --console=plain :vmf:verifyCSharpGeneration
+          cp "core/build/generation-tools/Mihosoft.Vmf.Generation.$VERSION.nupkg" "$STAGE/nuget/"
 
       - name: Dry-run the selected npm packages
         if: inputs.dry_run && (inputs.target == 'npm' || inputs.target == 'all')
@@ -183,7 +210,7 @@ jobs:
           done
 
       - name: Check the selected wheels for PyPI
-        if: inputs.target == 'pypi' || inputs.target == 'all'
+        if: inputs.target == 'pypi' || inputs.target == 'nuget-pypi' || inputs.target == 'all'
         run: |
           python -m pip install --quiet twine
           python -m twine check --strict "$STAGE"/pypi/*.whl
@@ -212,7 +239,7 @@ jobs:
           path: packages
 
       - uses: actions/setup-dotnet@v6
-        if: inputs.target == 'nuget' || inputs.target == 'all'
+        if: inputs.target == 'nuget' || inputs.target == 'nuget-pypi' || inputs.target == 'all'
         with:
           dotnet-version: '10.0.x'
 
@@ -224,7 +251,7 @@ jobs:
           package-manager-cache: false
 
       - name: NuGet Trusted Publishing login (OIDC)
-        if: inputs.target == 'nuget' || inputs.target == 'all'
+        if: inputs.target == 'nuget' || inputs.target == 'nuget-pypi' || inputs.target == 'all'
         uses: NuGet/login@v1
         id: nuget-login
         with:
@@ -232,13 +259,15 @@ jobs:
           user: miho
 
       - name: Push the selected packages to NuGet.org
-        if: inputs.target == 'nuget' || inputs.target == 'all'
+        if: inputs.target == 'nuget' || inputs.target == 'nuget-pypi' || inputs.target == 'all'
         env:
           VERSION: ${{ needs.pack.outputs.version }}
           LIBRARIES: ${{ needs.pack.outputs.libraries }}
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+          INCLUDE_GENERATION: ${{ inputs.include_generation }}
         run: |
-          # dotnet pushes each accompanying symbol package as well.
+          # Only NuGet carries the optional build tool.
+          if [[ "$INCLUDE_GENERATION" == true ]]; then LIBRARIES="$LIBRARIES generation"; fi
           for library in $LIBRARIES; do
             nupkg="packages/nuget/Mihosoft.Vmf.${library^}.${VERSION}.nupkg"
             dotnet nuget push "$nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
@@ -257,7 +286,7 @@ jobs:
           done
 
       - name: Publish the selected wheels to PyPI (OIDC Trusted Publishing)
-        if: inputs.target == 'pypi' || inputs.target == 'all'
+        if: inputs.target == 'pypi' || inputs.target == 'nuget-pypi' || inputs.target == 'all'
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: packages/pypi/

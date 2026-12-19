@@ -59,7 +59,9 @@ parents' lists for you.
 ## What do the four targets have in common?
 
 VMF generates native code for **Java**, **C# (.NET 10)**, **TypeScript (ES2022)** and **Python (3.10+)** from the same model.
-The table covers `0.5.1-SNAPSHOT`. For the published release, see [VMF 0.5.0](https://github.com/miho/VMF/tree/v0.5.0).
+The table covers [VMF 0.6.0](https://github.com/miho/VMF/tree/v0.6.0). Jackson 2 model snapshots and Draft-07 schemas are stable in Java. Protobuf v1 model snapshots are stable on all four targets.
+
+**Sync is a preview API.** The [Sync packages](examples/sync/README.md#install-vmf-sync-060) have the same version as the runtime. Local mappings, journal sessions and saved session formats may change between releases.
 
 | All four targets | Java and C# additions |
 |:---|:---|
@@ -105,18 +107,18 @@ Checkout the tutorial projects: https://github.com/miho/VMF-Tutorials
 
 For Maven projects, see the [VMF Maven plugin guide](maven-plugin/README.md).
 
-VMF 0.5.0 generates Java, C#, TypeScript and Python models from the same declarations.
-Regenerate your models when upgrading and use the matching 0.5.0 runtime from
-[Maven Central](https://central.sonatype.com/artifact/eu.mihosoft.vmf/vmf-runtime/0.5.0),
-[NuGet](https://www.nuget.org/packages/Mihosoft.Vmf.Runtime/0.5.0),
-[npm](https://www.npmjs.com/package/@mihosoft/vmf-runtime/v/0.5.0) or
-[PyPI](https://pypi.org/project/mihosoft-vmf-runtime/0.5.0/).
+VMF 0.6.0 generates Java, C#, TypeScript and Python models from the same declarations.
+Regenerate your models when upgrading and use the matching 0.6.0 runtime from
+[Maven Central](https://central.sonatype.com/artifact/eu.mihosoft.vmf/vmf-runtime/0.6.0),
+[NuGet](https://www.nuget.org/packages/Mihosoft.Vmf.Runtime/0.6.0),
+[npm](https://www.npmjs.com/package/@mihosoft/vmf-runtime/v/0.6.0) or
+[PyPI](https://pypi.org/project/mihosoft-vmf-runtime/0.6.0/).
 
 VMF comes with excellent Gradle support. Just add the plugin like so (get the latest version [here](https://plugins.gradle.org/plugin/eu.mihosoft.vmf)):
 
 ```gradle
 plugins {
-  id "eu.mihosoft.vmf" version "0.5.0"
+  id "eu.mihosoft.vmf" version "0.6.0"
 }
 ```
 
@@ -179,7 +181,7 @@ plugin required by the file is missing, loading reports its type name.
 
 ### Snapshots
 
-Development builds of `main` use the `-SNAPSHOT` suffix. Once a build is published, add the Maven Central snapshot repository for plugins in `settings.gradle` and for dependencies such as `vmf-jackson` in `build.gradle`. The examples below use `0.5.1-SNAPSHOT`.
+Development builds of `main` use the `-SNAPSHOT` suffix. Once a build is published, add the Maven Central snapshot repository for plugins in `settings.gradle` and for dependencies such as `vmf-jackson` in `build.gradle`. The examples below use `0.6.1-SNAPSHOT`.
 
 ```gradle
 // settings.gradle
@@ -198,7 +200,7 @@ pluginManagement {
 ```gradle
 // build.gradle
 plugins {
-  id "eu.mihosoft.vmf" version "0.5.1-SNAPSHOT"
+  id "eu.mihosoft.vmf" version "0.6.1-SNAPSHOT"
 }
 
 repositories {

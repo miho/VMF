@@ -2,7 +2,7 @@
 
 An editor can list operations on a selected model object, inspect their arguments and
 invoke one by its logical name. The examples below use the same [Counter declaration](../conformance/portable/models/eu/mihosoft/vmf/portable/delegation/vmfmodel/Delegation.java)
-and its default behavior. Regenerate models with the matching 0.5.1-SNAPSHOT generator
+and its default behavior. Regenerate models with the matching 0.6.0 generator
 and runtime. Older generated classes lack the operation metadata.
 
 ## Java

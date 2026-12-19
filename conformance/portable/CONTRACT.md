@@ -520,6 +520,10 @@ and `test-suite/` run in the Java build (`build-and-test-all`).
 
 ## Model synchronization (extended, preview)
 
+The entire Sync API is in preview on every target. Package versions track the
+runtime for installation. Mappings, session APIs and saved session formats may
+change between releases. Test them with matching generated models before upgrading.
+
 The optional `sync` module brings two local, independently generated graphs into agreement.
 See the [workflow and diagram example](../../examples/sync/README.md).
 The portable rules describe outcomes. Each target supplies typed descriptors, factories,

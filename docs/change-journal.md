@@ -120,7 +120,7 @@ var next = JournalReplayer.Replay(checkpoint, binding, checkpointId, expectedBas
     journal, ModelSnapshot.Registry);
 ```
 
-The Java and C# sequence overloads are available in the 0.5.1 snapshot.
+The Java and C# sequence overloads are available in VMF 0.6.0.
 The original overloads accept the journal's own starting sequence.
 With an explicit position, all four runtimes check the model ID, model version,
 checkpoint ID, expected base sequence and root ID in that order. A stale

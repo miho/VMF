@@ -1,3 +1,8 @@
+/**
+ * Preview API for local model synchronization and journal sessions.
+ * Pin the matching VMF runtime. APIs and saved session formats may change.
+ * @packageDocumentation
+ */
 import {
     changesOf, containmentLinkOf, WritableProperty,
     type ContainmentList, type ModelChange, type PropertyDescriptor,

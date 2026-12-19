@@ -11,7 +11,7 @@ String json = mapper.writeValueAsString(playlist);
 Playlist copy = mapper.readValue(json, Playlist.class);
 ```
 
-In **0.5.1-SNAPSHOT**, `newInstance()`, `newInstance(VMFJacksonModule.RUNTIME_TYPE.RELEASE)`
+In **0.6.0**, `newInstance()`, `newInstance(VMFJacksonModule.RUNTIME_TYPE.RELEASE)`
 and `newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL)` all create a fresh instance
 with the same defaults and wire format. This also applies to `VMFJsonSchemaGenerator`.
 For code that must compile and run with **0.5.0**, keep the `EXPERIMENTAL` call.
@@ -20,10 +20,9 @@ Configure aliases, formats, validation and references before registering the mod
 Use a separate module for each configuration. JSON `ObjectReader` and `ObjectWriter`
 also work with streams created by an independent `JsonFactory`.
 
-## Preparing the stable Java API
+## Stable Java snapshot API
 
-The `RELEASE` selector lets consumers test the proposed API on development builds.
-The [release plan](../../../docs/RELEASING.md#next-release-scope) covers Jackson 2
+Since VMF 0.6.0 the [stable API](../../../docs/RELEASING.md#vmf-060-release-scope) covers Jackson 2
 model snapshots (plain and reference-aware JSON, YAML and XML) and the Draft-07 schema
 for model JSON. XML needs the matching `jackson-dataformat-xml` dependency.
 The [portable contract](../../../conformance/portable/CONTRACT.md) defines graph

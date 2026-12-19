@@ -6,7 +6,7 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <PackageId>Mihosoft.Vmf.Sync</PackageId>
     <Authors>Michael Hoffer</Authors>
-    <Description>Local model synchronization and preview journal sessions for VMF.</Description>
+    <Description>Preview API for local model synchronization and journal sessions in VMF. Pin the matching runtime version.</Description>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/miho/VMF</PackageProjectUrl>
     <RepositoryUrl>https://github.com/miho/VMF</RepositoryUrl>
@@ -15,9 +15,10 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes>All Sync APIs, including local mappings and journal sessions, are in preview and may change. Test saved sessions before upgrading.</PackageReleaseNotes>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../runtime/Mihosoft.Vmf.Runtime.csproj" />
-    <None Include="../../../examples/sync/README.md" Pack="true" PackagePath="README.md" />
+    <None Include="README.md" Pack="true" PackagePath="README.md" />
   </ItemGroup>
 </Project>

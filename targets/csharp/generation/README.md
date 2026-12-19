@@ -10,8 +10,9 @@ for the model project and a consumer.
 Use the .NET 10 SDK and a full JDK compatible with the project's Gradle wrapper
 (tested with JDK 21 and Gradle 9). The model project stays separate. This first
 integration accepts Java declarations from **one** `.vmfmodel` package under
-`src/main/vmf`, with VMF and its runtime on the generator classpath. Supply
-the packages from the local snapshot feed described in the example.
+`src/main/vmf`, with VMF and its runtime on the generator classpath. Restore
+`Mihosoft.Vmf.Generation` and `Mihosoft.Vmf.Runtime` from NuGet.org. The
+Gradle wrapper resolves the matching generator and runtime from Maven Central.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -20,7 +21,7 @@ the packages from the local snapshot feed described in the example.
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <VmfModelProject>../Model</VmfModelProject>
-    <VmfGeneratorVersion>0.5.1-SNAPSHOT</VmfGeneratorVersion>
+    <VmfGeneratorVersion>0.6.0</VmfGeneratorVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Mihosoft.Vmf.Generation" Version="[$(VmfGeneratorVersion)]" PrivateAssets="all" />
