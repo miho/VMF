@@ -14,6 +14,6 @@
     <Compile Include="../build/generated/csharp/**/*.cs" />
     <Compile Include="../../protobuf/csharp/ProtobufChecks.cs" />
     <!-- Exercise the exact internal primitive implementation without widening the runtime API. -->
-    <Compile Include="../../../targets/csharp/runtime/ProtobufWire.cs" />
+    <Compile Include="../../../targets/csharp/runtime/Serialization/ProtobufWire.cs" />
   </ItemGroup>
 </Project>
