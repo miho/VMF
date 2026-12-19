@@ -1,6 +1,6 @@
 name: VMF CI
 
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 
 permissions:
   contents: read
@@ -117,11 +117,21 @@ jobs:
         shell: bash
         run: ./gradlew --console=plain :vmf:verifyJournalDemo :vmf:verifyPackedSync :vmf:verifyJournalExchange
 
-      - name: Validate generated snapshot schemas
+      # A maintainer can qualify the exact snapshot candidate after local checks, even on a skipped push.
+      - name: Check C++ Protobuf exchange and packaged queries on a manual run
+        if: github.event_name == 'workflow_dispatch' && matrix.jdk == 17 && runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev pkg-config
+          protoc --version
+          pkg-config --modversion protobuf
+          ./gradlew --console=plain :vmf:verifyProtobufNative :vmf:verifyPackedQueries
+
+      - name: Check release planning and package metadata offline
         if: matrix.jdk == 17 && runner.os == 'Linux'
         run: |
-          python -m pip install jsonschema==4.26.0
-          python conformance/schema/verify.py conformance/build/interchange/schema
+          python scripts/test_central_bundle.py
+          python scripts/test_check_package_registries.py
 
       - name: Install GraalVM for Native Image
         if: matrix.jdk == 17 && runner.os == 'Linux'
@@ -134,3 +144,9 @@ jobs:
       - name: Require GraalVM Native Image and .NET NativeAOT compatibility
         if: matrix.jdk == 17 && runner.os == 'Linux'
         run: ./gradlew --console=plain :vmf:verifyAot
+
+      - name: Validate generated snapshot schemas
+        if: matrix.jdk == 17 && runner.os == 'Linux'
+        run: |
+          python -m pip install jsonschema==4.26.0
+          python conformance/schema/verify.py conformance/build/interchange/schema --native core/build/aot/exchange

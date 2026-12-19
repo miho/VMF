@@ -11,6 +11,8 @@ from urllib.error import HTTPError
 from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 
+from central_bundle import GRADLE, MAVEN_PLUGIN
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "targets/python/runtime"))
 from build_wheel import semver_to_pep440
@@ -22,7 +24,7 @@ def packages(version, require_runtime=None):
             if require_runtime in ("all", row[0].lower()):
                 yield row
         return
-    for artifact in ("vmf", "vmf-runtime", "vmf-protobuf", "vmf-grpc", "vmf-sync"):
+    for artifact in (*GRADLE, MAVEN_PLUGIN, "vmf-grpc", "vmf-sync"):
         path = f"eu/mihosoft/vmf/{artifact}"
         if version.endswith("-SNAPSHOT"):
             url = f"https://central.sonatype.com/repository/maven-snapshots/{path}/{version}/maven-metadata.xml"

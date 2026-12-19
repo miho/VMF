@@ -14,7 +14,7 @@ call maven.bat clean install %*
 if errorlevel 1 goto finish
 
 echo Building and testing the Protobuf codec
-call ..\gradlew.bat -p ..\targets\java\protobuf clean test publishToMavenLocal --no-daemon %*
+call ..\gradlew.bat -p ..\targets\java\protobuf clean test license publishToMavenLocal --no-daemon %*
 if errorlevel 1 goto finish
 
 rem Explicit local opt-in for the reference applications under advanced/.

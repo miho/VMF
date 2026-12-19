@@ -3,6 +3,7 @@ package eu.mihosoft.vmf.aot;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.mihosoft.vmf.jackson.VMFJacksonModule;
 import eu.mihosoft.vmf.jackson.VMFJournalCodec;
+import eu.mihosoft.vmf.jackson.VMFJsonSchemaGenerator;
 import eu.mihosoft.vmf.portable.PortableRunner;
 import eu.mihosoft.vmf.portable.documents.Catalog;
 import eu.mihosoft.vmf.portable.documents.Section;
@@ -47,6 +48,16 @@ public final class AotChecks {
                 .withMain(Section.newBuilder().withItems(tool).build()).withFavorite(tool)
                 .withHighlights(tool, tool).build();
         Files.writeString(directory.resolve("java.json"), mapper().writeValueAsString(catalog));
+        String schema = VMFJsonSchemaGenerator.newInstance(VMFJacksonModule.RUNTIME_TYPE.RELEASE)
+                .withModelWireTypeAliases(Catalog.class).withReferences(true).generateSchemaAsString(Catalog.class);
+        var document = new ObjectMapper().readTree(schema);
+        var fields = document.path("properties");
+        if (!"http://json-schema.org/draft-07/schema#".equals(document.path("$schema").asText())
+                || !fields.has("@vmf-id") || !fields.has("entry_count") || fields.has("count")
+                || !fields.at("/favorite/propertyOrder").isInt()) {
+            throw new AssertionError("Native schema lost the reference ID, wire name or editor order");
+        }
+        Files.writeString(directory.resolve("java.schema.json"), schema);
         Files.write(directory.resolve("java.pb"), protobuf().write(catalog));
         var journal = JournalRecorder.recordFrame(checkpoint(), binding(), "cp", 0, board -> {
             board.setTitle("Updated");
@@ -119,7 +130,7 @@ public final class AotChecks {
     }
 
     private static ObjectMapper mapper() {
-        return new ObjectMapper().registerModule(VMFJacksonModule.newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL)
+        return new ObjectMapper().registerModule(VMFJacksonModule.newInstance(VMFJacksonModule.RUNTIME_TYPE.RELEASE)
                 .withModelRegistry(registry()).withModelWireTypeAliases(Catalog.class).withReferences(true));
     }
 

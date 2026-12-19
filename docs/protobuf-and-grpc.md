@@ -519,6 +519,11 @@ suite. Running `:vmf:verifyProtobufCppNet` creates a fresh C++ reply, reads it i
 
 For local native qualification, run `./gradlew :vmf:verifyProtobufNative`.
 It combines C++ schema compilation, the two-revision tests, C++ snapshot
-exchange including .NET and checks of unknown fields. Install C++17, `protoc`
-and the Protobuf development libraries before running it.
-Use the separate [gRPC tasks](../advanced/README.md) to test generated RPC stubs.
+exchange including .NET and checks of unknown fields. Install a C++17 compiler,
+`protoc`, the matching Protobuf development libraries and `pkg-config`.
+The scripts use `protobuf.pc` for include paths and transitive libraries such as
+Abseil. Older installations without that metadata fall back to `-lprotobuf -pthread`.
+A manual run of [VMF CI](../.github/workflows/gradle.yml) also runs the native
+checks on Linux with JDK 17. Regular pushes and pull requests run the four-target
+checks through `verifyPortableContract`. Use the separate
+[gRPC tasks](../advanced/README.md) to test generated RPC stubs.

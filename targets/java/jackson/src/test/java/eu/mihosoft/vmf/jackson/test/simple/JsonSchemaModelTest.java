@@ -50,6 +50,16 @@ public class JsonSchemaModelTest {
     }
 
     @Test
+    void editorUsesReflectedOrderUnlessAnExplicitDisplayOrderIsGiven() {
+        var generator = VMFJsonSchemaGenerator.newInstance(VMFJacksonModule.RUNTIME_TYPE.RELEASE);
+        JsonNode fields = VMFJsonSchemaGenerator.createObjectMapper()
+                .<JsonNode>valueToTree(generator.generateSchema(EditorFields.class)).get("properties");
+        assertEquals(0, fields.at("/title/propertyOrder").asInt(-1));
+        assertEquals(1, fields.at("/caption/propertyOrder").asInt(-1));
+        assertEquals(10, fields.at("/body/propertyOrder").asInt(-1));
+    }
+
+    @Test
     void containerBackReferenceIsNotSerialized() {
         JsonNode schema = generateSchema();
         // 'model' is the container back-reference on Person and must be excluded from the schema.

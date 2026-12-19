@@ -75,6 +75,8 @@ dependencies {
     if (testJackson.isPresent()) {
         testImplementation enforcedPlatform("com.fasterxml.jackson:jackson-bom:${testJackson.get()}")
     }
+    // Keep annotations visible for the IDE's test model sources without shipping the generator.
+    testCompileOnly "eu.mihosoft.vmf:vmf:${commonProps.get('publication.version')}"
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter-api'
     testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine'
@@ -137,10 +139,6 @@ consumerCheck('verifyJacksonCompatibility', 'Exchanges snapshots with the publis
 
 idea {
     module {
-        dependencies {
-            implementation "eu.mihosoft.vmf:vmf:${commonProps.get('publication.version')}"
-        }
-
         sourceDirs += file('src/main/java')
     }
 }

@@ -6,6 +6,30 @@ npm and PyPI packages can use Trusted Publishing from
 [`publish-runtimes.yml`](../.github/workflows/publish-runtimes.yml) or the
 local `scripts/publish-runtimes.sh` and `scripts/publish-runtimes.ps1` scripts.
 
+## Next release scope
+
+Qualify `0.5.1-SNAPSHOT` with the current package versions. We propose **0.6.0**
+for the next feature release. Since 0.5.0, consumers can generate a locked Protobuf schema,
+exchange model snapshots between four runtimes and C++ applications, construct
+objects through reflection and invoke delegated methods across targets.
+These are new public capabilities. A separate 0.5.1 release makes sense if
+0.5.0 users need a fix before the feature set is ready. In that case, backport
+the fix to the 0.5.0 line and qualify that smaller change independently.
+
+| Area | Proposed commitment for 0.6.0 | Evidence before promotion |
+|---|---|---|
+| [Jackson 2](../targets/java/jackson/README.md) | Model snapshots in JSON, YAML and XML, plus Draft-07 schemas for model JSON | Exercise both selectors and the default factory, published 0.5.0 binaries, optional XML, cross-language documents and Native Image |
+| [Protobuf v1](protobuf-and-grpc.md#v1-compatibility) | Self-contained model snapshots within P1–P9 | Recheck frozen bytes, wire locks, malformed input, schema evolution, C++ exchange and both native builds on the candidate |
+| [Journal profiles](../conformance/portable/CONTRACT.md#portable-journal-profile) | Keep both profiles in preview, including typed Protobuf journals | Replay the 0.5.0 recording, check both revisions and all writer/reader pairs |
+| [Optional modeling modules](../conformance/portable/CONTRACT.md#modules) | Keep typed properties, edit completion, reference lookup, queries and Sync in preview | Run their shared scenarios and verify the selected packages separately |
+
+Keep gRPC and the transport examples under `advanced/` independent. A successful
+snapshot rehearsal does not itself promote an API or publish a version. When the
+candidate is ready, run [VMF CI](../.github/workflows/gradle.yml) manually on the
+chosen revision. This also runs the C++ and packed query checks on Linux. Check
+the actual revision and results before tagging. Rebuild and recheck all packages
+with the final coordinates before uploading.
+
 ## Artifacts and versions
 
 | Artifact | Ecosystem | Build |
@@ -19,6 +43,7 @@ local `scripts/publish-runtimes.sh` and `scripts/publish-runtimes.ps1` scripts.
 | `Mihosoft.Vmf.Runtime` (`.nupkg` + `.snupkg`) | NuGet.org | `:vmf:packCSharpRuntime` (`targets/csharp/runtime/`) |
 | `@mihosoft/vmf-runtime` (`.tgz`) | npm | `:vmf:packTypeScriptRuntime` (`targets/typescript/runtime/`) |
 | `mihosoft-vmf-runtime` (`.whl`) | PyPI | `:vmf:packPythonRuntime` (`targets/python/runtime/`) |
+| `eu.mihosoft.vmf:vmf-sync` | Optional in the combined Central bundle | root build, project `:vmf-sync` (`targets/java/sync/`) |
 | `Mihosoft.Vmf.Sync` (`.nupkg` + `.snupkg`) | NuGet.org, separate Sync selection | `:vmf:packCSharpSync` (`targets/csharp/sync/`) |
 | `@mihosoft/vmf-sync` (`.tgz`) | npm, separate Sync selection | `:vmf:packTypeScriptSync` (`targets/typescript/sync/`) |
 | `mihosoft-vmf-sync` (`.whl`) | PyPI, separate Sync selection | `:vmf:packPythonSync` (`targets/python/sync/`) |
@@ -41,12 +66,12 @@ and in PEP 440 form in `targets/python/*/pyproject.toml` and
 versions and matching runtime dependencies. Between releases `main`
 carries the next version as `-SNAPSHOT` (PEP 440 `.dev0` for Python).
 
-The Sonatype namespace is `eu.mihosoft`. It belongs to an organization that
-also publishes other projects, and the Central Portal enforces **monthly
-publishing limits per organization** (about 7 release events, ~1,100 files and
-~78 MB per calendar month; the Usage Center at
-<https://central.sonatype.com/publishing/usage> is authoritative). Releases
-are therefore batched; snapshots are the channel in between.
+The `eu.mihosoft` organization shares [Maven Central publishing limits](https://central.sonatype.org/publish/maven-central-publishing-limits/)
+across projects. Check the current calendar month's remaining release events, file count
+and bytes in the [Usage Center](https://central.sonatype.com/publishing/usage).
+Use the organization's actual allowances. Sonatype's public percentile table is
+illustrative. [Rehearse the combined bundle](#budget-one-central-upload) before
+choosing how many versions to publish.
 
 ## Check public package listings
 
@@ -116,6 +141,8 @@ wheel in `core/build/staged-sync/{nuget,npm,pypi}`. It installs them into
 fresh consumers using runtimes from `core/build/target-runtimes`. The second
 task exercises the shared mapping scenarios across all four languages.
 For local Java development, use `:vmf-sync:publishToMavenLocal`.
+Java Sync is an explicit `--include-sync` option for the combined Maven bundle.
+The default Central scripts still exclude it from remote publication.
 
 For a manual rehearsal select `package_set=sync`, leave `dry_run=true` and
 leave the version override blank. The build job has read-only permissions.
@@ -183,10 +210,9 @@ Snapshots go to the Central snapshot repository,
 enabled for the namespace in the Portal). They are plain uploads: no
 validation, no staging, no hand-off. Every push adds a timestamped build that
 consumers pick up as the newest `-SNAPSHOT`, and builds are deleted after 90
-days. Snapshot uploads **do not count toward the monthly limits** (verified
-with VMF-Text on 2026-10-20: two snapshot pushes left the organization's
-numbers in the Usage Center unchanged; snapshots are listed under a separate
-`eu.mihosoft.snapshots` row).
+days under the [current retention policy](https://central.sonatype.org/publish/publish-portal-snapshots/).
+Previous VMF-Text snapshot uploads left the organization's release counters
+unchanged. Check current usage before budgeting immutable releases.
 
 Publish a snapshot from a clean `main` whose `build-and-test-all` is green:
 
@@ -268,19 +294,19 @@ VMF pins the released VCollections version in `targets/java/runtime/build.gradle
 requires a new VCollections fix, release VCollections first and update
 `vcollectionsVersion` before releasing VMF.
 
-### Verifying a 0.5 release candidate
+### Verifying a release candidate
 
 Use the [portable contract](../conformance/portable/CONTRACT.md#modules) to decide which results must agree.
 One set of model declarations generates all four targets. Compare identity, graph edits, validation,
 events and history after a peer loads JSON. Native equality follows each language's documented rules.
-The [Java and C# suite](../conformance/README.md) additionally checks XML, YAML and portable journals.
+The [Java and C# suite](../conformance/README.md) additionally checks XML, YAML and extended journals.
 The journal grammar remains a [feature preview](change-journal.md), including in a stable VMF build.
 
 1. Run the clean Java build using `build-and-test-all.bat` or `sh ./build-and-test-all.sh`.
 2. Resolve the proposed VCollections artifact and set `VMF_CONFORMANCE_PREPARED_MEMBERSHIP=1` for the
    Java and C# suite. The strict check requires both map and set preparation hooks. The ordinary suite
    alone can pass with earlier snapshots that lack these hooks.
-3. Run `./gradlew :vmf:verifyPortableContract :vmf:verifyJournalExchange :vmf:verifyCSharpConformance :vmf:verifyPythonWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonStockModels checkPerformanceTargets`.
+3. Run `./gradlew :vmf:verifyPortableContract :vmf:verifyPortableJournals :vmf:verifyCSharpConformance :vmf:verifyPythonWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonStockModels checkPerformanceTargets`.
    The Python workshop includes the TypeScript workshop. Check both the per-language results and the
    [cross-language JSON reads](../conformance/portable/README.md#running).
 4. `checkPerformanceTargets` verifies correctness locally. For timing, use the
@@ -294,8 +320,67 @@ The journal grammar remains a [feature preview](change-journal.md), including in
 6. Require [GraalVM Native Image and .NET NativeAOT compatibility](../conformance/aot/README.md).
    Run `./gradlew :vmf:verifyAot` on the candidate. A native build failure, missing registration,
    AOT or trimming warning, or failed native run blocks the release.
-7. Test the packaged runtimes with newly generated models, including JSON documents containing
+   With `jsonschema==4.26.0` installed, run
+   `python conformance/schema/verify.py conformance/build/interchange/schema --native core/build/aot/exchange`
+   to validate both native snapshots alongside the Java and C# schema fixtures.
+7. Run the [Jackson compatibility checks](../targets/java/jackson/README.md#compatibility-with-vmf-050)
+   with the baseline and forward Jackson 2 versions on JDK 17, 21 and 24. Check the
+   isolated consumers with and without the XML dependency.
+8. Test the packaged runtimes with newly generated models, including JSON documents containing
    shared immutable values. Check the staged dependency metadata again after pinning VCollections.
+
+### Budget one Central upload
+
+The [Central Portal accepts a Maven-layout archive](https://central.sonatype.org/publish/publish-portal-upload/).
+Combine the six Gradle-built coordinates and the Maven plugin in one archive to
+plan for a single [release event](https://central.sonatype.org/publish/publish-portal-usage-center/).
+The existing Gradle upload and separate Maven plugin upload use two events.
+Choose one route per version.
+
+First run the [Central dry run](#rehearse-publication-locally). Then build the
+Maven plugin against the same local repository. These commands work on a
+snapshot and need no signing key.
+
+```sh
+(cd maven-plugin && sh ./maven.sh -B -ntp -nsu "-Dmaven.repo.local=$PWD/../build/central-dry-run/maven" -Prelease clean package)
+python scripts/central_bundle.py
+python scripts/central_bundle.py --releases 2
+```
+
+```powershell
+$local = (Resolve-Path .\build\central-dry-run\maven).Path
+Push-Location maven-plugin
+try { .\maven.bat -B -ntp -nsu "-Dmaven.repo.local=$local" -Prelease clean package } finally { Pop-Location }
+python scripts/central_bundle.py
+```
+
+The [planner](../scripts/central_bundle.py) reads the current build of each
+coordinate, checks the POM versions and Gradle JAR hashes, and includes the
+flattened plugin POM. It requires the same `Build-Revision` on every primary
+Gradle JAR, including Sync when selected. The marker is POM-only. Source and
+Javadoc JARs are covered by the Gradle metadata hashes. Rebuild from a clean
+tag for release since a Git revision cannot distinguish uncommitted changes.
+
+The planner budgets four checksum files and a 2 KiB allowance for one detached
+signature per payload. It reports uncompressed bytes. Two releases
+use the same measured sizes for comparison. Add `--include-sync` only when the
+Java Sync preview is part of the plan. Query, MSBuild and gRPC packages stay out.
+
+- Pass `--remaining EVENTS FILES MB` with the **remaining** organization capacity
+  in that order, using decimal MB. The command exits unsuccessfully if any estimate
+  exceeds the supplied amount. Without these numbers the planner reports unknown capacity.
+- Use `--prepare build/central-rehearsal` to write an unsigned tree with checksums.
+  Choose a new directory each time. Snapshot filenames are normalized for local consumers.
+  Never upload this rehearsal. Run `python scripts/test_central_bundle.py` for offline tests.
+
+For an approved release, rebuild from the clean release tag with the final version,
+rerun the checks and prepare a fresh tree. Confirm that the dependency versions
+and JAR revisions match the intended build. Sign each JAR, POM and Gradle module
+file with the release key. Keep the detached `.asc` beside the original. Verify the
+[signatures and checksums](https://central.sonatype.org/publish/requirements/),
+count the actual files and bytes and recheck the Usage Center. Zip the contents
+with `eu/` at the archive root and review them in one Portal deployment.
+Verify the published artifacts and both Maven plugin goals with a fresh repository.
 
 ### Publishing a release
 
@@ -309,7 +394,9 @@ The journal grammar remains a [feature preview](change-journal.md), including in
    - Update the same files to the next `Y-SNAPSHOT` (`Y.dev0` for Python),
      refresh affected lock files and commit the development version.
    - `git push origin main && git push origin vX`
-2. **Maven Central**, from the tag (`git checkout vX`):
+2. **Maven Central**, from the tag (`git checkout vX`). Prefer the
+   [combined upload](#budget-one-central-upload). If the Maven plugin is being
+   [handled separately](#maven-plugin-release), use the Gradle-only route below.
 
    ```sh
    sh scripts/publish-central.sh            # hand-off for manual review: press "Publish" on the Portal
@@ -351,7 +438,8 @@ and runtime are available. This attaches source and Javadoc jars.
 (cd test-suite && sh ./maven.sh -B -ntp clean verify)
 ```
 
-The Maven plugin is published separately from `scripts/publish-central.sh`.
+Skip this separate upload if the plugin is included in the combined archive.
+The Gradle-only `scripts/publish-central.sh` script does not include the Maven plugin.
 Use the installed POM with resolved versions and the three plugin jars. Sign
 each file with the VMF release key and upload the Maven-layout bundle to the
 [Central Publisher Portal](https://central.sonatype.org/publish/publish-portal-upload/).

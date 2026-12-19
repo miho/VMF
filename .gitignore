@@ -7,6 +7,7 @@
 /**/.project
 /**/.settings/
 /**/.vscode/
+**/__pycache__/
 
 /maven-plugin/target/
 /test-suite/target/

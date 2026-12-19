@@ -27,7 +27,7 @@ import static eu.mihosoft.vmf.jackson.VMFTypeUtils.getBuilderClass;
  * A JSON schema generator for VMF models. This class generates a draft-07 JSON schema for a VMF
  * model class based on the model's types and properties.
  *
- * <p>The generator is experimental in 0.5.x. Create it via {@link #newInstance()}.</p>
+ * <p>Create a fresh generator via {@link #newInstance()}.</p>
  *
  * <p>Example usage:
  * <pre>{@code
@@ -228,22 +228,17 @@ public class VMFJsonSchemaGenerator {
     }
 
     /**
-     * Creates a new experimental instance of the schema generator.
-     * @param runtimeType must be {@link VMFJacksonModule.RUNTIME_TYPE#EXPERIMENTAL} to acknowledge
-     *                    that this is experimental software
-     * @return a new schema generator instance
+     * Equivalent to {@link #newInstance()} for both snapshot selectors.
+     * @param runtimeType a non-null snapshot selector from {@link VMFJacksonModule}
+     * @return a fresh Draft-07 schema generator
      */
     public static VMFJsonSchemaGenerator newInstance(VMFJacksonModule.RUNTIME_TYPE runtimeType) {
-        if(!VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL.equals(runtimeType)) {
-            throw new RuntimeException("Please confirm that you are using an experimental piece of software by calling" +
-                    " 'newInstance(RUNTIME_TYPE.EXPERIMENTAL)'.");
-        }
+        Objects.requireNonNull(runtimeType, "runtimeType");
         return newInstance();
     }
 
     /**
      * Creates a fresh schema generator with reference support disabled by default.
-     * This factory previews the registration API while 0.5.x remains experimental.
      * @return a new generator
      */
     public static VMFJsonSchemaGenerator newInstance() {
@@ -309,6 +304,7 @@ public class VMFJsonSchemaGenerator {
 
             String fieldName = VMFTypeUtils.getFieldNameForProperty(property, "json");
             Map<String, Object> propertySchema = getPropertySchema(property, types);
+            // Reflection already applies @PropertyOrder. Count only fields visible in the editor.
             propertySchema.putIfAbsent("propertyOrder", order++);
             properties.put(fieldName, propertySchema);
             if (requiresWirePresence(property, prototype != null, types)) required.add(fieldName);
@@ -929,20 +925,13 @@ public class VMFJsonSchemaGenerator {
     }
 
     private void addPropertyOrder(Property property, Map<String, Object> propertySchema) {
-        // order is an integer value that specifies the order of the property in the schema
-        try {
-            var orderOpt = property.annotationByKey("vmf:jackson:schema:propertyOrder");
-            if (orderOpt.isPresent() && orderOpt.get().getValue() != null) {
-                var order = orderOpt.get().getValue();
-                if (order != null) {
-                    propertySchema.put("propertyOrder", Integer.parseInt(order));
-                }
-            } else{
-                // TODO reuse property order from vmf (traversal order via @PropertyOrder, vmf should report th order
-                //  as @Annotation("key="...", value = "...") as well
+        property.annotationByKey("vmf:jackson:schema:propertyOrder").map(a -> a.getValue()).ifPresent(order -> {
+            try {
+                propertySchema.put("propertyOrder", Integer.parseInt(order));
+            } catch (NumberFormatException ex) {
+                throw new IllegalArgumentException("Invalid schema propertyOrder for " + property.getName()
+                        + ": " + order, ex);
             }
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to parse property order", e);
-        }
+        });
     }
 }

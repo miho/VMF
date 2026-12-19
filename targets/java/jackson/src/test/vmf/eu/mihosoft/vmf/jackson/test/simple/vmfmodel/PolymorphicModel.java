@@ -35,3 +35,16 @@ interface Address {
     @DefaultValue("\"10000\"")
     String getZip();
 }
+
+// The display order deliberately differs from alphabetical order and source order.
+interface EditorFields {
+    @PropertyOrder(index = 1)
+    String getCaption();
+
+    @PropertyOrder(index = 0)
+    String getTitle();
+
+    @PropertyOrder(index = 2)
+    @Annotation(key = "vmf:jackson:schema:propertyOrder", value = "10")
+    String getBody();
+}

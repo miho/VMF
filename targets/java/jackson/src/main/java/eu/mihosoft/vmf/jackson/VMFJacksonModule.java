@@ -45,7 +45,7 @@ import java.util.regex.Pattern;
  *       );
  * }</pre>
  * </p>
- * <p>The 0.5.x module is experimental. Configure a fresh instance before registering it.
+ * <p>Configure a fresh instance before registering it. The snapshot API targets Jackson 2.
  * This example registers the module with the type aliases {@code person} and {@code employee}
  * that map to the classes {@code Person} and {@code Employee} respectively.</p>
  *
@@ -127,8 +127,12 @@ public class VMFJacksonModule extends SimpleModule {
                 }
             };
 
+    /** Compatibility selectors for the snapshot factories. Neither selector changes the wire format. */
     public enum RUNTIME_TYPE {
-        RELEASE, EXPERIMENTAL
+        /** The same snapshot defaults as {@link VMFJacksonModule#newInstance()}. */
+        RELEASE,
+        /** Retained for callers compiled against the experimental API. */
+        EXPERIMENTAL
     }
 
     /**
@@ -485,22 +489,18 @@ public class VMFJacksonModule extends SimpleModule {
     }
 
     /**
-     * Creates a new experimental instance of the module.
-     * @param runtimeType must be {@link RUNTIME_TYPE#EXPERIMENTAL} to acknowledge that this is
-     *                    experimental software
-     * @return a new module instance
+     * Equivalent to {@link #newInstance()} for both snapshot selectors.
+     * Journal codecs retain their own preview contract.
+     * @param runtimeType a non-null snapshot selector
+     * @return a fresh module
      */
     public static VMFJacksonModule newInstance(RUNTIME_TYPE runtimeType) {
-        if(!RUNTIME_TYPE.EXPERIMENTAL.equals(runtimeType)) {
-            throw new RuntimeException("Please confirm that you are using an experimental piece of software by calling" +
-                    " 'newInstance(RUNTIME_TYPE.EXPERIMENTAL)'.");
-        }
+        Objects.requireNonNull(runtimeType, "runtimeType");
         return newInstance();
     }
 
     /**
      * Creates a fresh module with the default {@link ReferenceMode#REJECT} policy.
-     * The no-argument factory previews the registration API while 0.5.x remains experimental.
      * @return a new module instance
      */
     public static VMFJacksonModule newInstance() {

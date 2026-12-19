@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.util.function.Supplier;
 
 import static eu.mihosoft.vmf.jackson.VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL;
+import static eu.mihosoft.vmf.jackson.VMFJacksonModule.RUNTIME_TYPE.RELEASE;
 
 /** Runs with just the packaged dependencies. The optional XML entry point uses a separate classpath. */
 public final class PackagedSnapshots {
@@ -28,6 +29,8 @@ public final class PackagedSnapshots {
         verifyJar(VObject.class, "vmf-runtime-" + args[0] + ".jar");
         check(new ObjectMapper().version().toString().equals(args[1]), "Unexpected Jackson version");
         var loader = PackagedSnapshots.class.getClassLoader();
+        check(loader.getResource("eu/mihosoft/vmf/VMF.class") == null,
+                "The VMF generator leaked onto the Jackson runtime classpath");
         check((loader.getResource("com/fasterxml/jackson/dataformat/xml/XmlMapper.class") != null) == (xml != null),
                 "Unexpected XML classpath");
         var fixtures = Path.of(args[2]);
@@ -44,9 +47,11 @@ public final class PackagedSnapshots {
             check("known".equals(settings.getName()) && settings.getLimit() == 7
                     && "nested".equals(settings.getEntries().get(0).getLabel()), "Existing XML document");
         }
-        check(VMFJsonSchemaGenerator.newInstance().generateSchemaAsString(DefaultSettings.class).equals(
-                VMFJsonSchemaGenerator.newInstance(EXPERIMENTAL).generateSchemaAsString(DefaultSettings.class)),
-                "Schema factory defaults differ");
+        String schema = VMFJsonSchemaGenerator.newInstance().generateSchemaAsString(DefaultSettings.class);
+        for (var selector : VMFJacksonModule.RUNTIME_TYPE.values()) {
+            check(schema.equals(VMFJsonSchemaGenerator.newInstance(selector)
+                    .generateSchemaAsString(DefaultSettings.class)), "Schema factory defaults differ for " + selector);
+        }
         System.out.printf("Verified packaged VMF %s and Jackson %s with JSON and YAML%s.%n",
                 args[0], args[1], xml == null ? " (XML absent)" : " and XML");
     }
@@ -57,7 +62,13 @@ public final class PackagedSnapshots {
     }
 
     private static void snapshots(Supplier<ObjectMapper> factory, ArchiveRoot archive) throws IOException {
-        var current = factory.get().registerModule(VMFJacksonModule.newInstance());
+        snapshots(factory, archive, VMFJacksonModule::newInstance);
+        snapshots(factory, archive, () -> VMFJacksonModule.newInstance(RELEASE));
+    }
+
+    private static void snapshots(Supplier<ObjectMapper> factory, ArchiveRoot archive,
+                                  Supplier<VMFJacksonModule> modules) throws IOException {
+        var current = factory.get().registerModule(modules.get());
         var legacy = factory.get().registerModule(VMFJacksonModule.newInstance(EXPERIMENTAL));
         var settings = DefaultSettings.newBuilder().withName("Pressure & flow")
                 .withEntries(DefaultEntry.newBuilder().withLabel("inlet").build()).build();
@@ -75,17 +86,17 @@ public final class PackagedSnapshots {
         }
 
         var previous = factory.get().registerModule(VMFJacksonModule.newInstance(EXPERIMENTAL).withReferences(true));
-        var references = factory.get().registerModule(VMFJacksonModule.newInstance().withReferences(true));
+        var references = factory.get().registerModule(modules.get().withReferences(true));
         String oldDocument = previous.writeValueAsString(archive);
         String newDocument = references.writeValueAsString(archive);
         check(oldDocument.equals(newDocument), "Reference snapshot changed across factories");
         verifyArchive(references.readValue(oldDocument, ArchiveRoot.class));
         verifyArchive(previous.readValue(newDocument, ArchiveRoot.class));
 
-        var preview = new IdentitySnapshots(factory.get(), VMFJacksonModule.newInstance());
+        var candidate = new IdentitySnapshots(factory.get(), modules.get());
         var experimental = new IdentitySnapshots(factory.get(), VMFJacksonModule.newInstance(EXPERIMENTAL));
-        preview.verify("experimental", experimental.board("experimental"), experimental.catalog("experimental"));
-        experimental.verify("preview", preview.board("preview"), preview.catalog("preview"));
+        candidate.verify("experimental", experimental.board("experimental"), experimental.catalog("experimental"));
+        experimental.verify("candidate", candidate.board("candidate"), candidate.catalog("candidate"));
     }
 
     private static void verifyArchive(ArchiveRoot archive) {

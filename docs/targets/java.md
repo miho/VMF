@@ -154,8 +154,9 @@ String json = mapper.writeValueAsString(catalog);
 Catalog copy = mapper.readValue(json, Catalog.class);
 ```
 
-The no-argument factory is available in 0.5.1-SNAPSHOT. On 0.5.0 pass
-`VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL` to the factory. See [Jackson API status](../../targets/java/jackson/README.md).
+The no-argument factory and the `VMFJacksonModule.RUNTIME_TYPE.RELEASE` selector
+have the same defaults in `0.5.1-SNAPSHOT`. For compatibility with 0.5.0, use
+`VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL`. See [Jackson API status](../../targets/java/jackson/README.md).
 
 Mutable types declaring `@Id` (`String` or `UUID`) use their declared `@Id` value directly as the reference target ID
 and omit synthetic `@vmf-id` (`J7`); types without `@Id` fall back to synthetic `@vmf-id`. Without

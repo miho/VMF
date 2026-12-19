@@ -138,6 +138,7 @@ public abstract class AbstractVMFMojo extends AbstractMojo {
 	@Parameter(property = "vmf.protobufDirectory")
 	private File protobufDirectory;
 
+	/** @return the permitted wire lock change for an update goal, or {@code null} for generation */
 	protected WireLock.Change updatePolicy() { return null; }
 
 	@Override
@@ -311,6 +312,10 @@ public abstract class AbstractVMFMojo extends AbstractMojo {
 		};
 	}
 
+	/**
+	 * @return the classpath used to compile model declarations for this goal
+	 * @throws DependencyResolutionRequiredException if Maven has not resolved the project dependencies
+	 */
 	protected List<String> getModelClasspathElements() throws DependencyResolutionRequiredException {
 		return getProject().getCompileClasspathElements();
 	}
@@ -416,6 +421,10 @@ public abstract class AbstractVMFMojo extends AbstractMojo {
 	 */
 	protected abstract void addGeneratedFolderToProject(String folder);
 
+	/**
+	 * @param folder the generated source directory containing reachability metadata
+	 * @return a resource that includes the generated Native Image metadata
+	 */
 	protected static Resource nativeImageMetadata(String folder) {
 		Resource resource = new Resource();
 		resource.setDirectory(folder);

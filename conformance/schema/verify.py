@@ -84,6 +84,18 @@ def verify_uuid_snapshots(directory):
     print("Draft-07 checked both writers against both UUID schemas in each profile.")
 
 
+def verify_native(directory):
+    schema = json.loads((directory / "java.schema.json").read_text(encoding="utf-8"))
+    Draft7Validator.check_schema(schema)
+    validator = Draft7Validator(schema)
+    for author in ("java", "csharp"):
+        snapshot = json.loads((directory / f"{author}.json").read_text(encoding="utf-8"), parse_float=Decimal)
+        validator.validate(snapshot)
+        reject(validator, snapshot, ["entry_count"], "0")
+        reject(validator, snapshot, ["favorite"], {"name": "inline"})
+    print("GraalVM's Draft-07 schema validated both native snapshots and rejected invalid counts and references.")
+
+
 def verify(directory):
     cases = ["inventory", "catalog-values", "catalog-references", "keyed", "collections",
              "archive", "immutable", "defaults", "scalars", "constraints",
@@ -211,4 +223,8 @@ def verify_polymorphic_roots(directory):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    verify(parser.parse_args().directory)
+    parser.add_argument("--native", type=Path, help="also check the exchange directory produced by :vmf:verifyAot")
+    args = parser.parse_args()
+    verify(args.directory)
+    if args.native:
+        verify_native(args.native)

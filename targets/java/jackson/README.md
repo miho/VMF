@@ -1,6 +1,8 @@
 # VMF Jackson for Java
 
 Use `eu.mihosoft.vmf:vmf-jackson` at the same version as the VMF generator and runtime.
+The generator is a build-time dependency. Applications can load models with `vmf-runtime`
+and `vmf-jackson` without putting the generator on the runtime classpath.
 For a containment tree with ordinary values, register the module once before using the mapper.
 
 ```java
@@ -9,30 +11,36 @@ String json = mapper.writeValueAsString(playlist);
 Playlist copy = mapper.readValue(json, Playlist.class);
 ```
 
-The no-argument factories for the module and schema generator preview the intended API
-in **0.5.1-SNAPSHOT**. Both remain experimental in 0.5.x. For 0.5.0 use
-`newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL)`. That overload continues to work
-with the same defaults and wire format. The `RELEASE` selector remains reserved.
+In **0.5.1-SNAPSHOT**, `newInstance()`, `newInstance(VMFJacksonModule.RUNTIME_TYPE.RELEASE)`
+and `newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL)` all create a fresh instance
+with the same defaults and wire format. This also applies to `VMFJsonSchemaGenerator`.
+For code that must compile and run with **0.5.0**, keep the `EXPERIMENTAL` call.
+
 Configure aliases, formats, validation and references before registering the module.
 Use a separate module for each configuration. JSON `ObjectReader` and `ObjectWriter`
 also work with streams created by an independent `JsonFactory`.
 
 ## Preparing the stable Java API
 
-The candidate scope for the next minor or major release is model snapshots with Jackson 2,
-including plain JSON, reference-aware JSON, YAML and XML. XML needs the matching
-`jackson-dataformat-xml` dependency. The [portable contract](../../../conformance/portable/CONTRACT.md)
-defines graph identity, wire names and document semantics for other targets.
-The [Workshop example](../../../examples/csharp-workshop/README.md) exchanges snapshots across languages.
+The `RELEASE` selector lets consumers test the proposed API on development builds.
+The [release plan](../../../docs/RELEASING.md#next-release-scope) covers Jackson 2
+model snapshots (plain and reference-aware JSON, YAML and XML) and the Draft-07 schema
+for model JSON. XML needs the matching `jackson-dataformat-xml` dependency.
+The [portable contract](../../../conformance/portable/CONTRACT.md) defines graph
+identity, wire names and document semantics for other targets. The
+[Workshop example](../../../examples/csharp-workshop/README.md) exchanges snapshots across languages.
 
-Before enabling `RELEASE`, run the Jackson suite on the supported JDK and Jackson versions,
-exercise packaged consumers with and without the XML dependency, and run the portable contract
-and Java/C# document exchange. Check older documents and the experimental overload against
-the same fixtures. Decide schema generation and custom formats separately. The preview
-journal format retains its own compatibility policy.
+Generated schemas number the serialized fields from zero in VMF reflection order,
+including `@PropertyOrder` when declared. An explicit `vmf:jackson:schema:propertyOrder`
+overrides the editor hint on that field. It does not change model traversal or field names.
+See [sharing a schema with editors](../../../docs/model-validation.md#share-a-model-schema-with-editors).
+
+Custom formats, feature bundles and [change journals](../../../docs/change-journal.md)
+have their own compatibility policies. A snapshot factory selector does not change a
+journal's preview status.
 
 With the matching VMF plugin, generator and runtime in Maven local, run these
-commands from `jackson/`. The second selects a Jackson BOM for the tests and
+commands from `targets/java/jackson/`. The second selects a Jackson BOM for the tests and
 consumer. The module still compiles against the baseline dependencies.
 
 ```sh
@@ -43,7 +51,7 @@ consumer. The module still compiles against the baseline dependencies.
 Run `./gradlew verifyPackagedJackson` alone for the [isolated consumer](consumer/build.gradle).
 It resolves the freshly built JAR and Maven POM under `build/consumer/` without publishing.
 Separate JVMs check JSON and YAML without the XML dependency, then all three formats with it.
-The checks compare both factory overloads, exercise caller-owned JSON streams and read
+The checks compare all three factory calls, exercise caller-owned JSON streams and read
 existing [reference](../../../conformance/fixtures/archive-references.json) and
 [XML](../../../conformance/fixtures/xml-additive-fields.xml) documents.
 
@@ -52,7 +60,7 @@ existing [reference](../../../conformance/fixtures/archive-references.json) and
 Run `./gradlew verifyJacksonCompatibility` to exchange JSON, YAML and XML in both
 directions with the published **0.5.0** generator, runtime and Jackson module from
 Maven Central. Add `-PvmfJacksonTestVersion=2.22.1` to change the candidate's Jackson
-version. The 0.5.0 side stays on Jackson 2.17.2 and uses the experimental factory.
+version. The 0.5.0 side stays on Jackson 2.17.2 and uses `EXPERIMENTAL`. The candidate uses `RELEASE`.
 Each side generates and compiles its own models. A separate JVM also runs the
 unchanged consumer and model bytecode compiled against 0.5.0 with the new libraries.
 
@@ -67,10 +75,10 @@ Inspect the files under `build/consumer/work/exchange/<version>/`. The
 [consumer checks](consumer/src/shared/java/IdentitySnapshots.java) also exercise
 malformed and duplicate UUIDs, conflicting IDs, unresolved and incompatible
 references, unknown and incompatible subtypes, and repeated JSON or YAML fields.
-After a rejected read, the same mapper must still load a valid graph. Both
-snapshot factory overloads run these checks with and without the XML dependency.
-This coverage applies to the models and formats above. Schema generation, custom
-formats and journals remain separate compatibility decisions.
+After a rejected read, the same mapper must still load a valid graph. The packaged consumer
+runs the same checks with both selector values and the no-argument factory,
+with and without the XML dependency. This exchange measures snapshot compatibility.
+Schema tests check the editor hints and constraints separately.
 
 ## Model constraints
 
@@ -103,7 +111,7 @@ format-specific aliases when polymorphism calls for a discriminator. Explicit
 `withTypeAlias` configuration and legacy `@Annotation(key = "vmf:wire:type", ...)`
 / `@Annotation(key = "vmf:jackson:rename", ...)` annotations remain supported
 for backward compatibility. See the
-[Java and C# interchange example](../../../examples/csharp-workshop/README.md#exchange-json-snapshots).
+[four-language interchange example](../../../examples/csharp-workshop/README.md#reference-aware-snapshots).
 
 ## Reference-aware JSON and schema
 

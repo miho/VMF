@@ -6,6 +6,7 @@ plugins {
 description = 'Protobuf snapshots for generated VMF models.'
 ext.vmfCheckout = file('../../..')
 apply from: new File(vmfCheckout, 'gradle/wire-library.gradle')
+apply from: new File(vmfCheckout, 'gradle/license-headers.gradle')
 
 dependencies {
     api "eu.mihosoft.vmf:vmf-runtime:${project.version}"

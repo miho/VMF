@@ -86,7 +86,7 @@ public final class VMFFeatureCodec {
     public VMFFeatureCodec(ModelRegistry registry) {
         this.registry = Objects.requireNonNull(registry, "registry");
         mapper = new ObjectMapper().registerModule(
-                VMFJacksonModule.newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL)
+                VMFJacksonModule.newInstance()
                         .withModelRegistry(registry).withReferences(true));
     }
 

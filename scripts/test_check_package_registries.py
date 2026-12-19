@@ -13,7 +13,10 @@ import check_package_registries as report
 class RegistryTests(unittest.TestCase):
     def test_snapshot_coordinates(self):
         rows = list(report.packages("0.5.1-SNAPSHOT"))
-        self.assertEqual(len(rows), 14)
+        self.assertEqual({name for registry, name, _, _ in rows if registry == "Maven"},
+                         {"vmf", "vmf-runtime", "vmf-gradle-plugin", "eu.mihosoft.vmf.gradle.plugin",
+                          "vmf-jackson", "vmf-protobuf", "vmf-maven-plugin", "vmf-grpc", "vmf-sync"})
+        self.assertEqual(len(rows), 18)
         self.assertEqual({name for _, name, _, _ in rows if name.lower().endswith("sync")},
                          {"vmf-sync", "Mihosoft.Vmf.Sync", "@mihosoft/vmf-sync", "mihosoft-vmf-sync"})
         for registry, name, version, url in rows:

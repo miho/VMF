@@ -115,7 +115,7 @@ class StableIdAndJournalBindingTest {
     }
 
     @Test
-    void previewFactoriesPreserveDefaultsAndAcceptExistingWireDocuments() throws Exception {
+    void snapshotFactoriesPreserveDefaultsAndAcceptExistingWireDocuments() throws Exception {
         var plain = VMFJacksonModule.newInstance();
         assertEquals(VMFJacksonModule.ReferenceMode.REJECT, plain.getReferenceMode());
         assertFalse(VMFJsonSchemaGenerator.newInstance().isReferencesEnabled());
@@ -131,8 +131,16 @@ class StableIdAndJournalBindingTest {
         assertEquals(VMFJsonSchemaGenerator.newInstance(VMFJacksonModule.RUNTIME_TYPE.EXPERIMENTAL)
                         .withReferences(true).generateSchemaAsString(Plant.class),
                 VMFJsonSchemaGenerator.newInstance().withReferences(true).generateSchemaAsString(Plant.class));
-        assertThrows(RuntimeException.class, () -> VMFJacksonModule.newInstance(VMFJacksonModule.RUNTIME_TYPE.RELEASE));
-        assertThrows(RuntimeException.class, () -> VMFJsonSchemaGenerator.newInstance(VMFJacksonModule.RUNTIME_TYPE.RELEASE));
+        var release = VMFJacksonModule.RUNTIME_TYPE.RELEASE;
+        var schema = VMFJsonSchemaGenerator.newInstance(release);
+        assertFalse(schema.isReferencesEnabled());
+        assertEquals(VMFJsonSchemaGenerator.newInstance().withReferences(true).generateSchemaAsString(Plant.class),
+                schema.withReferences(true).generateSchemaAsString(Plant.class));
+        assertFalse(VMFJsonSchemaGenerator.newInstance(release).isReferencesEnabled());
+        VMFJacksonModule.newInstance(release).withReferences(true);
+        assertEquals(VMFJacksonModule.ReferenceMode.REJECT, VMFJacksonModule.newInstance(release).getReferenceMode());
+        assertThrows(NullPointerException.class, () -> VMFJacksonModule.newInstance(null));
+        assertThrows(NullPointerException.class, () -> VMFJsonSchemaGenerator.newInstance(null));
     }
 
     @Test

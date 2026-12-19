@@ -10,7 +10,7 @@ echo "Building and testing the Maven plugin"
 (cd maven-plugin && sh ./maven.sh clean install "$@")
 
 echo "Building and testing the Protobuf codec"
-sh ./gradlew -p targets/java/protobuf clean test publishToMavenLocal --no-daemon "$@"
+sh ./gradlew -p targets/java/protobuf clean test license publishToMavenLocal --no-daemon "$@"
 
 # Explicit local opt-in for the reference applications under advanced/.
 if [ "${VMF_TEST_GRPC:-0}" = 1 ]; then

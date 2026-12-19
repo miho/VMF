@@ -20,7 +20,11 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 jar {
-    manifest { attributes('Automatic-Module-Name': "eu.mihosoft.vmf.${library}") }
+    manifest {
+        attributes('Automatic-Module-Name': "eu.mihosoft.vmf.${library}",
+                   'Implementation-Version': project.version,
+                   'Build-Revision': rootProject.buildRevision.get())
+    }
 }
 
 publishing {
@@ -35,7 +39,20 @@ publishing {
                     license {
                         name = 'Apache-2.0'
                         url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
+                        distribution = 'repo'
                     }
+                }
+                developers {
+                    developer {
+                        id = 'miho'
+                        name = 'Michael Hoffer'
+                        email = 'info@michaelhoffer.de'
+                    }
+                }
+                scm {
+                    url = 'https://github.com/miho/VMF'
+                    connection = 'scm:git:https://github.com/miho/VMF.git'
+                    developerConnection = 'scm:git:ssh://git@github.com/miho/VMF.git'
                 }
             }
         }
