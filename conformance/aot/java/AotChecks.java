@@ -64,7 +64,7 @@ public final class AotChecks {
         checkCatalog(protobuf().read(Catalog.class, Files.readAllBytes(directory.resolve(writer + ".pb"))));
         Board initial = checkpoint();
         String document = Files.readString(directory.resolve(writer + "-journal.json"));
-        Board replayed = JournalReplayer.replay(initial, binding(), "cp", VMFJournalCodec.read(document));
+        Board replayed = JournalReplayer.replay(initial, binding(), "cp", 0L, VMFJournalCodec.read(document));
         if (!"Initial".equals(initial.getTitle()) || !"A".equals(initial.getActiveSlot().getLabel())
                 || !"Updated".equals(replayed.getTitle()) || !"B".equals(replayed.getActiveSlot().getLabel())
                 || replayed.getSlots().size() != 1 || replayed.getSlots().get(0) != replayed.getActiveSlot()

@@ -48,6 +48,23 @@ if action == "scalars":
         base, _ = scalar.replay(base, 40 + index, document)
         frames.append(json.loads(document))
     print(json.dumps(frames))
+elif action == "ticks":
+    def attach(panel):
+        panel.gauges.add(Gauge(id="gauge-1", level_mm=4.15))
+        panel.gauges[0].level_mm = 3.45
+
+    def pulse(panel):
+        panel.gauges[0].level_mm = 9.5
+        panel.gauges[0].level_mm = 3.45
+
+    replayed, end = journal.replay(checkpoint, 40, sys.stdin.buffer.read().decode("utf-8"))
+    ticks = []
+    current, sequence = checkpoint, 40
+    for tick in (attach, lambda _: None, pulse, lambda panel: setattr(panel.gauges[1], "level_mm", 1.25)):
+        text, current, sequence = journal.record_frame_with_result(current, sequence, tick)
+        ticks.append(json.loads(text))
+    assert sequence == end == 43 and ModelSnapshot.write(current) == ModelSnapshot.write(replayed)
+    print(json.dumps({"ticks": ticks, "replayed": json.loads(ModelSnapshot.write(replayed))}))
 elif action == "record":
     def edit(panel):
         panel.gauges.add(Gauge(id="gauge-1", level_mm=float(args[1])))

@@ -1,0 +1,141 @@
+{
+  "format": "vmf-journal",
+  "version": 1,
+  "model": {
+    "id": "Panel",
+    "version": 1
+  },
+  "root": "panel",
+  "base": {
+    "checkpoint": "base",
+    "sequence": 40
+  },
+  "transactions": [
+    {
+      "sequence": 41,
+      "operations": [
+        {
+          "kind": "LIST_ADD",
+          "target": "panel",
+          "property": "gauges",
+          "indices": [
+            1
+          ],
+          "before": [],
+          "after": [
+            {
+              "kind": "REFERENCE",
+              "text": "gauge-1"
+            }
+          ],
+          "created": [
+            {
+              "id": "gauge-1",
+              "type": "gauge-record",
+              "properties": {
+                "id": [
+                  {
+                    "kind": "STRING",
+                    "text": "gauge-1"
+                  }
+                ],
+                "reading": [
+                  {
+                    "kind": "DOUBLE",
+                    "text": "0x1.099999999999ap2"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "kind": "SET",
+          "target": "gauge-0",
+          "property": "reading",
+          "indices": [],
+          "before": [
+            {
+              "kind": "DOUBLE",
+              "text": "0x1.8p-1"
+            }
+          ],
+          "after": [
+            {
+              "kind": "DOUBLE",
+              "text": "0x1.b99999999999ap1"
+            }
+          ],
+          "created": []
+        }
+      ]
+    },
+    {
+      "sequence": 42,
+      "operations": [
+        {
+          "kind": "SET",
+          "target": "gauge-0",
+          "property": "reading",
+          "indices": [],
+          "before": [
+            {
+              "kind": "DOUBLE",
+              "text": "0x1.b99999999999ap1"
+            }
+          ],
+          "after": [
+            {
+              "kind": "DOUBLE",
+              "text": "0x1.3p3"
+            }
+          ],
+          "created": []
+        },
+        {
+          "kind": "SET",
+          "target": "gauge-0",
+          "property": "reading",
+          "indices": [],
+          "before": [
+            {
+              "kind": "DOUBLE",
+              "text": "0x1.3p3"
+            }
+          ],
+          "after": [
+            {
+              "kind": "DOUBLE",
+              "text": "0x1.b99999999999ap1"
+            }
+          ],
+          "created": []
+        }
+      ]
+    },
+    {
+      "sequence": 43,
+      "operations": [
+        {
+          "kind": "SET",
+          "target": "gauge-1",
+          "property": "reading",
+          "indices": [],
+          "before": [
+            {
+              "kind": "DOUBLE",
+              "text": "0x1.099999999999ap2"
+            }
+          ],
+          "after": [
+            {
+              "kind": "DOUBLE",
+              "text": "0x1.4p0"
+            }
+          ],
+          "created": []
+        }
+      ]
+    }
+  ]
+}

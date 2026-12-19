@@ -106,9 +106,19 @@ public final class JournalReplayer {
      * Returns a replayed copy. The caller supplies the identifier of the loaded checkpoint
      * (for example, a digest of its stored bytes). The input graph remains available on failure.
      */
-    @SuppressWarnings("unchecked")
     public static <T extends VObject> T replay(T checkpointRoot, JournalBinding binding,
                                                String checkpoint, ChangeJournal journal) {
+        return replay(checkpointRoot, binding, checkpoint, journal.baseSequence(), journal);
+    }
+
+    /**
+     * Replays a segment on an independent copy at the caller's known sequence.
+     * Checks the base sequence even for an empty segment, before indexing or copying the graph.
+     * Supply the position stored with the checkpoint, not a value taken from the incoming journal.
+     */
+    @SuppressWarnings("unchecked")
+    public static <T extends VObject> T replay(T checkpointRoot, JournalBinding binding,
+                                               String checkpoint, long expectedBaseSequence, ChangeJournal journal) {
         String model = binding.modelId();
         if (!journal.model().equals(model)) {
             throw new IllegalArgumentException("Model ID mismatch. Binding expects '" + model
@@ -123,6 +133,10 @@ public final class JournalReplayer {
             throw new IllegalArgumentException("Checkpoint ID mismatch. Caller supplied "
                     + (checkpoint == null ? "null" : "'" + checkpoint + "'")
                     + ", journal contains '" + journal.checkpoint() + "'.");
+        }
+        if (journal.baseSequence() != expectedBaseSequence) {
+            throw new IllegalArgumentException("Base sequence mismatch. Caller supplied " + expectedBaseSequence
+                    + ", journal contains " + journal.baseSequence() + ".");
         }
         JournalSupport.Workspace workspace = new JournalSupport.Workspace();
         Map<String, VObject> original = workspace.snapshot(checkpointRoot, binding);

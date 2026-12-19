@@ -227,6 +227,14 @@ public class JournalTests
         var journal = Record();
         Assert.Throws<InvalidOperationException>(() =>
             JournalReplayer.Replay(original, Binding, "wrong", journal, ModelSnapshot.Registry));
+        Assert.NotSame(original, JournalReplayer.Replay(original, Binding, CheckpointId, 40, journal, ModelSnapshot.Registry));
+        Assert.Equal("Base sequence mismatch. Caller supplied 39, journal contains 40.",
+            Assert.Throws<InvalidOperationException>(() =>
+                JournalReplayer.Replay(original, Binding, CheckpointId, 39, journal, ModelSnapshot.Registry)).Message);
+        var empty = new ChangeJournal(journal.Model, journal.ModelVersion, journal.Root, CheckpointId, 40, []);
+        Assert.Equal("Base sequence mismatch. Caller supplied 41, journal contains 40.",
+            Assert.Throws<InvalidOperationException>(() =>
+                JournalReplayer.Replay(original, Binding, CheckpointId, 41, empty, ModelSnapshot.Registry)).Message);
 
         var stale = NewSample();
         stale.OptionalDouble = NegativeZero;

@@ -200,6 +200,16 @@ public static class JournalReplayer
     public static T Replay<T>(T checkpoint, JournalBinding binding, string checkpointId, ChangeJournal journal,
         SnapshotRegistry registry) where T : class
     {
+        ArgumentNullException.ThrowIfNull(journal);
+        return Replay(checkpoint, binding, checkpointId, journal.BaseSequence, journal, registry);
+    }
+
+    /// <summary>Replays a segment on an independent copy at the caller's known sequence.</summary>
+    /// <remarks>Use the position stored with the checkpoint. The check precedes graph access
+    /// and applies to empty segments too.</remarks>
+    public static T Replay<T>(T checkpoint, JournalBinding binding, string checkpointId, long expectedBaseSequence,
+        ChangeJournal journal, SnapshotRegistry registry) where T : class
+    {
         ArgumentNullException.ThrowIfNull(checkpoint);
         ArgumentNullException.ThrowIfNull(journal);
         ArgumentNullException.ThrowIfNull(binding);
@@ -213,6 +223,9 @@ public static class JournalReplayer
         if (journal.Checkpoint != checkpointId)
             throw new InvalidOperationException(
                 $"Checkpoint ID mismatch. Caller supplied {(checkpointId is null ? "null" : $"'{checkpointId}'")}, journal contains '{journal.Checkpoint}'.");
+        if (journal.BaseSequence != expectedBaseSequence)
+            throw new InvalidOperationException(
+                $"Base sequence mismatch. Caller supplied {expectedBaseSequence}, journal contains {journal.BaseSequence}.");
         string root = binding.Id(checkpoint);
         if (journal.Root != root)
             throw new InvalidOperationException(

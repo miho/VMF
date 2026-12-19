@@ -81,7 +81,7 @@ void ReadDocuments(string writer)
     CheckCatalog(SnapshotProtobuf.Read<Catalog>(File.ReadAllBytes(path + ".pb"), ModelSnapshot.Registry));
     var initial = Checkpoint();
     var document = File.ReadAllText(path + "-journal.json");
-    var replayed = JournalReplayer.Replay(initial, Binding(), "cp",
+    var replayed = JournalReplayer.Replay(initial, Binding(), "cp", 0L,
         JournalJson.Read(document), Stable.ModelSnapshot.Registry);
     Check(initial.Title == "Initial" && initial.ActiveSlot!.Label == "A", "checkpoint unchanged");
     Check(replayed.Title == "Updated" && replayed.ActiveSlot!.Label == "B"

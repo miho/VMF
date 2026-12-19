@@ -49,6 +49,29 @@ def scalar_fixture():
     print("Both readers replayed and reproduced the Java and C# scalar journal at sequences 40 to 42.")
 
 
+def archived_panel():
+    # Keep the original .NET 0.5.0 bytes as a reader test independent of today's writers.
+    document = (Path(__file__).parent / "fixtures/panel-0.5.0.json").read_bytes()
+    archive = json.loads(document)
+    frames = archive["transactions"]
+    assert [frame["sequence"] for frame in frames] == [41, 42, 43]
+    expected = {"id": "panel", "gauges": [{"id": "gauge-0", "level_mm": 3.45},
+                                          {"id": "gauge-1", "level_mm": 1.25}]}
+    for reader in ("java", "csharp"):
+        assert json.loads(run(reader, "replay", "wire", data=document)) == expected, reader
+
+    # An idle tick consumes no sequence. A transient reading and its restoration both survive.
+    for writer in ("node", "python"):
+        result = json.loads(run(writer, "ticks", "wire", data=document))
+        assert result["replayed"] == expected, writer
+        ticks = result["ticks"]
+        boundaries = [(40, frames[:1]), (41, []), (41, frames[1:2]), (42, frames[2:])]
+        assert len(ticks) == len(boundaries)
+        for tick, (start, transactions) in zip(ticks, boundaries):
+            assert tick == dict(archive, base=dict(archive["base"], sequence=start), transactions=transactions), writer
+    print("All four readers replayed the 0.5.0 Panel archive. Node and Python reproduced all four ticks.")
+
+
 def swap_gauges(reference):
     document = deepcopy(reference)
     before = [{"kind": "REFERENCE", "text": key} for key in ("gauge-0", "gauge-1")]
@@ -63,6 +86,7 @@ def swap_gauges(reference):
 
 def journals():
     scalar_fixture()
+    archived_panel()
     cases = stock_cases()
     peer = subprocess.check_output(["node", WORKSPACE / "stock-worker.mjs"], input=json.dumps(cases).encode(), timeout=30)
     verify_stock(cases, peer)

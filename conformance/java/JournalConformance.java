@@ -341,7 +341,7 @@ final class JournalConformance {
 
         var firstFrame = new ChangeJournal(journal.model(), journal.modelVersion(), journal.root(),
                 journal.checkpoint(), journal.baseSequence(), List.of(journal.transactions().get(0)));
-        var intermediate = JournalReplayer.replay(checkpoint, BINDING, CHECKPOINT, firstFrame);
+        var intermediate = JournalReplayer.replay(checkpoint, BINDING, CHECKPOINT, BASE_SEQUENCE, firstFrame);
         check(intermediate != checkpoint && INSPECTION.equals(intermediate.getDescription())
                 && intermediate.getOptionalLong() == Long.MIN_VALUE && intermediate.getSurrogateUnit() == SURROGATE
                 && Double.doubleToRawLongBits(intermediate.getOptionalDouble()) == Long.MIN_VALUE
@@ -375,7 +375,13 @@ final class JournalConformance {
 
     private static void verifyRejections(ScalarSample checkpoint, ChangeJournal journal, ObjectNode envelope) throws IOException {
         rejectReplay("Checkpoint ID mismatch. Caller supplied 'different', journal contains '" + CHECKPOINT + "'.",
-                () -> JournalReplayer.replay(checkpoint, BINDING, "different", journal));
+                () -> JournalReplayer.replay(checkpoint, BINDING, "different", 39, journal));
+        rejectReplay("Base sequence mismatch. Caller supplied 39, journal contains 40.",
+                () -> JournalReplayer.replay(checkpoint, BINDING, CHECKPOINT, 39, journal));
+        var empty = new ChangeJournal(MODEL, 1, ROOT, CHECKPOINT, BASE_SEQUENCE, List.of());
+        rejectReplay("Base sequence mismatch. Caller supplied 41, journal contains 40.",
+                () -> JournalReplayer.replay(checkpoint, BINDING, CHECKPOINT, 41, empty));
+        checkCheckpoint(checkpoint);
         var stale = checkpoint.clone();
         stale.setOptionalDouble(-0.0);
         rejectReplay("Old value differs for probe", () -> JournalReplayer.replay(stale, BINDING, CHECKPOINT, journal));

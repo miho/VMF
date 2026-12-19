@@ -42,6 +42,31 @@ if (action === "scalars") {
         base = scalar.replay(base, 40 + index, document).model;
         return JSON.parse(document);
     })));
+} else if (action === "ticks") {
+    const replayed = journal.replay(checkpoint, 40, readFileSync(0, "utf8"));
+    const ticks = [];
+    let current = checkpoint, sequence = 40;
+    for (const edit of [
+        panel => {
+            panel.gauges.add(gauge("gauge-1", 4.15));
+            panel.gauges.at(0).levelMm = 3.45;
+        },
+        () => {},
+        panel => {
+            panel.gauges.at(0).levelMm = 9.5;
+            panel.gauges.at(0).levelMm = 3.45;
+        },
+        panel => { panel.gauges.at(1).levelMm = 1.25; },
+    ]) {
+        const result = journal.recordFrameWithResult(current, sequence, edit);
+        ticks.push(JSON.parse(result.text));
+        current = result.model;
+        sequence = result.sequence;
+    }
+    assert.equal(sequence, 43);
+    assert.equal(replayed.sequence, sequence);
+    assert.equal(ModelSnapshot.write(current), ModelSnapshot.write(replayed.model));
+    console.log(JSON.stringify({ ticks, replayed: JSON.parse(ModelSnapshot.write(replayed.model)) }));
 } else if (action === "record") {
     console.log(journal.recordFrame(checkpoint, 0, panel => {
         panel.gauges.add(gauge("gauge-1", Number(args[1])));

@@ -96,7 +96,48 @@ changes through the usual verification step. Retrying a list edit can apply it t
 For callback ordering during reparenting and nested edits, see
 [observing model changes](observing-models.md).
 
-The checkpoint identifier comes from the caller. A digest of the stored checkpoint bytes is one option. Verify the checkpoint identity when loading it. Before applying any frame, Java and C# replay compare the binding's model ID and model version, the caller's checkpoint ID and the loaded root's ID against the journal, in that order. A mismatch reports the field, both values and their sources. Replay also checks old values at edited positions. The journal envelope version identifies the wire grammar. The separate model version identifies the model and binding used for replay. Unknown operation kinds are rejected.
+### Resume at a known frame
+
+Store the last verified sequence with the checkpoint. Supply that position when
+loading the next segment, even if its first edit has the expected old value.
+For example, a gauge can briefly rise and return to its original reading in
+frame 42. A reader still at 41 could otherwise apply frame 43 and miss the pulse.
+
+```java
+Document next = JournalReplayer.replay(checkpoint, binding, checkpointId, expectedBaseSequence, journal);
+```
+
+```csharp
+var next = JournalReplayer.Replay(checkpoint, binding, checkpointId, expectedBaseSequence,
+    journal, ModelSnapshot.Registry);
+```
+
+The sequence overloads are available in the 0.5.1 snapshot. Java and C# check
+the model ID, model version, checkpoint ID, expected base sequence and root ID
+in that order. Even an empty segment must start at the expected sequence.
+The original overloads accept the journal's own starting sequence. All readers
+check consecutive frame numbers and the old values at edited positions.
+
+Advance the saved position by the number of frames **after** successful replay.
+An idle tick can leave it unchanged. Keep simulation time separately. Verify
+the checkpoint ID when loading the graph. The application supplies this ID,
+which can be a digest of the checkpoint bytes. The envelope version identifies
+the wire grammar. The model version identifies the model and binding.
+
+For long runs, finish the recorder periodically and save a fresh checkpoint
+with a new ID at the last verified position. Start the next recorder there.
+This bounds the history held by one recorder. Release any older segments and
+native histories you no longer need in memory. Keep the same stable IDs for
+objects that survive across checkpoints. See [adjacent segments](#export-adjacent-segments).
+
+The local `:vmf:verifyJournalExchange` check replays a
+[0.5.0 .NET recording](../conformance/journal/fixtures/panel-0.5.0.json) in
+all four runtimes. It starts at sequence 40 with one gauge at 0.75 mm. Four
+ticks create a second gauge, leave the panel idle, raise and restore the first
+reading, then change the second reading. TypeScript and Python reproduce the
+operations and frame boundaries, including the idle tick. This test covers
+the shared V1 JSON subset. Other preview documents can still require their
+original reader.
 
 Regenerating a model can change its mutation behavior. Older generated one-to-many `@Refers` lists could retain the former owner's entry after a list-side move. An older journal containing just the destination addition will remove that former entry when replayed with regenerated models. Keep the matching generated model and binding version for exact replay of affected archived histories, or migrate those histories explicitly. The fixed generator records the removal and addition in order using the existing journal format.
 
