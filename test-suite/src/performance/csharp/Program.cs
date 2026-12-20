@@ -9,7 +9,7 @@ using System.Text.Json;
 using Vmf.Performance;
 
 // Bump this when a case of this lane changes what it measures.
-const int LaneProtocol = 1;
+const int LaneProtocol = 2;
 
 bool observerReport = args.Length > 0 && args[0].StartsWith("observer-", StringComparison.Ordinal);
 var cases = observerReport ? ModelScenarios.ObserverCases() : ModelScenarios.Cases();

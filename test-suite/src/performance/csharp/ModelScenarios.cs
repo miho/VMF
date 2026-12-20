@@ -127,7 +127,7 @@ static partial class ModelScenarios
             subscription = propertyName is null ? root.VmfChanges.AddRecursiveListener(Observe)
                 : root.VmfChanges.AddPropertyListener(propertyName, Observe, ModelChangeScope.Recursive);
         }
-        if (record) root.VmfChanges.Start();
+        var recorder = record ? ChangeRecorder.Open(root) : null;
 
         return new(iterations =>
         {
@@ -151,7 +151,7 @@ static partial class ModelScenarios
                 descendant = child;
             }
             Require(ReferenceEquals(descendant, leaf), "Moved subtree lost its original leaf");
-            if (record) VerifyHistory(root.VmfChanges, 2 * iterations);
+            if (recorder is not null) VerifyHistory(recorder, 2 * iterations);
             if (subscription is not null)
             {
                 int expectedList = propertyName is null or "children" ? 2 * iterations : 0;
@@ -290,24 +290,19 @@ static partial class ModelScenarios
         var root = Node("root", 0);
         var leaf = Chain(root);
         leaf.Tags.Add("first");
-        var changes = root.VmfChanges;
+        ModelTransaction? transaction = null;
         return new(iterations =>
         {
             for (int i = 1; i <= iterations; i++)
             {
-                changes.Start();
-                changes.StartTransaction();
+                using var recorder = ChangeRecorder.Open(root);
                 leaf.Value = i;
                 leaf.Tags[0] = (i & 1) == 0 ? "first" : "second";
-                changes.PublishTransaction();
-                changes.Stop();
+                transaction = recorder.PublishTransaction();
             }
         }, iterations =>
         {
-            Require(changes.Transactions.Count == 1 && changes.History.Count == 2,
-                $"Expected one transaction with two edits, got {changes.Transactions.Count} and {changes.History.Count}");
-            var transaction = changes.Transactions[0];
-            Require(transaction.Changes.Count == 2 && leaf.Value == iterations
+            Require(transaction?.Changes.Count == 2 && leaf.Value == iterations
                 && leaf.Tags[0] == ((iterations & 1) == 0 ? "first" : "second"),
                 "Native transaction did not retain the scalar and list edits");
         });
@@ -317,14 +312,11 @@ static partial class ModelScenarios
     {
         var root = Node("root", 0);
         var initial = Children(root);
-        var changes = root.VmfChanges;
-        changes.Start();
-        changes.StartTransaction();
-        root.Value = 3;
-        SwapChildren(root, 4, 27);
-        changes.PublishTransaction();
-        changes.Stop();
-        var transaction = changes.Transactions[0];
+        var transaction = ChangeRecorder.Capture(root, () =>
+        {
+            root.Value = 3;
+            SwapChildren(root, 4, 27);
+        });
         Require(transaction.Changes.Count == 3, $"Undo/redo requires a scalar and two list edits, got {transaction.Changes.Count}");
         int undoResults = 0;
         return new(iterations =>
@@ -333,7 +325,7 @@ static partial class ModelScenarios
             {
                 transaction.Undo();
                 if (root.Value == 0 && ReferenceEquals(root.Children[4], initial[4])) undoResults++;
-                foreach (ModelChange change in transaction.Changes) change.Apply();
+                transaction.Redo();
             }
         }, iterations =>
         {

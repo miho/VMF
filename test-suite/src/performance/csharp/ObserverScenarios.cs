@@ -55,7 +55,8 @@ static partial class ModelScenarios
     {
         var root = Node("root", 0);
         var leaf = Chain(root);
-        var changes = (observer == Observer.Both ? leaf : root).VmfChanges;
+        var observed = observer == Observer.Both ? leaf : root;
+        var changes = observed.VmfChanges;
         var counters = new int[subscribers];
         var subscriptions = new IDisposable[subscribers];
         int unexpected = 0;
@@ -95,7 +96,7 @@ static partial class ModelScenarios
                 _ => throw new InvalidOperationException("Unknown observer")
             };
         }
-        if (record) changes.Start();
+        var recorder = record ? ChangeRecorder.Open(observed) : null;
 
         return new(iterations =>
         {
@@ -118,15 +119,18 @@ static partial class ModelScenarios
                 Require(counters[i] == expected, $"Expected {expected} notifications, got {counters[i]}");
                 subscriptions[i].Dispose();
             }
-            if (record) VerifyHistory(changes, iterations);
+            if (recorder is not null) VerifyHistory(recorder, iterations);
         });
     }
 
-    private static void VerifyHistory(ModelChanges changes, int expected)
+    private static void VerifyHistory(ChangeRecorder recorder, int expected)
     {
-        Require(changes.History.Count == expected, "Recording lost an edit filtered from delivery");
-        changes.Stop();
-        Require(changes.Transactions.Count == 1 && changes.Transactions[0].Changes.Count == expected,
-            "The transaction must include all edits");
+        using (recorder)
+        {
+            Require(recorder.Changes.Count == expected, "Recording lost an edit filtered from delivery");
+            var transaction = recorder.PublishTransaction();
+            Require(recorder.Transactions.Count == 1 && transaction.Changes.Count == expected,
+                "The transaction must include all edits");
+        }
     }
 }
