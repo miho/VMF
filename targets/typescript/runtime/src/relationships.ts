@@ -290,10 +290,10 @@ export class ContainmentList<TParent extends object, TChild extends object> impl
         }
         const frame = begin(this.owner, watched(this.owner));
         removeAt(this.#items, oldIndex);
+        if (frame !== undefined) versionedRemoved(frame, this, this.#items, oldIndex, child);
         insertAt(this.#items, newIndex, child);
         this.__vmfVersion++;
         if (frame !== undefined) {
-            versionedRemoved(frame, this, this.#items, oldIndex, child);
             versionedInserted(frame, this, this.#items, newIndex, child);
         }
         end(frame);
@@ -407,7 +407,7 @@ function attached<TChild extends object>(frame: Frame, place: VersionedAttachmen
         insertAt(items, index, child);
         place.__vmfVersion++;
         link.__vmfAttachment = place;
-    }, { place, index });
+    }, { place, index, insertionSize: indices ? items.length - 1 : undefined });
 }
 
 function detached<TChild extends object>(frame: Frame, place: VersionedAttachment, items: TChild[], index: number, child: TChild,
@@ -420,7 +420,7 @@ function detached<TChild extends object>(frame: Frame, place: VersionedAttachmen
         removeAt(items, index);
         place.__vmfVersion++;
         link.__vmfAttachment = undefined;
-    }, { place, index });
+    }, { place, index, insertionSize: indices ? items.length : undefined });
 }
 
 function exchanged<TChild extends object>(frame: Frame, place: VersionedAttachment, items: TChild[], index: number,
@@ -444,14 +444,16 @@ function versionedInserted<T>(frame: Frame, list: { readonly owner: object; read
                               items: T[], index: number, value: T): void {
     effect(frame, { source: list.owner, property: list.property, kind: "add", values: [value], indices: [index] },
         () => { removeAt(items, index); list.__vmfVersion++; if (list.__vmfStructureVersion !== undefined) list.__vmfStructureVersion++; },
-        () => { insertAt(items, index, value); list.__vmfVersion++; if (list.__vmfStructureVersion !== undefined) list.__vmfStructureVersion++; });
+        () => { insertAt(items, index, value); list.__vmfVersion++; if (list.__vmfStructureVersion !== undefined) list.__vmfStructureVersion++; },
+        { insertionSize: items.length - 1 });
 }
 
 function versionedRemoved<T>(frame: Frame, list: { readonly owner: object; readonly property: string; __vmfVersion: number; __vmfStructureVersion?: number },
                              items: T[], index: number, value: T): void {
     effect(frame, { source: list.owner, property: list.property, kind: "remove", values: [value], indices: [index] },
         () => { insertAt(items, index, value); list.__vmfVersion++; if (list.__vmfStructureVersion !== undefined) list.__vmfStructureVersion++; },
-        () => { removeAt(items, index); list.__vmfVersion++; if (list.__vmfStructureVersion !== undefined) list.__vmfStructureVersion++; });
+        () => { removeAt(items, index); list.__vmfVersion++; if (list.__vmfStructureVersion !== undefined) list.__vmfStructureVersion++; },
+        { insertionSize: items.length });
 }
 
 function versionedReplaced<T>(frame: Frame, list: { readonly owner: object; readonly property: string; __vmfVersion: number },

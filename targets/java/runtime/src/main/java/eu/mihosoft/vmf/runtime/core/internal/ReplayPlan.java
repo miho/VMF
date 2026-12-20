@@ -176,7 +176,7 @@ final class ReplayPlan {
             removed = from.elements();
             added = to.elements();
             positions = to.indices();
-            if (undo && delta.removalSize >= 0 && items.size() != delta.removalSize) return false;
+            if (removed.isEmpty() && items.size() != delta.insertionSize) return false;
             if (from.indices().length != removed.size() || positions.length != added.size()) return false;
             for (int i = removed.size() - 1; i >= 0; --i) {
                 int at = from.indices()[i];

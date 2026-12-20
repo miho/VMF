@@ -52,13 +52,13 @@ export function removeAt<T>(items: T[], index: number): void {
 /** @internal Registers an element that was just inserted into the items of a list. */
 export function inserted<T>(frame: Frame, owner: object, property: string, items: T[], index: number, value: T): void {
     effect(frame, { source: owner, property, kind: "add", values: [value], indices: [index] },
-        () => { removeAt(items, index); }, () => { insertAt(items, index, value); });
+        () => { removeAt(items, index); }, () => { insertAt(items, index, value); }, { insertionSize: items.length - 1 });
 }
 
 /** @internal Registers an element that was just removed from the items of a list. */
 export function removed<T>(frame: Frame, owner: object, property: string, items: T[], index: number, value: T): void {
     effect(frame, { source: owner, property, kind: "remove", values: [value], indices: [index] },
-        () => { insertAt(items, index, value); }, () => { removeAt(items, index); });
+        () => { insertAt(items, index, value); }, () => { removeAt(items, index); }, { insertionSize: items.length });
 }
 
 /** @internal Registers an element of a list that was just replaced. */

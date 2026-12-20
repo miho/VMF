@@ -1,5 +1,6 @@
 import { atomicEdit, UndoHistory, ChangeRecorder, type EditBatch, type ModelChange } from "@mihosoft/vmf-runtime";
 import { ListChild, ListChildProperties, ListModel, Reference } from "./build/generated/eu/mihosoft/vmf/portable/equality/model.g.js";
+import { Node } from "./build/generated/eu/mihosoft/vmf/portable/tree/model.g.js";
 
 function check(ok: boolean, message: string): void {
     if (!ok) throw new Error(message);
@@ -199,6 +200,59 @@ function liveHistory(): void {
     history.close();
 }
 
+function deferredCapture(): void {
+    const root = new ListModel(), other = new ListModel(), child = new ListChild();
+    child.parent = root;
+    child.name = "Draft";
+    const history = UndoHistory.open(root), recorder = ChangeRecorder.open(root);
+    const unrelated = ChangeRecorder.open(other);
+    const detach = () => {
+        child.name = "Published";
+        root.children.removeAt(0);
+    };
+    const error = new Error("rollback");
+    expectFailure(() => atomicEdit(other, () => { detach(); throw error; }), error);
+    check(!history.canUndo && !recorder.changes.length && child.parent === root, "rollback drops pending captures");
+    atomicEdit(other, detach);
+    check(!unrelated.changes.length, "atomic origin does not own edits to another tree");
+    check(recorder.changes.filter(c => c.property === "name").length === 1, "record before detachment once");
+    recorder.clear();
+    check(history.undo() === "applied" && child.parent === root && child.name === "Draft", "undo atomic detach");
+    recorder.clear();
+    check(history.redo() === "applied" && !child.parent, "redo atomic detach");
+    const saved = recorder.publishTransaction();
+    recorder.close();
+    history.close();
+    unrelated.close();
+    saved.undo();
+    check(root.children.at(0) === child && child.name === "Draft", "recorder retains replay before detachment");
+    root.children.add(new ListChild());
+    const move = ChangeRecorder.capture(root, () => root.children.move(0, 1));
+    move.undo();
+    move.redo();
+    check(root.children.at(1) === child, "move projects removal before insertion");
+}
+
+function replayAcrossParents(): void {
+    const root = new Node(), left = new Node(), right = new Node(), child = new Node();
+    root.children.add(left);
+    root.children.add(right);
+    left.children.add(child);
+    child.name = "old";
+    const rename = ChangeRecorder.capture(child, () => { child.name = "new"; });
+    const sequence = ChangeRecorder.capture(root, () => {
+        rename.undo();
+        right.children.add(child);
+        rename.redo();
+    });
+    const a = ChangeRecorder.open(left), b = ChangeRecorder.open(right);
+    sequence.undo();
+    const names = (r: ChangeRecorder) => r.changes.filter(c => c.property === "name").map(c => c.newValue);
+    check(names(a).join() === "new" && names(b).join() === "old", "each owner records only its own rename");
+    a.close();
+    b.close();
+}
+
 function sessions(): void {
     const root = new ListModel();
     root.name = "start";
@@ -233,6 +287,8 @@ function sessions(): void {
     check(root.name === "two", "checked redo");
 }
 
+deferredCapture();
+replayAcrossParents();
 sessions();
 liveHistory();
 move();

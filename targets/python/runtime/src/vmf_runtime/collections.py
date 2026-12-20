@@ -159,6 +159,7 @@ class ScalarList(Generic[T]):
                 ),
                 _undo,
                 _redo,
+                insertion_size=start,
             )
         _vmf_end(frame)
         return True

@@ -1,7 +1,8 @@
 namespace Mihosoft.Vmf.Runtime;
 
 // Each typed collection supplies its own comparer and capacity. A projection only lives for one check.
-internal delegate bool ReplayProjection(IReadOnlyList<ModelCollectionEntry> remove, IReadOnlyList<ModelCollectionEntry> add);
+internal delegate bool ReplayProjection(IReadOnlyList<ModelCollectionEntry> remove, IReadOnlyList<ModelCollectionEntry> add,
+    int? insertionSize);
 internal interface IReplaySource
 {
     ReplayProjection Project();
@@ -87,14 +88,17 @@ internal sealed class ReplayPlan
         if (change is not ModelCollectionChange edit) return true;
         var remove = undo ? edit.Added : edit.Removed;
         var add = undo ? edit.Removed : edit.Added;
+        // A pure insertion has no existing element to match. Check its position in the projected list.
+        int? insertionSize = remove.Count == 0 ? edit.CountBefore - edit.RemovedCount : null;
         if (place is null)
         {
             if (group is null || edit.ReplaySource is null) return true;
             if (first) fields[change.PropertyName] = edit.ReplaySource.Project();
-            return ((ReplayProjection)fields[change.PropertyName]!)(remove, add);
+            return ((ReplayProjection)fields[change.PropertyName]!)(remove, add, insertionSize);
         }
         fields[change.PropertyName] = null;
         var items = Items(place);
+        if (insertionSize is int size && items.Count != size) return false;
         for (int i = remove.Count - 1; i >= 0; i--)
         {
             var entry = remove[i];

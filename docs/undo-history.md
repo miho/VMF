@@ -117,7 +117,8 @@ Only one undo history may be open on the same mutable root. Share the handle bet
 of that document. Parent and child roots can have separate histories. Omit the positive
 step limit for an unbounded session. Each step retains references to affected objects.
 The oldest step expires at capacity. `clear` drops both stacks and keeps tracking.
-Closing detaches the session and drops both stacks. Opening another history starts empty.
+Closing detaches the session and drops both stacks. After close, both availability
+checks return false and both moves return the empty result. Opening another history starts empty.
 
 The availability checks include current replay preconditions. Each move checks them again.
 
@@ -131,6 +132,8 @@ For example, undo an insertion into A and then attach that child to B outside th
 observed root. Redo is stale. Detach it from B and retry, or clear the obsolete
 history. If B is inside the observed root, the new edit already discarded the redo
 branch. A history on another overlapping root sees replay as an ordinary edit.
+If undo renames a child and then detaches it, the parent's history captures both
+changes. Undoing that step on the parent restores the same child and its name.
 
 Undo and redo open an edit scope. Call them outside an active edit or live delivery.
 A completion callback sees the updated stack and may start another command. Use
@@ -167,11 +170,15 @@ C# uses `ChangeRecorder.Capture(root, action)`. TypeScript and Python use
 `ChangeRecorder.capture(root, action)` and return a `ModelEdit`. The action runs
 synchronously. Its applied writes survive an exception. Open a capture outside a
 TypeScript or Python atomic block so it can observe the committed writes.
+During an atomic block, each recorder and history follows its own tree. If a
+child moves, each parent captures the changes made while it owned the child.
+Rolling back the block discards those pending changes.
 
 For several groups, open a `ChangeRecorder` and call `publishTransaction()`
 (`PublishTransaction()` or `publish_transaction()`) after each group. `changes`
 includes every captured write. `transactions` contains the nonempty groups you
 published. Closing releases both collections. A saved transaction survives close.
+Trying to publish another transaction on a closed recorder throws an exception.
 Several recorders can run independently on one root. An `edit` never publishes
 a manual transaction.
 
@@ -189,6 +196,12 @@ Checked replay also works when live history has never been opened.
 VMF checks affected properties in replay order, including earlier detachments
 within a move. A stale later change prevents the first write. Listener effects
 after the checks can still interrupt a sequence.
+
+For example, save the addition of `y` to `[x]`, undo it, then append `z`. Redoing
+the saved transaction would insert `y` ahead of `z`, so VMF rejects it as stale.
+Redo of an addition and undo of a removal both check the list length at the
+point of insertion, including earlier changes in the same transaction. With
+live history, appending `z` already clears the redo branch.
 
 - Java provides `isUndoable()`, `undo()`, `isRedoable()` and `redo()` on native
   `Change` and `Transaction`. A stale undo does nothing and stale redo returns

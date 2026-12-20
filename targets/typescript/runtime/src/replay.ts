@@ -4,6 +4,8 @@ import type { ModelChange } from "./changes.js";
 export interface ReplayInfo {
     readonly place?: object;
     readonly index?: number;
+    /** Expected length when a list edit inserts without replacing an element. */
+    readonly insertionSize?: number;
     readonly inverse?: boolean;
     readonly clear?: boolean;
 }
@@ -104,6 +106,7 @@ export class ReplayPlan {
 
         const items = this.#items(group);
         if (info?.clear && items.length !== remove.length) return false;
+        if (kind === "add" && info?.insertionSize !== undefined && items.length !== info.insertionSize) return false;
         for (let i = remove.length - 1; i >= 0; --i) {
             const at = change.indices?.[i] ?? info?.index ?? items.findIndex(x => Object.is(x, remove[i]));
             if (at < 0 || at >= items.length || !Object.is(items[at], remove[i])) return false;

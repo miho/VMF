@@ -58,12 +58,23 @@ interface Effect {
     readonly redo: () => void;
 }
 
+type Session = UndoHistory | ChangeRecorder;
+
+// Each occurrence has its own recipients. A saved mutation can replay under different parents.
+interface Capture {
+    readonly first: number;
+    readonly sessions: Set<Session>;
+}
+
 /** @internal The state changes of an edit in progress, in the order they were applied. */
 export interface Frame {
     readonly origin: object;
     readonly effects: Effect[];
     mutation?: object;
+    readonly captures?: Capture[];
 }
+
+type AtomicFrame = Frame & { readonly captures: Capture[] };
 
 interface Registration {
     readonly listener: ModelChangeListener;
@@ -103,7 +114,7 @@ export interface WatchedLink {
     __vmfWatch: Watch | undefined;
 }
 
-let active: Frame | undefined;
+let active: AtomicFrame | undefined;
 let replaying = false;
 // Defined only during observed scopes. Overlapping roots use the same delivery order.
 let deliveryOrder: number | undefined;
@@ -154,7 +165,7 @@ export function atomicEdit<T>(origin: object, body: () => T): T {
         return body();
     }
     __vmfRequireEditable();
-    const frame: Frame = { origin, effects: [] };
+    const frame: AtomicFrame = { origin, effects: [], captures: [] };
     active = frame;
     let result: T;
     try {
@@ -188,6 +199,11 @@ export function __vmfInAtomicEdit(): boolean {
 export function __vmfBegin(origin: object, watched: boolean): Frame | undefined {
     if (active !== undefined) {
         active.mutation = undefined;
+        if (managed) {
+            const sessions = new Set<Session>();
+            collectSessions(sessions, origin);
+            active.captures.push({ first: active.effects.length, sessions });
+        }
         return active;
     }
     __vmfRequireEditable();
@@ -203,6 +219,7 @@ export function __vmfEnd(frame: Frame | undefined): void {
 
 /** @internal Registers a state change that was just applied, with the way back and the way forward again. */
 export function __vmfEffect(frame: Frame, change: ModelChange, undo: () => void, redo: () => void, info?: ReplayInfo): void {
+    if (managed && frame.captures?.length && !info?.inverse) collectSessions(frame.captures.at(-1)!.sessions, change.source);
     frame.effects.push({ mutation: frame.mutation ??= {}, change: { ...change, isReplay: false }, undo, redo, info });
 }
 
@@ -324,6 +341,7 @@ export class ChangeRecorder {
 
     /** @internal Receives one complete mutation from the same feed as UndoHistory. */
     [append](effects: readonly Effect[], first: number, end: number): void {
+        if (!this.stream) return;
         for (let i = first; i < end; i++) this.#effects.push(effects[i]);
     }
 }
@@ -421,32 +439,33 @@ export class UndoHistory {
     }
 }
 
+// A later write in this atomic edit or replay may move the source to another tree.
+function collectSessions(found: Set<Session>, model: object): void {
+    for (let current: object | undefined = model; current;) {
+        const link = linkOf(current);
+        const watch = watchAt(current, link);
+        if (watch?.undoHistory) found.add(watch.undoHistory);
+        if (watch?.captures) for (const recorder of watch.captures) found.add(recorder);
+        current = link?.owner;
+    }
+}
+
 /** A nested listener mutation belongs to the outer synchronous operation. */
-function deliver(origin: object, effects: readonly Effect[], replayed: boolean): void {
+function deliver(effects: readonly Effect[], replayed: boolean, captures?: Capture[], origin?: object): void {
     deliveries++;
     try {
-        if (managed) {
-            const found = new Set<UndoHistory | ChangeRecorder>();
-            const collect = (model: object): void => {
-                for (let current: object | undefined = model; current;) {
-                    const link = linkOf(current);
-                    const watch = watchAt(current, link);
-                    if (watch?.undoHistory) found.add(watch.undoHistory);
-                    if (watch?.captures) for (const recorder of watch.captures) found.add(recorder);
-                    current = link?.owner;
-                }
-            };
-            for (let first = 0; first < effects.length;) {
-                found.clear();
-                if (!replayed) collect(origin);
-                let end = first;
-                do {
-                    if (!effects[end].info?.inverse) collect(effects[end].change.source);
-                    end++;
-                } while (end < effects.length && effects[end].mutation === effects[first].mutation);
-                for (const session of found) session[append](effects, first, end);
-                first = end;
+        if (managed && captures) {
+            for (const [i, { first, sessions }] of captures.entries()) {
+                const end = captures[i + 1]?.first ?? effects.length;
+                if (first === end) continue;
+                for (const session of sessions) session[append](effects, first, end);
             }
+        } else if (managed && origin) {
+            // An ordinary write is a single mutation delivered immediately.
+            const found = new Set<Session>();
+            collectSessions(found, origin);
+            for (const effect of effects) if (!effect.info?.inverse) collectSessions(found, effect.change.source);
+            for (const session of found) session[append](effects, 0, effects.length);
         }
         if (listening) notify(effects, replayed);
     } finally {
@@ -709,7 +728,7 @@ function complete(frame: Frame): void {
         if (recording > 0) {
             record(frame.origin, frame.effects);
         }
-        if (managed || listening) deliver(frame.origin, frame.effects, false);
+        if (managed || listening) deliver(frame.effects, false, frame.captures, frame.origin);
     }
 }
 
@@ -817,14 +836,23 @@ function replay(effects: readonly Effect[], backwards: boolean, applied?: (seque
     if (active || replaying) throw new Error("Cannot replay inside another edit.");
     const sequence = backwards ? [...effects].reverse().map(reversed) : effects;
     if (!applied && !valid(sequence, false)) throw new Error("Stale model edit.");
+    const captures: Capture[] | undefined = managed ? [] : undefined;
     replaying = true;
     try {
-        for (const effect of sequence) effect.redo();
+        for (const [i, effect] of sequence.entries()) {
+            if (captures) {
+                if (i === 0 || effect.mutation !== sequence[i - 1].mutation) {
+                    captures.push({ first: i, sessions: new Set() });
+                }
+                if (!effect.info?.inverse) collectSessions(captures.at(-1)!.sessions, effect.change.source);
+            }
+            effect.redo();
+        }
         applied?.(sequence);
     } finally {
         replaying = false;
     }
-    if (sequence.length && (listening || managed)) deliver(sequence[0].change.source, sequence, true);
+    if (sequence.length && (listening || managed)) deliver(sequence, true, captures);
 }
 
 function invert(change: ModelChange): ModelChange {

@@ -8,8 +8,9 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
     ReplayProjection IReplaySource.Project()
     {
         var items = Items.ToList();
-        return (remove, add) =>
+        return (remove, add, insertionSize) =>
         {
+            if (insertionSize is int size && items.Count != size) return false;
             for (int i = remove.Count - 1; i >= 0; --i)
             {
                 if (remove[i].Index is not int at || (uint)at >= (uint)items.Count) return false;
@@ -225,6 +226,7 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
         int countBefore, bool? moveForward) : ModelCollectionEdit
     {
         internal override IReplaySource ReplaySource => sequence;
+        internal override int CountBefore => countBefore;
         internal override int RemovedCount => removed.Length;
         internal override int AddedCount => added.Length;
         internal override ModelCollectionEntry[] RemovedEntries() => Entries(index, removed);
@@ -396,7 +398,7 @@ internal sealed class ModelSetMembers<T>(ModelChangeSource source, IEqualityComp
     ReplayProjection IReplaySource.Project()
     {
         var items = new HashSet<T>(Items, comparer);
-        return (remove, add) =>
+        return (remove, add, _) =>
         {
             foreach (var entry in remove) if (!items.Remove((T)entry.Value!)) return false;
             foreach (var entry in add) if (!items.Add((T)entry.Value!)) return false;

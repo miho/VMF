@@ -769,7 +769,7 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
                     changeSource.ResolveTarget<IOrdinaryModelListMembership<TChild>>(target).RemoveSlots(positions);
             },
             isContainment: true, isOrdinaryCollection: IsOrdinaryList, isKeyedContainment: key is not null,
-            allowCompatibleNulls: IsOrdinaryList && removed.Length != 0);
+            allowCompatibleNulls: IsOrdinaryList && removed.Length != 0, countBefore: countBefore);
     }
 
     private ModelCollectionChange RangeChange(int index, TChild[] removed, TChild[] added, int countBefore,
@@ -783,6 +783,7 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
     private sealed class RangeEdit(ContainmentList<TParent, TChild> list, int index, TChild[] removed, TChild[] added,
         int countBefore, bool? moveForward) : ModelCollectionEdit
     {
+        internal override int CountBefore => countBefore;
         internal override int RemovedCount => removed.Length;
         internal override int AddedCount => added.Length;
         internal override ModelCollectionEntry[] RemovedEntries() => Entries(index, removed);

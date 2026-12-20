@@ -9,7 +9,7 @@ public sealed class ScalarMap<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>,
     ReplayProjection IReplaySource.Project()
     {
         var items = ordered.ToDictionary(pair => new Key(pair.Key), pair => pair.Value);
-        return (remove, add) =>
+        return (remove, add, _) =>
         {
             foreach (var entry in remove)
             {

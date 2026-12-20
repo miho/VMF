@@ -90,7 +90,8 @@ export class ScalarList<T> implements Iterable<T> {
         if (frame !== undefined) {
             effect(frame, { source: this.owner, property: this.property, kind: "add", values: [...added],
                 indices: added.map((_, offset) => start + offset) },
-            () => { this.#items.splice(start, added.length); }, () => { this.#items.splice(start, 0, ...added); });
+            () => { this.#items.splice(start, added.length); }, () => { this.#items.splice(start, 0, ...added); },
+            { insertionSize: start });
         }
         end(frame);
         return true;

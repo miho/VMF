@@ -55,7 +55,8 @@ class ListChangeImpl extends NativeChange implements ChangeInternal {
     final VList list;
     private final long timestamp;
     private final String internalChangeInfo;
-    final int removalSize;
+    // The list length on the empty side of an insertion or removal, in either replay direction.
+    final int insertionSize;
 
     
     public ListChangeImpl(VObject object, String propertyName, CollectionChangeEvent<Object,VList<Object>, VListChange<Object>> evt) {
@@ -78,7 +79,7 @@ class ListChangeImpl extends NativeChange implements ChangeInternal {
 
         this.timestamp = timestamp;
         this.internalChangeInfo = internalChangeInfo;
-        this.removalSize = evt.wasRemoved() && !evt.wasSet() ? list.size() : -1;
+        this.insertionSize = list.size() - evt.added().elements().size();
     }
     
     @Override
@@ -227,7 +228,7 @@ class ListChangeImpl extends NativeChange implements ChangeInternal {
         if (indices.length != elements.size()) return false;
 
         int size = list.size();
-        if (!evt.wasAdded() && size != removalSize) return false;
+        if (!evt.wasAdded() && size != insertionSize) return false;
         if (evt.wasRemoved() && !evt.wasSet() && list instanceof ContainmentList<?>
                 && !((ContainmentList<?>) list).canRestoreKeyedEntries(elements)) return false;
         if (evt.wasRemoved() && !evt.wasSet() && ManagedValues.isOrderedSet(list)

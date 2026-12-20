@@ -226,21 +226,27 @@ exercise these rules independently of the timing checks.
   changes in reverse order therefore restores the state before them also when listeners edited the model.
 - **H5** Checked native undo and redo validate the step before writing. Evaluate the affected values,
   positions, keys, enforced collection bounds and ownership in replay order, including repeated changes to
-  one property. Attach a child only when the projected owner permits it and C2 and C5 hold. Earlier
-  detachments in the same step count. Reject a stale step without writes or delivery. Java's general
+  one property. When inserting into a list without replacing an element, the projected length must match
+  the length before the original addition (redo) or after the original removal (undo). Include the
+  effects of earlier changes in the step. Attach a child only when the projected owner permits it
+  and C2 and C5 hold. Earlier detachments in the same step count. Reject a stale step without writes
+  or delivery. Java's general
   `Change.apply(target)` remains a separate operation. A synchronous observer can invalidate a later
   change after the initial check.
 - **H6** [Live history](../../docs/undo-history.md) is opt-in on each mutable root. A nonempty outer U1
   edit groups its writable native changes into one step, including synchronous listener edits in H4 order.
   A standalone mutation and its synchronous effects form one step. Empty edits and fully rolled-back
   atomic edits preserve both stacks. Applied changes from a failed scope remain eligible for undo.
-  A new step clears redo. Clear releases the steps. Closing releases both stacks and ends observation. A second open on the same root is rejected until close. A configured
-  positive step limit evicts the oldest entry first.
+  A new step clears redo. Clear releases the steps. Closing releases both stacks and ends observation.
+  Undo and redo on a closed history return empty. A second open on the same root is rejected until close.
+  A configured positive step limit evicts the oldest entry first.
 - **H7** A managed move reports applied, empty or stale. Empty and stale leave both stacks unchanged.
   A successful move preserves identity and runs in one U1 edit with its cursor updated before completion.
   A replay flag marks the immediate modeled events, including inverses. Listener writes are fresh events.
   The moving history suppresses capture until the move finishes. Other histories and manual recordings
-  observe the edits independently. Reentrant moves during the action or live delivery are invalid.
+  observe the edits independently. A later detachment in the same step must preserve the earlier changes
+  to the child in the ancestor's recording, even when delivery is deferred.
+  Reentrant moves during the action or live delivery are invalid.
   Interrupted replay propagates an error and clears the affected stacks if writes may be partial.
   Failures after all writes and the cursor move leave the cursor in place.
 

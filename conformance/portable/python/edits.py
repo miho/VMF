@@ -5,6 +5,7 @@ import weakref
 
 import vmf_runtime as vmf
 from eu.mihosoft.vmf.portable.equality.model import ListChild, ListChildProperties, ListModel, Reference
+from eu.mihosoft.vmf.portable.tree.model import Node
 
 if not __debug__:
     raise RuntimeError("Enable Python assertions for conformance checks")
@@ -290,6 +291,61 @@ def release_steps() -> None:
     assert ref() is None
 
 
+def deferred_capture() -> None:
+    root, other, child = ListModel(), ListModel(), ListChild()
+    child.parent = root
+    child.name = "Draft"
+
+    def detach() -> None:
+        child.name = "Published"
+        root.children.remove_at(0)
+
+    with vmf.UndoHistory.open(root) as history, vmf.ChangeRecorder.open(root) as recorder, \
+            vmf.ChangeRecorder.open(other) as unrelated:
+        try:
+            with vmf.atomic_edit(other):
+                detach()
+                raise RuntimeError("rollback")
+        except RuntimeError as error:
+            assert str(error) == "rollback"
+        assert not history.can_undo and not recorder.changes and child.parent is root
+        vmf.atomic_edit(other, detach)
+        assert not unrelated.changes
+        assert sum(c.property == "name" for c in recorder.changes) == 1
+        recorder.clear()
+        assert history.undo() == "applied" and child.parent is root and child.name == "Draft"
+        recorder.clear()
+        assert history.redo() == "applied" and child.parent is None
+        saved = recorder.publish_transaction()
+    saved.undo()
+    assert root.children[0] is child and child.name == "Draft"
+    root.children.add(ListChild())
+    move = vmf.ChangeRecorder.capture(root, lambda: root.children.move(0, 1))
+    move.undo()
+    move.redo()
+    assert root.children[1] is child
+
+
+def replay_across_parents() -> None:
+    root, left, right, child = Node(), Node(), Node(), Node()
+    root.children.add(left)
+    root.children.add(right)
+    left.children.add(child)
+    child.name = "old"
+    rename = vmf.ChangeRecorder.capture(child, lambda: setattr(child, "name", "new"))
+
+    def move_and_rename() -> None:
+        rename.undo()
+        right.children.add(child)
+        rename.redo()
+
+    sequence = vmf.ChangeRecorder.capture(root, move_and_rename)
+    with vmf.ChangeRecorder.open(left) as a, vmf.ChangeRecorder.open(right) as b:
+        sequence.undo()
+        assert [c.new_value for c in a.changes if c.property == "name"] == ["new"]
+        assert [c.new_value for c in b.changes if c.property == "name"] == ["old"]
+
+
 def sessions() -> None:
     root = ListModel()
     root.name = "start"
@@ -331,6 +387,8 @@ def sessions() -> None:
     assert ref() is None
 
 
+deferred_capture()
+replay_across_parents()
 release_steps()
 sessions()
 live_history()

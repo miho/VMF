@@ -106,6 +106,8 @@ class ReplayPlan:
         items = self._items(group)
         if effect.clear and len(items) != len(remove):
             return False
+        if kind == "add" and effect.insertion_size is not None and len(items) != effect.insertion_size:
+            return False
         for i in reversed(range(len(remove))):
             at = change.indices[i] if change.indices is not None else effect.index
             if at is None:

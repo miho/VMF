@@ -21,6 +21,7 @@ def inserted(frame: Frame, owner: object, prop: str, items: list[T], index: int,
         ModelChange(source=owner, property=prop, kind="add", values=(value,), indices=(index,)),
         _undo,
         _redo,
+        insertion_size=len(items) - 1,
     )
 
 
@@ -36,6 +37,7 @@ def removed(frame: Frame, owner: object, prop: str, items: list[T], index: int, 
         ModelChange(source=owner, property=prop, kind="remove", values=(value,), indices=(index,)),
         _undo,
         _redo,
+        insertion_size=len(items),
     )
 
 

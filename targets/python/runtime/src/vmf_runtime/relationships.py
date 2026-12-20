@@ -353,10 +353,11 @@ class ContainmentList(Generic[TParent, TChild]):
             return
         frame = _vmf_begin(self.owner, _vmf_watched(self.owner))
         self._items.pop(old_index)
+        if frame is not None:
+            _versioned_removed(frame, self, self._items, old_index, child)
         self._items.insert(new_index, child)
         self._vmf_version += 1
         if frame is not None:
-            _versioned_removed(frame, self, self._items, old_index, child)
             _versioned_inserted(frame, self, self._items, new_index, child)
         _vmf_end(frame)
 
@@ -472,6 +473,7 @@ def _attached(
         _undo,
         _redo,
         place=place, index=index,
+        insertion_size=len(items) - 1 if indices is not None else None,
     )
 
 
@@ -500,6 +502,7 @@ def _detached(
         _undo,
         _redo,
         place=place, index=index,
+        insertion_size=len(items) if indices is not None else None,
     )
 
 
@@ -561,6 +564,7 @@ def _versioned_inserted(frame: Frame, lst: Any, items: list[Any], index: int, va
         ModelChange(source=lst.owner, property=lst.property, kind="add", values=(value,), indices=(index,)),
         _undo,
         _redo,
+        insertion_size=len(items) - 1,
     )
 
 
@@ -584,6 +588,7 @@ def _versioned_removed(frame: Frame, lst: Any, items: list[Any], index: int, val
         ModelChange(source=lst.owner, property=lst.property, kind="remove", values=(value,), indices=(index,)),
         _undo,
         _redo,
+        insertion_size=len(items),
     )
 
 

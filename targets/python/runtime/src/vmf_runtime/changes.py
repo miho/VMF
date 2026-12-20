@@ -5,7 +5,6 @@ from __future__ import annotations
 import weakref
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from itertools import groupby
 from typing import Any, Callable, ContextManager, Iterator, Literal, TypeVar, overload
 
 from ._identity import WeakIdentityDict
@@ -63,17 +62,26 @@ class _Effect:
     index: int | None = None
     inverse: bool = False
     clear: bool = False
+    insertion_size: int | None = None
+
+
+@dataclass(slots=True)
+class _Capture:
+    """Each occurrence has its own recipients. A saved mutation can replay under different parents."""
+    first: int
+    sessions: set[UndoHistory | ChangeRecorder]
 
 
 class Frame:
     """Internal state changes of an edit in progress, in the order they were applied."""
 
-    __slots__ = ("origin", "effects", "mutation")
+    __slots__ = ("origin", "effects", "mutation", "captures")
 
-    def __init__(self, origin: object) -> None:
+    def __init__(self, origin: object, *, atomic: bool = False) -> None:
         self.origin = origin
         self.effects: list[_Effect] = []
         self.mutation = object()
+        self.captures: list[_Capture] | None = [] if atomic else None
 
 
 class _Registration:
@@ -171,7 +179,7 @@ class _EditContext:
             self._frame = None
             return
         _vmf_require_editable()
-        self._frame = Frame(self._origin)
+        self._frame = Frame(self._origin, atomic=True)
         _active = self._frame
 
     def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> Literal[False]:
@@ -212,6 +220,10 @@ edit = atomic_edit
 def _vmf_begin(origin: object, watched: bool) -> Frame | None:
     if _active is not None:
         _active.mutation = object()
+        if _managed and _active.captures is not None:
+            capture = _Capture(len(_active.effects), set())
+            _collect_sessions(capture.sessions, origin)
+            _active.captures.append(capture)
         return _active
     _vmf_require_editable()
     return Frame(origin) if watched else None
@@ -225,8 +237,11 @@ def _vmf_end(frame: Frame | None) -> None:
 def _vmf_effect(
     frame: Frame, change: ModelChange, undo: Callable[[], None], redo: Callable[[], None],
     *, place: Any = None, index: int | None = None, inverse: bool = False, clear: bool = False,
+    insertion_size: int | None = None,
 ) -> None:
-    frame.effects.append(_Effect(change, undo, redo, frame.mutation, place, index, inverse, clear))
+    if _managed and frame.captures and not inverse:
+        _collect_sessions(frame.captures[-1].sessions, change.source)
+    frame.effects.append(_Effect(change, undo, redo, frame.mutation, place, index, inverse, clear, insertion_size))
 
 
 def _vmf_in_atomic_edit() -> bool:
@@ -357,7 +372,8 @@ class ChangeRecorder:
             self.clear()
 
     def _capture(self, effects: tuple[_Effect, ...]) -> None:
-        self._effects.extend(effects)
+        if self._stream is not None:
+            self._effects.extend(effects)
 
 
 class UndoHistory:
@@ -464,30 +480,42 @@ class UndoHistory:
         return "applied"
 
 
-def _deliver(origin: object, effects: tuple[_Effect, ...], replayed: bool) -> None:
+def _collect_sessions(found: set[UndoHistory | ChangeRecorder], model: object) -> None:
+    # A later write in this atomic edit or replay may move the source to another tree.
+    current: object | None = model
+    while current is not None:
+        link = _link_of(current)
+        watch = _watch_at(current, link)
+        if watch is not None and watch.undo_history is not None:
+            found.add(watch.undo_history)
+        if watch is not None and watch.captures:
+            found.update(watch.captures)
+        current = link.owner if link is not None else None
+
+
+def _deliver(effects: tuple[_Effect, ...], replayed: bool,
+             captures: list[_Capture] | None, origin: object | None = None) -> None:
     global _deliveries
     _deliveries += 1
     try:
-        if _managed:
+        if _managed and captures is not None:
             # A mutator's effects stay together, even inside a multi-root edit or replay.
-            for _, group in groupby(effects, key=lambda e: e.mutation):
-                mutation = tuple(group)
-                sources = [e.change.source for e in mutation if not e.inverse]
-                if not replayed:
-                    sources.append(origin)
-                found: set[UndoHistory | ChangeRecorder] = set()
-                for model in sources:
-                    current: object | None = model
-                    while current is not None:
-                        link = _link_of(current)
-                        watch = _watch_at(current, link)
-                        if watch is not None and watch.undo_history is not None:
-                            found.add(watch.undo_history)
-                        if watch is not None and watch.captures:
-                            found.update(watch.captures)
-                        current = link.owner if link is not None else None
-                for session in found:
+            for i, capture in enumerate(captures):
+                end = captures[i + 1].first if i + 1 < len(captures) else len(effects)
+                if capture.first == end:
+                    continue
+                mutation = effects[capture.first:end]
+                for session in capture.sessions:
                     session._capture(mutation)
+        elif _managed and origin is not None:
+            # An ordinary write is a single mutation delivered immediately.
+            found: set[UndoHistory | ChangeRecorder] = set()
+            _collect_sessions(found, origin)
+            for effect in effects:
+                if not effect.inverse:
+                    _collect_sessions(found, effect.change.source)
+            for session in found:
+                session._capture(effects)
         if _listening:
             _notify(effects, replayed)
     finally:
@@ -749,7 +777,7 @@ def _complete(frame: Frame) -> None:
         if _recording > 0:
             _record(frame.origin, effects)
         if _listening or _managed:
-            _deliver(frame.origin, effects, False)
+            _deliver(effects, False, frame.captures, frame.origin)
 
 
 def _record(origin: object, effects: tuple[_Effect, ...]) -> None:
@@ -837,16 +865,22 @@ def _replay(effects: tuple[_Effect, ...], backwards: bool,
                      for e in reversed(effects)) if backwards else effects
     if applied is None and not _valid(sequence, False):
         raise ValueError("Stale model edit.")
+    captures: list[_Capture] | None = [] if _managed else None
     _replaying = True
     try:
-        for eff in sequence:
+        for i, eff in enumerate(sequence):
+            if captures is not None:
+                if i == 0 or eff.mutation is not sequence[i - 1].mutation:
+                    captures.append(_Capture(i, set()))
+                if not eff.inverse:
+                    _collect_sessions(captures[-1].sessions, eff.change.source)
             eff.redo()
         if applied is not None:
             applied(sequence)
     finally:
         _replaying = False
     if sequence and (_listening or _managed):
-        _deliver(sequence[0].change.source, sequence, True)
+        _deliver(sequence, True, captures)
 
 
 def _invert(change: ModelChange) -> ModelChange:
