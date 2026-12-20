@@ -18,7 +18,9 @@ VMF
 >
 > Build a playlist in Java, C#, TypeScript or Python, save it as JSON and open it in another language.
 
-**Trying the new editor APIs?** [VMF 0.7.0-SNAPSHOT](#snapshots) adds
+[**Try the diagram editor**](https://miho.github.io/VMF-Tutorials/editor/) in your browser. Drag a step, edit its properties and undo a deletion with all its connections.
+
+ [VMF 0.7.0-SNAPSHOT](#snapshots) adds
 [`UndoHistory` and `ChangeRecorder`](docs/undo-history.md) in all four languages.
 The [0.6.0 release](https://github.com/miho/VMF/releases/tag/v0.6.0) remains the stable version.
 

@@ -37,10 +37,61 @@ final class ReplayPlan {
     private final Map<Object, Object> parents = new IdentityHashMap<>();
 
     static boolean accepts(List<Change> changes, boolean undo) {
+        if (independent(changes, undo)) return true;
         var plan = new ReplayPlan();
         for (int i = 0; i < changes.size(); i++) {
             var change = changes.get(undo ? changes.size() - i - 1 : i);
             if (!plan.accept(change, undo)) return false;
+        }
+        return true;
+    }
+
+    // Distinct slots on one root can be checked in place. A replacement in an
+    // unkeyed containment list can only detach a member or attach it to the
+    // same list. No slot shift, key change or transfer between owners is possible.
+    // Bound the pairwise check and use the projected state for everything else.
+    private static boolean independent(List<Change> changes, boolean undo) {
+        if (changes.isEmpty() || changes.size() > 8 || !(changes.get(0) instanceof NativeChange)) return false;
+        var root = changes.get(0).object();
+        if (!(root instanceof VObjectInternalModifiable)
+                || ((VObjectInternal) root)._vmf_getContainer() != null) return false;
+        ContainmentList<?> list = null;
+        for (int i = 0; i < changes.size(); i++) {
+            var change = changes.get(i);
+            if (!(change instanceof NativeChange) || change.object() != root) return false;
+            if (change instanceof PropChangeImpl) {
+                var scalar = (PropChangeImpl) change;
+                if (scalar.oldValue() instanceof VObject || scalar.newValue() instanceof VObject) return false;
+                String name = scalar.propertyName();
+                for (int j = 0; j < i; j++) if (name.equals(changes.get(j).propertyName())) return false;
+                var source = (VObjectInternal) root;
+                int id = source._vmf_getPropertyIdByName(name);
+                if (id < 0 || !same(source._vmf_getPropertyValueById(id),
+                        undo ? scalar.newValue() : scalar.oldValue())) return false;
+            } else if (change.getClass() == ListChangeImpl.class) {
+                var delta = (ListChangeImpl) change;
+                if (!(delta.list instanceof ContainmentList) || (list != null && list != delta.list)) return false;
+                list = (ContainmentList<?>) delta.list;
+                if (list.containingModel() != root || list.keys != null || !delta.evt.wasSet()
+                        || delta.evt instanceof ContainmentList.RangeChange) return false;
+                var from = undo ? delta.evt.added() : delta.evt.removed();
+                var to = undo ? delta.evt.removed() : delta.evt.added();
+                if (from.indices().length != 1 || to.indices().length != 1
+                        || from.elements().size() != 1 || to.elements().size() != 1) return false;
+                int at = from.indices()[0];
+                if (at != to.indices()[0] || at < 0 || at >= list.size()) return false;
+                for (int j = 0; j < i; j++) {
+                    var earlier = changes.get(j);
+                    if (earlier instanceof ListChangeImpl && ((ListChangeImpl) earlier).evt.added().indices()[0] == at)
+                        return false;
+                }
+                Object current = list.get(at), next = to.elements().get(0);
+                if (current != from.elements().get(0) || !(current instanceof VObjectInternalModifiable)
+                        || ((VObjectInternal) current)._vmf_getContainer() != root
+                        || !(next instanceof VObjectInternalModifiable) || next == root) return false;
+                var owner = ((VObjectInternal) next)._vmf_getContainer();
+                if (owner != null && (owner != root || !list.containsIdentity(next))) return false;
+            } else return false;
         }
         return true;
     }

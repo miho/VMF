@@ -66,6 +66,12 @@ public final class ContainmentList<T> extends CheckedContainmentView<T> implemen
     private VListChangeEvent<T> restoredLinksPending;
     private Runnable iteratorCommit;
 
+    boolean containsIdentity(Object child) {
+        List<T> elements = backing != null ? backing : this;
+        for (int i = 0; i < elements.size(); i++) if (elements.get(i) == child) return true;
+        return false;
+    }
+
     private ContainmentList(VObject parent, List<T> backing, VList<T> observable, VListChangeListener<T> internalListener, KeyedEntries.Rule<T> keys) {
         super(parent, observable, null, keys);
         this.backing = backing;

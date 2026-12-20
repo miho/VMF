@@ -45,7 +45,13 @@ abstract class NativeChange implements Change {
     }
 
     @Override public final void undo() {
-        if (isUndoable()) write(object(), true);
+        tryUndo();
+    }
+
+    final boolean tryUndo() {
+        if (!isUndoable()) return false;
+        write(object(), true);
+        return true;
     }
 
     @Override public final void apply(VObject target) {
@@ -59,8 +65,8 @@ abstract class NativeChange implements Change {
             if (undo) undoChange();
             else applyChange(target);
         } finally {
-            if (previous == null) ACTIVE.remove();
-            else ACTIVE.set(previous);
+            // Restore the scope without allocating a new ThreadLocal entry for each write.
+            ACTIVE.set(previous);
         }
     }
 

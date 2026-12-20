@@ -36,6 +36,57 @@ import static org.junit.Assert.*;
 
 public class NativeUndoStabilityTest {
     @Test
+    public void checkedSwapPreservesAliasesAndRejectsAnEqualSubstituteBeforeUndo() {
+        var root = BinaryExpression.newInstance();
+        var a = NumberExpression.newBuilder().withValue(1).build();
+        var b = NumberExpression.newBuilder().withValue(2).build();
+        var equal = NumberExpression.newBuilder().withValue(1).build();
+        root.getArguments().addAll(List.of(a, b));
+        root.setOperator("old");
+        var changes = root.vmf().changes();
+        changes.start();
+        java.util.Collections.swap(root.getArguments(), 0, 1);
+        root.setOperator("new");
+        changes.stop();
+        var step = changes.transactions().get(0);
+        for (int i = 0; i < 3; i++) {
+            assertTrue(step.isUndoable());
+            step.undo();
+            assertSame(a, root.getArguments().get(0));
+            assertSame(b, root.getArguments().get(1));
+            assertEquals("old", root.getOperator());
+            assertTrue(step.redo());
+            assertSame(b, root.getArguments().get(0));
+            assertSame(a, root.getArguments().get(1));
+        }
+        root.getArguments().set(1, equal);
+        step.undo();
+        assertSame(equal, root.getArguments().get(1));
+        assertEquals("new", root.getOperator());
+    }
+
+    @Test
+    public void replacementCannotReclaimAChildFromAnotherSlotOnTheSameParent() {
+        var root = BinaryExpression.newInstance();
+        var first = NumberExpression.newBuilder().withValue(1).build();
+        var second = NumberExpression.newBuilder().withValue(2).build();
+        var equal = NumberExpression.newBuilder().withValue(1).build();
+        root.getArguments().addAll(List.of(first, equal));
+        var changes = root.vmf().changes();
+        changes.start();
+        root.getArguments().set(0, second);
+        root.setOperator("changed");
+        changes.stop();
+        var step = changes.transactions().get(0);
+        root.setLeft(first);
+        assertFalse(step.isUndoable());
+        step.undo();
+        assertSame(first, root.getLeft());
+        assertSame(second, root.getArguments().get(0));
+        assertEquals("changed", root.getOperator());
+    }
+
+    @Test
     public void repeatedScalarChangesCanBeUndoneInSequence() {
         var model = BinaryExpression.newInstance();
         model.setOperator("initial");

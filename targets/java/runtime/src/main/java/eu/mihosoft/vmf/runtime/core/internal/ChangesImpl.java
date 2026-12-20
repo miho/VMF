@@ -1036,7 +1036,9 @@ public class ChangesImpl implements Changes {
             for (int i = 0; i < changes.size(); i++) {
                 Change change = changes.get(undo ? changes.size() - i - 1 : i);
                 // Synchronous callbacks can still invalidate a later write after preflight.
-                if (undo) {
+                if (undo && change instanceof NativeChange) {
+                    if (!((NativeChange) change).tryUndo()) return false;
+                } else if (undo) {
                     if (!change.isUndoable()) return false;
                     change.undo();
                 } else if (!change.redo()) return false;
