@@ -231,6 +231,7 @@ class ScalarList(Generic[T]):
                 ),
                 _undo,
                 _redo,
+                clear=True,
             )
         _vmf_end(frame)
 
@@ -380,6 +381,7 @@ class ScalarSet(Generic[T]):
                 ModelChange(source=self.owner, property=self.property, kind="remove", values=vals),
                 _undo,
                 _redo,
+                clear=True,
             )
         _vmf_end(frame)
 
@@ -534,6 +536,7 @@ class ScalarMap(Generic[K, V]):
                 ),
                 _undo,
                 _redo,
+                clear=True,
             )
         _vmf_end(frame)
 

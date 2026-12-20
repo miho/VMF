@@ -140,7 +140,7 @@ public sealed partial class ModelChanges
         internal bool NeedsScalarChange(string name)
         {
             var selection = scalarSelection;
-            return selection is null || Stream.IsRecording || selection.MayMatch(listeners.Snapshot, name);
+            return selection is null || Stream.RecordingActive || Stream.Tracking || selection.MayMatch(listeners.Snapshot, name);
         }
 
         // Publish an immutable summary for this exact registration snapshot. A general listener,
@@ -192,7 +192,7 @@ public sealed partial class ModelChanges
             // A reentrant edit takes a fresh snapshot. The current delivery keeps its original order.
             Stream.mergedListeners = null;
             scalarSelection = ScalarSelection.Create(listeners.Snapshot);
-            bool shouldEnable = listeners.Snapshot.Length != 0 || (recordingScope && Stream.IsRecording);
+            bool shouldEnable = listeners.Snapshot.Length != 0 || (recordingScope && (Stream.RecordingActive || Stream.Tracking));
             if (shouldEnable == enabled) return;
             enabled = shouldEnable;
             if (enabled)
@@ -250,6 +250,7 @@ public sealed partial class ModelChanges
         {
             // Stamped before any listener can react, so that edits made by listeners are recorded after it (H4).
             change.EnsureDeliveryStamp();
+            if (recordingScope) Stream.CaptureSessions(change);
             if (change is ReciprocalReferenceChange { RecordingOnly: true }) return failure;
             // The source takes a group snapshot when publishing. A group's listener list is
             // taken only at its turn, so a preceding group can change later subscriptions.

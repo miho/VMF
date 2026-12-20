@@ -14,10 +14,23 @@ public sealed partial class ModelChanges
     private readonly ObserverGroup local;
     private readonly ObserverGroup recursive;
     private readonly ModelReflectionRegistry.ModelBinding? readOnlyBinding;
-    private readonly Queue<PendingChange> pending = new();
-    // The delivery stamp of each History entry, in the same order (H4).
-    private readonly List<long> historyStamps = new();
-    private int transactionStart;
+    private CaptureBuffer? legacy;
+    private CaptureBuffer? active;
+    private CaptureBuffer Legacy => legacy ??= new(this);
+    private bool RecordingActive => active is not null;
+
+    private CaptureBuffer Manual => active is not null && active != legacy
+        ? throw new InvalidOperationException("A journal owns the recording boundary.") : Legacy;
+
+    internal CaptureBuffer BeginJournal(bool exposeLegacyHistory)
+    {
+        if (RecordingActive || CaptureBeforeObservers is not null || (exposeLegacyHistory && IsModelVersioningEnabled))
+            throw new InvalidOperationException("The model already has an active recording.");
+        var session = exposeLegacyHistory ? Legacy : new CaptureBuffer(this);
+        session.Start();
+        return session;
+    }
+
     private int scalarRecordingRelayDepth;
     private long recordingGeneration;
     private bool appendingHistory;
@@ -29,9 +42,12 @@ public sealed partial class ModelChanges
         recursive = new(this, owner, isRecursive: followContainment, recordingScope: true);
     }
 
-    public bool IsRecording { get; private set; }
-    public ModelHistory<ModelChange> History { get; } = new();
-    public ModelHistory<ModelTransaction> Transactions { get; } = new();
+    [Obsolete("Use ChangeRecorder.Open or UndoHistory.Open.", DiagnosticId = "VMF0001")]
+    public bool IsRecording => active is not null && active == legacy;
+    [Obsolete("Use ChangeRecorder.Open or UndoHistory.Open.", DiagnosticId = "VMF0001")]
+    public ModelHistory<ModelChange> History => Legacy.History;
+    [Obsolete("Use ChangeRecorder.Open or UndoHistory.Open.", DiagnosticId = "VMF0001")]
+    public ModelHistory<ModelTransaction> Transactions => Legacy.Transactions;
     internal Action<ModelChange>? CaptureBeforeObservers { get; set; }
 
     /// <summary>Returns the change stream associated with the given model object identity.</summary>
@@ -82,61 +98,83 @@ public sealed partial class ModelChanges
         }, scope);
     }
 
-    /// <summary>Clears previous history and begins recording edits in the containment tree.</summary>
-    public void Start()
-    {
-        Clear();
-        IsRecording = true;
-        recursive.Refresh();
-        EnableModelVersioning();
-    }
+    [Obsolete("Use ChangeRecorder.Open or UndoHistory.Open.", DiagnosticId = "VMF0001")]
+    public void Start() => Manual.Start();
+    [Obsolete("Use ChangeRecorder.Open or UndoHistory.Open.", DiagnosticId = "VMF0001")]
+    public void StartTransaction() => Manual.StartTransaction();
+    [Obsolete("Use ChangeRecorder.Open or UndoHistory.Open.", DiagnosticId = "VMF0001")]
+    public ModelTransaction? PublishTransaction() => Manual.PublishTransaction();
+    [Obsolete("Use ChangeRecorder.Open or UndoHistory.Open.", DiagnosticId = "VMF0001")]
+    public void Stop() => Manual.Stop();
+    [Obsolete("Use ChangeRecorder.Open or UndoHistory.Open.", DiagnosticId = "VMF0001")]
+    public void Clear() => Manual.Clear();
 
-    /// <summary>Starts a transaction at the current end of the recorded history.</summary>
-    public void StartTransaction()
+    /// <summary>Ordered post-delivery publication, privately owned unless using legacy recording.</summary>
+    internal sealed class CaptureBuffer(ModelChanges stream)
     {
-        if (!IsRecording) throw new InvalidOperationException("Start recording before starting a transaction.");
-        transactionStart = History.Count;
-    }
+        internal readonly Queue<PendingChange> Pending = new();
+        private int start;
+        internal ModelHistory<ModelChange> History { get; } = new();
+        internal ModelHistory<ModelTransaction> Transactions { get; } = new();
+        internal bool IsRecording => stream.active == this;
 
-    /// <summary>Publishes the pending group of recorded edits, if it has members.</summary>
-    public ModelTransaction? PublishTransaction()
-    {
-        int end = History.Count;
-        if (transactionStart >= end) return null;
-        var transaction = new ModelTransaction(History.Skip(transactionStart).Take(end - transactionStart));
-        transactionStart = end;
-        ModelObserverFailures.Rethrow(Transactions.Append(transaction)?.Notify(null));
-        return transaction;
-    }
-
-    /// <summary>Publishes the remaining group and stops recording. Live listeners stay subscribed.</summary>
-    public void Stop()
-    {
-        try
+        internal void Start()
         {
-            PublishTransaction();
+            Clear();
+            stream.active = this;
+            stream.recursive.Refresh();
+            if (stream.legacy == this) stream.EnableModelVersioning();
         }
-        finally
-        {
-            transactionStart = History.Count;
-            IsRecording = false;
-            recordingGeneration++;
-            pending.Clear();
-            DisableModelVersioning();
-            recursive.Refresh();
-        }
-    }
 
-    /// <summary>Clears edit history, then published transactions, without changing the recording state.</summary>
-    /// <remarks>An edit-history observer runs before transactions are cleared.</remarks>
-    public void Clear()
-    {
-        recordingGeneration++;
-        pending.Clear();
-        transactionStart = 0;
-        historyStamps.Clear();
-        ModelObserverFailures.Rethrow(History.RemoveAll()?.Notify(null));
-        ModelObserverFailures.Rethrow(Transactions.RemoveAll()?.Notify(null));
+        internal void StartTransaction()
+        {
+            if (!IsRecording) throw new InvalidOperationException("Start recording before starting a transaction.");
+            start = History.Count;
+        }
+
+        internal ModelTransaction? PublishTransaction()
+        {
+            int end = History.Count;
+            if (start >= end) return null;
+            var transaction = new ModelTransaction(History.Skip(start).Take(end - start));
+            start = end;
+            ModelObserverFailures.Rethrow(Transactions.Append(transaction)?.Notify(null));
+            return transaction;
+        }
+
+        internal void Stop()
+        {
+            if (!IsRecording) return;
+            try
+            {
+                PublishTransaction();
+            }
+            finally
+            {
+                start = History.Count;
+                stream.active = null;
+                stream.recordingGeneration++;
+                Pending.Clear();
+                if (stream.legacy == this) stream.DisableModelVersioning();
+                stream.recursive.Refresh();
+            }
+        }
+
+        internal void Clear()
+        {
+            stream.recordingGeneration++;
+            Pending.Clear();
+            start = 0;
+            ModelObserverFailures.Rethrow(History.RemoveAll()?.Notify(null));
+            ModelObserverFailures.Rethrow(Transactions.RemoveAll()?.Notify(null));
+        }
+
+        internal ModelHistory<ModelChange>.Notification? Insert(PendingChange entry)
+        {
+            int at = History.Count;
+            while (at > start && History[at - 1].EnsureDeliveryStamp() > entry.Stamp) at--;
+            return History.Insert(at, entry.Change);
+        }
     }
 
     /// <summary>Returns additional observer errors collected during synchronous notification.</summary>
@@ -211,7 +249,7 @@ public sealed partial class ModelChanges
         foreach (var registration in groups)
         {
             var stream = registration.Group.Stream;
-            if (!stream.IsRecording || Records(route, stream)) continue;
+            if (!stream.RecordingActive || Records(route, stream)) continue;
             (route ??= new()).Add(new(stream, stream.recordingGeneration));
         }
         return route;
@@ -244,6 +282,7 @@ public sealed partial class ModelChanges
     private static void Deliver(ObservationRegistration[] groups, List<Recording>? recorders, ModelChange change,
         IContainment? relationship)
     {
+        using var operation = UndoHistory.BeginOperation(delivery: true);
         PrepareJournalEdit(recorders, change);
         if ((recorders is not null || groups.Length > 1) && change is
             ({ Kind: ModelChangeKind.Property, IsInverse: false } and not ReciprocalReferenceChange
@@ -277,12 +316,7 @@ public sealed partial class ModelChanges
                 // List and reference edits record after delivering their live notification.
                 if (!change.RecordBeforeObservers && !change.IsInverse && recorder.CanRecord)
                 {
-                    if (change is ModelCollectionChange { ReciprocalRemoval: { } removal } collection)
-                    {
-                        removal.Record(recorder.Stream, recorder.RecordingGeneration, collection);
-                    }
-                    var recorded = change is ReciprocalReferenceChange opposite
-                        ? opposite.ForHistory(recorder.Stream, recorder.RecordingGeneration) : change;
+                    var recorded = Primary(change, recorder.Stream, recorder.RecordingGeneration);
                     if (recorded is not null) recorder.Pending = recorder.Stream.Enqueue(recorded, change);
                 }
                 if (recorder.Pending is not null) recorder.Pending.IsReady = true;
@@ -301,7 +335,7 @@ public sealed partial class ModelChanges
             && ReferenceEquals(groups[0].Group.Peer, groups[1].Group))
         {
             var first = groups[0].Group;
-            ModelObserverFailures.Rethrow(NotifyRecordingRelay(first, recorders, change, null, null, null,
+            ModelObserverFailures.Rethrow(NotifyRecordingRelay(first.Stream.recursive, recorders, change, null, null, null,
                 delivery: first.MergeListeners(first.Peer)));
             return;
         }
@@ -323,7 +357,7 @@ public sealed partial class ModelChanges
     {
         var stream = group.Stream;
         // Native recording uses the state at the relay. A portable checkpoint only covers later commits.
-        bool record = !change.IsInverse && delivered?.Add(stream) != false && stream.IsRecording
+        bool record = !change.IsInverse && delivered?.Add(stream) != false && stream.RecordingActive
             && (stream.CaptureBeforeObservers is null || RecordingOwnsCommit(stream, recorders));
         long generation = stream.recordingGeneration;
         PendingChange? pending = null;
@@ -344,14 +378,10 @@ public sealed partial class ModelChanges
             {
                 if (pending is not null) stream.scalarRecordingRelayDepth--;
             }
-            if (pending is null && record && stream.IsRecording && generation == stream.recordingGeneration)
+            if (pending is null && record && stream.RecordingActive && generation == stream.recordingGeneration)
             {
                 // Ordinary references and positional scalar edits record after this relay's callbacks.
-                if (change is ModelCollectionChange { ReciprocalRemoval: { } removal } collection)
-                {
-                    removal.Record(stream, generation, collection);
-                }
-                var recorded = change is ReciprocalReferenceChange opposite ? opposite.ForHistory(stream, generation) : change;
+                var recorded = Primary(change, stream, generation);
                 if (recorded is not null) pending = stream.Enqueue(recorded, change);
             }
             if (pending is not null)
@@ -374,20 +404,8 @@ public sealed partial class ModelChanges
     private PendingChange Enqueue(ModelChange change, ModelChange delivered)
     {
         var entry = new PendingChange(change, delivered.EnsureDeliveryStamp());
-        pending.Enqueue(entry);
+        active!.Pending.Enqueue(entry);
         return entry;
-    }
-
-    /// <summary>
-    /// Records a change in delivery order (portable contract H4): before the changes of the pending transaction
-    /// that first reached an observer after it. Listeners made those while this change was being delivered.
-    /// </summary>
-    private ModelHistory<ModelChange>.Notification? InsertHistory(ModelChange change, long stamp)
-    {
-        int index = History.Count;
-        while (index > transactionStart && historyStamps[index - 1] > stamp) index--;
-        historyStamps.Insert(index, stamp);
-        return History.Insert(index, change);
     }
 
     /// <summary>
@@ -419,14 +437,14 @@ public sealed partial class ModelChanges
         // A relay can clear its old queue and start a fresh generation from a callback.
         // New changes still wait for that notification to complete.
         if (scalarRecordingRelayDepth != 0 || appendingHistory
-            || !pending.TryPeek(out var first) || !first.IsReady) return failure;
+            || active is null || !active.Pending.TryPeek(out var first) || !first.IsReady) return failure;
         appendingHistory = true;
         try
         {
-            while (pending.TryPeek(out var entry) && entry.IsReady)
+            while (active is not null && active.Pending.TryPeek(out var entry) && entry.IsReady)
             {
-                pending.Dequeue();
-                var notification = InsertHistory(entry.Change, entry.Stamp);
+                active.Pending.Dequeue();
+                var notification = active.Insert(entry);
                 if (notification is not null) failure = notification.Notify(failure);
             }
             return failure;
@@ -437,7 +455,7 @@ public sealed partial class ModelChanges
         }
     }
 
-    private sealed class PendingChange(ModelChange change, long stamp)
+    internal sealed class PendingChange(ModelChange change, long stamp)
     {
         internal ModelChange Change { get; } = change;
         internal long Stamp { get; } = stamp;
@@ -447,6 +465,6 @@ public sealed partial class ModelChanges
     private sealed record Recording(ModelChanges Stream, long RecordingGeneration)
     {
         internal PendingChange? Pending { get; set; }
-        internal bool CanRecord => Stream.IsRecording && RecordingGeneration == Stream.recordingGeneration;
+        internal bool CanRecord => Stream.RecordingActive && RecordingGeneration == Stream.recordingGeneration;
     }
 }

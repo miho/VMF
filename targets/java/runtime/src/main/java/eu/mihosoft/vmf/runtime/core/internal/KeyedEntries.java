@@ -106,6 +106,8 @@ public final class KeyedEntries {
             this.entries = entries;
         }
 
+        String property() { return property; }
+
         private Object key(E entry) {
             if (entry == null) throw new IllegalArgumentException("A keyed entry must not be null");
             Object key = keyOf.apply(entry);

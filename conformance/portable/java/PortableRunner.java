@@ -296,9 +296,11 @@ public final class PortableRunner {
     }
 
     static final class Execution {
+        final Map<Object, eu.mihosoft.vmf.runtime.core.Transaction> saved = new java.util.IdentityHashMap<>();
+        final Map<Object, eu.mihosoft.vmf.runtime.core.UndoHistory> histories = new java.util.IdentityHashMap<>();
         static final List<String> OPERATIONS = List.of("new", "set", "add", "insert", "remove", "clear", "check",
                 "let", "equal", "notEqual", "nativeEqual", "nativeNotEqual", "same", "notSame", "copy", "readOnly",
-                "instanceOf", "notInstanceOf", "listen", "unlisten", "events", "record", "recorded", "undoAll",
+                "instanceOf", "notInstanceOf", "listen", "unlisten", "events", "record", "recorded", "group", "nativeGroup", "nativeReplay", "manage", "undoAll",
                 "redoAll", "properties", "annotations", "vmfAnnotation", "write", "read", "document", "calls", "validate", "put",
                 "putAll", "removeKey", "find", "methods", "call", "replaceBehavior",
                 "traverse", "visit", "openCursor", "cursorNext", "cursorReplace", "cursorInsert",
@@ -490,6 +492,47 @@ public final class PortableRunner {
                 case "events":
                     checkEvents(node.get("events").asText(), node);
                     break;
+                case "group":
+                case "nativeGroup":
+                case "nativeReplay":
+                case "manage": {
+                    var root = vobject(resolve(node.get(operation).asText()));
+                    var stream = root.vmf().changes();
+                    if (operation.equals("group")) {
+                        stream.edit(() -> run(node.get("steps")));
+                        break;
+                    }
+                    if (operation.equals("nativeGroup")) {
+                        var tx = eu.mihosoft.vmf.runtime.core.ChangeRecorder.capture(root, () -> run(node.get("steps")));
+                        if (tx.changes().isEmpty()) throw new ScenarioFailure("expected a nonempty transaction");
+                        saved.put(root, tx);
+                        break;
+                    }
+                    String action = node.get("action").asText();
+                    boolean undo = action.equals("undo");
+                    String result;
+                    boolean available;
+                    if (operation.equals("nativeReplay")) {
+                        var transaction = saved.get(root);
+                        available = undo ? transaction.isUndoable() : transaction.isRedoable();
+                        if (undo) transaction.undo();
+                        result = (undo ? available : transaction.redo()) ? "applied" : "stale";
+                    } else {
+                        if (action.equals("open")) {
+                            histories.put(root, eu.mihosoft.vmf.runtime.core.UndoHistory.open(root, node.path("limit").asInt(Integer.MAX_VALUE)));
+                            break;
+                        }
+                        var history = histories.get(root);
+                        if (action.equals("clear")) { history.clear(); break; }
+                        if (action.equals("close")) { history.close(); break; }
+                        available = undo ? history.canUndo() : history.canRedo();
+                        result = (undo ? history.undo() : history.redo()).name().toLowerCase(java.util.Locale.ROOT);
+                    }
+                    if (!result.equals(node.get("expect").asText()) || available != result.equals("applied")) {
+                        throw new ScenarioFailure(action + " returned " + result + ", available=" + available);
+                    }
+                    break;
+                }
                 case "record":
                     vobject(resolve(node.get("record").asText())).vmf().changes().start();
                     break;

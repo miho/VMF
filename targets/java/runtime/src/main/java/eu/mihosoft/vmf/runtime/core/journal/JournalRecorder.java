@@ -82,7 +82,7 @@ public final class JournalRecorder implements AutoCloseable {
     private final String checkpoint;
     private final long baseSequence;
     private final String rootId;
-    private final Changes changes;
+    private final ChangesImpl.Recording changes;
     private final List<Subscription> subscriptions = new ArrayList<>(3);
     private final Map<String, VObject> known;
     private final Map<VObject, String> identities = new IdentityHashMap<>();
@@ -101,16 +101,23 @@ public final class JournalRecorder implements AutoCloseable {
      * this replaces earlier native recording history. Use {@link #publishFrame()} or the model's
      * {@link Changes} API to delimit groups. Access the recorder and model from one writer.
      * Restarting or clearing the recording invalidates the journal.
+     * @deprecated Use {@link #open} and publish frames on the recorder.
      */
+    @Deprecated
     public static JournalRecorder start(VObject root, JournalBinding binding, String checkpoint, long baseSequence) {
-        return new JournalRecorder(root, binding, checkpoint, baseSequence);
+        return new JournalRecorder(root, binding, checkpoint, baseSequence, true);
+    }
+
+    /** Record privately without modifying manual history or enabling version tracking. */
+    public static JournalRecorder open(VObject root, JournalBinding binding, String checkpoint, long baseSequence) {
+        return new JournalRecorder(root, binding, checkpoint, baseSequence, false);
     }
 
     /**
      * Runs an edit on the working root and returns its verified, single-frame journal.
      * A successful edit with no portable changes returns a journal with no frames.
      * The edit runs once and should only mutate the model. Native transaction and
-     * recording lifecycle calls belong to this method for the duration of the edit.
+     * recording lifecycle calls are rejected immediately during the edit.
      * If the edit throws, already-applied edits stay on the working model and
      * native publication of the pending group is skipped. The caller owns
      * persistence and recovery of the working model.
@@ -128,15 +135,10 @@ public final class JournalRecorder implements AutoCloseable {
                                                                String checkpoint, long baseSequence,
                                                                Consumer<? super T> edit) {
         Objects.requireNonNull(edit, "edit");
-        JournalRecorder recorder = start(root, binding, checkpoint, baseSequence);
+        JournalRecorder recorder = open(root, binding, checkpoint, baseSequence);
         try {
             edit.accept(root);
-            if (recorder.failure != null) {
-                throw new IllegalStateException("Portable journal recording failed", recorder.failure);
-            }
-            if (!recorder.changes.isModelVersioningEnabled() || !recorder.changes.transactions().isEmpty()) {
-                throw new IllegalStateException("The edit changed the native recording or published a transaction");
-            }
+            recorder.requireHealthyRecording();
         } catch (RuntimeException | Error failure) {
             recorder.discardPendingFrame(failure);
             throw failure;
@@ -156,7 +158,8 @@ public final class JournalRecorder implements AutoCloseable {
         }
     }
 
-    private JournalRecorder(VObject root, JournalBinding binding, String checkpoint, long baseSequence) {
+    private JournalRecorder(VObject root, JournalBinding binding, String checkpoint, long baseSequence,
+                            boolean exposeLegacyHistory) {
         this.root = Objects.requireNonNull(root, "root");
         this.binding = Objects.requireNonNull(binding, "binding");
         this.model = JournalSupport.requireName(binding.modelId(), "model");
@@ -166,19 +169,16 @@ public final class JournalRecorder implements AutoCloseable {
         if (modelVersion < 1 || baseSequence < 0) {
             throw new IllegalArgumentException("Invalid model version or base sequence");
         }
-        this.changes = root.vmf().changes();
-        if (changes.isModelVersioningEnabled()) {
-            throw new IllegalStateException("The model already has an active recording");
-        }
+        var stream = ChangesImpl.mutable(root);
         this.known = workspace.snapshot(root, binding);
         known.forEach((id, object) -> identities.put(object, id));
         this.rootId = identities.get(root);
         this.replayRoot = root.clone();
         workspace.verifyState(root, replayRoot, binding);
         this.verifier = new JournalReplayer(binding, known, workspace.snapshot(replayRoot, binding), workspace);
+        this.changes = stream.beginJournal(exposeLegacyHistory);
         try {
-            changes.start();
-            subscriptions.add(ChangesImpl.captureBeforeObservers(changes, change -> {
+            subscriptions.add(ChangesImpl.captureBeforeObservers(stream, change -> {
                 if (failure != null) return;
                 try {
                     editCapture.reserveCommittedEdit(change);
@@ -430,7 +430,7 @@ public final class JournalRecorder implements AutoCloseable {
             int start = nextChange;
             int end = captured.size();
             int before = frames.size();
-            if (!changes.isModelVersioningEnabled() || published.size() != verifiedPublications
+            if (!changes.isActive() || published.size() != verifiedPublications
                     || changes.transactions().size() != verifiedPublications || changes.all().size() != end) {
                 throw new IllegalStateException("Native recording changed outside publishFrame");
             }
@@ -460,7 +460,7 @@ public final class JournalRecorder implements AutoCloseable {
             throw new IllegalStateException("The model was edited during frame publication or verification");
         }
         var nativeGroups = changes.transactions();
-        if (!changes.isModelVersioningEnabled() || nextChange != end
+        if (!changes.isActive() || nextChange != end
                 || published.size() != expectedPublications || nativeGroups.size() != expectedPublications) {
             throw new IllegalStateException("Native publication did not match the pending frame");
         }
@@ -576,8 +576,7 @@ public final class JournalRecorder implements AutoCloseable {
     }
 
     /**
-     * Stops recording without publishing pending edits. Live edits and already published
-     * native transactions remain available. Use {@link #finish()} to publish pending edits
+     * Stops recording without publishing pending edits. Live edits stay applied. Use {@link #finish()} to publish pending edits
      * and return a verified journal.
      */
     @Override
@@ -590,7 +589,7 @@ public final class JournalRecorder implements AutoCloseable {
         if (closed) return;
         closed = true;
         try {
-            if (changes.isModelVersioningEnabled()) {
+            if (changes.isActive()) {
                 try {
                     // Advance past pending edits so stop() leaves them outside published groups.
                     if (!publishPending) changes.startTransaction();

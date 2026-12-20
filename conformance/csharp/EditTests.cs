@@ -181,6 +181,101 @@ public class EditTests
     }
 
     [Fact]
+    public void RecordingAndHistoryHaveIndependentBoundariesAndOwners()
+    {
+        var root = new ArchiveNode { Name = "start" };
+        var history = UndoHistory.Open(root, 2);
+        Assert.Throws<InvalidOperationException>(() => UndoHistory.Open(root));
+        var recorder = ChangeRecorder.Open(root);
+        var tx = ChangeRecorder.Capture(root, () => { root.Name = "one"; root.Name = "two"; });
+        Assert.Equal(UndoResult.Applied, history.Undo());
+        Assert.Equal("one", root.Name);
+        Assert.Equal(3, recorder.Changes.Count);
+        Assert.Equal(3, recorder.PublishTransaction().Changes.Count);
+        Assert.Empty(recorder.PublishTransaction().Changes);
+        Assert.Single(recorder.Transactions);
+        recorder.Dispose();
+        Assert.Equal(UndoResult.Applied, history.Redo());
+        history.Dispose();
+        using (var next = UndoHistory.Open(root))
+        {
+            history.Dispose();
+            Assert.False(next.CanUndo);
+            Assert.True(tx.Undo());
+            Assert.Equal("start", root.Name);
+            Assert.True(next.CanUndo);
+        }
+        Assert.True(tx.Redo());
+        Assert.Equal("two", root.Name);
+    }
+
+    [Fact]
+    public void LiveHistoryWithALocalListenerRejectsReentryAndReportsInterruptedReplay()
+    {
+        var root = new ArchiveNode { Name = "A" };
+        using var history = UndoHistory.Open(root);
+        using var subscription = root.VmfChanges.AddLocalListener(change =>
+        {
+            Assert.Throws<InvalidOperationException>(() => history.Undo());
+            if (change.IsReplay) throw new ArgumentException("observer");
+        });
+        root.Name = "B";
+        Assert.True(history.CanUndo);
+        var failure = Assert.Throws<InvalidOperationException>(() => history.Undo());
+        Assert.IsType<ArgumentException>(failure.InnerException);
+        Assert.Equal("A", root.Name);
+        Assert.False(history.CanUndo);
+        Assert.False(history.CanRedo);
+    }
+
+    [Fact]
+    public void LiveHistoryMovesBeforeCompletionAndMarksInverseReplay()
+    {
+        var root = new Workshop();
+        var station = new Station();
+        var external = new Station();
+        using var history = UndoHistory.Open(root);
+        var inverse = new List<ModelChange>();
+        var fresh = new List<ModelChange>();
+        using var derived = external.VmfChanges.AddLocalListener(fresh.Add);
+        using var links = station.VmfChanges.AddLocalListener(change =>
+        {
+            if (change.PropertyName != "workshop") return;
+            inverse.Add(change);
+            if (change.IsReplay) external.Name = "derived" + inverse.Count;
+        });
+        var batches = new List<ModelEditBatch>();
+        var cursors = new List<bool>();
+        using var completed = root.VmfChanges.AfterEdit(batch =>
+        {
+            batches.Add(batch);
+            cursors.Add(history.CanUndo);
+        });
+        root.Edit(() =>
+        {
+            root.Stations.Add(station);
+            station.Name = "Inspect";
+        });
+        Assert.Equal(UndoResult.Applied, history.Undo());
+        Assert.Null(station.Workshop);
+        Assert.Equal(UndoResult.Applied, history.Redo());
+        Assert.Same(root, station.Workshop);
+        Assert.Equal([true, false, true], cursors);
+        Assert.All(batches[0].Changes, change => Assert.False(change.IsReplay));
+        Assert.All(batches.Skip(1).SelectMany(b => b.Changes), change => Assert.True(change.IsReplay));
+        Assert.Equal([false, true, true], inverse.Select(change => change.IsReplay));
+        Assert.Equal([false, false], fresh.Select(change => change.IsReplay));
+        var error = Assert.Throws<ArgumentException>(() => root.Edit(() =>
+        {
+            station.Name = "Applied";
+            throw new ArgumentException("partial");
+        }));
+        Assert.Same(error, batches[3].Failure);
+        Assert.Equal(UndoResult.Applied, history.Undo());
+        Assert.Equal("Inspect", station.Name);
+    }
+
+    [Fact]
     public void JournalRetainsEarlierChangesAndItsOwnFrameBoundary()
     {
         var root = new ArchiveNode { Name = "Start" };
@@ -189,14 +284,20 @@ public class EditTests
         var batches = new List<ModelEditBatch>();
         var changes = root.VmfChanges;
         using var subscription = changes.AfterEdit(batches.Add);
-        using var recorder = JournalRecorder<ArchiveNode>.Start(root, ModelSnapshot.Registry, binding, "base", 0);
+        using var history = UndoHistory.Open(root);
+        using var recorder = JournalRecorder<ArchiveNode>.Open(root, ModelSnapshot.Registry, binding, "base", 0);
         root.Name = "Prior";
         root.Edit(() => root.Name = "First");
         root.Edit(() => root.Name = "Last");
         Assert.Equal(2, batches.Count);
         Assert.Empty(changes.Transactions);
+        Assert.Empty(changes.History);
+        Assert.False(changes.IsRecording);
+        Assert.False(changes.IsModelVersioningEnabled);
+        Assert.Equal(UndoResult.Applied, history.Undo());
+        Assert.Equal(UndoResult.Applied, history.Redo());
         var document = recorder.Finish();
-        Assert.Equal(3, Assert.Single(document.Transactions).Operations.Count);
+        Assert.Equal(5, Assert.Single(document.Transactions).Operations.Count);
         var replayed = JournalReplayer.Replay(baseline, binding, "base", document, ModelSnapshot.Registry);
         Assert.Equal("Last", replayed.Name);
     }

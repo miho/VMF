@@ -36,6 +36,14 @@ abstract class NativeChange implements Change {
 
     @Override public final boolean isReplay() { return replay; }
 
+    @Override public final boolean isRedoable() { return ReplayPlan.accepts(java.util.List.of(this), false); }
+
+    @Override public final boolean redo() {
+        if (!isRedoable()) return false;
+        write(object(), false);
+        return true;
+    }
+
     @Override public final void undo() {
         if (isUndoable()) write(object(), true);
     }
@@ -66,8 +74,8 @@ abstract class NativeChange implements Change {
         var active = ACTIVE.get();
         if (active != null) {
             // Read-only observers see the corresponding wrapper as their source.
-            replay = active.propertyName().equals(propertyName())
-                    && active.object() == ((VObjectInternal) object())._vmf_getMutableObject();
+            // The mutator also emits inverse and containment notifications.
+            replay = true;
             ACTIVE.remove();
         }
         return active;

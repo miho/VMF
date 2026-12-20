@@ -109,6 +109,11 @@ host value's codec.
 | `{"calls": name, "are": [{"listener": L, ...pattern}, ...]}` | compare and clear a call log: which listener received which event, in order (not merged) |
 | `{"events": L, "are": [...]}` or `"count": n` | compare and clear received events; optional `"anyOrder": true`, `"ignore": [patterns]` |
 | `{"record": path}`, `{"recorded": path, "count": n}` | start recording, count recorded changes (H1) |
+| `{"nativeGroup": path, "steps": [...]}` | save the steps as one transaction using `ChangeRecorder.capture` |
+| `{"nativeReplay": path, "action": "redo", "expect": "stale"}` | check availability and invoke the saved native undo or redo, including stale attempts (H5) |
+| `{"group": path, "steps": [...]}` | run a nested sequence in the root's completion scope (U1) |
+| `{"manage": path, "action": "open", "limit": 10}` | control live history with open (optional limit), clear or close (H6) |
+| `{"manage": path, "action": "undo", "expect": "applied"}` | check availability and attempt undo or redo, expecting applied, empty or stale (H7) |
 | `{"undoAll": path}`, `{"redoAll": path}` | stop recording, undo all in reverse order; redo them in order (H2, H3) |
 | `{"properties": path, "are": [names]}` | reflected property names in order (F1) |
 | `{"annotations": path, "are": [[key, value]]}` | user annotations of an object, or of a property if the path ends in one (F2; excludes `vmf:*`) |
@@ -155,7 +160,7 @@ How the runners reach the generated code (for users, the [language mappings](../
 
 - Java: `<Type>.newInstance()` and `newBuilder()`, properties through `vmf().reflect()`, `vmf().content()` for
   equality and copies, `vmf().changes()` for listeners and recording, `Change.undo()` and
-  `Change.apply(change.object())` for undo and redo, vmf-jackson (`VMFJacksonModule` with
+  `Change.apply(change.object())` for the legacy round trip, checked `Transaction` replay for H5, vmf-jackson (`VMFJacksonModule` with
   `withModelWireTypeAliases(...)` and `withReferences(true)`, or without both for plain documents).
   Validation through `vmf().content().validate()`.
 - C#: constructors and `NewBuilder()`, properties through `<namespace>.ModelSnapshot.Reflection` (model names,

@@ -37,7 +37,9 @@ public final class OppositeReferenceRemoval implements AutoCloseable {
     private final VList<?> list;
     private final VObject member;
     private final OppositeReferenceRemoval previous;
-    private IdentityHashMap<ChangesImpl, Long> histories;
+    private IdentityHashMap<Object, Long> histories;
+    private ListChangeImpl indexedRemoval;
+    private java.util.List<Runnable> completions;
 
     private OppositeReferenceRemoval(VList<?> list, VObject member, OppositeReferenceRemoval previous) {
         this.list = list;
@@ -62,21 +64,44 @@ public final class OppositeReferenceRemoval implements AutoCloseable {
         return false;
     }
 
-    static void record(ListChangeImpl change, ChangesImpl history, long generation) {
+    static void record(ListChangeImpl change, Object history, long generation) {
         var removal = ACTIVE.get();
         if (removal == null || !change.removesFrom(removal.list, removal.member)) return;
         if (removal.histories == null) removal.histories = new IdentityHashMap<>();
         removal.histories.put(history, generation);
+        removal.indexedRemoval = change;
     }
 
-    static boolean wasRecorded(VObject member, ChangesImpl history, long generation) {
+    /** Both manual recording and live history keep only independently writable edits. */
+    static NativeChange primary(NativeChange change, Object history, long generation) {
+        if (change instanceof ListChangeImpl) record((ListChangeImpl) change, history, generation);
+        if (!(change instanceof PropChangeImpl)) return change;
+        var property = (PropChangeImpl) change;
+        if (!ChangeInternal.CHANGE_TYPE_SCALAR_AFTER_OPPOSITE_REMOVAL.equals(property.getInternalChangeInfo())) return change;
         var removal = ACTIVE.get();
-        if (removal == null || removal.member != member || removal.histories == null) return false;
+        if (removal == null || removal.member != property.object() || removal.histories == null) return change;
         Long recorded = removal.histories.get(history);
-        return recorded != null && recorded == generation;
+        if (recorded == null || recorded != generation) return change;
+        if (property.newValue() == null) return null;
+        // The inverse removal already cleared the scalar. Preserve the original live event.
+        var assignment = new PropChangeImpl(property.object(), property.propertyName(), null, property.newValue(),
+                property.getTimestamp(), ChangeInternal.CHANGE_TYPE_EMPTY);
+        assignment.precedingRemoval = removal.indexedRemoval;
+        return assignment;
+    }
+
+    static boolean afterRemoval(Runnable action) {
+        var removal = ACTIVE.get();
+        if (removal == null) return false;
+        while (removal.previous != null) removal = removal.previous;
+        if (removal.completions == null) removal.completions = new java.util.ArrayList<>();
+        removal.completions.add(action);
+        return true;
     }
 
     @Override public void close() {
-        if (list != null) ACTIVE.set(previous);
+        if (list == null) return;
+        ACTIVE.set(previous);
+        if (completions != null) completions.forEach(Runnable::run);
     }
 }

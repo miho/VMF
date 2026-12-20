@@ -89,7 +89,8 @@ public class VerifiedFrameConvenienceTest {
         assertEquals(3, frame.operations().size());
         assertEquals(SECOND.toString(), frame.operations().get(0).after().get(0).text());
         assertEquals(FIRST.toString(), frame.operations().get(1).after().get(0).text());
-        assertEquals(1, working.vmf().changes().transactions().size());
+        assertTrue(working.vmf().changes().transactions().isEmpty());
+        assertTrue(working.vmf().changes().all().isEmpty());
         assertFalse(working.vmf().changes().isModelVersioningEnabled());
 
         var checkpoint = workingCopy();
@@ -131,7 +132,7 @@ public class VerifiedFrameConvenienceTest {
             assertFalse(changes.isModelVersioningEnabled());
 
             assertEquals(1, record(working, model -> model.setSourceId(FIRST)).transactions().size());
-            assertEquals(1, published.get());
+            assertEquals(0, published.get());
         } finally {
             observer.unsubscribe();
         }
@@ -198,12 +199,15 @@ public class VerifiedFrameConvenienceTest {
         var backing = ((ArchiveEntryImpl) working).__vmf_get_prop_relatedIds__vmf_RawList();
         List<Subscription> listeners = new ArrayList<>();
         try {
-            var failure = assertThrows(IllegalStateException.class, () -> record(working, model -> {
-                listeners.add(changes.transactions().addChangeListener(event -> {
-                    if (event.wasAdded()) backing.add(SECOND);
-                }));
-                model.setSourceId(SECOND);
-            }));
+            var failure = assertThrows(IllegalStateException.class, () -> {
+                try (var recorder = start(working)) {
+                    listeners.add(changes.transactions().addChangeListener(event -> {
+                        if (event.wasAdded()) backing.add(SECOND);
+                    }));
+                    working.setSourceId(SECOND);
+                    recorder.finish();
+                }
+            });
             assertTrue(failure.getMessage().contains("could not reproduce the model state"));
             assertEquals(List.of(FIRST, SECOND), working.getRelatedIds());
             assertFalse(changes.isModelVersioningEnabled());
@@ -232,12 +236,12 @@ public class VerifiedFrameConvenienceTest {
             model.setSourceId(SECOND);
             model.vmf().changes().publishTransaction();
         }));
-        assertTrue(failure.getMessage().contains("published a transaction"));
+        assertTrue(failure.getMessage().contains("journal owns the recording boundary"));
         assertFalse(working.vmf().changes().isModelVersioningEnabled());
     }
 
     @Test
-    public void clearingCapturedHistoryThenMakingARawEditCannotReturnAJournal() {
+    public void privateFrameRejectsClearingBeforeTheNextEdit() {
         var working = workingCopy();
         var changes = working.vmf().changes();
         var backing = ((ArchiveEntryImpl) working).__vmf_get_prop_relatedIds__vmf_RawList();
@@ -247,9 +251,26 @@ public class VerifiedFrameConvenienceTest {
             changes.clear();
             backing.add(SECOND);
         }));
-        assertEquals("Native change history was cleared during recording", failure.getCause().getMessage());
-        assertEquals(List.of(FIRST, SECOND), working.getRelatedIds());
+        assertTrue(failure.getMessage().contains("journal owns the recording boundary"));
+        assertEquals(List.of(FIRST), working.getRelatedIds());
+        assertEquals(SECOND, working.getSourceId());
         assertTrue(changes.transactions().isEmpty());
+        assertFalse(changes.isModelVersioningEnabled());
+    }
+
+    @Test
+    public void clearingLegacyHistoryThenMakingARawEditCannotReturnAJournal() {
+        var working = workingCopy();
+        var changes = working.vmf().changes();
+        var backing = ((ArchiveEntryImpl) working).__vmf_get_prop_relatedIds__vmf_RawList();
+        try (var recorder = start(working)) {
+            working.setSourceId(SECOND);
+            changes.clear();
+            backing.add(SECOND);
+            var failure = assertThrows(IllegalStateException.class, recorder::finish);
+            assertEquals("Native change history was cleared during recording", failure.getCause().getMessage());
+            assertEquals(List.of(FIRST, SECOND), working.getRelatedIds());
+        }
         assertFalse(changes.isModelVersioningEnabled());
     }
 
@@ -290,8 +311,9 @@ public class VerifiedFrameConvenienceTest {
             }
         });
 
-        try {
-            var journal = record(working, model -> model.setSourceId(SECOND));
+        try (var recorder = start(working)) {
+            working.setSourceId(SECOND);
+            var journal = recorder.finish();
             var operations = journal.transactions().get(0).operations();
             assertEquals(2, operations.size());
             assertEquals(SECOND.toString(), operations.get(0).after().get(0).text());

@@ -44,7 +44,6 @@ import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -64,22 +63,34 @@ public class ChangesImpl implements Changes {
     private Set<String> recursivePropertyNames = Collections.emptySet();
     private Set<String> localPropertyNames = Collections.emptySet();
 
-    private VList<Change> transactionChanges;
+    // The bridge is allocated only when a caller uses the legacy recording API.
+    private Recording legacy;
+    private Recording active;
 
-    private final VList<Change> all = VList.newInstance(new ArrayList<>());
-    // The delivery stamp of each entry of all(), in the same order (H4).
-    private final List<Long> historyStamps = new ArrayList<>();
+    private Recording legacy() {
+        if (legacy == null) legacy = new Recording();
+        return legacy;
+    }
+
+    private Recording manual() {
+        if (active != null && active != legacy)
+            throw new IllegalStateException("A journal owns the recording boundary");
+        return legacy();
+    }
+
+    /** Journal capture needs both commit-time reservation and ordered post-delivery publication. */
+    public Recording beginJournal(boolean exposeLegacyHistory) {
+        if (active != null || journalCapture != null || (exposeLegacyHistory && modelVersioningEnabled))
+            throw new IllegalStateException("The model already has an active recording");
+        var session = exposeLegacyHistory ? legacy() : new Recording();
+        session.start();
+        return session;
+    }
+
     private long registrationSequence;
     private List<Completion> completions;
     private List<EditEntry> currentEdit;
     private static final List<EditEntry> UNOBSERVED = Collections.emptyList();
-    private final VList<Change> unmodifiableAll = VMappedList.newUnmodifiableInstance(all, Function.identity());
-    private final VList<Transaction> transactions
-            = VList.newInstance(new ArrayList<>());
-    private final VList<Transaction> unmodifiableTransactions =
-            VMappedList.newUnmodifiableInstance(transactions, Function.identity());
-    private int currentTransactionStartIndex = 0;
-
     private VObject model;
 
     private final Map<Object, Subscription> recursiveCollectionSubscriptions = new IdentityHashMap<>();
@@ -100,16 +111,58 @@ public class ChangesImpl implements Changes {
     private Consumer<Change> journalCapture;
     private Predicate<Change> journalPreparedDelivery;
 
-    private boolean recording;
+    private LiveHistory undoHistory;
+
+    private List<RawRecorder> recorders;
+
+    public static ChangesImpl mutable(VObject root) {
+        if (!(Objects.requireNonNull(root) instanceof VObjectInternalModifiable)
+                || ((VObjectInternal) root)._vmf_isReadOnly())
+            throw new UnsupportedOperationException("Expected a mutable root");
+        return (ChangesImpl) root.vmf().changes();
+    }
+
+    public UndoHistory openHistory(int maxSteps) {
+        if (maxSteps <= 0) throw new IllegalArgumentException("Expected a positive history capacity");
+        if (undoHistory != null) throw new IllegalStateException("An undo history is already open for this root");
+        undoHistory = new LiveHistory(this, maxSteps);
+        trackSession(true);
+        return undoHistory;
+    }
+
+    void detachHistory(LiveHistory history) {
+        if (undoHistory != history) return;
+        undoHistory = null;
+        trackSession(false);
+    }
+
+    public ChangeRecorder openRecorder() {
+        if (recorders == null) recorders = new ArrayList<>();
+        var recorder = new RawRecorder(this);
+        recorders.add(recorder);
+        trackSession(true);
+        return recorder;
+    }
+
+    void detachRecorder(RawRecorder recorder) {
+        recorders.remove(recorder);
+        if (recorders.isEmpty()) recorders = null;
+        trackSession(false);
+    }
+
+    private boolean tracking() { return undoHistory != null || recorders != null; }
+
+    private void trackSession(boolean attach) {
+        DeliveryOrder.trackStamps(attach);
+        updateRecursiveObservation();
+    }
+
     private boolean recursiveObservationActive;
     private boolean localObservationActive;
     // Whether the local relay was registered on the object before the recursive relay (E7).
     private boolean localRelayFirst;
 
-    private long timestamp;
-    private final AtomicLong modelVersionNumber = new AtomicLong(0);
-
-    private ModelVersion modelVersion = new ModelVersionImpl(System.currentTimeMillis(), 0);
+    private ModelVersion modelVersion;
 
     /** A newly attached subtree becomes observable only after its insertion callbacks return. */
     public boolean observesRecursively(Object identity) {
@@ -175,7 +228,7 @@ public class ChangesImpl implements Changes {
     }
 
     private boolean capturesProperty(PropertyChangeEvent event) {
-        return recording && journalCapture != null && event.getSource() instanceof VObject
+        return active != null && journalCapture != null && event.getSource() instanceof VObject
                 && requiresPreparedProperty(event);
     }
 
@@ -259,7 +312,7 @@ public class ChangesImpl implements Changes {
     }
 
     private boolean needsChange(Set<String> propertyNames, String name) {
-        return propertyNames == null || recording || capturingEdit() || propertyNames.contains(name);
+        return propertyNames == null || active != null || tracking() || capturingEdit() || propertyNames.contains(name);
     }
 
     /**
@@ -288,7 +341,7 @@ public class ChangesImpl implements Changes {
             var change = propertyChange(evt);
             // A newly opened journal checkpoint already includes properties assigned
             // before this delivery began. Their live notifications may still reach this relay.
-            boolean record = firstDelivery && recording
+            boolean record = firstDelivery && active != null
                     && (!requiresPreparedProperty(evt) || isJournalDelivery(change));
             fireChange(change, firstDelivery, record, deliveryTargets(evt.getSource(), listeners), stamp);
         }
@@ -306,7 +359,7 @@ public class ChangesImpl implements Changes {
         if (needsDelivery(object, propertyNames, listeners, name)) {
             var change = listChange(object, name, evt, referenceSet);
             // A recorder opened during opposite delivery starts from the already committed list.
-            boolean record = firstDelivery && recording
+            boolean record = firstDelivery && active != null
                     && (!(evt.source() instanceof ObservableModelList
                         && ((ObservableModelList<?>) evt.source()).hasReciprocalCollectionOpposite())
                         || isJournalDelivery(change));
@@ -336,7 +389,7 @@ public class ChangesImpl implements Changes {
             }
         }
         boolean mayReachBoth = recursiveObservationActive && !nonRecursiveChangeListeners.isEmpty();
-        if (recording || mayReachBoth) {
+        if (active != null || mayReachBoth) {
             if (pendingScopeEvent != null && (mayReachBoth || pendingScopeHasPeer)) {
                 releasePendingEvent();
             }
@@ -440,9 +493,16 @@ public class ChangesImpl implements Changes {
 
     private void fireChange(NativeChange change, boolean firstDelivery, boolean record, List<Registration> listeners, long stamp) {
         var replay = change.beginDelivery();
+        var history = undoHistory;
+        if (history != null) history.enter();
         try {
+            if (firstDelivery && tracking() && isPrimaryChange(change)) {
+                if (history != null) history.capture(change, stamp);
+                if (recorders != null) for (var recorder : recorders) recorder.capture(change, stamp);
+            }
             deliverChange(change, firstDelivery, record, listeners, stamp);
         } finally {
+            if (history != null) history.leave();
             if (replay != null) replay.resumeReplay();
         }
     }
@@ -498,20 +558,9 @@ public class ChangesImpl implements Changes {
     }
 
     private Throwable recordChange(NativeChange change, long generation, Throwable failure, long stamp) {
-        if (!recording || generation != historyGeneration) return failure;
-        if (change instanceof PropChangeImpl) {
-            var property = (PropChangeImpl) change;
-            if (ChangeInternal.CHANGE_TYPE_SCALAR_AFTER_OPPOSITE_REMOVAL.equals(property.getInternalChangeInfo())
-                    && OppositeReferenceRemoval.wasRecorded(property.object(), this, generation)) {
-                // The indexed inverse removal cleared the scalar first. Keep the original listener payload,
-                // but record the actual remaining edit so replay and undo apply the two operations in order.
-                if (property.newValue() == null) return failure;
-                change = new PropChangeImpl(property.object(), property.propertyName(), null, property.newValue(),
-                        property.getTimestamp(), ChangeInternal.CHANGE_TYPE_EMPTY);
-            }
-        } else if (change instanceof ListChangeImpl) {
-            OppositeReferenceRemoval.record((ListChangeImpl) change, this, generation);
-        }
+        if (active == null || generation != historyGeneration) return failure;
+        change = OrderedChanges.primary(change, this, generation);
+        if (change == null) return failure;
         if (deferringHistory) {
             deferChange(change, stamp);
             return failure;
@@ -530,10 +579,10 @@ public class ChangesImpl implements Changes {
     }
 
     private Throwable appendHistory(NativeChange change, long generation, Throwable failure, long stamp) {
-        if (recording && generation == historyGeneration) failure = addHistory(change, failure, stamp);
+        if (active != null && generation == historyGeneration) failure = addHistory(change, failure, stamp);
         while (deferredHistory != null && !deferredHistory.isEmpty()) {
             Object[] nested = deferredHistory.removeFirst();
-            if (recording) failure = addHistory((NativeChange) nested[0], failure, (Long) nested[1]);
+            if (active != null) failure = addHistory((NativeChange) nested[0], failure, (Long) nested[1]);
         }
         return failure;
     }
@@ -543,14 +592,8 @@ public class ChangesImpl implements Changes {
      * later. Those were made by listeners while this change was delivered to other observers first.
      */
     private Throwable addHistory(NativeChange change, Throwable failure, long stamp) {
-        int index = all.size();
-        if (stamp > 0) {
-            while (index > currentTransactionStartIndex && historyStamps.get(index - 1) > stamp) index--;
-        }
         try {
-            change.markRecorded();
-            all.add(index, change);
-            historyStamps.add(index, stamp);
+            active.insert(change, stamp);
         } catch (RuntimeException | Error ex) {
             return ObserverFailures.add(failure, ex);
         }
@@ -599,21 +642,10 @@ public class ChangesImpl implements Changes {
         return needsChange(propertyNames, name);
     }
 
-    @Override
-    public void start() {
-
-        clear();
-
-        if (!recording) DeliveryOrder.trackStamps(true);
-        recording = true;
-
-        updateRecursiveObservation();
-
-        enableModelVersioning();
-    }
+    @Override public void start() { manual().start(); }
 
     private void updateRecursiveObservation() {
-        boolean shouldObserve = recording || completions != null || !changeListeners.isEmpty();
+        boolean shouldObserve = active != null || tracking() || completions != null || !changeListeners.isEmpty();
         if (shouldObserve == recursiveObservationActive) {
             return;
         }
@@ -753,7 +785,7 @@ public class ChangesImpl implements Changes {
             if (types[id] == VObjectInternal.VMF_TYPE_MAP) {
                 var map = (VMap<Object, Object>) owner._vmf_getPropertyValueById(id);
                 var preparation = recursive && MembershipPreparation.available() ? MembershipPreparation.observe(map, event -> {
-                    if (recording && journalCapture != null) journalCapture.accept(new MapChangeImpl(owner, name, event));
+                    if (active != null && journalCapture != null) journalCapture.accept(new MapChangeImpl(owner, name, event));
                 }) : Optional.<Subscription>empty();
                 Consumer<VMapChangeEvent<Object, Object>> handler = event -> {
                     var scope = recursive ? changeListeners : nonRecursiveChangeListeners;
@@ -771,7 +803,7 @@ public class ChangesImpl implements Changes {
             } else if (types[id] == VObjectInternal.VMF_TYPE_SET) {
                 var set = (VSet<Object>) owner._vmf_getPropertyValueById(id);
                 var preparation = recursive && MembershipPreparation.available() ? MembershipPreparation.observe(set, event -> {
-                    if (recording && journalCapture != null) journalCapture.accept(new SetChangeImpl(owner, name, event));
+                    if (active != null && journalCapture != null) journalCapture.accept(new SetChangeImpl(owner, name, event));
                 }) : Optional.<Subscription>empty();
                 Consumer<VSetChangeEvent<Object>> handler = event -> {
                     var scope = recursive ? changeListeners : nonRecursiveChangeListeners;
@@ -798,7 +830,7 @@ public class ChangesImpl implements Changes {
                         subscription = listRelay(list, true, position,
                                 event -> observeContainmentListChange(owner, propertyId, list, name, event, false),
                                 event -> {
-                                    if (recording && journalCapture != null) {
+                                    if (active != null && journalCapture != null) {
                                         journalCapture.accept(new ListChangeImpl(owner, name, event));
                                     }
                                 });
@@ -808,7 +840,7 @@ public class ChangesImpl implements Changes {
                                 event -> {
                                     // The owning set's relay runs after ownership repair. Its installed membership
                                     // can already be removed by a nested public callback.
-                                    if (recording && journalCapture != null && (containment.keys != null
+                                    if (active != null && journalCapture != null && (containment.keys != null
                                             || !(owner._vmf_getPublicPropertyValueById(propertyId) instanceof OrderedRefSet)
                                             || event.wasRemoved()
                                             && ChangeInternal.CHANGE_TYPE_CONTAINMENT.equals(event.eventInfo()))) {
@@ -827,7 +859,7 @@ public class ChangesImpl implements Changes {
                     subscription = listRelay(list, true, position,
                             event -> fireListChange(owner, name, event, recursivePropertyNames, changeListeners, referenceSet),
                             event -> {
-                                if (recording && journalCapture != null
+                                if (active != null && journalCapture != null
                                         && (capturePositional && !ChangeInternal.CHANGE_TYPE_CROSS_REF.equals(event.eventInfo())
                                             || OppositeReferenceRemoval.isCommittedSourceRemoval(event))) {
                                     journalCapture.accept(listChange(owner, name, event, referenceSet));
@@ -922,7 +954,7 @@ public class ChangesImpl implements Changes {
     }
 
     private boolean recordsMembership(Object collection, Change change, boolean first) {
-        return first && recording && (journalPreparedDelivery == null || preparedMemberships == null
+        return first && active != null && (journalPreparedDelivery == null || preparedMemberships == null
                 || !preparedMemberships.contains(collection) || journalPreparedDelivery.test(change));
     }
 
@@ -975,16 +1007,7 @@ public class ChangesImpl implements Changes {
         return type == -2 || type == VObjectInternal.VMF_TYPE_MAP || type == VObjectInternal.VMF_TYPE_SET;
     }
 
-    @Override
-    public void startTransaction() {
-
-        if (!recording) {
-            throw new RuntimeException("Please call 'start()' before starting"
-                    + " a transaction.");
-        }
-
-        currentTransactionStartIndex = all.size();
-    }
+    @Override public void startTransaction() { manual().startTransaction(); }
 
     static class TransactionImpl implements Transaction {
 
@@ -1000,31 +1023,25 @@ public class ChangesImpl implements Changes {
         }
 
         @Override
-        public boolean isUndoable() {
+        public boolean isUndoable() { return ReplayPlan.accepts(changes, true); }
 
-            for (int i = changes.size() - 1; i >= 0; i--) {
-                Change change = changes.get(i);
-                if (change.isUndoable()) continue;
+        @Override public boolean isRedoable() { return ReplayPlan.accepts(changes, false); }
 
-                boolean superseded = false;
-                for (int j = i + 1; j < changes.size(); j++) {
-                    Change later = changes.get(j);
-                    if (later.object() == change.object() && later.propertyName().equals(change.propertyName())) {
-                        superseded = true;
-                        break;
-                    }
-                }
-                if (!superseded) return false;
+        @Override public void undo() { replay(true); }
+
+        @Override public boolean redo() { return replay(false); }
+
+        boolean replay(boolean undo) {
+            if (!ReplayPlan.accepts(changes, undo)) return false;
+            for (int i = 0; i < changes.size(); i++) {
+                Change change = changes.get(undo ? changes.size() - i - 1 : i);
+                // Synchronous callbacks can still invalidate a later write after preflight.
+                if (undo) {
+                    if (!change.isUndoable()) return false;
+                    change.undo();
+                } else if (!change.redo()) return false;
             }
             return true;
-        }
-
-        @Override
-        public void undo() {
-            if (!isUndoable()) return;
-            for (int i = changes.size() - 1; i > -1; i--) {
-                changes.get(i).undo();
-            }
         }
 
         /**
@@ -1088,55 +1105,79 @@ public class ChangesImpl implements Changes {
         }
     }
 
-    @Override
-    public void publishTransaction() {
-        int end = all.size();
-        if (currentTransactionStartIndex < end) {
-            var transaction = new TransactionImpl(unmodifiableAll.subList(currentTransactionStartIndex, end));
-            // Adding to the observable list commits the transaction before it calls any listeners.
-            // Reserve this range before dispatch so a listener can publish the following range.
-            currentTransactionStartIndex = end;
-            transactions.add(transaction);
-        }
-    }
+    @Override public void publishTransaction() { manual().publishTransaction(); }
+    @Override public void stop() { manual().stop(); }
+    @Override public VList<Change> all() { return legacy().all(); }
+    @Override public VList<Transaction> transactions() { return legacy().transactions(); }
+    @Override public void clear() { manual().clear(); }
 
-    @Override
-    public void stop() {
-        try {
-            if (currentTransactionStartIndex < all.size()) {
-                publishTransaction();
-            }
-        } finally {
-            // A publication listener can record additional edits while stop is in progress.
-            // Keep those edits in all(), without leaving a group pending after recording ends.
-            currentTransactionStartIndex = all.size();
-            if (recording) DeliveryOrder.trackStamps(false);
-            recording = false;
-            releasePendingEvent();
-            disableModelVersioning();
+    /** The journal owns this buffer. Only the deprecated compatibility path exposes it on Changes. */
+    public final class Recording {
+        private final VList<Change> entries = VList.newInstance(new ArrayList<>());
+        private final VList<Transaction> groups = VList.newInstance(new ArrayList<>());
+        private final VList<Change> view = VMappedList.newUnmodifiableInstance(entries, Function.identity());
+        private final VList<Transaction> groupView = VMappedList.newUnmodifiableInstance(groups, Function.identity());
+        private final List<Long> stamps = new ArrayList<>();
+        private int start;
+
+        public boolean isActive() { return active == this; }
+        public VList<Change> all() { return view; }
+        public VList<Transaction> transactions() { return groupView; }
+
+        private void insert(NativeChange change, long stamp) {
+            int at = OrderedChanges.insertionPoint(stamps, start, stamp);
+            change.markRecorded();
+            stamps.add(at, stamp);
+            entries.add(at, change);
+        }
+
+        private void start() {
+            clear();
+            if (active == null) DeliveryOrder.trackStamps(true);
+            active = this;
             updateRecursiveObservation();
+            if (this == legacy) enableModelVersioning();
         }
-    }
 
-    @Override
-    public VList<Change> all() {
-        return unmodifiableAll;
-    }
+        public void startTransaction() {
+            if (!isActive()) throw new IllegalStateException("Start recording before starting a transaction");
+            start = entries.size();
+        }
 
-    @Override
-    public VList<Transaction> transactions() {
-        return unmodifiableTransactions;
-    }
+        public void publishTransaction() {
+            int end = entries.size();
+            if (start >= end) return;
+            var transaction = new TransactionImpl(entries.subList(start, end));
+            // Reserve the range before dispatch. A publication listener can publish the following one.
+            start = end;
+            groups.add(transaction);
+        }
 
-    @Override
-    public void clear() {
-        historyGeneration++;
-        releasePendingEvent();
-        if (deferredHistory != null) deferredHistory.clear();
-        currentTransactionStartIndex = 0;
-        all.clear();
-        historyStamps.clear();
-        transactions.clear();
+        public void stop() {
+            if (!isActive()) return;
+            try {
+                publishTransaction();
+            } finally {
+                start = entries.size();
+                if (isActive()) {
+                    DeliveryOrder.trackStamps(false);
+                    active = null;
+                    releasePendingEvent();
+                    if (this == legacy) disableModelVersioning();
+                    updateRecursiveObservation();
+                }
+            }
+        }
+
+        private void clear() {
+            historyGeneration++;
+            releasePendingEvent();
+            if (deferredHistory != null) deferredHistory.clear();
+            start = 0;
+            stamps.clear();
+            entries.clear();
+            groups.clear();
+        }
     }
 
     @Override
@@ -1203,6 +1244,7 @@ public class ChangesImpl implements Changes {
                 action.run();
             } finally {
                 currentEdit = null;
+                if (undoHistory != null) undoHistory.finish();
             }
             return;
         }
@@ -1218,6 +1260,7 @@ public class ChangesImpl implements Changes {
             failure = ex;
         } finally {
             currentEdit = null;
+            if (undoHistory != null) undoHistory.finish();
             DeliveryOrder.trackStamps(false);
         }
 
@@ -1320,6 +1363,7 @@ public class ChangesImpl implements Changes {
 
     @Override
     public ModelVersion modelVersion() {
+        if (modelVersion == null) modelVersion = new ModelVersionImpl(System.currentTimeMillis(), 0);
         return modelVersion;
     }
 
@@ -1331,13 +1375,9 @@ public class ChangesImpl implements Changes {
             modelVersioningSubscription = null;
         }
 
-        // register new listener
-        modelVersioningSubscription = addListener((change) -> {
-            timestamp = change.getTimestamp();
-            modelVersionNumber.getAndIncrement();
-
-            modelVersion = new ModelVersionImpl(
-                    timestamp, modelVersionNumber.get());
+        modelVersioningSubscription = addListener(change -> {
+            long next = modelVersion == null ? 1 : modelVersion.versionNumber() + 1;
+            modelVersion = new ModelVersionImpl(change.getTimestamp(), next);
         });
 
         this.modelVersioningEnabled = true;
@@ -1345,7 +1385,7 @@ public class ChangesImpl implements Changes {
 
     public void disableModelVersioning() {
 
-        if (recording) {
+        if (active != null && active == legacy) {
             throw new RuntimeException("Cannot disable model versioning during"
                     + " change recording."
                     + " Call stop() before disabling model versioning.");

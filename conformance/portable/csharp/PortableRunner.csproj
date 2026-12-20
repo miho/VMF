@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- These suites exercise the deprecated manual recording bridge during migration. -->
+    <NoWarn>$(NoWarn);VMF0001</NoWarn>
     <RootNamespace>Vmf.Portable</RootNamespace>
     <AssemblyName>PortableRunner</AssemblyName>
   </PropertyGroup>

@@ -8,7 +8,7 @@ export type { ScalarListOptions } from "./collections.js";
 export { findUsages, ReferenceIndex, type ReferenceUsage } from "./references.js";
 export { PropertyDescriptor, WritableProperty } from "./properties.js";
 export type { PropertyChange } from "./properties.js";
-export { changesOf, edit, ModelChanges, ModelEdit } from "./changes.js";
+export { changesOf, atomicEdit, edit, ChangeRecorder, ModelChanges, ModelEdit, UndoHistory, type UndoResult } from "./changes.js";
 export type { ChangeKind, EditBatch, ListenerScope, ModelChange, ModelChangeListener } from "./changes.js";
 export { contentEquals, contentHashCode, deepCopy } from "./content.js";
 export { ModelGraphCursor, openContainmentCursor, openGraphCursor, traverse, visit } from "./traversal.js";

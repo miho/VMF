@@ -41,6 +41,7 @@ public sealed partial class ModelChanges
             TEdit edit, Func<TEdit, CollectionRelayContext, TEdit> attachContext,
             CollectionCallbackSnapshot<TEdit> projectedLane = default, Exception? failure = null, bool prepared = false)
         {
+            using var operation = UndoHistory.BeginOperation(delivery: true);
             if (!prepared) Prepare(change);
             bool projected = direct.HasProjections || projectedLane.Count != 0;
             HashSet<ModelChanges>? delivered = groups.Length > 1 || projected ? new(ReferenceEqualityComparer.Instance) : null;

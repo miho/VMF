@@ -1,4 +1,4 @@
-import { edit, type EditBatch, type ModelChange } from "@mihosoft/vmf-runtime";
+import { atomicEdit, UndoHistory, ChangeRecorder, type EditBatch, type ModelChange } from "@mihosoft/vmf-runtime";
 import { ListChild, ListChildProperties, ListModel, Reference } from "./build/generated/eu/mihosoft/vmf/portable/equality/model.g.js";
 
 function check(ok: boolean, message: string): void {
@@ -119,7 +119,7 @@ function atomic(): void {
     changes.start();
     changes.afterEdit(batch => batches.push(batch));
     changes.edit(() => {
-        edit(root, () => {
+        atomicEdit(root, () => {
             root.name = "A";
             root.name = "B";
         });
@@ -148,7 +148,7 @@ function failures(): void {
     expectFailure(() => changes.edit(() => { root.name = "Success"; }), completion);
     check(!batches[1].failed && !changes.isEditing, "completion failure does not revise status");
     first();
-    expectFailure(() => changes.edit(() => edit(root, () => {
+    expectFailure(() => changes.edit(() => atomicEdit(root, () => {
         root.name = "Rolled back";
         throw live;
     })), live);
@@ -169,6 +169,72 @@ function failures(): void {
     check(batches[4].failed && root.name === "Applied", "primitive failure");
 }
 
+function liveHistory(): void {
+    const root = new ListModel(), child = new ListChild(), external = new ListModel();
+    const changes = root.vmfChanges, history = UndoHistory.open(root);
+    const batches: EditBatch[] = [], cursors: boolean[] = [], inverse: boolean[] = [], fresh: boolean[] = [];
+    child.vmfChanges.addListener(event => {
+        if (event.property !== "parent") return;
+        inverse.push(!!event.isReplay);
+        if (event.isReplay) external.name = "derived" + inverse.length;
+    });
+    external.vmfChanges.addListener(event => fresh.push(!!event.isReplay));
+    changes.afterEdit(batch => { batches.push(batch); cursors.push(history.canUndo); });
+    changes.edit(() => { child.parent = root; child.name = "Inspect"; });
+    check(history.undo() === "applied" && !child.parent, "undo");
+    const error = new Error("failed");
+    expectFailure(() => atomicEdit(root, () => { root.name = "discard"; throw error; }), error);
+    check(history.canRedo && !history.canUndo && !root.name, "rollback preserves redo");
+    check(history.redo() === "applied" && child.parent === root, "redo");
+    check(cursors.join() === "true,false,true", "move before completion");
+    check(batches[0].changes.every(c => !c.isReplay) &&
+        batches.slice(1).every(batch => batch.changes.every(c => !!c.isReplay)), "replay batches");
+    check(inverse.join() === "false,true,true" && fresh.join() === "false,false", "inverse and listener flags");
+    expectFailure(() => changes.edit(() => { child.name = "Applied"; throw error; }), error);
+    check(batches[3].failure === error && history.undo() === "applied" && child.name === "Inspect", "partial step");
+    const off = changes.addListener(() => { throw error; });
+    expectFailure(() => history.redo(), error);
+    off();
+    check(history.canUndo && !history.canRedo && child.name === "Applied", "delivery failed after full replay");
+    history.close();
+}
+
+function sessions(): void {
+    const root = new ListModel();
+    root.name = "start";
+    const history = UndoHistory.open(root, 2);
+    let rejected = false;
+    try { UndoHistory.open(root); } catch { rejected = true; }
+    check(rejected, "one undo owner");
+    atomicEdit(root, () => {
+        let blocked = false;
+        try { ChangeRecorder.capture(root, () => { root.name = "missed"; }); }
+        catch { blocked = true; }
+        check(blocked && root.name === "start", "a capture cannot finish before atomic delivery");
+    });
+    const recorder = ChangeRecorder.open(root);
+    const tx = ChangeRecorder.capture(root, () => {
+        root.name = "one";
+        root.name = "two";
+    });
+    check(history.undo() === "applied" && root.name === "one", "independent steps");
+    check(recorder.changes.length === 3 && recorder.publishTransaction().changes.length === 3, "record undo");
+    check(recorder.publishTransaction().changes.length === 0 && recorder.transactions.length === 1, "empty");
+    recorder.close();
+    check(history.redo() === "applied", "closing capture preserves redo");
+    history.close();
+    const next = UndoHistory.open(root);
+    history.close();
+    check(!next.canUndo, "fresh history");
+    tx.undo();
+    check(root.name === "start" && next.canUndo, "detached transaction");
+    next.close();
+    tx.redo();
+    check(root.name === "two", "checked redo");
+}
+
+sessions();
+liveHistory();
 move();
 causal(false);
 causal(true);

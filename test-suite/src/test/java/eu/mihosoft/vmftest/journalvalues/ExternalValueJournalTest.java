@@ -29,7 +29,7 @@ import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal.Frame;
 import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal.Kind;
 import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal.Operation;
 import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal.Value;
-import eu.mihosoft.vmf.runtime.core.journal.History;
+import eu.mihosoft.vmf.runtime.core.journal.JournalHistory;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
 import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
 import eu.mihosoft.vmf.runtime.core.journal.JournalReplayer;
@@ -93,7 +93,7 @@ public class ExternalValueJournalTest {
         assertEquals(List.of(FIRST, THIRD), replay.getRelatedIds());
         assertEquals(new DocumentRevision(3), replay.getRevision());
 
-        History<ArchiveEntry> history = new History<>(BINDING);
+        JournalHistory<ArchiveEntry> history = new JournalHistory<>(BINDING);
         history.addSegment(CHECKPOINT, checkpoint, journal);
         ArchiveEntry middle = history.seek(1);
         assertEquals(List.of(SECOND, THIRD), middle.getRelatedIds());

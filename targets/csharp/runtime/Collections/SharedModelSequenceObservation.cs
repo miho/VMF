@@ -73,6 +73,7 @@ public sealed partial class ModelChanges
                 publications[index] = publication;
                 byOwner?.Add(route.Source.Owner, publication);
             }
+            using var operation = UndoHistory.BeginOperation(delivery: true);
             if (byOwner is not null)
             {
                 edit = edit with { Context = new(group => NotifyProjected(group, byOwner, build)) };

@@ -31,6 +31,7 @@ import eu.mihosoft.vmf.runtime.core.VObject;
 import eu.mihosoft.vmftest.collectioncontract.Catalog;
 import eu.mihosoft.vmftest.referenceends.Station;
 import eu.mihosoft.vmftest.referenceends.Workshop;
+import eu.mihosoft.vmf.runtime.core.UndoHistory;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -44,6 +45,26 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class TransactionPublicationTest {
+    @Test
+    public void liveHistoryRejectsReentryAndReportsInterruptedReplay() {
+        var child = ChildListContainment.newInstance();
+        var changes = child.vmf().changes();
+        var history = UndoHistory.open(child);
+        var failure = new IllegalArgumentException("observer");
+        var listener = changes.addLocalListener(event -> {
+            assertThrows(IllegalStateException.class, history::undo);
+            if (event.isReplay()) throw failure;
+        });
+        child.setName("A");
+        assertTrue(history.canUndo());
+        var interrupted = assertThrows(IllegalStateException.class, history::undo);
+        assertSame(failure, interrupted.getCause());
+        assertFalse(history.canUndo());
+        assertFalse(history.canRedo());
+        listener.unsubscribe();
+        history.close();
+    }
+
     @Test
     public void replayIsVisibleToLocalAndRecursiveObserversButNotInheritedByTheirEdits() {
         var parent = ParentListContainment.newInstance();

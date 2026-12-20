@@ -109,7 +109,7 @@ function requireNoCycle(owner: object, child: object): void {
 function containerChanged(frame: Frame, child: object, property: string | undefined, oldOwner: object | null,
                           newOwner: object | null): void {
     if (property !== undefined) {
-        effect(frame, { source: child, property, kind: "set", oldValue: oldOwner, newValue: newOwner }, nothing, nothing);
+        effect(frame, { source: child, property, kind: "set", oldValue: oldOwner, newValue: newOwner }, nothing, nothing, { inverse: true });
     }
 }
 
@@ -137,6 +137,8 @@ export interface ContainmentOptions<TChild> {
 export class ContainmentList<TParent extends object, TChild extends object> implements Iterable<TChild> {
     readonly #items: TChild[] = [];
     readonly #key: ContainmentKey<TChild> | undefined;
+    /** @internal For projected membership checks before replay. */
+    get __vmfKey() { return this.#key; }
     #indexed = true;
     /** @internal The collection that shows the children: this list, or the unordered containment built on it. */
     __vmfCollection: object = this;
@@ -274,7 +276,7 @@ export class ContainmentList<TParent extends object, TChild extends object> impl
                 this.#items.splice(0);
                 this.__vmfVersion++;
                 links.forEach(link => { link.__vmfAttachment = undefined; });
-            });
+            }, { place: this, clear: true });
             children.forEach(child => containerChanged(frame, child, this.opposite, this.owner, null));
         }
         end(frame);
@@ -405,7 +407,7 @@ function attached<TChild extends object>(frame: Frame, place: VersionedAttachmen
         insertAt(items, index, child);
         place.__vmfVersion++;
         link.__vmfAttachment = place;
-    });
+    }, { place, index });
 }
 
 function detached<TChild extends object>(frame: Frame, place: VersionedAttachment, items: TChild[], index: number, child: TChild,
@@ -418,7 +420,7 @@ function detached<TChild extends object>(frame: Frame, place: VersionedAttachmen
         removeAt(items, index);
         place.__vmfVersion++;
         link.__vmfAttachment = undefined;
-    });
+    }, { place, index });
 }
 
 function exchanged<TChild extends object>(frame: Frame, place: VersionedAttachment, items: TChild[], index: number,
@@ -435,7 +437,7 @@ function exchanged<TChild extends object>(frame: Frame, place: VersionedAttachme
         place.__vmfVersion++;
         previousLink.__vmfAttachment = undefined;
         link.__vmfAttachment = place;
-    });
+    }, { place, index });
 }
 
 function versionedInserted<T>(frame: Frame, list: { readonly owner: object; readonly property: string; __vmfVersion: number; __vmfStructureVersion?: number },
@@ -606,7 +608,7 @@ export class ContainmentSlot<TParent extends object, TChild extends object> {
             }
         };
         effect(frame, { source: slot.owner, property: slot.property, kind: "set", oldValue: previous, newValue: child },
-            () => apply(previous, link, previousLink), () => apply(child, previousLink, link));
+            () => apply(previous, link, previousLink), () => apply(child, previousLink, link), { place: slot });
     }
 }
 
@@ -668,7 +670,7 @@ export class ReferenceSet<T extends object> implements Iterable<T> {
         if (frame !== undefined) {
             effect(frame, { source: this.owner, property: this.property, kind: "remove", values: items },
                 () => { items.forEach(item => this.#items.add(item)); this.__vmfVersion++; },
-                () => { this.#items.clear(); this.__vmfVersion++; });
+                () => { this.#items.clear(); this.__vmfVersion++; }, { clear: true });
         }
         if (this.opposite !== undefined) {
             for (const item of items) {
@@ -947,6 +949,7 @@ export interface ReferenceListOptions {
 export class ReferenceList<T extends object> implements Iterable<T> {
     readonly #items: T[] = [];
     readonly #unique: boolean;
+    /** @internal */ get __vmfUnique(): boolean { return this.#unique; }
     /** @internal Incremented on every change so cursors detect external edits. */
     __vmfVersion = 0;
     /** @internal Incremented on structural edits (add/insert/remove/clear), not in-place `set`. */
@@ -1065,7 +1068,7 @@ export class ReferenceList<T extends object> implements Iterable<T> {
             effect(frame, { source: this.owner, property: this.property, kind: "remove", values: [...items],
                 indices: items.map((_, index) => index) },
             () => { this.#items.push(...items); this.__vmfVersion++; this.__vmfStructureVersion++; },
-            () => { this.#items.splice(0); this.__vmfVersion++; this.__vmfStructureVersion++; });
+            () => { this.#items.splice(0); this.__vmfVersion++; this.__vmfStructureVersion++; }, { clear: true });
         }
         if (this.opposite !== undefined) {
             for (const item of items) {

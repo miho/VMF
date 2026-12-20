@@ -87,14 +87,18 @@ and an object of such a type must not change while it is a key in one.
 |---|---|
 | listen | `x.vmf().changes().addListener(change -> ..., recursive)` returns a `Subscription`; `unsubscribe()` removes it |
 | a change | `change.object()`, `change.propertyName()`; `propertyChange()` (old and new value) or `listChange()` (added, removed or replaced elements with indices) |
-| record | `x.vmf().changes().start()`, `stop()`; `all()` lists the recorded changes |
-| undo, redo | `change.undo()`; `change.apply(change.object())` |
+| save a transaction | `ChangeRecorder.capture(x, action)` captures the writes for inspection or checked replay |
+| checked replay | `change.isUndoable()`, `change.undo()`, `change.isRedoable()`, `change.redo()` on native changes and transactions |
+| [live undo and redo](../undo-history.md#java) | `UndoHistory.open(x, 100)` retains up to 100 steps. Close the session when the editor closes. |
+
+Checked redo refuses stale edits before writing. The general-purpose
+`change.apply(target)` preserves its existing unchecked behavior.
 
 When a listener maintains derived model data, record both the original edit and
 the derived edits in the same transaction. The listener can use
 `if (change.isReplay()) return;` to avoid applying its updates twice. VMF sets
-this flag on notifications for the recorded property's own undo and redo on
-the original object. Other observers still receive those notifications.
+this flag on modeled notifications caused by native undo and redo on the
+original object, including inverse links. Other observers still receive those notifications.
 Edits made by a model listener during replay are fresh edits. Applying a value
 to another object and replaying a portable journal also leave the flag false.
 

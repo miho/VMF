@@ -13,7 +13,7 @@ import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal.Kind;
 import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal.Operation;
 import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal.Value;
 import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal.ValueKind;
-import eu.mihosoft.vmf.runtime.core.journal.History;
+import eu.mihosoft.vmf.runtime.core.journal.JournalHistory;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
 import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
 import eu.mihosoft.vmf.runtime.core.journal.JournalReplayer;
@@ -65,7 +65,7 @@ final class JournalHistoryConformance {
                 root -> root.setAnchor(null));
         var later = archive("main");
         later.setAnchor(later.getInset());
-        var history = new History<ArchiveNode>(BINDING);
+        var history = new JournalHistory<ArchiveNode>(BINDING);
         history.addSegment("later", later, journal("later", 22));
         history.addSegment("earlier", earlier, longer);
 
@@ -97,7 +97,7 @@ final class JournalHistoryConformance {
     private static void checkInvalidSegments() {
         var checkpoint = archive("main");
         var journal = journal("known", 20);
-        var history = new History<ArchiveNode>(BINDING);
+        var history = new JournalHistory<ArchiveNode>(BINDING);
         reject(() -> history.seek(20));
         reject(() -> history.addSegment("wrong", checkpoint, journal));
         reject(() -> history.addSegment("known", archive("other"), journal));
@@ -112,7 +112,7 @@ final class JournalHistoryConformance {
         var other = ArchiveNode.newBuilder().withName("other").build();
         var differentRoot = new ChangeJournal(MODEL, 1, "other", "foreign-root", 21, List.of());
         reject(() -> history.addSegment("foreign-root", other, differentRoot));
-        var independent = new History<ArchiveNode>(BINDING);
+        var independent = new JournalHistory<ArchiveNode>(BINDING);
         independent.addSegment("foreign-root", other, differentRoot);
         check(independent.seek(21).getName().equals("other"), "independent root timeline");
         check(history.seek(20).getAnchor() == null, "invalid segments leave earlier history unchanged");
@@ -161,7 +161,7 @@ final class JournalHistoryConformance {
 
     private static void checkStaleOverlap() {
         var earlier = archive("main");
-        var history = new History<ArchiveNode>(BINDING);
+        var history = new JournalHistory<ArchiveNode>(BINDING);
         history.addSegment("earlier", earlier, record(earlier, "earlier", 30,
                 root -> root.setAnchor(root.getChildren().get(0)), root -> root.setAnchor(root.getInset())));
         check(history.seek(32).getAnchor().getName().equals("right"), "valid earlier segment covers the later frame");
@@ -178,7 +178,7 @@ final class JournalHistoryConformance {
 
     private static void checkSequenceLimit() {
         var checkpoint = archive("main");
-        var history = new History<ArchiveNode>(BINDING);
+        var history = new JournalHistory<ArchiveNode>(BINDING);
         var journal = record(checkpoint, "near-limit", Long.MAX_VALUE - 1, root -> root.setAnchor(root.getInset()));
         history.addSegment("near-limit", checkpoint, journal);
         check(history.seek(Long.MAX_VALUE - 1).getAnchor() == null, "checkpoint near the upper sequence limit");
@@ -211,7 +211,7 @@ final class JournalHistoryConformance {
                         && field(direct, "messages").getDefault() == null,
                 "The ordinary list's live data is copied without the source's per-instance default");
 
-        var initial = new History<CollectionProfile>(binding);
+        var initial = new JournalHistory<CollectionProfile>(binding);
         initial.addSegment(id, checkpoint, empty);
         var working = initial.seek(sequence);
         verifyManagedDefaults(working);
@@ -235,7 +235,7 @@ final class JournalHistoryConformance {
                     "Per-instance defaults do not change V1 document bytes in " + format);
         }
 
-        var history = new History<CollectionProfile>(binding);
+        var history = new JournalHistory<CollectionProfile>(binding);
         history.addSegment(id, checkpoint, VMFJournalCodec.read(VMFJournalCodec.write(journal)));
         field(checkpoint, "counts").setDefault(List.of(12));
         var replayed = history.seek(sequence + 1);
@@ -308,7 +308,7 @@ final class JournalHistoryConformance {
 
             String id = "deep";
             long sequence = 50;
-            var initial = new History<ArchiveNode>(BINDING);
+            var initial = new JournalHistory<ArchiveNode>(BINDING);
             initial.addSegment(id, checkpoint, journal(id, sequence));
             var working = initial.seek(sequence);
             var workingTail = checkDeepGraph(working, depth);
@@ -326,7 +326,7 @@ final class JournalHistoryConformance {
             var stale = new Operation(Kind.SET, "main", "anchor", List.of(),
                     List.of(new Value(ValueKind.REFERENCE, tail.getName())), List.of(new Value(ValueKind.NULL, null)), List.of());
             var invalid = journal(id, sequence, validFrame, new Frame(sequence + 2, List.of(stale)));
-            var history = new History<ArchiveNode>(BINDING);
+            var history = new JournalHistory<ArchiveNode>(BINDING);
             history.addSegment(id, checkpoint, invalid);
             for (int attempt = 0; attempt < 2; attempt++) {
                 rejectWithMessage("Old value differs for anchor", () ->
@@ -360,7 +360,7 @@ final class JournalHistoryConformance {
     }
 
     private static void checkConcurrentNavigation() throws Exception {
-        var history = new History<ArchiveNode>(BINDING);
+        var history = new JournalHistory<ArchiveNode>(BINDING);
         var baseline = archive("main");
         history.addSegment("initial", baseline, journal("initial", 0));
         var executor = Executors.newFixedThreadPool(4);

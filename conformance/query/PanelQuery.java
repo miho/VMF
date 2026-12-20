@@ -1,3 +1,4 @@
+import eu.mihosoft.vmf.runtime.core.ChangeRecorder;
 import eu.mihosoft.vmf.example.workshops.Station;
 import eu.mihosoft.vmf.example.workshops.Workshop;
 import eu.mihosoft.vmf.example.workshops.WorkshopSite;
@@ -52,28 +53,26 @@ public final class PanelQuery {
         try (high) {
             var probe = gaugeProbe(panel, high, g -> g.getLevelMm() > 80);
             check(high.count() == 2, "equal-valued gauges have distinct identities");
-            var changes = panel.vmf().changes();
             var readings = new ArrayList<Double>();
             var listener = Gauge.Properties.levelMm.observe(first, e -> readings.add(e.newValue()));
-            changes.start();
-            probe.step("transient crossing", () -> panel.vmf().edit(() -> {
-                first.setLevelMm(90);
-                first.setLevelMm(70);
-            }));
-            probe.step("grouped swap", () -> panel.vmf().edit(() -> {
-                first.setLevelMm(90);
-                panel.vmf().edit(() -> second.setLevelMm(60));
-                check(probe.deltas.isEmpty(), "no intermediate delta");
-            }));
-            changes.stop();
+            var transaction = ChangeRecorder.capture(panel, () -> {
+                probe.step("transient crossing", () -> panel.vmf().edit(() -> {
+                    first.setLevelMm(90);
+                    first.setLevelMm(70);
+                }));
+                probe.step("grouped swap", () -> panel.vmf().edit(() -> {
+                    first.setLevelMm(90);
+                    panel.vmf().edit(() -> second.setLevelMm(60));
+                    check(probe.deltas.isEmpty(), "no intermediate delta");
+                }));
+            });
             listener.unsubscribe();
-            var transaction = changes.transactions().get(0);
             check(readings.equals(List.of(90.0, 70.0, 90.0)) && transaction.changes().size() == 4,
                     "immediate observation and history keep intermediate writes");
             probe.step("undo", () -> panel.vmf().edit(transaction::undo));
             check(second.getLevelMm() == 90 && first.getLevelMm() == 70, "restored readings");
             probe.step("redo", () -> panel.vmf().edit(() ->
-                    transaction.changes().forEach(change -> change.apply(change.object()))));
+                    check(transaction.redo(), "redo readings")));
             probe.step("unrelated", () -> first.setId("g1"));
             probe.step("failed edit", () -> {
                 var failure = new IllegalStateException("interrupted");

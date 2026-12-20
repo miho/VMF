@@ -15,24 +15,35 @@ public sealed class ReadOnlyModelChanges
 {
     private readonly ModelChanges stream;
     private readonly ModelReflectionRegistry registry;
-    private readonly ConditionalWeakTable<ModelChange, ReadOnlyModelChange> changes = new();
-    private readonly ConditionalWeakTable<ModelTransaction, ReadOnlyModelTransaction> transactions = new();
+    private ConditionalWeakTable<ModelChange, ReadOnlyModelChange>? changes;
+    private ConditionalWeakTable<ModelTransaction, ReadOnlyModelTransaction>? transactions;
+    private ModelHistory<ReadOnlyModelChange>? history;
+    private ModelHistory<ReadOnlyModelTransaction>? groups;
 
     internal ReadOnlyModelChanges(ModelReflectionRegistry.ModelBinding binding, ModelReflectionRegistry registry)
     {
         this.registry = registry;
         stream = ModelChanges.CreateReadOnlyStream(binding);
-        stream.History.AddListener(change => Mirror(History, change, Project));
-        stream.Transactions.AddListener(change => Mirror(Transactions, change, ProjectTransaction));
     }
 
-    public ModelHistory<ReadOnlyModelChange> History { get; } = new();
-    public ModelHistory<ReadOnlyModelTransaction> Transactions { get; } = new();
+    // Mirror native lists only for callers of the legacy read-only recording API.
+#pragma warning disable VMF0001
+    private void EnsureRecordingViews()
+    {
+        if (history is not null) return;
+        history = new();
+        groups = new();
+        stream.History.AddListener(change => Mirror(history, change, Project));
+        stream.Transactions.AddListener(change => Mirror(groups, change, ProjectTransaction));
+    }
+
+    public ModelHistory<ReadOnlyModelChange> History { get { EnsureRecordingViews(); return history!; } }
+    public ModelHistory<ReadOnlyModelTransaction> Transactions { get { EnsureRecordingViews(); return groups!; } }
     public ModelVersion ModelVersion => stream.ModelVersion;
     public bool IsModelVersioningEnabled => stream.IsModelVersioningEnabled;
     public bool IsRecording => stream.IsRecording;
 
-    public void Start() => stream.Start();
+    public void Start() { EnsureRecordingViews(); stream.Start(); }
     public void Stop() => stream.Stop();
     public void Clear() => stream.Clear();
     public void StartTransaction() => stream.StartTransaction();
@@ -41,6 +52,7 @@ public sealed class ReadOnlyModelChanges
 
     public ReadOnlyModelTransaction? PublishTransaction() => stream.PublishTransaction() is { } transaction
         ? ProjectTransaction(transaction) : null;
+#pragma warning restore VMF0001
 
     public IDisposable AddListener(Action<ReadOnlyModelChange> listener, ModelChangeScope scope = ModelChangeScope.Recursive)
     {
@@ -77,9 +89,9 @@ public sealed class ReadOnlyModelChanges
         }, scope);
     }
 
-    private ReadOnlyModelChange Project(ModelChange change) => changes.GetValue(change, source => new(source, registry));
+    private ReadOnlyModelChange Project(ModelChange change) => (changes ??= new()).GetValue(change, source => new(source, registry));
 
-    private ReadOnlyModelTransaction ProjectTransaction(ModelTransaction transaction) => transactions.GetValue(transaction,
+    private ReadOnlyModelTransaction ProjectTransaction(ModelTransaction transaction) => (transactions ??= new()).GetValue(transaction,
         source => new ReadOnlyModelTransaction(source.Changes.Select(Project)));
 
     private static void Mirror<TSource, TView>(ModelHistory<TView> items, ModelHistoryChange<TSource> change,
@@ -128,6 +140,7 @@ public sealed class ReadOnlyModelChange
     public bool IsModelReference { get; }
     public bool IsContainment { get; }
     public bool IsInverse { get; }
+    public bool IsReplay => change.IsReplay;
     public object? OldValue { get; }
     public object? NewValue { get; }
     public IReadOnlyList<ModelCollectionEntry> Removed { get; } = Array.Empty<ModelCollectionEntry>();

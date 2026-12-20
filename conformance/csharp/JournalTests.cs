@@ -47,9 +47,14 @@ public class JournalTests
     }
 
     [Fact]
-    public void RecordFrameRejectsNativePublicationButPreservesAppliedEditsAndPublishedGroup()
+    public void RecordFrameRejectsNativePublicationImmediatelyAndPreservesPreviousHistory()
     {
         var sample = NewSample();
+        sample.VmfChanges.Start();
+        sample.Description = "previous";
+        sample.VmfChanges.Stop();
+        var saved = Assert.Single(sample.VmfChanges.Transactions);
+        var originalNumber = sample.OptionalInt;
         Assert.Throws<InvalidOperationException>(() =>
             JournalRecorder<ScalarSample>.RecordFrame(sample, ModelSnapshot.Registry, Binding, CheckpointId, 40, model =>
             {
@@ -59,16 +64,17 @@ public class JournalTests
             }));
 
         Assert.Equal("published", sample.Description);
-        Assert.Equal(88, sample.OptionalInt);
+        Assert.Equal(originalNumber, sample.OptionalInt);
         Assert.False(sample.VmfChanges.IsRecording);
-        Assert.Equal(2, sample.VmfChanges.History.Count);
-        Assert.Equal("description", Assert.Single(Assert.Single(sample.VmfChanges.Transactions).Changes).PropertyName);
+        Assert.Single(sample.VmfChanges.History);
+        Assert.Same(saved, Assert.Single(sample.VmfChanges.Transactions));
     }
 
     [Fact]
     public void RecordFrameRejectsAnEditThatProducesMultipleFramesWithoutUndoingIt()
     {
         var sample = NewSample();
+        var originalNumber = sample.OptionalInt;
         Assert.Throws<InvalidOperationException>(() =>
             JournalRecorder<ScalarSample>.RecordFrame(sample, ModelSnapshot.Registry, Binding, CheckpointId, 40, model =>
             {
@@ -78,7 +84,7 @@ public class JournalTests
             }));
 
         Assert.Equal("ungrouped", sample.Description);
-        Assert.Equal(88, sample.OptionalInt);
+        Assert.Equal(originalNumber, sample.OptionalInt);
         Assert.False(sample.VmfChanges.IsRecording);
     }
 

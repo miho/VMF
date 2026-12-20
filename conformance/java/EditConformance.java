@@ -5,7 +5,9 @@ import eu.mihosoft.vmf.example.workshops.Station;
 import eu.mihosoft.vmf.example.workshops.Workshop;
 import eu.mihosoft.vmf.example.workshops.WorkshopSite;
 import eu.mihosoft.vmf.runtime.core.Change;
+import eu.mihosoft.vmf.runtime.core.ChangeRecorder;
 import eu.mihosoft.vmf.runtime.core.EditBatch;
+import eu.mihosoft.vmf.runtime.core.UndoHistory;
 import eu.mihosoft.vmf.runtime.core.VObject;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
 import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
@@ -24,6 +26,8 @@ final class EditConformance {
         for (boolean recording : List.of(false, true)) causalOrder(recording);
         failuresAndReentry();
         subscriptions();
+        sessions();
+        liveHistory();
         journal();
         System.out.println("Java verified explicit edit scopes, causal batches, failure and recording boundaries.");
     }
@@ -191,6 +195,82 @@ final class EditConformance {
         late.get(0).unsubscribe();
     }
 
+    private static void sessions() {
+        var root = ArchiveNode.newInstance();
+        root.setName("start");
+        var history = UndoHistory.open(root, 2);
+        try {
+            UndoHistory.open(root);
+            throw new AssertionError("duplicate owner");
+        } catch (IllegalStateException expected) { }
+        var recorder = ChangeRecorder.open(root);
+        var tx = ChangeRecorder.capture(root, () -> {
+            root.setName("one");
+            root.setName("two");
+        });
+        check(history.undo() == UndoHistory.Result.APPLIED && root.getName().equals("one"), "independent steps");
+        check(recorder.changes().size() == 3 && recorder.publishTransaction().changes().size() == 3, "record undo");
+        check(recorder.publishTransaction().changes().isEmpty() && recorder.transactions().size() == 1, "empty");
+        recorder.close();
+        check(history.redo() == UndoHistory.Result.APPLIED, "closing capture preserves redo");
+        history.close();
+        try (var next = UndoHistory.open(root)) {
+            history.close();
+            check(!next.canUndo(), "fresh history");
+            tx.undo();
+            check(root.getName().equals("start") && next.canUndo(), "detached transaction");
+        }
+        check(tx.redo() && root.getName().equals("two"), "checked redo");
+    }
+
+    private static void liveHistory() {
+        var root = Workshop.newInstance();
+        var station = Station.newInstance();
+        var stream = root.vmf().changes();
+        var history = UndoHistory.open(root);
+        var inverse = new ArrayList<Change>();
+        var fresh = new ArrayList<Change>();
+        var external = Station.newInstance();
+        var derived = external.vmf().changes().addLocalListener(fresh::add);
+        var links = station.vmf().changes().addLocalListener(event -> {
+            if ("workshop".equals(event.propertyName())) {
+                inverse.add(event);
+                if (event.isReplay()) external.setName("derived" + inverse.size());
+            }
+        });
+        var batches = new ArrayList<EditBatch>();
+        var cursors = new ArrayList<Boolean>();
+        var completed = stream.afterEdit(batch -> {
+            batches.add(batch);
+            cursors.add(history.canUndo());
+        });
+        root.vmf().edit(() -> {
+            root.getStations().add(station);
+            station.setName("Inspect");
+        });
+        check(history.undo() == UndoHistory.Result.APPLIED && station.getWorkshop() == null, "undo");
+        check(history.redo() == UndoHistory.Result.APPLIED && station.getWorkshop() == root, "redo");
+        check(cursors.equals(List.of(true, false, true)), "move the cursor before edit completion");
+        check(batches.get(0).changes().stream().noneMatch(Change::isReplay)
+                && batches.subList(1, 3).stream().flatMap(b -> b.changes().stream()).allMatch(Change::isReplay),
+                "replay flags in batches");
+        check(inverse.size() == 3 && !inverse.get(0).isReplay() && inverse.get(1).isReplay()
+                && inverse.get(2).isReplay(), "inverse replay");
+        check(fresh.size() == 2 && fresh.stream().noneMatch(Change::isReplay), "listener writes are fresh");
+        var failure = new IllegalArgumentException("partial");
+        try {
+            stream.edit(() -> { station.setName("Applied"); throw failure; });
+            throw new AssertionError("missing action failure");
+        } catch (IllegalArgumentException ex) {
+            check(ex == failure && batches.get(3).failure().orElseThrow() == ex, "failed completion");
+        }
+        check(history.undo() == UndoHistory.Result.APPLIED && "Inspect".equals(station.getName()), "partial step");
+        completed.unsubscribe();
+        links.unsubscribe();
+        derived.unsubscribe();
+        history.close();
+    }
+
     private static void journal() {
         var root = ArchiveNode.newInstance();
         root.setName("Start");
@@ -205,13 +285,18 @@ final class EditConformance {
         var batches = new ArrayList<EditBatch>();
         var changes = root.vmf().changes();
         var subscription = changes.afterEdit(batches::add);
-        try (var recorder = JournalRecorder.start(root, binding, "base", 0)) {
+        var history = UndoHistory.open(root);
+        try (var recorder = JournalRecorder.open(root, binding, "base", 0)) {
             root.setName("Prior");
             root.vmf().edit(() -> root.setName("First"));
             root.vmf().edit(() -> root.setName("Last"));
-            check(batches.size() == 2 && changes.transactions().isEmpty(), "separate completion and journal boundaries");
+            check(batches.size() == 2 && changes.transactions().isEmpty() && changes.all().isEmpty()
+                    && !changes.isModelVersioningEnabled(), "separate completion and journal boundaries");
+            check(history.undo() == UndoHistory.Result.APPLIED && history.redo() == UndoHistory.Result.APPLIED,
+                    "live history beside a journal");
+            history.close();
             var document = recorder.finish();
-            check(document.transactions().size() == 1 && document.transactions().get(0).operations().size() == 3,
+            check(document.transactions().size() == 1 && document.transactions().get(0).operations().size() == 5,
                     "one frame includes prior history");
             var replayed = JournalReplayer.replay(baseline, binding, "base", document);
             check("Last".equals(replayed.getName()), "journal replay");

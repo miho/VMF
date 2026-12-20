@@ -84,7 +84,7 @@ public sealed partial class ModelChanges
         {
             // Even a subscription added by the action must wait for the next outer scope.
             try { action(); }
-            finally { editing = false; }
+            finally { editing = false; undoHistory?.Finish(); }
             return;
         }
 
@@ -103,6 +103,7 @@ public sealed partial class ModelChanges
         {
             currentEdit = null;
             editing = false;
+            undoHistory?.Finish();
         }
 
         if (changes.Count != 0 && completions is not null)

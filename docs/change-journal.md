@@ -38,12 +38,10 @@ Document checkpoint = loadCheckpoint();
 String checkpointId = verifiedCheckpointId();
 Document working = checkpoint.vmf().content().deepCopy();
 ChangeJournal journal;
-try (JournalRecorder recorder = JournalRecorder.start(working, binding, checkpointId, 0)) {
-    Changes changes = working.vmf().changes();
-    changes.startTransaction();
+try (JournalRecorder recorder = JournalRecorder.open(working, binding, checkpointId, 0)) {
     working.setTitle("Revised document");
     working.getItems().add(Item.newBuilder().withId("item-1").build());
-    changes.publishTransaction();
+    recorder.publishFrame();
     journal = recorder.finish();
 }
 
@@ -53,9 +51,22 @@ Document result = JournalReplayer.replay(loadCheckpoint(), binding, checkpointId
 
 In C#, the equivalent one-liner is `ModelSnapshot.CreateJournalBinding("example.document", 1)` (or `JournalBinding.ForModel("example.document", 1, ModelSnapshot.Registry)`). Models that do not use `@Id`, or need custom per-application ID strategies, can still implement `JournalBinding` explicitly.
 
-The recorder owns one native recording session and replaces the previous native history at start. Publish groups with the root's `Changes` API. `finish()` publishes the pending group, stops native recording, and verifies the complete journal. Plain `close()` stops recording without publishing the pending group. It leaves live edits, individual changes, and previously published groups available. Call `finish()` explicitly to obtain the verified journal before leaving a try-with-resources scope. Edits omitted from explicit groups are stored in individual frames in native history order. A native transaction groups edits that have already run on the working model. The recorder replays each published transaction on a private graph and checks it against the live graph at that boundary. `finish()` rejects a recording if any checked state diverged, including the final state. Edit a child after reattaching it so its property changes are observable from the root. The replayer applies a journal on an independent graph and returns it after all frames succeed.
+`JournalRecorder.open` owns its frame boundaries. It leaves the document's earlier manual
+history and version tracking alone. Use `publishFrame()` to verify a group, then `finish()`
+to publish any pending changes and obtain the complete journal. Plain `close()` discards
+the pending group and leaves applied changes on the model. The recorder verifies each
+boundary against a private replay graph. Edit a child after reattaching it so the root
+can observe its changes.
 
-For a single edit group, `recordFrame` owns the native recording and transaction lifecycle. Its callback runs on the working model once. The helper returns after publication and final verification.
+The deprecated `JournalRecorder.start` and C# `Start` retain the original coupling
+to the manual recording APIs during migration. Move the frame boundary to the recorder
+before switching to `open` or `Open`. Trying to control a private recording through
+the legacy change stream fails immediately.
+
+`recordFrame` and C# `RecordFrame` run the callback once in a private session. They return
+a verified journal and leave the legacy transaction list untouched. A tool that previously
+read that list after the call can use [ChangeRecorder.capture](undo-history.md#save-a-transaction)
+around the call to retain a native transaction too.
 
 ```java
 ChangeJournal journal = JournalRecorder.recordFrame(working, binding, checkpointId, baseSequence, model -> {
@@ -81,10 +92,10 @@ of the model. For exchange across all four targets, use the
 [portable records](#portable-journal-formats). While the format is in
 preview, retain the matching reader and verify archived recordings before upgrading.
 
-For a sequence of ticks, keep one recorder and its shadow graph open. Call `publishFrame()` after the edits for each group and let it manage native publication. It returns the new portable frame once the synchronous publication listeners have returned and the recorder has checked the live graph again. An empty result means the current group had no portable operations. `finish()` still checks native history and returns the complete journal.
+For a sequence of ticks, keep one recorder and its shadow graph open. Call `publishFrame()` after each group to get a verified portable frame. An empty result means the group had no portable operations. `finish()` verifies the final state and returns the complete journal.
 
 ```java
-try (JournalRecorder recorder = JournalRecorder.start(working, binding, checkpointId, baseSequence)) {
+try (JournalRecorder recorder = JournalRecorder.open(working, binding, checkpointId, baseSequence)) {
     working.setTitle("First revision");
     Optional<ChangeJournal.Frame> first = recorder.publishFrame();
 
@@ -95,7 +106,7 @@ try (JournalRecorder recorder = JournalRecorder.start(working, binding, checkpoi
 }
 ```
 
-Call from the model's writer after the edit methods return. Keep native transaction and recording calls out of this session's publication path, and use publication listeners to inspect the model. A verification failure or a throwing publication listener closes the recorder and leaves applied edits on the working graph. The application owns persistence and recovery.
+Publish from the model's writer after the edit methods return. Inspect the returned frame or use live listeners to observe the model. A verification failure closes the recorder and leaves applied edits on the working graph. The application owns persistence and recovery.
 
 A live observer can throw after the model has applied an edit. If that exception escapes
 the editing callback of `recordFrame`, the helper returns no journal. With a writer-owned
@@ -281,7 +292,7 @@ Run `:vmf:verifyCSharpConformance` for the additional Java and C# records.
 
 ## Live edits and portable replay
 
-`Changes.all()` exposes live `Change` objects for observation and undo on the original model. Each change refers to the actual affected object. `Change.apply()` takes that object, or the corresponding affected object for a plain value edit. VMF rejects model-valued changes applied to a different instance before assigning any values. Use a `JournalRecorder` from the starting checkpoint for replay on another graph, including edits to nested objects, containment changes, and references.
+`ChangeRecorder.changes()` exposes live `Change` objects for observation and undo on the original model. Each change refers to the actual affected object. `Change.apply()` takes that object, or the corresponding affected object for a plain value edit. VMF rejects model-valued changes applied to a different instance before assigning any values. Use a `JournalRecorder` from the starting checkpoint for replay on another graph, including edits to nested objects, containment changes, and references.
 
 For a writable scalar on a nongeneric role, the corresponding object can be
 another generated implementation of that role. When the value differs, the
@@ -327,11 +338,10 @@ For a modeled or direct callback that opens a recorder during delivery: an alrea
 subsequent edits; a portable recorder opened inside a callback takes its checkpoint from the committed state visible in
 that callback and records only later commits.
 
-In Java and C#, stopping native recording inside its own scalar callback publishes only the history
-already recorded. The triggering edit is still pending and stays outside that transaction. Live listeners
-can still see it. Stop after the setter returns to include it. During a portable recording, let the
-recorder own the lifecycle. If a callback stops native recording and leaves history incomplete,
-`finish()` or `Finish()` rejects the journal.
+With deprecated Java and C# recording, stopping inside a scalar callback publishes only
+the changes already recorded. The triggering edit is still pending. Stop after the setter
+returns to include it. A private journal session rejects a call to stop the legacy recording
+immediately. A legacy journal session checks for incomplete history at `finish()` or `Finish()`.
 
 For a reciprocal list edit, a recorder opened inside a source or inverse
 callback starts from the graph visible in that callback. When both ends
@@ -396,10 +406,10 @@ how to qualify portable capabilities for another backend.
 
 ## Seek through history
 
-The experimental `History` API lives in `vmf-runtime` and is marked deprecated while its contract is being evaluated. Pass it a checkpoint and its journal as Java objects. It copies the checkpoint on registration and returns a fresh model on each seek.
+Use `JournalHistory` from `vmf-runtime`. The previous Java name `History` remains a deprecated alias. Pass it a checkpoint and its journal as Java objects. It copies the checkpoint on registration and returns a fresh model on each seek.
 
 ```java
-History<Document> history = new History<>(binding);
+JournalHistory<Document> history = new JournalHistory<>(binding);
 history.addSegment(checkpointId, checkpoint, journal);
 Document atSequenceOne = history.seek(1);
 ```
@@ -413,7 +423,7 @@ Register the verified checkpoints as for `seek`. Pass the IDs that your applicat
 guarantees refer to the same logical objects across the entire timeline.
 
 ```java
-var history = new History<Rack>(binding);
+var history = new JournalHistory<Rack>(binding);
 history.addSegment("c0", initialRack, firstJournal);
 history.addSegment("c3", emptyRack, nextJournal);
 ChangeJournal combined = history.compose(Set.of("b"));

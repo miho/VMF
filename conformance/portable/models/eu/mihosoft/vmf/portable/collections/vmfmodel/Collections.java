@@ -50,6 +50,16 @@ interface Catalog {
     Settings getSettings();
 }
 
+interface Bin {
+    @Contains(opposite = "bin")
+    Set<Part> getItems();
+}
+
+interface Part {
+    @Container(opposite = "items")
+    Bin getBin();
+}
+
 interface Item {
     String getSku();
 

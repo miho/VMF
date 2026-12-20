@@ -60,7 +60,7 @@ public interface Change {
     String propertyName();
 
     /**
-     * Whether this event reports a write to the original object and property by
+     * Whether this event reports a write, including automatic inverse updates, caused by
      * {@link #undo()} or {@link #apply(VObject)} of a recorded native change.
      * This includes {@link Transaction#undo()}. A listener whose derived edits
      * are part of the same history can skip recomputing them during replay.
@@ -94,6 +94,12 @@ public interface Change {
      * @return {@code true} if this change can be reverted; {@code false} otherwise
      */
     boolean isUndoable();
+
+    /** Can this edit be redone on its original object in its present state? */
+    default boolean isRedoable() { return false; }
+
+    /** Reapply this edit if its preconditions still hold. Returns false on a stale edit. */
+    default boolean redo() { return false; }
 
     /**
      * Returns the property change (optional) which exists if this change affects a single property.

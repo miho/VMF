@@ -187,7 +187,7 @@ JSON objects (`String` keys) or arrays of `{"key": k, "value": v}`.
 Setting a containment property or adding to a containment list moves the child: it leaves its previous owner,
 and its container property changes with it. Opposite references are kept consistent on both sides. An edit
 the contract rejects throws (`TypeError`, `RangeError` or `Error`) and leaves the model unchanged: a property
-or collection checks everything before it changes anything. `vmf.edit(origin, body)` makes several changes one
+or collection checks everything before it changes anything. `vmf.atomicEdit(origin, body)` makes several changes one
 unit, which is rolled back when the body throws.
 
 For [edit completion (U1–U5, preview)](../observing-models.md#explicit-edit-completion), register
@@ -262,8 +262,10 @@ maps a reference to an arrow using generator methods and a connection writer.
 |---|---|
 | listen | `x.vmfChanges.addListener(change => ..., "local")` (or `"recursive"`, the default) returns a function that removes the listener |
 | a change | `{ source, property, kind, oldValue, newValue, values, replaced, indices }` with `kind` `"set"`, `"add"`, `"remove"` or `"replace"` |
-| record | `x.vmfChanges.start()`, `stop()`; `history` holds one entry per edit |
+| save a transaction | `vmf.ChangeRecorder.capture(x, action)` captures the writes for inspection or checked replay |
 | undo, redo | `entry.undo()`, `entry.redo()` |
+| [live history](../undo-history.md#typescript) | `vmf.UndoHistory.open(x, 100)` retains up to 100 steps. Close the session when the editor closes. |
+| replay flag | `change.isReplay` includes inverse notifications caused by native replay |
 
 `"local"` and `"recursive"` listeners of one object run in the order they were added (E7). A change reaches the
 changed object's listeners first, then the recursive listeners of its container, nearest first, whatever the
@@ -336,7 +338,7 @@ the call stack.
 ## Target-specific features and limitations
 
 TypeScript implements all 12 applicable modules of the [portable contract](../../conformance/portable/CONTRACT.md)
-(including JSON snapshots and traversal/cursors) plus TypeScript-idiomatic helpers (`vmf.edit(origin, body)` atomic
+(including JSON snapshots and traversal/cursors) plus TypeScript-idiomatic helpers (`vmf.atomicEdit(origin, body)` atomic
 rollback, `installModelBindings(...)`, `vmfType`, and `FinalizationRegistry`-backed cleanup of listener/recording
 counters when observed models are garbage-collected).
 

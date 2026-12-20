@@ -51,6 +51,16 @@ public final class ContainmentMutation implements AutoCloseable {
         return SCOPES.get().active;
     }
 
+    /** A transfer can deliver the source removal before the destination addition. */
+    static boolean afterMutation(Runnable action) {
+        var scope = current();
+        if (scope == null) return false;
+        while (scope.previous != null) scope = scope.previous;
+        if (scope.afterObservation == null) scope.afterObservation = new ArrayList<>();
+        scope.afterObservation.add(action);
+        return true;
+    }
+
     static void whenObservationReady(Changes stream, Runnable action) {
         // A nested mutation may finish while another insertion on the same
         // stream still has a child outside recursive observation.

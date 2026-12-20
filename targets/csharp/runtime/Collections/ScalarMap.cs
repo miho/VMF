@@ -4,8 +4,24 @@ using System.Diagnostics.CodeAnalysis;
 namespace Mihosoft.Vmf.Runtime;
 
 /// <summary>An insertion-ordered scalar map with non-null keys and nullable values.</summary>
-public sealed class ScalarMap<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>, IJournalMap, IModelMapObservation<TKey, TValue>
+public sealed class ScalarMap<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>, IJournalMap, IModelMapObservation<TKey, TValue>, IReplaySource
 {
+    ReplayProjection IReplaySource.Project()
+    {
+        var items = ordered.ToDictionary(pair => new Key(pair.Key), pair => pair.Value);
+        return (remove, add) =>
+        {
+            foreach (var entry in remove)
+            {
+                if (!items.Remove(new Key((TKey)entry.Key!), out var value)
+                    || !ScalarEquality<TValue>.Instance.Equals(value, (TValue)entry.Value!)) return false;
+            }
+            foreach (var entry in add)
+                if (!items.TryAdd(new Key((TKey)entry.Key!), (TValue)entry.Value!)) return false;
+            return upperBound < 0 || items.Count <= upperBound;
+        };
+    }
+
     private readonly Dictionary<Key, LinkedListNode<KeyValuePair<TKey, TValue>>> entries = new();
     private readonly LinkedList<KeyValuePair<TKey, TValue>> ordered = new();
     private readonly ReadOnlyView readOnly;
@@ -198,7 +214,7 @@ public sealed class ScalarMap<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>,
             {
                 var map = changeSource.IsOwner(target) ? this : changeSource.ResolveTarget<ScalarMap<TKey, TValue>>(target);
                 map.ApplyEntries(removed, added);
-            });
+            }, replaySource: this);
     }
 
     private static IReadOnlyDictionary<TKey, TValue> Snapshot(KeyValuePair<TKey, TValue>[] entries)

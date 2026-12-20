@@ -60,6 +60,32 @@ public class UndoRedoWithContainmentTest {
     }
 
     @Test
+    public void checkedSingleChangeDoesNotTakeAChildFromAnotherOwner() {
+        var a = ParentSingleContainment.newInstance();
+        var b = ParentSingleContainment.newInstance();
+        var child = ChildSingleContainment.newInstance();
+        var addition = record(a, () -> a.setChild(child)).changes().get(0);
+        addition.undo();
+        assertTrue(addition.isRedoable());
+        assertTrue(addition.redo());
+        assertSame(a, child.getParent());
+        addition.undo();
+        b.setChild(child);
+        assertFalse(addition.isRedoable());
+        assertFalse(addition.redo());
+        assertNull(a.getChild());
+        assertSame(b, child.getParent());
+
+        var removal = record(b, () -> b.setChild(null)).changes().get(0);
+        a.setChild(child);
+        assertFalse(removal.isUndoable());
+        removal.undo();
+        assertNull(b.getChild());
+        assertSame(child, a.getChild());
+        assertSame(a, child.getParent());
+    }
+
+    @Test
     public void unnamedContainerRemovalRestoresTheSameChild() {
         var parent = NodeToDiff.newInstance();
         var child = NodeToDiff.newInstance();

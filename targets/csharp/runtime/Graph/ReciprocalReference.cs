@@ -67,6 +67,7 @@ public sealed class ReciprocalEndpoint
 
     internal void Assign(object? value)
     {
+        using var operation = UndoHistory.BeginOperation();
         source.RequireKeyChange(value);
         if (ReferenceEquals(Value, value)) return;
         RequireAvailable();

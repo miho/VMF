@@ -224,6 +224,25 @@ exercise these rules independently of the timing checks.
 - **H3** Redoing them in recorded order restores the state after them.
 - **H4** An edit made by a listener is recorded after the edit whose delivery triggered it. Undoing all recorded
   changes in reverse order therefore restores the state before them also when listeners edited the model.
+- **H5** Checked native undo and redo validate the step before writing. Evaluate the affected values,
+  positions, keys, enforced collection bounds and ownership in replay order, including repeated changes to
+  one property. Attach a child only when the projected owner permits it and C2 and C5 hold. Earlier
+  detachments in the same step count. Reject a stale step without writes or delivery. Java's general
+  `Change.apply(target)` remains a separate operation. A synchronous observer can invalidate a later
+  change after the initial check.
+- **H6** [Live history](../../docs/undo-history.md) is opt-in on each mutable root. A nonempty outer U1
+  edit groups its writable native changes into one step, including synchronous listener edits in H4 order.
+  A standalone mutation and its synchronous effects form one step. Empty edits and fully rolled-back
+  atomic edits preserve both stacks. Applied changes from a failed scope remain eligible for undo.
+  A new step clears redo. Clear releases the steps. Closing releases both stacks and ends observation. A second open on the same root is rejected until close. A configured
+  positive step limit evicts the oldest entry first.
+- **H7** A managed move reports applied, empty or stale. Empty and stale leave both stacks unchanged.
+  A successful move preserves identity and runs in one U1 edit with its cursor updated before completion.
+  A replay flag marks the immediate modeled events, including inverses. Listener writes are fresh events.
+  The moving history suppresses capture until the move finishes. Other histories and manual recordings
+  observe the edits independently. Reentrant moves during the action or live delivery are invalid.
+  Interrupted replay propagates an error and clears the affected stacks if writes may be partial.
+  Failures after all writes and the cursor move leave the cursor in place.
 
 > **Comparison with EMF:** Like EMF's `eNotify`, VMF delivers notifications synchronously after the state change is
 > visible (`E1`), calls listeners of one object in registration order (`E7`), and executes reentrant listener edits
@@ -701,9 +720,10 @@ for the native APIs.
 - **U4** A failure escaping the action leaves applied changes in place and marks a nonempty batch as failed.
   A failing completion callback leaves the batch status intact. Remaining callbacks run. The first failure
   propagates to the caller, with subsequent failures available for inspection.
-- **U5** Immediate delivery (E7–E9) and native recording order (H4) remain intact. Edit scopes never start,
-  clear, finish or publish a recording or journal frame. Undo and redo performed inside a scope contribute
-  their live events like other writes.
+- **U5** Immediate delivery (E7–E9) and native recording order (H4) remain intact. An edit scope never
+  starts, clears, finishes or publishes a manual recording or journal frame. Direct replay of saved changes
+  inside a scope contributes its live events like other writes. An open H6 history uses the outer
+  edit boundary independently.
 
 | Rules | Java | C# | TypeScript | Python |
 |---|---|---|---|---|
@@ -1135,7 +1155,7 @@ Target-specific features may exist and are tested by each target's own suite:
   `sort`/`removeIf` are recorded as candidates for future contract extension.
 - **Host-language & platform integrations:** executable/bound defaults (`vmf:csharp:bind-default`,
   `vmf:typescript:bind-default`), C# `INotifyPropertyChanged`, JavaBeans `PropertyChangeListener` and raw VCollections
-  listeners, Java `vmfedit`/Gradle/Maven/IntelliJ tooling, and TypeScript `vmf.edit(...)` / `installModelBindings(...)`.
+  listeners, Java `vmfedit`/Gradle/Maven/IntelliJ tooling, and TypeScript `vmf.atomicEdit(...)` / `installModelBindings(...)`.
 
 The Workshop example additionally exchanges files between Java, C#, TypeScript and Python
 (`:vmf:verifyTypeScriptWorkshop`, `:vmf:verifyPythonWorkshop`); the JSON module states and checks the format those

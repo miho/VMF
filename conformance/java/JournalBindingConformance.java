@@ -11,7 +11,7 @@ import eu.mihosoft.vmf.jackson.VMFJacksonModule;
 import eu.mihosoft.vmf.jackson.VMFJournalCodec;
 import eu.mihosoft.vmf.runtime.core.VObject;
 import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal;
-import eu.mihosoft.vmf.runtime.core.journal.History;
+import eu.mihosoft.vmf.runtime.core.journal.JournalHistory;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
 import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
 import eu.mihosoft.vmf.runtime.core.journal.JournalReplayer;
@@ -183,7 +183,7 @@ final class JournalBindingConformance {
                     "A reference edit uses the application's immutable IDs");
         }
 
-        var history = new History<ValueSelection>(binding);
+        var history = new JournalHistory<ValueSelection>(binding);
         history.addSegment(CHECKPOINT, selection, journal);
         var before = history.seek(20);
         var midway = history.seek(21);

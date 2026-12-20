@@ -113,6 +113,22 @@ public class ReciprocalTests
     }
 
     [Fact]
+    public void LiveHistoryGroupsBothSidesOfAStandaloneReferenceMove()
+    {
+        var graph = Checkpoint();
+        var a = graph.Nodes[0]; var b = graph.Nodes[1]; var c = graph.Nodes[2]; var d = graph.Nodes[3];
+        using var history = UndoHistory.Open(graph);
+        b.Supervisor = c;
+        Assert.Equal(UndoResult.Applied, history.Undo());
+        Assert.False(history.CanUndo);
+        Assert.Same(a, b.Supervisor);
+        Assert.Equal([b, d], a.Reports);
+        Assert.Equal(UndoResult.Applied, history.Redo());
+        Assert.Same(c, b.Supervisor);
+        Assert.Equal([d], a.Reports);
+    }
+
+    [Fact]
     public void ScalarAndListMovesPreserveLogicalOldValuesAndNormalizeEachRecordingScope()
     {
         var graph = Checkpoint();

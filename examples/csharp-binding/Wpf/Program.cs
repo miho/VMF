@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.Windows.Data;
+using Mihosoft.Vmf.Runtime;
 using Eu.Mihosoft.Vmf.Example.Workshops;
 using static System.Collections.Specialized.NotifyCollectionChangedAction;
 
@@ -23,10 +24,7 @@ internal static class Program
 
         left.Stations.Add(second);
         second.Workshop = right;
-        left.VmfChanges.Start();
-        left.Stations.Remove(first);
-        left.VmfChanges.Stop();
-        var removal = left.VmfChanges.History.Single();
+        var removal = ChangeRecorder.Capture(left, () => left.Stations.Remove(first));
         if (!removal.Undo() || !ReferenceEquals(mutable.Cast<object>().Single(), first)
             || !ReferenceEquals(projected.Cast<object>().Single(), first.AsReadOnly())
             || !removal.Redo() || !mutable.IsEmpty || !projected.IsEmpty)

@@ -1,3 +1,5 @@
+import { ReplayPlan, type ReplayInfo } from "./replay.js";
+
 /**
  * The kind of a property change: a single value was set, or elements of a list or set, or entries of a map, were
  * added, removed or replaced.
@@ -6,6 +8,8 @@ export type ChangeKind = "set" | "add" | "remove" | "replace";
 
 /** A change of one property of one model object. */
 export interface ModelChange {
+    /** True for notifications caused by native undo or redo, including inverse links. */
+    readonly isReplay?: boolean;
     readonly source: object;
     readonly property: string;
     readonly kind: ChangeKind;
@@ -46,6 +50,9 @@ interface EditEntry {
 export type ListenerScope = "local" | "recursive";
 
 interface Effect {
+    /** One mutator and its automatic side effects stay together when a step spans several roots. */
+    readonly mutation: object;
+    readonly info?: ReplayInfo;
     readonly change: ModelChange;
     readonly undo: () => void;
     readonly redo: () => void;
@@ -55,6 +62,7 @@ interface Effect {
 export interface Frame {
     readonly origin: object;
     readonly effects: Effect[];
+    mutation?: object;
 }
 
 interface Registration {
@@ -63,6 +71,7 @@ interface Registration {
 }
 
 interface WatchCounts {
+    managed: number;
     listeners: number;
     recording: number;
     registered: boolean;
@@ -71,6 +80,8 @@ interface WatchCounts {
 
 /** @internal The listeners and the recording of one model object. Every {@link ModelChanges} of the object uses them. */
 export interface Watch {
+    undoHistory?: UndoHistory;
+    captures?: Set<ChangeRecorder>;
     listeners: readonly Registration[];
     completions: readonly Completion[];
     /** Undefined outside delivery, null until a listener defers work. */
@@ -111,6 +122,8 @@ const watchFinalizer = typeof FinalizationRegistry === "function"
             counts.registered = false;
             listening -= counts.listeners;
             recording -= counts.recording;
+            managed -= counts.managed;
+            counts.managed = 0;
             counts.listeners = 0;
             counts.recording = 0;
         }
@@ -136,7 +149,7 @@ export function __vmfUseContainers(lookup: (model: object) => WatchedLink | unde
  * body finished, recordings receive the edit as one undoable unit, and a body that throws leaves the model as it
  * was. Edits started inside the body join the outer edit.
  */
-export function edit<T>(origin: object, body: () => T): T {
+export function atomicEdit<T>(origin: object, body: () => T): T {
     if (active !== undefined) {
         return body();
     }
@@ -158,6 +171,9 @@ export function edit<T>(origin: object, body: () => T): T {
     return result;
 }
 
+/** @deprecated Use atomicEdit for rollback. ModelChanges.edit groups live writes. */
+export const edit = atomicEdit;
+
 /** @internal True while an atomic edit defers notifications and may roll back silently. */
 export function __vmfInAtomicEdit(): boolean {
     return active !== undefined;
@@ -171,6 +187,7 @@ export function __vmfInAtomicEdit(): boolean {
  */
 export function __vmfBegin(origin: object, watched: boolean): Frame | undefined {
     if (active !== undefined) {
+        active.mutation = undefined;
         return active;
     }
     __vmfRequireEditable();
@@ -185,8 +202,8 @@ export function __vmfEnd(frame: Frame | undefined): void {
 }
 
 /** @internal Registers a state change that was just applied, with the way back and the way forward again. */
-export function __vmfEffect(frame: Frame, change: ModelChange, undo: () => void, redo: () => void): void {
-    frame.effects.push({ change, undo, redo });
+export function __vmfEffect(frame: Frame, change: ModelChange, undo: () => void, redo: () => void, info?: ReplayInfo): void {
+    frame.effects.push({ mutation: frame.mutation ??= {}, change: { ...change, isReplay: false }, undo, redo, info });
 }
 
 /** @internal Rejects a change outside of an edit while an edit is undone or redone. */
@@ -204,13 +221,13 @@ export function __vmfWatched(model: object): boolean {
     if (active !== undefined) {
         return true;
     }
-    if (listening === 0 && recording === 0) {
+    if (listening === 0 && recording === 0 && managed === 0) {
         return false;
     }
     for (let current: object | undefined = model; current !== undefined;) {
         const link = linkOf(current);
         const watch = watchAt(current, link);
-        if (watch !== undefined && (watch.listeners.length > 0 || watch.recorder !== undefined || watch.pending != null)) {
+        if (watch !== undefined && (watch.listeners.length > 0 || watch.recorder !== undefined || watch.undoHistory || watch.captures?.size || watch.pending != null)) {
             return true;
         }
         current = link?.owner;
@@ -220,7 +237,234 @@ export function __vmfWatched(model: object): boolean {
 
 /** @internal True if somebody may observe a change of any object: an edit is open, or there are listeners or recordings. */
 export function __vmfWatching(): boolean {
-    return active !== undefined || listening > 0 || recording > 0;
+    return active !== undefined || listening > 0 || recording > 0 || managed > 0;
+}
+
+/** Result of a checked operation. Observer exceptions still propagate to the caller. */
+export type UndoResult = "applied" | "empty" | "stale";
+
+let managed = 0;
+let deliveries = 0;
+const touched = new Set<UndoHistory>();
+// Only the delivery loop can feed a session or finalize its pending step.
+const append = Symbol("append");
+const finish = Symbol("finish");
+
+function mutableStream(root: object): ModelChanges {
+    const stream = (root as { vmfChanges?: unknown }).vmfChanges;
+    if (stream !== undefined && !(stream instanceof ModelChanges)) throw new TypeError("Expected a mutable root.");
+    return changesOf(root);
+}
+
+function attach(root: object, watch: Watch): void {
+    managed++;
+    watch.counts.managed++;
+    trackWatch(root, watch.counts);
+}
+
+function detach(watch: Watch): void {
+    if (!watch.counts.collected) {
+        watch.counts.managed--;
+        managed--;
+    }
+}
+
+/** Record native changes for custom tooling. A published ModelEdit survives clear and close. */
+export class ChangeRecorder {
+    readonly #effects: Effect[] = [];
+    readonly #transactions: ModelEdit[] = [];
+    #start = 0;
+
+    private constructor(private stream: ModelChanges | undefined) {}
+
+    static open(root: object): ChangeRecorder {
+        const recorder = new ChangeRecorder(mutableStream(root));
+        const watch = watchOf(root);
+        (watch.captures ??= new Set()).add(recorder);
+        attach(root, watch);
+        return recorder;
+    }
+
+    /** Return a detached transaction, including an empty one for a no-op. */
+    static capture(root: object, body: () => void): ModelEdit {
+        if (active) throw new Error("Open the capture outside the atomic edit.");
+        const recorder = ChangeRecorder.open(root);
+        try {
+            body();
+            return recorder.publishTransaction();
+        } finally {
+            recorder.close();
+        }
+    }
+
+    get changes(): readonly ModelChange[] { return this.#effects.map(effect => effect.change); }
+    get transactions(): readonly ModelEdit[] { return this.#transactions.slice(); }
+
+    publishTransaction(): ModelEdit {
+        if (!this.stream) throw new Error("Recorder is closed.");
+        const transaction = new ModelEdit(this.stream.model, this.#effects.slice(this.#start));
+        if (this.#start < this.#effects.length) this.#transactions.push(transaction);
+        this.#start = this.#effects.length;
+        return transaction;
+    }
+
+    clear(): void {
+        this.#start = this.#effects.length = this.#transactions.length = 0;
+    }
+
+    close(): void {
+        if (!this.stream) return;
+        const watch = watchOf(this.stream.model);
+        watch.captures?.delete(this);
+        if (!watch.captures?.size) watch.captures = undefined;
+        detach(watch);
+        this.stream = undefined;
+        this.clear();
+    }
+
+    /** @internal Receives one complete mutation from the same feed as UndoHistory. */
+    [append](effects: readonly Effect[], first: number, end: number): void {
+        for (let i = first; i < end; i++) this.#effects.push(effects[i]);
+    }
+}
+
+/** Optional, root-local live undo stack. Manual recording and its history are independent. */
+export class UndoHistory {
+    readonly #done: Effect[][] = [];
+    readonly #undone: Effect[][] = [];
+    #pending: Effect[] = [];
+    #moving = false;
+
+    private constructor(private stream: ModelChanges | undefined, private readonly limit: number) {}
+
+    /** Open once per mutable document. Omit the capacity for an unbounded history. */
+    static open(root: object, maxSteps?: number): UndoHistory {
+        if (maxSteps !== undefined && (!Number.isSafeInteger(maxSteps) || maxSteps < 1)) {
+            throw new RangeError("maxSteps must be a positive integer.");
+        }
+        const stream = mutableStream(root);
+        const watch = watchOf(root);
+        if (watch.undoHistory) throw new Error("An undo history is already open for this root.");
+        const history = new UndoHistory(stream, maxSteps ?? Infinity);
+        watch.undoHistory = history;
+        attach(root, watch);
+        return history;
+    }
+
+    get canUndo(): boolean { return this.#available(this.#done, true); }
+    get canRedo(): boolean { return this.#available(this.#undone, false); }
+
+    #available(stack: Effect[][], undo: boolean): boolean {
+        return !this.#moving && this.#pending.length === 0 && stack.length > 0 && valid(stack[stack.length - 1], undo);
+    }
+
+    close(): void {
+        if (!this.stream) return;
+        this.clear();
+        const watch = watchOf(this.stream.model);
+        watch.undoHistory = undefined;
+        detach(watch);
+        this.stream = undefined;
+    }
+
+    clear(): void {
+        if (this.#moving) throw new Error("Cannot clear history during replay.");
+        this.#done.length = this.#undone.length = this.#pending.length = 0;
+        touched.delete(this);
+    }
+
+    /** @internal */
+    [append](effects: readonly Effect[], first: number, end: number): void {
+        if (!this.stream || this.#moving) return;
+        for (let i = first; i < end; i++) this.#pending.push(effects[i]);
+        touched.add(this);
+    }
+
+    /** @internal */
+    [finish](): void {
+        if (!this.stream || !this.#pending.length || this.stream.isEditing || deliveries) return;
+        this.#done.push(this.#pending);
+        this.#pending = [];
+        if (this.#done.length > this.limit) this.#done.shift();
+        this.#undone.length = 0;
+        touched.delete(this);
+    }
+
+    undo(): UndoResult { return this.#move(this.#done, this.#undone, true); }
+    redo(): UndoResult { return this.#move(this.#undone, this.#done, false); }
+
+    #move(from: Effect[][], to: Effect[][], undo: boolean): UndoResult {
+        const stream = this.stream;
+        if (!stream) return "empty";
+        if (stream.isEditing || active || deliveries || this.#moving) throw new Error("Cannot replay during an edit or delivery.");
+        if (!from.length) return "empty";
+        const step = from[from.length - 1];
+        if (!valid(step, undo)) return "stale";
+        stream.edit(() => {
+            this.#moving = true;
+            try {
+                replay(step, undo, sequence => {
+                    from.pop();
+                    to.push(step);
+                    if (recording) record(stream.model, sequence);
+                });
+            } catch (cause) {
+                // Notifications run after the entire sequence. A failed observer leaves the move intact.
+                if (from.at(-1) !== step) throw cause;
+                this.#done.length = this.#undone.length = 0;
+                throw new Error("Replay interrupted. Some writes may have been applied. History cleared.", { cause });
+            } finally {
+                this.#moving = false;
+            }
+        });
+        return "applied";
+    }
+}
+
+/** A nested listener mutation belongs to the outer synchronous operation. */
+function deliver(origin: object, effects: readonly Effect[], replayed: boolean): void {
+    deliveries++;
+    try {
+        if (managed) {
+            const found = new Set<UndoHistory | ChangeRecorder>();
+            const collect = (model: object): void => {
+                for (let current: object | undefined = model; current;) {
+                    const link = linkOf(current);
+                    const watch = watchAt(current, link);
+                    if (watch?.undoHistory) found.add(watch.undoHistory);
+                    if (watch?.captures) for (const recorder of watch.captures) found.add(recorder);
+                    current = link?.owner;
+                }
+            };
+            for (let first = 0; first < effects.length;) {
+                found.clear();
+                if (!replayed) collect(origin);
+                let end = first;
+                do {
+                    if (!effects[end].info?.inverse) collect(effects[end].change.source);
+                    end++;
+                } while (end < effects.length && effects[end].mutation === effects[first].mutation);
+                for (const session of found) session[append](effects, first, end);
+                first = end;
+            }
+        }
+        if (listening) notify(effects, replayed);
+    } finally {
+        if (--deliveries === 0) for (const history of touched) history[finish]();
+    }
+}
+
+function reversed(effect: Effect): Effect {
+    return { ...effect, change: invert(effect.change), undo: effect.redo, redo: effect.undo };
+}
+
+function valid(effects: readonly Effect[], undo: boolean): boolean {
+    const plan = new ReplayPlan();
+    for (let i = 0; i < effects.length; i++) {
+        const effect = effects[undo ? effects.length - 1 - i : i];
+        if (!plan.accept(undo ? invert(effect.change) : effect.change, effect.info)) return false;
+    }
+    return true;
 }
 
 /** Everything one edit changed. A recorded edit can be undone and redone. */
@@ -235,7 +479,10 @@ export class ModelEdit {
         return this.#effects.map(effect => effect.change);
     }
 
-    /** Restores the state before the edit. Assumes the model has not changed since. */
+    get canUndo(): boolean { return valid(this.#effects, true); }
+    get canRedo(): boolean { return valid(this.#effects, false); }
+
+    /** Rejects a stale edit before changing the model. */
     undo(): void {
         replay(this.#effects, true);
     }
@@ -248,7 +495,7 @@ export class ModelEdit {
 
 /** Observation and recording of one model object. */
 export class ModelChanges {
-    readonly #history: ModelEdit[] = [];
+    #history?: ModelEdit[];
     readonly #watch: Watch;
 
     constructor(readonly model: object) {
@@ -282,8 +529,9 @@ export class ModelChanges {
     }
 
     /**
-     * Group recursive notifications for a synchronous action. Live listeners and undo history stay
-     * independent. Use the top-level edit(origin, body) inside this scope for atomic rollback.
+     * Group recursive notifications and, when enabled, one live undo step. Immediate listeners
+     * and manual recording keep their own timing. Use the top-level atomicEdit(origin, body) inside
+     * this scope for atomic rollback.
      */
     edit<T>(body: () => T): T {
         const watch = this.#watch;
@@ -296,6 +544,7 @@ export class ModelChanges {
                 return body();
             } finally {
                 watch.pending = undefined;
+                watch.undoHistory?.[finish]();
             }
         }
 
@@ -317,6 +566,7 @@ export class ModelChanges {
             failure = error;
         } finally {
             watch.pending = undefined;
+            watch.undoHistory?.[finish]();
             if (outermost) {
                 deliveryOrder = undefined;
                 listening--;
@@ -377,7 +627,7 @@ export class ModelChanges {
         };
     }
 
-    /** Starts recording the edits of this object and of everything it contains. */
+    /** @deprecated Use ChangeRecorder.open or UndoHistory.open. */
     start(): void {
         const counts = this.#watch.counts;
         if (this.#watch.recorder === undefined) {
@@ -388,6 +638,7 @@ export class ModelChanges {
         this.#watch.recorder = this;
     }
 
+    /** @deprecated Use an owned ChangeRecorder. */
     stop(): void {
         const counts = this.#watch.counts;
         if (this.#watch.recorder !== undefined) {
@@ -399,22 +650,24 @@ export class ModelChanges {
         }
     }
 
+    /** @deprecated Use an owned ChangeRecorder. */
     get isRecording(): boolean {
         return this.#watch.recorder === this;
     }
 
-    /** The recorded edits, oldest first. */
+    /** @deprecated Use ChangeRecorder.changes or transactions. */
     get history(): readonly ModelEdit[] {
-        return [...this.#history];
+        return this.#history?.slice() ?? [];
     }
 
+    /** @deprecated Use an owned ChangeRecorder. */
     clear(): void {
-        this.#history.length = 0;
+        this.#history = undefined;
     }
 
     /** @internal Adds the edit that was just completed, once. */
     __vmfRecord(edit: ModelEdit): void {
-        if (this.#history[this.#history.length - 1] !== edit) {
+        if ((this.#history ??= []).at(-1) !== edit) {
             this.#history.push(edit);
         }
     }
@@ -440,7 +693,7 @@ function watchOf(model: object): Watch {
             completions: [],
             recorder: undefined,
             handle: undefined,
-            counts: { listeners: 0, recording: 0, registered: false, collected: false },
+            counts: { listeners: 0, recording: 0, managed: 0, registered: false, collected: false },
         };
         if (link === undefined) {
             unlinked.set(model, watch);
@@ -456,9 +709,7 @@ function complete(frame: Frame): void {
         if (recording > 0) {
             record(frame.origin, frame.effects);
         }
-        if (listening > 0) {
-            notify(frame.effects, false);
-        }
+        if (managed || listening) deliver(frame.origin, frame.effects, false);
     }
 }
 
@@ -492,14 +743,14 @@ function recordFor(model: object, completed: ModelEdit): boolean {
 
 /**
  * Reports the changes in their order, each to the listeners of the changed object and then to the recursive
- * listeners of the objects that contain it, nearest first. `undone` reports the reverse of the changes, last first.
+ * listeners of the objects that contain it, nearest first. Effects are already in delivery order.
  */
-function notify(effects: readonly Effect[], undone: boolean): void {
+function notify(effects: readonly Effect[], replayed: boolean): void {
     let failure: unknown;
     let failed = false;
     const count = effects.length;
     for (let index = 0; index < count; index++) {
-        const change = undone ? invert(effects[count - 1 - index].change) : effects[index].change;
+        const change = replayed ? { ...effects[index].change, isReplay: true } : effects[index].change;
         // Stamp before the nearest listener can cause another notification on the same path.
         const order = deliveryOrder === undefined ? 0 : deliveryOrder++;
         let own = true;
@@ -562,27 +813,18 @@ function isObject(error: unknown): error is object {
     return (typeof error === "object" && error !== null) || typeof error === "function";
 }
 
-function replay(effects: readonly Effect[], backwards: boolean): void {
-    if (active !== undefined || replaying) {
-        throw new Error("An edit cannot be undone or redone inside another edit.");
-    }
+function replay(effects: readonly Effect[], backwards: boolean, applied?: (sequence: readonly Effect[]) => void): void {
+    if (active || replaying) throw new Error("Cannot replay inside another edit.");
+    const sequence = backwards ? [...effects].reverse().map(reversed) : effects;
+    if (!applied && !valid(sequence, false)) throw new Error("Stale model edit.");
     replaying = true;
     try {
-        if (backwards) {
-            for (let index = effects.length - 1; index >= 0; index--) {
-                effects[index].undo();
-            }
-        } else {
-            for (let index = 0; index < effects.length; index++) {
-                effects[index].redo();
-            }
-        }
+        for (const effect of sequence) effect.redo();
+        applied?.(sequence);
     } finally {
         replaying = false;
     }
-    if (listening > 0) {
-        notify(effects, backwards);
-    }
+    if (sequence.length && (listening || managed)) deliver(sequence[0].change.source, sequence, true);
 }
 
 function invert(change: ModelChange): ModelChange {

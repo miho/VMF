@@ -41,24 +41,23 @@ static void Gauges()
     {
         var probe = GaugeProbe(panel, high, g => g.LevelMm > 80);
         Check(high.Count == 2, "equal-valued gauges have distinct identities");
-        var changes = panel.VmfChanges;
         var readings = new List<double>();
         using var listener = Gauge.Properties.LevelMm.Observe(first, e => readings.Add(e.NewValue));
-        changes.Start();
-        probe.Step("transient crossing", () => panel.Edit(() =>
+        var transaction = ChangeRecorder.Capture(panel, () =>
         {
-            first.LevelMm = 90;
-            first.LevelMm = 70;
-        }));
-        probe.Step("grouped swap", () => panel.Edit(() =>
-        {
-            first.LevelMm = 90;
-            panel.Edit(() => second.LevelMm = 60);
-            Check(probe.Deltas.Count == 0, "no intermediate delta");
-        }));
-        changes.Stop();
+            probe.Step("transient crossing", () => panel.Edit(() =>
+            {
+                first.LevelMm = 90;
+                first.LevelMm = 70;
+            }));
+            probe.Step("grouped swap", () => panel.Edit(() =>
+            {
+                first.LevelMm = 90;
+                panel.Edit(() => second.LevelMm = 60);
+                Check(probe.Deltas.Count == 0, "no intermediate delta");
+            }));
+        });
         listener.Dispose();
-        var transaction = changes.Transactions.Single();
         Check(readings.SequenceEqual([90.0, 70.0, 90.0]) && transaction.Changes.Count == 4,
             "immediate observation and history keep intermediate writes");
         probe.Step("undo", () => panel.Edit(() => Check(transaction.Undo(), "undo readings")));

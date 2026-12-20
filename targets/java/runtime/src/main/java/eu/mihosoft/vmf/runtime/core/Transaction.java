@@ -44,10 +44,8 @@ public interface Transaction {
     List<Change> changes();
 
     /**
-     * Checks the most recent change for each affected object and property against the live model.
-     * Earlier changes are checked as they are undone. This check assumes the transaction
-     * is being undone in reverse order and that intervening writes have already been undone.
-     * @return {@code true} if the latest changes pass the undo checks
+     * Checks the edits in reverse against the projected state of the affected properties.
+     * @return whether the transaction can be undone
      */
     boolean isUndoable();
 
@@ -57,5 +55,11 @@ public interface Transaction {
      * may affect later checks, and a failure can leave some changes already undone.
      */
     void undo();
+
+    /** Whether all edits can be replayed forward against the current model. */
+    default boolean isRedoable() { return false; }
+
+    /** Redoes this transaction after preflight. Returns false for a stale or interrupted replay. */
+    default boolean redo() { return false; }
 }
 

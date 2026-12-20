@@ -15,7 +15,7 @@ pip install mihosoft-vmf-runtime
 - Pure Python 3.10+ package (`vmf_runtime`) with full PEP 561 type annotations (`py.typed`) and zero external dependencies.
 - Runtime enforcement of declared scalar types, numeric widths (`int8`/`int16`/`int32`/`int64`, `float32`/`float64`, `char`), enum literals, UUIDs, and model types.
 - `root.vmf_changes.after_edit(listener)` delivers one batch for a nonempty `with root.vmf_changes.edit():` scope, including partial edits.
-- Managed containment, bidirectional opposite references, cycle checks, and `with vmf.edit(origin):` atomic rollback blocks.
+- Managed containment, bidirectional opposite references, cycle checks, and `with vmf.atomic_edit(origin):` rollback blocks.
 - Managed Pythonic collections (`ScalarList`, `ScalarSet`, `ScalarMap`, `ContainmentList`, `ContainmentSet`, `ReferenceList`, `ReferenceSet`) and keyed lookups.
 - `ModelSnapshot.find_usages(root, target)` scans incoming references. `with ModelSnapshot.index_references(root) as index:` keeps an index open for repeated lookups (preview).
 - Live read-only views (`as_read_only()`) and frozen `@Immutable` value objects.

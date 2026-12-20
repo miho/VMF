@@ -8,23 +8,23 @@ public sealed record ModelVersion(long Timestamp, long VersionNumber);
 
 public sealed partial class ModelChanges
 {
-    private ModelVersion modelVersion = new(Stopwatch.GetTimestamp(), 0);
+    private ModelVersion? modelVersion;
     private IDisposable? versionSubscription;
 
-    public ModelVersion ModelVersion => modelVersion;
+    public ModelVersion ModelVersion => modelVersion ??= new(Stopwatch.GetTimestamp(), 0);
     public bool IsModelVersioningEnabled => versionSubscription is not null;
 
     /// <summary>Counts recursive live notifications without requiring history recording.</summary>
     public void EnableModelVersioning()
     {
         versionSubscription?.Dispose();
-        versionSubscription = AddRecursiveListener(change => modelVersion = new(change.Timestamp, modelVersion.VersionNumber + 1));
+        versionSubscription = AddRecursiveListener(change => modelVersion = new(change.Timestamp, (modelVersion?.VersionNumber ?? 0) + 1));
     }
 
     /// <summary>Stops incrementing versions. The current version survives and can resume later.</summary>
     public void DisableModelVersioning()
     {
-        if (IsRecording) throw new InvalidOperationException("Stop recording before disabling model versioning.");
+        if (RecordingActive && active == legacy) throw new InvalidOperationException("Stop recording before disabling model versioning.");
         versionSubscription?.Dispose();
         versionSubscription = null;
     }

@@ -540,6 +540,7 @@ def _project(value: Any) -> Any:
 def _project_change(change: ModelChange) -> ModelChange:
     return ModelChange(
         source=_project(change.source),
+        is_replay=change.is_replay,
         property=change.property,
         kind=change.kind,
         old_value=_project(change.old_value) if change.kind == "set" else None,

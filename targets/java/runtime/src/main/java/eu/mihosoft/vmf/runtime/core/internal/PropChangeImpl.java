@@ -31,7 +31,6 @@ import eu.mihosoft.vmf.runtime.core.Change;
 import eu.mihosoft.vmf.runtime.core.PropertyChange;
 import eu.mihosoft.vmf.runtime.core.VObject;
 
-import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -51,6 +50,7 @@ class PropChangeImpl extends NativeChange implements ChangeInternal, PropertyCha
     private final long timestamp;
     private final String internalChangeInfo;
     private final Object deliveryIdentity;
+    ListChangeImpl precedingRemoval;
 
     PropChangeImpl(VObject object, String propertyName, Object oldValue, Object newValue) {
         this(object, propertyName, oldValue, newValue, "");
@@ -131,16 +131,7 @@ class PropChangeImpl extends NativeChange implements ChangeInternal, PropertyCha
     @Override
     @SuppressWarnings({"deprecation", "unchecked"})
     public boolean isUndoable() {
-
-        if (!(object instanceof VObjectInternalModifiable)) return false;
-        VObjectInternalModifiable internal = (VObjectInternalModifiable) object;
-        int propId = internal._vmf_getPropertyIdByName(propertyName);
-
-        // A live listener can also receive a synthetic ownership notification.
-        if (propId < 0) return false;
-        Object currentValue = internal._vmf_getPropertyValueById(propId);
-        return newValue instanceof VObject || currentValue instanceof VObject
-                ? newValue == currentValue : Objects.equals(newValue, currentValue);
+        return ReplayPlan.accepts(java.util.List.of(this), true);
     }
 
     @Override

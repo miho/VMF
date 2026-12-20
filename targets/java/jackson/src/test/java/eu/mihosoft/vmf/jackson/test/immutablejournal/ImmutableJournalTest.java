@@ -32,7 +32,8 @@ import eu.mihosoft.vmf.jackson.VMFJournalCodec;
 import eu.mihosoft.vmf.runtime.core.Builder;
 import eu.mihosoft.vmf.runtime.core.VObject;
 import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal;
-import eu.mihosoft.vmf.runtime.core.journal.History;
+import eu.mihosoft.vmf.runtime.core.ChangeRecorder;
+import eu.mihosoft.vmf.runtime.core.journal.JournalHistory;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
 import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
 import eu.mihosoft.vmf.runtime.core.journal.JournalReplayer;
@@ -112,7 +113,7 @@ class ImmutableJournalTest {
             assertTrue(model.getBookmarks().contains(newLeaf));
             assertFalse(model.getBookmarks().contains(model.getFavorites().get(0)));
             assertSame(independent.getCurrent(), independent.getFavorites().get(0));
-            var history = new History<Notebook>(BINDING);
+            var history = new JournalHistory<Notebook>(BINDING);
             history.addSegment("notebook-v1", independent, restored);
             assertEquals("1", history.seek(0).getCurrent().getId());
             assertEquals("nested", history.seek(1).getCurrent().getId());
@@ -161,8 +162,7 @@ class ImmutableJournalTest {
         var source = checkpoint(false);
         var first = source.getCurrent();
         var twin = source.getFavorites().get(1);
-        edit(source);
-        source.vmf().changes().transactions().get(0).undo();
+        ChangeRecorder.capture(source, () -> edit(source)).undo();
         assertSame(first, source.getCurrent());
         assertSame(first, source.getFavorites().get(0));
         assertSame(twin, source.getFavorites().get(1));

@@ -175,7 +175,7 @@ Setting a containment property or adding to a containment collection moves the c
 owner and updates its `@Container` property. Opposite references stay synchronized from either side. Any
 rejected edit raises an exception (`TypeError` or `ValueError`) and leaves the model unchanged.
 
-Use the `with vmf.edit(origin):` context manager to group multiple edits into an atomic transaction that
+Use the `with vmf.atomic_edit(origin):` context manager to group multiple edits into an atomic transaction that
 rolls back if an exception is raised inside the block.
 
 For [edit completion (U1–U5, preview)](../observing-models.md#explicit-edit-completion), register
@@ -251,8 +251,10 @@ maps a reference to an arrow with generator expressions and a connection writer.
 |---|---|
 | listen | `unsub = x.vmf_changes.add_listener(callback, "local")` (or `"recursive"`, default); calling `unsub()` removes the listener |
 | a change | `vmf.ModelChange` (`source`, `property`, `kind`, `old_value`, `new_value`, `values`, `replaced`, `indices`, `keys`) with `kind` in `("set", "add", "remove", "replace")` |
-| record | `x.vmf_changes.start()`, `x.vmf_changes.stop()`; `x.vmf_changes.history` holds one `vmf.ModelEdit` per edit |
+| save a transaction | `vmf.ChangeRecorder.capture(x, action)` captures the writes for inspection or checked replay |
 | undo, redo | `entry.undo()`, `entry.redo()` |
+| [live history](../undo-history.md#python) | `vmf.UndoHistory.open(x, 100)` retains up to 100 steps. Close the session when the editor closes. |
+| replay flag | `change.is_replay` includes inverse notifications caused by native replay |
 
 Local and recursive listeners on the same object fire in registration order (E7). Delivery proceeds from the
 changed object to its nearest container ancestor upward regardless of registration order (E8). Reentrant edits

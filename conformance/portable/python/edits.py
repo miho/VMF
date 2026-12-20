@@ -1,5 +1,8 @@
 """Exercise edit completion U1-U5 against generated models, alongside typescript/edits.ts."""
 
+import gc
+import weakref
+
 import vmf_runtime as vmf
 from eu.mihosoft.vmf.portable.equality.model import ListChild, ListChildProperties, ListModel, Reference
 
@@ -126,7 +129,7 @@ def atomic() -> None:
     changes.start()
     changes.after_edit(batches.append)
     with changes.edit():
-        with vmf.edit(root):
+        with vmf.atomic_edit(root):
             root.name = "A"
             root.name = "B"
         try:
@@ -174,7 +177,7 @@ def failures() -> None:
     assert not batches[1].failed and not changes.is_editing
     first()
     try:
-        with changes.edit(), vmf.edit(root):
+        with changes.edit(), vmf.atomic_edit(root):
             root.name = "Rolled back"
             raise RuntimeError("atomic")
     except RuntimeError as error:
@@ -204,6 +207,133 @@ def failures() -> None:
         raise AssertionError("Missing action failure")
 
 
+def live_history() -> None:
+    root, child, external = ListModel(), ListChild(), ListModel()
+    changes = root.vmf_changes
+    history = vmf.UndoHistory.open(root)
+    batches: list[vmf.EditBatch] = []
+    cursors: list[bool] = []
+    inverse: list[bool] = []
+    fresh: list[bool] = []
+
+    def observe(event: vmf.ModelChange) -> None:
+        if event.property == "parent":
+            inverse.append(event.is_replay)
+            if event.is_replay:
+                external.name = "derived" + str(len(inverse))
+
+    def complete(batch: vmf.EditBatch) -> None:
+        batches.append(batch)
+        cursors.append(history.can_undo)
+
+    child.vmf_changes.add_listener(observe)
+    external.vmf_changes.add_listener(lambda event: fresh.append(event.is_replay))
+    changes.after_edit(complete)
+    with changes.edit():
+        child.parent = root
+        child.name = "Inspect"
+    assert history.undo() == "applied" and child.parent is None
+    try:
+        with vmf.atomic_edit(root):
+            root.name = "discard"
+            raise RuntimeError("rollback")
+    except RuntimeError:
+        assert history.can_redo and not history.can_undo and not root.name
+    assert history.redo() == "applied" and child.parent is root
+    assert cursors == [True, False, True]
+    assert not any(c.is_replay for c in batches[0].changes)
+    assert all(c.is_replay for batch in batches[1:] for c in batch.changes)
+    assert inverse == [False, True, True] and fresh == [False, False]
+    try:
+        with changes.edit():
+            child.name = "Applied"
+            raise RuntimeError("partial")
+    except RuntimeError as error:
+        assert batches[3].failure is error and history.undo() == "applied" and child.name == "Inspect"
+
+    def fail(event: vmf.ModelChange) -> None:
+        raise RuntimeError("observer")
+
+    off = changes.add_listener(fail)
+    try:
+        history.redo()
+    except RuntimeError as error:
+        assert str(error) == "observer" and history.can_undo and not history.can_redo and child.name == "Applied"
+    else:
+        raise AssertionError("Missing listener failure")
+    off()
+    history.close()
+
+
+def release_steps() -> None:
+    root = ListModel()
+    history = vmf.UndoHistory.open(root, 1)
+    child = ListChild()
+    child.parent = root
+    child.parent = None
+    ref = weakref.ref(child)
+    del child
+    gc.collect()
+    assert ref() is not None
+    root.name = "evict"
+    gc.collect()
+    assert ref() is None
+
+    history.clear()
+    child = ListChild()
+    child.parent = root
+    assert history.undo() == "applied"
+    ref = weakref.ref(child)
+    del child
+    history.close()
+    gc.collect()
+    assert ref() is None
+
+
+def sessions() -> None:
+    root = ListModel()
+    root.name = "start"
+    def modify() -> None:
+        root.name = "one"
+        root.name = "two"
+
+    with vmf.UndoHistory.open(root, 2) as history:
+        try:
+            vmf.UndoHistory.open(root)
+        except RuntimeError:
+            pass
+        else:
+            raise AssertionError("Only one undo owner per root")
+        with vmf.atomic_edit(root):
+            try:
+                vmf.ChangeRecorder.capture(root, modify)
+            except RuntimeError:
+                assert root.name == "start"
+            else:
+                raise AssertionError("A capture cannot finish before atomic delivery")
+        with vmf.ChangeRecorder.open(root) as recorder:
+            tx = vmf.ChangeRecorder.capture(root, modify)
+            assert history.undo() == "applied" and root.name == "one"
+            assert len(recorder.changes) == len(recorder.publish_transaction().changes) == 3
+            assert not recorder.publish_transaction().changes and len(recorder.transactions) == 1
+        assert history.redo() == "applied"
+    with vmf.UndoHistory.open(root) as fresh:
+        history.close()
+        assert not fresh.can_undo
+        tx.undo()
+        assert root.name == "start" and fresh.can_undo
+    tx.redo()
+    assert root.name == "two"
+    # Retaining disposed sessions must not retain the document.
+    ref = weakref.ref(root)
+    del tx, root
+    gc.collect()
+    assert ref() is None
+
+
+release_steps()
+sessions()
+live_history()
 move()
 causal(False)
 causal(True)

@@ -1,0 +1,200 @@
+/*
+ * Copyright 2017-2026 Michael Hoffer <info@michaelhoffer.de>. All rights reserved.
+ * Copyright 2017-2019 Goethe Center for Scientific Computing, University Frankfurt. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * If you use this software for scientific research then please cite the following publication(s):
+ *
+ * M. Hoffer, C. Poliwoda, & G. Wittum. (2013). Visual reflection library:
+ * a framework for declarative GUI programming on the Java platform.
+ * Computing and Visualization in Science, 2013, 16(4),
+ * 181–192. http://doi.org/10.1007/s00791-014-0230-y
+ */
+package eu.mihosoft.vmf.runtime.core.internal;
+
+import eu.mihosoft.vmf.runtime.core.Change;
+import eu.mihosoft.vmf.runtime.core.OrderedRefSet;
+import eu.mihosoft.vmf.runtime.core.Property;
+import eu.mihosoft.vmf.runtime.core.VObject;
+
+import java.util.*;
+
+/** Checks a native step in replay order, without calling setters or copying the graph. */
+@SuppressWarnings({"deprecation", "unchecked"})
+final class ReplayPlan {
+    private final Map<Object, Map<String, Object>> slots = new IdentityHashMap<>();
+    private final Map<Object, Object> parents = new IdentityHashMap<>();
+
+    static boolean accepts(List<Change> changes, boolean undo) {
+        var plan = new ReplayPlan();
+        for (int i = 0; i < changes.size(); i++) {
+            var change = changes.get(undo ? changes.size() - i - 1 : i);
+            if (!plan.accept(change, undo)) return false;
+        }
+        return true;
+    }
+
+    private static boolean same(Object a, Object b) {
+        return a instanceof VObject || b instanceof VObject ? a == b : Objects.equals(a, b);
+    }
+
+    private Object parent(Object child) {
+        if (parents.containsKey(child)) return parents.get(child);
+        return child instanceof VObjectInternalModifiable ? ((VObjectInternal) child)._vmf_getContainer() : null;
+    }
+
+    private static boolean hasIdentity(List<?> list, Object child) {
+        for (Object current : list) if (current == child) return true;
+        return false;
+    }
+
+    private boolean transfer(Object source, List<?> removed, List<?> added, List<?> retained) {
+        // Ordinary owning lists can contain the same identity in multiple positions.
+        var seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Object child : removed) {
+            if (!(child instanceof VObjectInternalModifiable) || !seen.add(child) || hasIdentity(retained, child)) continue;
+            if (parent(child) != source) return false;
+            parents.put(child, null);
+        }
+        seen.clear();
+        for (Object child : added) {
+            if (!(child instanceof VObjectInternalModifiable) || !seen.add(child)) continue;
+            Object old = parent(child);
+            if (old != null && (old != source || !hasIdentity(retained, child))) return false;
+            for (Object ancestor = source; ancestor != null; ancestor = parent(ancestor)) {
+                if (ancestor == child) return false;
+            }
+            parents.put(child, source);
+        }
+        return true;
+    }
+
+    private boolean keys(List<?> values, String name) {
+        var models = Collections.newSetFromMap(new IdentityHashMap<>());
+        var scalars = new HashSet<>();
+        for (Object obj : values) {
+            if (!(obj instanceof VObjectInternal)) return false;
+            var entry = (VObjectInternal) obj;
+            var state = slots.get(entry);
+            var key = state != null && state.containsKey(name) ? state.get(name)
+                    : entry._vmf_getPropertyValueById(entry._vmf_getPropertyIdByName(name));
+            if (key == null || !(key instanceof VObject ? models : scalars).add(ReferenceCollections.identity(key))) return false;
+        }
+        return true;
+    }
+
+    private boolean keyChange(Object child, String name) {
+        Object owner = parent(child);
+        if (!(owner instanceof VObjectInternal)) return true;
+        var model = (VObjectInternal) owner;
+        for (int id : model._vmf_getChildrenIndices()) {
+            Object value = model._vmf_getPropertyValueById(id);
+            var list = ReferenceCollections.containment(value);
+            if (list == null || list.keys == null || !list.keys.property().equals(name)) continue;
+            var properties = slots.get(owner);
+            String member = model._vmf_getPropertyNames()[id];
+            List<?> entries = properties != null && properties.containsKey(member) ? (List<?>) properties.get(member) : list;
+            if (hasIdentity(entries, child) && !keys(entries, name)) return false;
+        }
+        return true;
+    }
+
+    private boolean accept(Change change, boolean undo) {
+        if (!(change instanceof NativeChange)) return undo ? change.isUndoable() : change.isRedoable();
+        if (!(change.object() instanceof VObjectInternalModifiable)) return false;
+        var source = (VObjectInternal) change.object();
+        String name = change.propertyName();
+        int id = source._vmf_getPropertyIdByName(name);
+        if (id < 0) return false;
+        var state = slots.computeIfAbsent(source, ignored -> new HashMap<>());
+        boolean owns = false;
+        for (int child : source._vmf_getChildrenIndices()) if (child == id) owns = true;
+        if (change instanceof PropChangeImpl) {
+            var scalar = (PropChangeImpl) change;
+            Object expected = undo ? scalar.newValue() : scalar.oldValue();
+            Object next = undo ? scalar.oldValue() : scalar.newValue();
+            Object current = state.containsKey(name) ? state.get(name) : source._vmf_getPropertyValueById(id);
+            if (!same(current, expected)) {
+                // A primary list removal can clear its scalar opposite before the following assignment.
+                var prior = scalar.precedingRemoval;
+                if (undo || prior == null || prior.object() != current || !slots.containsKey(current)) return false;
+                var projected = slots.get(current).get(prior.propertyName());
+                if (!(projected instanceof List) || hasIdentity((List<?>) projected, source)) return false;
+            }
+            if (owns && !transfer(source, Collections.singletonList(expected), Collections.singletonList(next), List.of())) return false;
+            state.put(name, next);
+            return keyChange(source, name);
+        }
+        Property property = change.object().vmf().reflect().propertyByName(name).orElseThrow();
+        int upper = property.getMultiplicity().getUpper();
+        if (change instanceof MapChangeImpl) {
+            var event = change.mapChange().orElseThrow();
+            var map = (Map<Object, Object>) state.computeIfAbsent(name, k -> new HashMap<>(event.source()));
+            var removed = (undo ? event.added() : event.removed()).entries();
+            var added = (undo ? event.removed() : event.added()).entries();
+            for (var entry : removed.entrySet()) {
+                if (!map.containsKey(entry.getKey()) || !same(map.remove(entry.getKey()), entry.getValue())) return false;
+            }
+            for (var entry : added.entrySet()) {
+                if (map.containsKey(entry.getKey())) return false;
+                map.put(entry.getKey(), entry.getValue());
+            }
+            return upper < 0 || map.size() <= upper;
+        }
+        if (change instanceof SetChangeImpl) {
+            var event = change.setChange().orElseThrow();
+            if (event.source().isReadOnly()) return false;
+            var set = (Set<Object>) state.computeIfAbsent(name, k -> new HashSet<>(event.source()));
+            for (Object v : undo ? event.added() : event.removed()) if (!set.remove(v)) return false;
+            for (Object v : undo ? event.removed() : event.added()) if (!set.add(v)) return false;
+            return upper < 0 || set.size() <= upper;
+        }
+        var delta = (ListChangeImpl) change;
+        var items = (List<Object>) state.computeIfAbsent(name, k -> new ArrayList<>(delta.list));
+        List<?> removed, added;
+        int[] positions = null;
+        if (delta instanceof RefSetChangeImpl && !(((RefSetChangeImpl) delta).source() instanceof OrderedRefSet)) {
+            var refs = (RefSetChangeImpl) delta;
+            if (refs.source().isReadOnly()) return false;
+            removed = undo ? refs.added() : refs.removed();
+            added = undo ? refs.removed() : refs.added();
+            for (Object value : removed) if (!items.removeIf(item -> item == value)) return false;
+        } else {
+            var from = undo ? delta.evt.added() : delta.evt.removed();
+            var to = undo ? delta.evt.removed() : delta.evt.added();
+            removed = from.elements();
+            added = to.elements();
+            positions = to.indices();
+            if (undo && delta.removalSize >= 0 && items.size() != delta.removalSize) return false;
+            if (from.indices().length != removed.size() || positions.length != added.size()) return false;
+            for (int i = removed.size() - 1; i >= 0; --i) {
+                int at = from.indices()[i];
+                if (at < 0 || at >= items.size() || !same(items.remove(at), removed.get(i))) return false;
+            }
+        }
+        if (owns && !transfer(source, removed, added, items)) return false;
+        for (int i = 0; i < added.size(); i++) {
+            int at = positions == null ? items.size() : positions[i];
+            if (at < 0 || at > items.size()) return false;
+            items.add(at, added.get(i));
+        }
+        if (delta instanceof RefSetChangeImpl || ReferenceCollections.isReferenceList(delta.list)) {
+            var unique = Collections.newSetFromMap(new IdentityHashMap<>());
+            for (Object item : items) if (!unique.add(item)) return false;
+        }
+        if (ManagedValues.isOrderedSet(delta.list) && new HashSet<>(items).size() != items.size()) return false;
+        if (!owns && upper >= 0 && items.size() > upper) return false;
+        return property.getKeyPropertyName().map(key -> keys(items, key)).orElse(true);
+    }
+}

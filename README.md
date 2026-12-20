@@ -26,13 +26,13 @@ It generates/supports:
 - [creating models](docs/reflective-construction.md) and [calling delegated methods](docs/reflective-methods.md) through reflection in Java, C#, TypeScript and Python
 - equals() and hashCode()
 - deep and shallow cloning
-- [change notification and observer scopes](docs/observing-models.md)
+- [change notification and observer scopes](docs/observing-models.md) and [live undo and redo](docs/undo-history.md) (preview)
 - [model synchronization](examples/sync/README.md) between workflow and diagram editors on all four targets (optional preview)
 - [incremental queries and validation](docs/incremental-queries.md) for a live count and warnings on all four targets (optional preview)
 - [typed property descriptors](docs/typed-properties.md) for access, observation and reflection on all four targets (preview)
 - [explicit edit completion](docs/observing-models.md#explicit-edit-completion) and [incoming reference lookup and indexing](docs/reference-usages.md) on all four targets (preview)
 - [native .NET list binding](examples/csharp-binding/README.md) and [building C# model libraries with MSBuild](examples/csharp-generation/README.md)
-- undo/redo
+- [save a transaction for custom tools](docs/undo-history.md#save-a-transaction) with `ChangeRecorder`
 - [recording and replaying model changes](docs/change-journal.md) in JSON and typed Protobuf (preview)
 - object graph traversal API via iterators and streams
 - immutable types and read-only wrappers

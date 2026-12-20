@@ -50,6 +50,17 @@ internal sealed class ContainmentKeyRule<TChild>(string propertyName, Func<TChil
 {
     private readonly IEqualityComparer<object> comparer = ContainmentKeys.Comparer(keyUsesIdentity);
 
+    internal bool ValidMembers(List<object?> members, Func<object, string, object?, object?> projected)
+    {
+        var seen = new HashSet<object>(comparer);
+        foreach (var child in members)
+        {
+            if (child is not TChild item || projected(child, propertyName, keySelector(item)) is not { } key
+                || !seen.Add(key)) return false;
+        }
+        return true;
+    }
+
     internal TChild? Find<TKey>(IReadOnlyList<TChild> children, TKey key)
     {
         ArgumentNullException.ThrowIfNull(key);

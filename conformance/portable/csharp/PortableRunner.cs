@@ -282,7 +282,7 @@ internal sealed class Execution(string model)
     [
         "new", "set", "add", "insert", "remove", "clear", "check", "let", "equal", "notEqual", "nativeEqual",
         "nativeNotEqual", "same", "notSame", "copy", "readOnly", "instanceOf", "notInstanceOf", "listen", "unlisten",
-        "events", "record", "recorded", "undoAll", "redoAll", "properties", "methods", "annotations", "vmfAnnotation", "write", "read", "calls",
+        "events", "record", "recorded", "group", "nativeGroup", "nativeReplay", "manage", "undoAll", "redoAll", "properties", "methods", "annotations", "vmfAnnotation", "write", "read", "calls",
         "document", "validate", "put", "putAll", "removeKey", "find", "call", "replaceBehavior",
         "traverse", "visit", "openCursor", "cursorNext", "cursorReplace", "cursorInsert", "cursorRejectReadOnly",
         "writeProto", "readProto", "protoBytes",
@@ -292,6 +292,8 @@ internal sealed class Execution(string model)
 
     private readonly Assembly assembly = typeof(Execution).Assembly;
     private readonly List<string> labelOrder = [];
+    private readonly Dictionary<object, ModelTransaction> saved = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<object, UndoHistory> histories = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, object?> labels = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<Event>> events = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IDisposable> subscriptions = new(StringComparer.Ordinal);
@@ -521,6 +523,52 @@ internal sealed class Execution(string model)
             case "events":
                 CheckEvents(Json.Text(node["events"]), node);
                 break;
+            case "group":
+            case "nativeGroup":
+            case "nativeReplay":
+            case "manage":
+            {
+                var root = Resolve(Json.Text(node[operation]))!;
+                var stream = ModelChanges.For(root);
+                if (operation == "group")
+                {
+                    stream.Edit(() => Run(node["steps"]!.AsArray()));
+                    break;
+                }
+                if (operation == "nativeGroup")
+                {
+                    var tx = ChangeRecorder.Capture(root, () => Run(node["steps"]!.AsArray()));
+                    if (tx.Changes.Count == 0) throw new ScenarioFailure("expected a nonempty transaction");
+                    saved[root] = tx;
+                    break;
+                }
+                string action = Json.Text(node["action"]);
+                bool undo = action == "undo";
+                string result;
+                bool available;
+                if (operation == "nativeReplay")
+                {
+                    var transaction = saved[root];
+                    available = undo ? transaction.CanUndo : transaction.CanRedo;
+                    result = (undo ? transaction.Undo() : transaction.Redo()) ? "applied" : "stale";
+                }
+                else
+                {
+                    if (action == "open")
+                    {
+                        histories[root] = UndoHistory.Open(root, node["limit"]?.GetValue<int>() ?? int.MaxValue);
+                        break;
+                    }
+                    var history = histories[root];
+                    if (action == "clear") { history.Clear(); break; }
+                    if (action == "close") { history.Dispose(); break; }
+                    available = undo ? history.CanUndo : history.CanRedo;
+                    result = (undo ? history.Undo() : history.Redo()).ToString().ToLowerInvariant();
+                }
+                if (result != Json.Text(node["expect"]) || available != (result == "applied"))
+                    throw new ScenarioFailure($"{action} returned {result}, available={available}");
+                break;
+            }
             case "record":
                 Changes(Resolve(Json.Text(node["record"]))).Start();
                 break;

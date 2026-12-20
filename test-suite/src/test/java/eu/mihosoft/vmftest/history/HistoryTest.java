@@ -25,7 +25,7 @@ package eu.mihosoft.vmftest.history;
 
 import eu.mihosoft.vmf.runtime.core.VObject;
 import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal;
-import eu.mihosoft.vmf.runtime.core.journal.History;
+import eu.mihosoft.vmf.runtime.core.journal.JournalHistory;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
 import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
 import org.junit.Test;
@@ -89,7 +89,7 @@ public class HistoryTest {
                     arm.setReachMm(150);
                     arm.getJoints().add(joint("elbow", 30));
                 }));
-        History<RobotArm> history = new History<>(BINDING);
+        JournalHistory<RobotArm> history = new JournalHistory<>(BINDING);
         history.addSegment("initial", checkpoint, journal);
 
         RobotArm end = history.seek(12);
@@ -139,7 +139,7 @@ public class HistoryTest {
                 return super.create(type, id);
             }
         };
-        History<RobotArm> history = new History<>(trackingBinding);
+        JournalHistory<RobotArm> history = new JournalHistory<>(trackingBinding);
         history.addSegment("later", later, checkpointOnly);
         history.addSegment("earlier", earlier, longer);
 
@@ -157,7 +157,7 @@ public class HistoryTest {
     public void rejectsUnknownSequenceAndInvalidSegmentsWithoutReplacingExistingHistory() {
         RobotArm checkpoint = arm(100);
         ChangeJournal journal = record("initial", checkpoint, 10, List.of(arm -> arm.setReachMm(110)));
-        History<RobotArm> history = new History<>(BINDING);
+        JournalHistory<RobotArm> history = new JournalHistory<>(BINDING);
         assertThrows(IllegalArgumentException.class, () -> history.seek(10));
         assertThrows(IllegalArgumentException.class, () -> history.addSegment("different", checkpoint, journal));
         RobotArm wrongRoot = checkpoint.clone();
@@ -218,7 +218,7 @@ public class HistoryTest {
             journal = recorder.finish();
         }
 
-        History<RobotArm> history = new History<>(BINDING);
+        JournalHistory<RobotArm> history = new JournalHistory<>(BINDING);
         history.addSegment("initial", checkpoint, journal);
         assertTrue(history.seek(1).getJoints().isEmpty());
         RobotArm restored = history.seek(2);

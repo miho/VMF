@@ -1,6 +1,8 @@
 vmf-wire-lock 1
 model eu.mihosoft.vmf.portable.collections
 
+field.Bin 1 items set/msg:Part
+
 field.Binding 1 note single/string
 field.Binding 2 target single/ref:Item
 
@@ -50,3 +52,5 @@ type 7 Presets direct
 type 8 Settings direct
 type 9 Starter direct
 type 10 Team direct
+type 11 Bin direct
+type 12 Part direct

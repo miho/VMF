@@ -62,7 +62,7 @@ OPERATIONS = (
     "events",
     "record",
     "recorded",
-    "undoAll",
+    "group", "nativeGroup", "nativeReplay", "manage", "undoAll",
     "redoAll",
     "properties",
     "methods",
@@ -314,6 +314,8 @@ def describe(error: BaseException) -> str:
 
 class Execution:
     def __init__(self, module: Any, host: Any = None) -> None:
+        self.histories: dict[int, vmf.UndoHistory] = {}
+        self.saved: dict[int, vmf.ModelEdit] = {}
         self.module = module
         self.host = host
         self.registry: vmf.SnapshotRegistry = module.ModelSnapshot.registry
@@ -439,6 +441,40 @@ class Execution:
             unsub()
         elif op == "events":
             self.check_events(node["events"], node)
+        elif op == "group":
+            with self.changes(self.resolve(node[op])).edit():
+                self.run(node["steps"])
+        elif op == "nativeGroup":
+            root = self.resolve(node[op])
+            stream = self.changes(root)
+            tx = vmf.ChangeRecorder.capture(root, lambda: self.run(node["steps"]))
+            if not tx.changes:
+                raise ScenarioFailure("expected a nonempty transaction")
+            self.saved[id(stream)] = tx
+        elif op in ("nativeReplay", "manage"):
+            stream = self.changes(self.resolve(node[op]))
+            action = node["action"]
+            if action == "open":
+                self.histories[id(stream)] = vmf.UndoHistory.open(self.resolve(node[op]), node.get("limit"))
+                return
+            command = self.saved[id(stream)] if op == "nativeReplay" else self.histories[id(stream)]
+            if action == "clear":
+                command.clear()
+                return
+            if action == "close":
+                command.close()
+                return
+            available = command.can_undo if action == "undo" else command.can_redo
+            try:
+                result = command.undo() if action == "undo" else command.redo()
+                if op == "nativeReplay":
+                    result = "applied"
+            except ValueError as error:
+                if op != "nativeReplay" or str(error) != "Stale model edit.":
+                    raise
+                result = "stale"
+            if result != node["expect"] or available != (result == "applied"):
+                raise ScenarioFailure(f"{action} returned {result}, available={available}")
         elif op == "record":
             self.changes(self.resolve(node["record"])).start()
         elif op == "recorded":

@@ -51,11 +51,11 @@ import java.util.Optional;
 class ListChangeImpl extends NativeChange implements ChangeInternal {
     private final VObject object;
     private final String propertyName;
-    private final CollectionChangeEvent<Object,VList<Object>, VListChange<Object>> evt;
-    private final VList list;
+    final CollectionChangeEvent<Object,VList<Object>, VListChange<Object>> evt;
+    final VList list;
     private final long timestamp;
     private final String internalChangeInfo;
-    private final int removalSize;
+    final int removalSize;
 
     
     public ListChangeImpl(VObject object, String propertyName, CollectionChangeEvent<Object,VList<Object>, VListChange<Object>> evt) {
@@ -209,6 +209,10 @@ class ListChangeImpl extends NativeChange implements ChangeInternal {
 
     @Override
     public boolean isUndoable() {
+        return matchesUndo() && ReplayPlan.accepts(List.of(this), true);
+    }
+
+    private boolean matchesUndo() {
         if (evt instanceof ContainmentList.RangeChange<?>) {
             return ((ContainmentList.RangeChange<?>) evt).canUndo();
         }

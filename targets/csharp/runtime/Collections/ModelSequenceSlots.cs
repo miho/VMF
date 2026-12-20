@@ -73,7 +73,7 @@ internal sealed partial class ModelSequence<T>
                 if (isModelReference) ApplyRecordedReferenceOrder();
                 else if (owner.IsOwner(target)) ApplyScalarOrder(positions, after);
                 else owner.ResolveTarget<ScalarList<T>>(target).ApplySort(positions, after);
-            }, isOrdinaryCollection: true), null);
+            }, isOrdinaryCollection: true, replaySource: this), null);
 
         bool MatchesOrdering(T[] expected) => ModelListSlots.Match(Items, positions, expected, Items.Count,
             isModelReference ? null : comparer);
@@ -166,7 +166,7 @@ internal sealed partial class ModelSequence<T>
                     owner.ResolveTarget<ScalarList<T>>(target).RestoreOrderedSlots(positions, added);
                 else if (!isModelReference || !owner.TryApplyNullListRemoval(target, positions))
                     owner.ResolveTarget<IOrdinaryModelListMembership<T>>(target).RemoveSlots(positions);
-            }, isOrdinaryCollection: Reciprocal is null || !unique, allowCompatibleNulls: !unique);
+            }, isOrdinaryCollection: Reciprocal is null || !unique, allowCompatibleNulls: !unique, replaySource: this);
 
         bool Matches(T[] expected, T[] restoring, int expectedCount) =>
             ModelListSlots.Match(Items, positions, expected, expectedCount, isModelReference ? null : comparer)

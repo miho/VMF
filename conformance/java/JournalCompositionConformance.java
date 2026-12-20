@@ -8,7 +8,7 @@ import eu.mihosoft.vmf.jackson.VMFJournalCodec;
 import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal;
 import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal.Frame;
 import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal.Kind;
-import eu.mihosoft.vmf.runtime.core.journal.History;
+import eu.mihosoft.vmf.runtime.core.journal.JournalHistory;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
 import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
 import eu.mihosoft.vmf.runtime.core.journal.JournalReplayer;
@@ -86,7 +86,7 @@ final class JournalCompositionConformance {
         raw.addAll(b.transactions());
         reject("Reused creation ID", () -> JournalReplayer.replay(initial, binding, a.checkpoint(),
                 journal(base, raw)));
-        var history = new History<Rack>(binding);
+        var history = new JournalHistory<Rack>(binding);
         history.addSegment("c3", boundary, b);
         history.addSegment(a.checkpoint(), initial, a);
         reject("Ambiguous", () -> history.compose(Set.of()));
@@ -115,7 +115,7 @@ final class JournalCompositionConformance {
         check(last.stream().anyMatch(op -> op.kind() == Kind.SET && op.target().equals("b")
                 && op.property().equals(level) && op.before().get(0).text().equals(Double.toHexString(3.75))
                 && op.after().get(0).text().equals(Double.toHexString(5.75))), "retained value precondition");
-        var history = new History<Rack>(binding);
+        var history = new JournalHistory<Rack>(binding);
         history.addSegment("c" + base, rack(base), journal);
         Double[] levels = {null, 2.5, 3.75, null, 5.75};
         for (int i = base; i <= 4; i++) {
@@ -134,7 +134,7 @@ final class JournalCompositionConformance {
         var add = JournalRecorder.recordFrame(rack(0), binding, "c0", 0, r -> r.getMeters().add(meter(2.5)));
         var remove = JournalRecorder.recordFrame(rack(1), binding, "c1", 1, r -> r.getMeters().clear());
         var valid = journal(0, List.of(add.transactions().get(0), remove.transactions().get(0)));
-        var adjacent = new History<Rack>(binding);
+        var adjacent = new JournalHistory<Rack>(binding);
         adjacent.addSegment("c0", rack(0), add);
         adjacent.addSegment("c1", rack(1), remove);
         check(adjacent.compose(Set.of()).transactions().size() == 2, "ordinary adjacent segments");
@@ -144,25 +144,25 @@ final class JournalCompositionConformance {
         check(last.size() == 1 && last.get(0).created().isEmpty(), "unchanged reattachment across rotations");
 
         for (int base : new int[]{1, 3}) {
-            var history = new History<Rack>(binding);
+            var history = new JournalHistory<Rack>(binding);
             history.addSegment("c0", rack(0), valid);
             history.addSegment("c" + base, rack(0), journal(base, List.of()));
             reject("Non-adjacent", () -> history.compose(SAME));
         }
-        var mismatch = new History<Rack>(binding);
+        var mismatch = new JournalHistory<Rack>(binding);
         mismatch.addSegment("c0", rack(0), add);
         var wrong = rack(1);
         wrong.getMeters().get(0).setLevelMm(99);
         mismatch.addSegment("c1", wrong, journal(1, List.of()));
         reject("Replay differs", () -> mismatch.compose(SAME));
 
-        var incompatible = new History<Rack>(binding);
+        var incompatible = new JournalHistory<Rack>(binding);
         incompatible.addSegment("c0", rack(0), valid);
         incompatible.addSegment("c2", rack(0), JournalRecorder.recordFrame(rack(0), binding, "c2", 2,
                 r -> r.getMeters().add(LoggingMeter.newBuilder().withSerial("b").build())));
         reject("Incompatible", () -> incompatible.compose(SAME));
 
-        var duplicate = new History<Rack>(binding);
+        var duplicate = new JournalHistory<Rack>(binding);
         duplicate.addSegment("c0", rack(0), valid);
         var introduce = add.transactions().get(0).operations();
         duplicate.addSegment("c2", rack(0), journal(2, List.of(new Frame(3, introduce),
@@ -177,7 +177,7 @@ final class JournalCompositionConformance {
         old.getLabels().put(1, "old");
         var initial = rack(0);
         initial.getMeters().add(old);
-        var history = new History<Rack>(binding);
+        var history = new JournalHistory<Rack>(binding);
         history.addSegment("c8", initial, JournalRecorder.recordFrame(initial.clone(), binding, "c8", 8,
                 r -> r.getMeters().clear()));
         var next = JournalRecorder.recordFrame(rack(0), binding, "c9", 9, r -> {

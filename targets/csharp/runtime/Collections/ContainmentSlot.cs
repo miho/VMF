@@ -45,6 +45,7 @@ public sealed class ContainmentSlot<TParent, TChild> : IContainment, IContainmen
     private void Replace(TChild? value)
     {
         if (ReferenceEquals(child, value)) return;
+        using var operation = UndoHistory.BeginOperation();
         RequireWritable();
 
         TChild? previousChild = child;
@@ -118,6 +119,7 @@ public sealed class ContainmentSlot<TParent, TChild> : IContainment, IContainmen
         ContainmentEdits.Notify(deliver, change, ref failure);
     }
 
+    string? IContainment.PropertyName => changeSource.IsTracked ? changeSource.Name : null;
     object IContainment.OwnerObject => Owner;
 
     ContainmentLink IContainment.OwnerLink => ownerLink;

@@ -68,7 +68,7 @@ internal sealed partial class ModelSequence<T>
                 added.Select((value, offset) => new ModelCollectionEntry(value, Index: indices[offset])),
                 matches: undo => undo ? MatchesSparse(added, removed, countAfter) : MatchesSparse(removed, added, countBefore),
                 replay: undo => ReplaySparse(undo ? removed : added),
-                apply: _ => ReplaySparse(added), isOrdinaryCollection: Reciprocal is null), failure);
+                apply: _ => ReplaySparse(added), isOrdinaryCollection: Reciprocal is null, replaySource: this), failure);
         }
         ModelObserverFailures.Rethrow(failure);
 

@@ -146,6 +146,7 @@ def _container_changed(
             ModelChange(source=child, property=prop, kind="set", old_value=old_owner, new_value=new_owner),
             _nothing,
             _nothing,
+            inverse=True,
         )
 
 
@@ -339,6 +340,7 @@ class ContainmentList(Generic[TParent, TChild]):
                 ),
                 _undo,
                 _redo,
+                place=self, clear=True,
             )
             for child in children:
                 _container_changed(frame, child, self.opposite, self.owner, None)
@@ -469,6 +471,7 @@ def _attached(
         ModelChange(source=place.owner, property=place.property, kind="add", values=(child,), indices=indices),
         _undo,
         _redo,
+        place=place, index=index,
     )
 
 
@@ -496,6 +499,7 @@ def _detached(
         ModelChange(source=place.owner, property=place.property, kind="remove", values=(child,), indices=indices),
         _undo,
         _redo,
+        place=place, index=index,
     )
 
 
@@ -533,6 +537,7 @@ def _exchanged(
         ),
         _undo,
         _redo,
+        place=place, index=index,
     )
 
 
@@ -765,6 +770,7 @@ def _slot_assigned(
         ModelChange(source=slot.owner, property=slot.property, kind="set", old_value=previous, new_value=child),
         lambda: _apply(previous, link, previous_link),
         lambda: _apply(child, previous_link, link),
+        place=slot,
     )
 
 
@@ -847,6 +853,7 @@ class ReferenceSet(Generic[T]):
                 ModelChange(source=self.owner, property=self.property, kind="remove", values=items),
                 _undo,
                 _redo,
+                clear=True,
             )
         if self._opposite is not None:
             for it in items:
@@ -1243,6 +1250,7 @@ class ReferenceList(Generic[T]):
                 ),
                 _undo,
                 _redo,
+                clear=True,
             )
         if self._opposite is not None:
             for it in items:

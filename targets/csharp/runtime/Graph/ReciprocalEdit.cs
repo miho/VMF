@@ -65,14 +65,14 @@ internal readonly record struct ReciprocalEdit(bool IsInverse, ReciprocalRemoval
 
 internal sealed class ReciprocalRemoval(ReciprocalEndpoint scalar)
 {
-    private readonly Dictionary<ModelChanges, (long Generation, ModelCollectionChange Change)> recordings =
+    private readonly Dictionary<object, (long Generation, ModelCollectionChange Change)> recordings =
         new(ReferenceEqualityComparer.Instance);
 
     internal ReciprocalEndpoint Scalar { get; } = scalar;
-    internal void Record(ModelChanges stream, long generation, ModelCollectionChange change) =>
+    internal void Record(object stream, long generation, ModelCollectionChange change) =>
         recordings[stream] = (generation, change);
 
-    internal ModelCollectionChange? RecordedChange(ModelChanges stream, long generation) =>
+    internal ModelCollectionChange? RecordedChange(object stream, long generation) =>
         recordings.TryGetValue(stream, out var recorded) && recorded.Generation == generation ? recorded.Change : null;
 
     internal void Clear() => recordings.Clear();
@@ -90,15 +90,15 @@ internal sealed class ReciprocalReferenceChange(ReciprocalEndpoint endpoint, obj
     /// </summary>
     internal bool RecordingOnly => removal is not null && NewValue is null;
 
-    internal ModelChange? ForHistory(ModelChanges stream, long generation)
+    internal ModelChange? ForHistory(object stream, long generation)
     {
         if (removal?.RecordedChange(stream, generation) is not { } prior) return this;
         return NewValue is null ? null : new ReciprocalReferenceChange(endpoint, null, NewValue, false, null,
             Timestamp, prior, OldValue);
     }
 
-    internal bool IsCurrentAfterPrecedingRemoval(IReadOnlyList<ModelChange> transaction) =>
-        precedingRemoval is not null && ReferenceEquals(endpoint.Value, initialEndpoint)
+    internal bool IsCurrentAfterPrecedingRemoval(IReadOnlyList<ModelChange> transaction, bool first, object? previous) =>
+        precedingRemoval is not null && ReferenceEquals(first ? endpoint.Value : previous, initialEndpoint)
             && transaction.Contains(precedingRemoval);
 
     public override void Apply(object target)

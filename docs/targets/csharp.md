@@ -207,8 +207,10 @@ properties, created through the constructor: `new ImmutableType(name: "a")`.
 |---|---|
 | listen | `x.VmfChanges.AddListener(change => ..., ModelChangeScope.Local)` (or `Recursive`, the default) returns an `IDisposable` that removes the listener |
 | a change | `ModelChange` with `Source`, `PropertyName`, `Kind`, `OldValue`, `NewValue`; collection changes list the added and removed elements with their indices |
-| record | `x.VmfChanges.Start()`, `Stop()`; `History` holds the recorded changes |
+| save a transaction | `ChangeRecorder.Capture(x, action)` captures the writes for inspection or checked replay |
 | undo, redo | `change.Undo()`, `change.Redo()` |
+| [live history](../undo-history.md#c) | `UndoHistory.Open(x, 100)` retains up to 100 steps. Close the session when the editor closes. |
+| replay flag | `change.IsReplay` includes inverse notifications caused by native replay |
 
 `Local` and `Recursive` listeners of one object run in the order they were added (E7). A change reaches the
 changed object's listeners first, then the recursive listeners of its container, nearest first, whatever the

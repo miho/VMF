@@ -56,7 +56,9 @@ import java.util.function.Predicate;
  * inspected with {@link Throwable#getSuppressed()}.</p>
  * 
  * @author Michael Hoffer (info@michaelhoffer.de)
- * @see {@link VMF}
+ * @see VMF
+ * @see UndoHistory
+ * @see ChangeRecorder
  */
 public interface Changes {
 
@@ -204,14 +206,18 @@ public interface Changes {
      * Starts recording changes. Previously recorded changes will be removed
      * (also removes transactions).
      * @see Changes#stop()
+     * @deprecated Open a {@link ChangeRecorder} for custom recording or an {@link UndoHistory} for editor commands.
      */
+    @Deprecated
     void start();
 
     /**
      * Starts a new transaction.
      * @see Transaction
      * @see Changes#publishTransaction()
+     * @deprecated Use {@link ChangeRecorder#capture(VObject, Runnable)} for a single group.
      */
+    @Deprecated
     void startTransaction();
 
     /**
@@ -219,13 +225,17 @@ public interface Changes {
      * {@code startTransaction()} or {@code publishTransaction()} call.
      * @see Transaction
      * @see Changes#startTransaction()
+     * @deprecated Use {@link ChangeRecorder#publishTransaction()} on the recording session.
      */
+    @Deprecated
     void publishTransaction();
 
     /**
      * Stops recording changes. Unpublished transactions will be published.
      * @see Changes#start()
+     * @deprecated Publish the final group, then close the {@link ChangeRecorder}.
      */
+    @Deprecated
     void stop();
 
     /**
@@ -233,7 +243,9 @@ public interface Changes {
      * {@link #start()} call. Use {@link #clear()} to remove the recorded history.
      *
      * @return the read-only view of the recorded changes
+     * @deprecated Use {@link ChangeRecorder#changes()} or register a live listener.
      */
+    @Deprecated
     VList<Change> all();
 
     /**
@@ -241,12 +253,16 @@ public interface Changes {
      * the last {@link #start()} call. Use {@link #clear()} to remove the recorded history.
      *
      * @return the read-only view of the published transactions
+     * @deprecated Use {@link ChangeRecorder#transactions()}.
      */
+    @Deprecated
     VList<Transaction> transactions();
 
     /**
      * Removes all recorded changes (also removes transactions).
+     * @deprecated Use {@link ChangeRecorder#clear()} on the recording session.
      */
+    @Deprecated
     void clear();
 
     /**

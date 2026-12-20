@@ -89,6 +89,7 @@ public sealed partial class ModelChanges
     private static void DeliverDirectProperty(ObservationRegistration[] groups, List<Recording>? recorders,
         DirectPropertyDelivery direct, ModelChange change, IContainment? relationship)
     {
+        using var operation = UndoHistory.BeginOperation(delivery: true);
         PrepareJournalEdit(recorders, change);
         var notification = new ModelPropertyNotification(change);
         HashSet<ModelChanges>? delivered = groups.Length > 1 ? new(ReferenceEqualityComparer.Instance) : null;

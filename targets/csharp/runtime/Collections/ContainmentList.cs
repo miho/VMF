@@ -174,6 +174,8 @@ public sealed class ContainmentLink<TParent, TChild> : ContainmentLink
 
 internal interface IContainment
 {
+    string? PropertyName { get; }
+    bool ValidMembers(List<object?> members, Func<object, string, object?, object?> projected) => true;
     object OwnerObject { get; }
     ContainmentLink? OwnerLink { get; }
     string? OppositeName { get; }
@@ -410,6 +412,15 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
         ReplaceRange(0, Count, children);
     }
 
+    string? IContainment.PropertyName => changeSource.IsTracked ? changeSource.Name : null;
+
+    bool IContainment.ValidMembers(List<object?> members, Func<object, string, object?, object?> projected)
+    {
+        if (!IsOrdinaryList && new HashSet<object?>(members, ReferenceEqualityComparer.Instance).Count != members.Count)
+            return false;
+        return key is null || key.ValidMembers(members, projected);
+    }
+
     object IContainment.OwnerObject => Owner;
 
     ContainmentLink? IContainment.OwnerLink => ownerLink;
@@ -483,6 +494,7 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
 
     private void ReplaceRange(int index, int count, TChild[] added, int[]? positions = null, bool? moveForward = null)
     {
+        using var operation = UndoHistory.BeginOperation();
         RequireWritable();
         if (positions is null) CheckRange(index, count);
         else ModelListSlots.CheckBounds(items, positions, adding: added.Length != 0);

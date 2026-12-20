@@ -11,7 +11,8 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
     private readonly SnapshotRegistry registry;
     private readonly JournalWorkspace workingObjects;
     private readonly JournalWorkspace shadowObjects;
-    private readonly ModelChanges changes;
+    private readonly ModelChanges stream;
+    private readonly ModelChanges.CaptureBuffer changes;
     private readonly IDisposable publication;
     private readonly IDisposable capture;
     private readonly string root;
@@ -26,7 +27,8 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
     private bool publishingFrame;
     private bool closed;
 
-    private JournalRecorder(T working, SnapshotRegistry registry, JournalBinding binding, string checkpoint, long baseSequence)
+    private JournalRecorder(T working, SnapshotRegistry registry, JournalBinding binding, string checkpoint, long baseSequence,
+        bool exposeLegacyHistory)
     {
         this.working = working ?? throw new ArgumentNullException(nameof(working));
         this.binding = binding ?? throw new ArgumentNullException(nameof(binding));
@@ -34,11 +36,7 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
         this.checkpoint = ChangeJournal.CheckName(checkpoint);
         ArgumentOutOfRangeException.ThrowIfNegative(baseSequence);
         this.baseSequence = baseSequence;
-        changes = ModelChanges.For(working);
-        if (changes.IsRecording || changes.IsModelVersioningEnabled)
-        {
-            throw new InvalidOperationException("The model already has an active recording or versioning session.");
-        }
+        stream = ModelChanges.For(working);
         root = binding.Id(working);
 
         workingObjects = new JournalWorkspace(working, binding, registry);
@@ -47,15 +45,20 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
         shadowObjects.ValidateCheckpointCopy(workingObjects, shadow, root, verifyState: true);
 
         editCapture = new JournalEditCapture(registry, workingObjects.ContainsInstance, ToOperations);
-        changes.Start();
-        changes.CaptureBeforeObservers = OnCommitted;
+        changes = stream.BeginJournal(exposeLegacyHistory);
+        stream.CaptureBeforeObservers = OnCommitted;
         capture = changes.History.AddListener(OnHistory);
         publication = changes.Transactions.AddListener(OnTransaction);
     }
 
     /// <summary>Starts an exclusive recording when the working model has no active recording or versioning session.</summary>
+    [Obsolete("Use Open and publish frames on the recorder.", DiagnosticId = "VMF0001")]
     public static JournalRecorder<T> Start(T working, SnapshotRegistry registry, JournalBinding binding,
-        string checkpoint, long baseSequence) => new(working, registry, binding, checkpoint, baseSequence);
+        string checkpoint, long baseSequence) => new(working, registry, binding, checkpoint, baseSequence, true);
+
+    /// <summary>Capture frames privately without touching existing manual history or version tracking.</summary>
+    public static JournalRecorder<T> Open(T working, SnapshotRegistry registry, JournalBinding binding,
+        string checkpoint, long baseSequence) => new(working, registry, binding, checkpoint, baseSequence, false);
 
     /// <summary>Executes one model edit and returns its verified single-frame journal.</summary>
     /// <remarks>The callback leaves native recording and transaction publication to this method.</remarks>
@@ -63,14 +66,9 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
         string checkpoint, long baseSequence, Action<T> edit)
     {
         ArgumentNullException.ThrowIfNull(edit);
-        using var recorder = Start(working, registry, binding, checkpoint, baseSequence);
+        using var recorder = Open(working, registry, binding, checkpoint, baseSequence);
         edit(working);
         recorder.CheckOwnership();
-        if (recorder.changes.Transactions.Count != 0)
-        {
-            throw new InvalidOperationException("The edit published a native transaction.");
-        }
-
         var journal = recorder.Finish();
         if (journal.Transactions.Count > 1)
         {
@@ -410,7 +408,7 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
             return;
         }
         closed = true;
-        if (changes.CaptureBeforeObservers == OnCommitted) changes.CaptureBeforeObservers = null;
+        if (stream.CaptureBeforeObservers == OnCommitted) stream.CaptureBeforeObservers = null;
         publication.Dispose();
         capture.Dispose();
         if (changes.IsRecording)

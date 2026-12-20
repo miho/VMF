@@ -187,6 +187,626 @@
         {"undoAll": "p"},
         {"check": "c.name", "value": null}
       ]
+    },
+    {
+      "id": "history-checked-redo-with-and-without-reparenting",
+      "model": "tree",
+      "requires": ["history"],
+      "rules": ["H5", "C2"],
+      "steps": [
+        {"new": "r", "type": "Node", "with": {"name": "r"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"new": "c", "type": "Node", "with": {"name": "c"}},
+        {"new": "d", "type": "Node", "with": {"name": "d"}},
+        {"add": "r.children", "objs": ["a", "b"]},
+        {"add": "a.children", "obj": "d"},
+        {"nativeGroup": "r", "steps": [
+          {"add": "a.children", "obj": "c"}
+        ]},
+        {"nativeReplay": "r", "action": "undo", "expect": "applied"},
+        {"check": "a.children", "objs": ["d"]},
+        {"check": "c.parent", "obj": null},
+        {"nativeReplay": "r", "action": "redo", "expect": "applied"},
+        {"check": "a.children", "objs": ["d", "c"]},
+        {"check": "b.children", "objs": []},
+        {"check": "c.parent", "obj": "a"},
+        {"nativeReplay": "r", "action": "undo", "expect": "applied"},
+        {"add": "b.children", "obj": "c"},
+        {"nativeReplay": "r", "action": "redo", "expect": "stale"},
+        {"check": "a.children", "objs": ["d"]},
+        {"check": "b.children", "objs": ["c"]},
+        {"check": "c.parent", "obj": "b"}
+      ]
+    },
+    {
+      "id": "history-stale-later-insertion-prevents-all-writes",
+      "model": "tree",
+      "requires": ["history"],
+      "rules": ["H5", "C2"],
+      "steps": [
+        {"new": "r", "type": "Node", "with": {"name": "r"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"new": "c", "type": "Node", "with": {"name": "c"}},
+        {"new": "d", "type": "Node", "with": {"name": "d"}},
+        {"add": "r.children", "objs": ["a", "b"]},
+        {"nativeGroup": "r", "steps": [
+          {"set": "r.name", "value": "changed"},
+          {"add": "a.children", "obj": "d"},
+          {"add": "a.children", "obj": "c"}
+        ]},
+        {"nativeReplay": "r", "action": "undo", "expect": "applied"},
+        {"add": "b.children", "obj": "c"},
+        {"nativeReplay": "r", "action": "redo", "expect": "stale"},
+        {"check": "r.name", "value": "r"},
+        {"check": "a.children", "objs": []},
+        {"check": "b.children", "objs": ["c"]},
+        {"check": "c.parent", "obj": "b"},
+        {"check": "d.parent", "obj": null}
+      ]
+    },
+    {
+      "id": "history-stale-removal-undo-leaves-owner-alone",
+      "model": "tree",
+      "requires": ["history"],
+      "rules": ["H5", "C2"],
+      "steps": [
+        {"new": "r", "type": "Node", "with": {"name": "r"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"new": "c", "type": "Node", "with": {"name": "c"}},
+        {"new": "d", "type": "Node", "with": {"name": "d"}},
+        {"add": "r.children", "objs": ["a", "b"]},
+        {"add": "a.children", "obj": "c"},
+        {"add": "a.children", "obj": "d"},
+        {"nativeGroup": "r", "steps": [
+          {"remove": "a.children", "at": 0},
+          {"set": "r.name", "value": "changed"}
+        ]},
+        {"add": "b.children", "obj": "c"},
+        {"nativeReplay": "r", "action": "undo", "expect": "stale"},
+        {"check": "r.name", "value": "changed"},
+        {"check": "a.children", "objs": ["d"]},
+        {"check": "b.children", "objs": ["c"]},
+        {"check": "c.parent", "obj": "b"}
+      ]
+    },
+    {
+      "id": "history-stale-redo-would-create-cycle",
+      "model": "tree",
+      "requires": ["history"],
+      "rules": ["H5", "C5"],
+      "steps": [
+        {"new": "r", "type": "Node", "with": {"name": "r"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"new": "c", "type": "Node", "with": {"name": "c"}},
+        {"new": "d", "type": "Node", "with": {"name": "d"}},
+        {"add": "r.children", "objs": ["a", "b"]},
+        {"nativeGroup": "r", "steps": [
+          {"add": "a.children", "obj": "c"}
+        ]},
+        {"nativeReplay": "r", "action": "undo", "expect": "applied"},
+        {"add": "c.children", "obj": "a"},
+        {"nativeReplay": "r", "action": "redo", "expect": "stale"},
+        {"check": "a.children", "objs": []},
+        {"check": "c.children", "objs": ["a"]},
+        {"check": "a.parent", "obj": "c"},
+        {"check": "c.parent", "obj": null}
+      ]
+    },
+    {
+      "id": "history-checked-move-projects-detachments",
+      "model": "tree",
+      "requires": ["history"],
+      "rules": ["H5", "C2"],
+      "steps": [
+        {"new": "r", "type": "Node", "with": {"name": "r"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"new": "c", "type": "Node", "with": {"name": "c"}},
+        {"new": "d", "type": "Node", "with": {"name": "d"}},
+        {"add": "r.children", "objs": ["a", "b"]},
+        {"add": "a.children", "obj": "c"},
+        {"add": "a.children", "obj": "d"},
+        {"nativeGroup": "r", "steps": [
+          {"add": "b.children", "obj": "c"}
+        ]},
+        {"nativeReplay": "r", "action": "undo", "expect": "applied"},
+        {"check": "a.children", "objs": ["c", "d"]},
+        {"check": "b.children", "objs": []},
+        {"check": "c.parent", "obj": "a"},
+        {"nativeReplay": "r", "action": "redo", "expect": "applied"},
+        {"check": "a.children", "objs": ["d"]},
+        {"check": "b.children", "objs": ["c"]},
+        {"check": "c.parent", "obj": "b"}
+      ]
+    },
+    {
+      "id": "history-managed-nested-edit-branch-and-lifecycle",
+      "model": "tree",
+      "requires": ["history"],
+      "rules": ["H6"],
+      "steps": [
+        {"new": "r", "type": "Node", "with": {"name": "r"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"new": "c", "type": "Node", "with": {"name": "c"}},
+        {"new": "d", "type": "Node", "with": {"name": "d"}},
+        {"add": "r.children", "objs": ["a", "b"]},
+        {"set": "r.name", "value": "draft"},
+        {"manage": "r", "action": "open"},
+        {"manage": "r", "action": "undo", "expect": "empty"},
+        {"group": "r", "steps": [
+          {"set": "r.name", "value": "published"},
+          {"group": "r", "steps": [
+            {"add": "a.children", "obj": "c"}
+          ]}
+        ]},
+        {"set": "r.name", "value": "version2"},
+        {"manage": "r", "action": "undo", "expect": "applied"},
+        {"check": "r.name", "value": "published"},
+        {"check": "a.children", "objs": ["c"]},
+        {"manage": "r", "action": "undo", "expect": "applied"},
+        {"check": "r.name", "value": "draft"},
+        {"check": "a.children", "objs": []},
+        {"check": "c.parent", "obj": null},
+        {"manage": "r", "action": "undo", "expect": "empty"},
+        {"group": "r", "steps": [
+
+        ]},
+        {"manage": "r", "action": "redo", "expect": "applied"},
+        {"check": "r.name", "value": "published"},
+        {"check": "a.children", "objs": ["c"]},
+        {"check": "c.parent", "obj": "a"},
+        {"manage": "r", "action": "redo", "expect": "applied"},
+        {"check": "r.name", "value": "version2"},
+        {"manage": "r", "action": "undo", "expect": "applied"},
+        {"set": "r.name", "value": "branch"},
+        {"manage": "r", "action": "redo", "expect": "empty"},
+        {"manage": "r", "action": "clear"},
+        {"manage": "r", "action": "undo", "expect": "empty"},
+        {"set": "r.name", "value": "more"},
+        {"manage": "r", "action": "undo", "expect": "applied"},
+        {"check": "r.name", "value": "branch"},
+        {"manage": "r", "action": "close"},
+        {"set": "r.name", "value": "last"},
+        {"manage": "r", "action": "open"},
+        {"manage": "r", "action": "undo", "expect": "empty"},
+        {"manage": "r", "action": "redo", "expect": "empty"}
+      ]
+    },
+    {
+      "id": "history-managed-standalone-move",
+      "model": "tree",
+      "requires": ["history"],
+      "rules": ["H6"],
+      "steps": [
+        {"new": "r", "type": "Node", "with": {"name": "r"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"new": "c", "type": "Node", "with": {"name": "c"}},
+        {"new": "d", "type": "Node", "with": {"name": "d"}},
+        {"add": "r.children", "objs": ["a", "b"]},
+        {"add": "a.children", "obj": "c"},
+        {"add": "a.children", "obj": "d"},
+        {"manage": "r", "action": "open"},
+        {"add": "b.children", "obj": "c"},
+        {"manage": "r", "action": "undo", "expect": "applied"},
+        {"check": "a.children", "objs": ["c", "d"]},
+        {"check": "b.children", "objs": []},
+        {"check": "c.parent", "obj": "a"},
+        {"manage": "r", "action": "redo", "expect": "applied"},
+        {"check": "a.children", "objs": ["d"]},
+        {"check": "b.children", "objs": ["c"]},
+        {"check": "c.parent", "obj": "b"}
+      ]
+    },
+    {
+      "id": "history-managed-stale-can-be-retried",
+      "model": "tree",
+      "requires": ["history"],
+      "rules": ["H6"],
+      "steps": [
+        {"new": "r", "type": "Node", "with": {"name": "r"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"new": "c", "type": "Node", "with": {"name": "c"}},
+        {"new": "d", "type": "Node", "with": {"name": "d"}},
+        {"add": "r.children", "objs": ["a", "b"]},
+        {"manage": "r", "action": "open"},
+        {"add": "a.children", "obj": "c"},
+        {"manage": "r", "action": "undo", "expect": "applied"},
+        {"add": "d.children", "obj": "c"},
+        {"manage": "r", "action": "redo", "expect": "stale"},
+        {"check": "a.children", "objs": []},
+        {"check": "d.children", "objs": ["c"]},
+        {"check": "c.parent", "obj": "d"},
+        {"remove": "d.children", "at": 0},
+        {"manage": "r", "action": "redo", "expect": "applied"},
+        {"check": "a.children", "objs": ["c"]},
+        {"check": "c.parent", "obj": "a"}
+      ]
+    },
+    {
+      "id": "history-managed-capacity-and-manual-recording",
+      "model": "tree",
+      "requires": ["history"],
+      "rules": ["H6"],
+      "steps": [
+        {"new": "r", "type": "Node", "with": {"name": "r"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"new": "c", "type": "Node", "with": {"name": "c"}},
+        {"new": "d", "type": "Node", "with": {"name": "d"}},
+        {"add": "r.children", "objs": ["a", "b"]},
+        {"record": "r"},
+        {"set": "r.name", "value": "before"},
+        {"manage": "r", "action": "open", "limit": 2},
+        {"set": "r.name", "value": "first"},
+        {"set": "r.name", "value": "second"},
+        {"set": "r.name", "value": "third"},
+        {"recorded": "r", "count": 4},
+        {"manage": "r", "action": "undo", "expect": "applied"},
+        {"check": "r.name", "value": "second"},
+        {"manage": "r", "action": "undo", "expect": "applied"},
+        {"check": "r.name", "value": "first"},
+        {"manage": "r", "action": "undo", "expect": "empty"},
+        {"manage": "r", "action": "close"},
+        {"recorded": "r", "count": 6}
+      ]
+    },
+    {
+      "id": "history-managed-listener-writes-follow-cause",
+      "model": "tree",
+      "requires": ["history", "events"],
+      "rules": ["H4", "H6"],
+      "steps": [
+        {"new": "r", "type": "Node", "with": {"name": "r"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"new": "c", "type": "Node", "with": {"name": "c"}},
+        {"new": "d", "type": "Node", "with": {"name": "d"}},
+        {"add": "r.children", "objs": ["a", "b"]},
+        {"manage": "r", "action": "open"},
+        {"listen": "a", "as": "L", "react": {"when": {"prop": "name", "new": "one"}, "do": {"set": "a.name", "value": "two"}}},
+        {"set": "a.name", "value": "one"},
+        {"check": "a.name", "value": "two"},
+        {"unlisten": "L"},
+        {"manage": "r", "action": "undo", "expect": "applied"},
+        {"check": "a.name", "value": "a"},
+        {"manage": "r", "action": "redo", "expect": "applied"},
+        {"check": "a.name", "value": "two"}
+      ]
+    },
+    {
+      "id": "history-managed-overlapping-roots",
+      "model": "tree",
+      "requires": ["history"],
+      "rules": ["H6"],
+      "steps": [
+        {"new": "r", "type": "Node", "with": {"name": "r"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"new": "c", "type": "Node", "with": {"name": "c"}},
+        {"new": "d", "type": "Node", "with": {"name": "d"}},
+        {"add": "r.children", "objs": ["a", "b"]},
+        {"manage": "r", "action": "open"},
+        {"manage": "a", "action": "open"},
+        {"set": "a.name", "value": "one"},
+        {"set": "r.name", "value": "two"},
+        {"manage": "r", "action": "undo", "expect": "applied"},
+        {"manage": "a", "action": "undo", "expect": "applied"},
+        {"check": "a.name", "value": "a"},
+        {"manage": "r", "action": "redo", "expect": "empty"},
+        {"manage": "r", "action": "undo", "expect": "applied"},
+        {"check": "a.name", "value": "one"}
+      ]
+    },
+    {
+      "id": "history-slot-rejects-stale-restoration",
+      "model": "containment",
+      "requires": ["history"],
+      "rules": ["H5", "C2"],
+      "steps": [
+        {"new": "r", "type": "ContainerOne"},
+        {"new": "b", "type": "ContainerOne"},
+        {"new": "c", "type": "Element"},
+        {"nativeGroup": "r", "steps": [
+          {"set": "r.element1", "obj": "c"}
+        ]},
+        {"nativeReplay": "r", "action": "undo", "expect": "applied"},
+        {"nativeReplay": "r", "action": "redo", "expect": "applied"},
+        {"check": "c.parentOne", "obj": "r"},
+        {"nativeReplay": "r", "action": "undo", "expect": "applied"},
+        {"set": "b.element1", "obj": "c"},
+        {"nativeReplay": "r", "action": "redo", "expect": "stale"},
+        {"check": "r.element1", "obj": null},
+        {"check": "b.element1", "obj": "c"},
+        {"check": "c.parentOne", "obj": "b"}
+      ]
+    },
+    {
+      "id": "history-slot-rejects-stale-undo",
+      "model": "containment",
+      "requires": ["history"],
+      "rules": ["H5", "C2"],
+      "steps": [
+        {"new": "r", "type": "ContainerOne"},
+        {"new": "b", "type": "ContainerOne"},
+        {"new": "c", "type": "Element"},
+        {"set": "r.element1", "obj": "c"},
+        {"nativeGroup": "r", "steps": [
+          {"set": "r.element1", "obj": null}
+        ]},
+        {"set": "b.element1", "obj": "c"},
+        {"nativeReplay": "r", "action": "undo", "expect": "stale"},
+        {"check": "r.element1", "obj": null},
+        {"check": "b.element1", "obj": "c"},
+        {"check": "c.parentOne", "obj": "b"}
+      ]
+    },
+    {
+      "id": "history-set-rejects-stale-restoration",
+      "model": "collections",
+      "requires": ["history", "collections"],
+      "rules": ["H5", "K10"],
+      "steps": [
+        {"new": "r", "type": "Bin"},
+        {"new": "b", "type": "Bin"},
+        {"new": "c", "type": "Part"},
+        {"nativeGroup": "r", "steps": [
+          {"add": "r.items", "obj": "c"}
+        ]},
+        {"nativeReplay": "r", "action": "undo", "expect": "applied"},
+        {"nativeReplay": "r", "action": "redo", "expect": "applied"},
+        {"check": "r.items", "objs": ["c"]},
+        {"nativeReplay": "r", "action": "undo", "expect": "applied"},
+        {"add": "b.items", "obj": "c"},
+        {"nativeReplay": "r", "action": "redo", "expect": "stale"},
+        {"check": "r.items", "size": 0},
+        {"check": "b.items", "objs": ["c"]},
+        {"check": "c.bin", "obj": "b"}
+      ]
+    },
+    {
+      "id": "history-key-conflict-on-later-addition",
+      "model": "collections",
+      "requires": ["history", "collections"],
+      "rules": ["H5", "K10"],
+      "steps": [
+        {"new": "r", "type": "Catalog"},
+        {"new": "a", "type": "Item", "with": {"sku": "1"}},
+        {"new": "b", "type": "Item", "with": {"sku": "2"}},
+        {"new": "c", "type": "Item", "with": {"sku": "2"}},
+        {"nativeGroup": "r", "steps": [
+          {"add": "r.items", "obj": "a"},
+          {"add": "r.items", "obj": "b"}
+        ]},
+        {"nativeReplay": "r", "action": "undo", "expect": "applied"},
+        {"add": "r.items", "obj": "c"},
+        {"nativeReplay": "r", "action": "redo", "expect": "stale"},
+        {"check": "r.items", "objs": ["c"]},
+        {"check": "a.catalog", "obj": null},
+        {"check": "b.catalog", "obj": null}
+      ]
+    },
+    {
+      "id": "history-bound-conflict-on-later-addition",
+      "model": "collections",
+      "requires": ["history", "collections"],
+      "rules": ["H5", "K10"],
+      "steps": [
+        {"new": "r", "type": "Catalog"},
+        {"nativeGroup": "r", "steps": [
+          {"add": "r.codes", "value": 1},
+          {"add": "r.codes", "value": 2}
+        ]},
+        {"nativeReplay": "r", "action": "undo", "expect": "applied"},
+        {"add": "r.codes", "value": 3},
+        {"nativeReplay": "r", "action": "redo", "expect": "stale"},
+        {"check": "r.codes", "values": [3]}
+      ]
+    },
+    {
+      "id": "history-map-conflict-on-later-put",
+      "model": "collections",
+      "requires": ["history", "collections"],
+      "rules": ["H5", "K10"],
+      "steps": [
+        {"new": "r", "type": "Catalog"},
+        {"nativeGroup": "r", "steps": [
+          {"put": "r.ports", "key": "a", "value": 1},
+          {"put": "r.ports", "key": "b", "value": 2}
+        ]},
+        {"nativeReplay": "r", "action": "undo", "expect": "applied"},
+        {"put": "r.ports", "key": "b", "value": 3},
+        {"nativeReplay": "r", "action": "redo", "expect": "stale"},
+        {"check": "r.ports", "entries": [["b",3]]}
+      ]
+    },
+    {
+      "id": "history-list-conflict-on-later-replacement",
+      "model": "collections",
+      "requires": ["history", "collections"],
+      "rules": ["H5", "K10"],
+      "steps": [
+        {"new": "r", "type": "Catalog"},
+        {"add": "r.notes", "values": ["a", "b"]},
+        {"nativeGroup": "r", "steps": [
+          {"set": "r.notes[0]", "value": "A"},
+          {"set": "r.notes[1]", "value": "B"}
+        ]},
+        {"nativeReplay": "r", "action": "undo", "expect": "applied"},
+        {"set": "r.notes[1]", "value": "c"},
+        {"nativeReplay": "r", "action": "redo", "expect": "stale"},
+        {"check": "r.notes", "values": ["a", "c"]}
+      ]
+    },
+    {
+      "id": "history-overlap-observes-only-its-own-writes",
+      "model": "tree",
+      "requires": ["history"],
+      "rules": ["H6", "H7"],
+      "steps": [
+        {"new": "r", "type": "Node", "with": {"name": "r"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"add": "r.children", "objs": ["a", "b"]},
+        {"manage": "r", "action": "open"},
+        {"manage": "a", "action": "open"},
+        {"group": "r", "steps": [
+          {"set": "r.name", "value": "first"},
+          {"set": "a.name", "value": "second"}
+        ]},
+        {"manage": "r", "action": "undo", "expect": "applied"},
+        {"check": "a.name", "value": "a"},
+        {"check": "r.name", "value": "r"},
+        {"manage": "a", "action": "undo", "expect": "applied"},
+        {"check": "r.name", "value": "r"},
+        {"check": "a.name", "value": "second"}
+      ]
+    },
+    {
+      "id": "history-overlap-observes-a-move-as-one-step",
+      "model": "tree",
+      "requires": ["history"],
+      "rules": ["H6", "H7"],
+      "steps": [
+        {"new": "r", "type": "Node", "with": {"name": "r"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"add": "r.children", "objs": ["a", "b"]},
+        {"manage": "r", "action": "open"},
+        {"manage": "a", "action": "open"},
+        {"group": "a", "steps": [
+          {"set": "a.name", "value": "first"},
+          {"set": "a.name", "value": "second"}
+        ]},
+        {"manage": "a", "action": "undo", "expect": "applied"},
+        {"check": "a.name", "value": "a"},
+        {"manage": "r", "action": "undo", "expect": "applied"},
+        {"check": "a.name", "value": "second"}
+      ]
+    },
+    {
+      "id": "history-replacement-stale-in-both-directions",
+      "model": "tree",
+      "requires": ["history", "events"],
+      "rules": ["H5", "C2"],
+      "steps": [
+        {"new": "r", "type": "Node", "with": {"name": "r"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"new": "c", "type": "Node", "with": {"name": "c"}},
+        {"new": "d", "type": "Node", "with": {"name": "d"}},
+        {"add": "r.children", "objs": ["a", "b"]},
+        {"add": "a.children", "obj": "c"},
+        {"nativeGroup": "r", "steps": [
+          {"set": "a.children[0]", "obj": "d"}
+        ]},
+        {"add": "b.children", "obj": "c"},
+        {"listen": "r", "as": "L"},
+        {"nativeReplay": "r", "action": "undo", "expect": "stale"},
+        {"events": "L", "count": 0},
+        {"check": "a.children", "objs": ["d"]},
+        {"check": "d.parent", "obj": "a"},
+        {"check": "b.children", "objs": ["c"]},
+        {"check": "c.parent", "obj": "b"},
+        {"unlisten": "L"},
+        {"remove": "b.children", "at": 0},
+        {"nativeReplay": "r", "action": "undo", "expect": "applied"},
+        {"check": "a.children", "objs": ["c"]},
+        {"check": "c.parent", "obj": "a"},
+        {"add": "b.children", "obj": "d"},
+        {"listen": "r", "as": "M"},
+        {"nativeReplay": "r", "action": "redo", "expect": "stale"},
+        {"events": "M", "count": 0},
+        {"check": "a.children", "objs": ["c"]},
+        {"check": "c.parent", "obj": "a"},
+        {"check": "b.children", "objs": ["d"]},
+        {"check": "d.parent", "obj": "b"},
+        {"unlisten": "M"}
+      ]
+    },
+    {
+      "id": "history-keyed-edits-see-projected-keys",
+      "model": "collections",
+      "requires": ["history", "collections"],
+      "rules": ["H5", "K10"],
+      "steps": [
+        {"new": "r", "type": "Catalog"},
+        {"new": "a", "type": "Item", "with": {"sku": "old"}},
+        {"new": "b", "type": "Item", "with": {"sku": "old"}},
+        {"add": "r.items", "obj": "a"},
+        {"nativeGroup": "r", "steps": [
+          {"set": "a.sku", "value": "new"},
+          {"add": "r.items", "obj": "b"}
+        ]},
+        {"nativeReplay": "r", "action": "undo", "expect": "applied"},
+        {"check": "a.sku", "value": "old"},
+        {"check": "r.items", "objs": ["a"]},
+        {"nativeReplay": "r", "action": "redo", "expect": "applied"},
+        {"check": "a.sku", "value": "new"},
+        {"check": "r.items", "objs": ["a", "b"]}
+      ]
+    },
+    {
+      "id": "history-managed-derived-listener-writes",
+      "model": "tree",
+      "requires": ["history", "events"],
+      "rules": ["H4", "H6", "H7"],
+      "steps": [
+        {"new": "r", "type": "Node", "with": {"name": "r"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"add": "r.children", "objs": ["a", "b"]},
+        {"manage": "r", "action": "open"},
+        {"listen": "r", "as": "L", "react": {"when": {"prop": "name", "new": "Publish"}, "do": {"set": "a.name", "value": "derived"}}},
+        {"group": "r", "steps": [
+          {"set": "r.name", "value": "Publish"},
+          {"set": "b.name", "value": "second"}
+        ]},
+        {"unlisten": "L"},
+        {"check": "a.name", "value": "derived"},
+        {"manage": "r", "action": "undo", "expect": "applied"},
+        {"check": "r.name", "value": "r"},
+        {"check": "a.name", "value": "a"},
+        {"check": "b.name", "value": "b"},
+        {"manage": "r", "action": "undo", "expect": "empty"},
+        {"manage": "r", "action": "redo", "expect": "applied"},
+        {"check": "r.name", "value": "Publish"},
+        {"check": "a.name", "value": "derived"},
+        {"check": "b.name", "value": "second"}
+      ]
+    },
+    {
+      "id": "history-managed-stale-after-unobserved-detached-write",
+      "model": "tree",
+      "requires": ["history", "events"],
+      "rules": ["H5", "H6", "H7"],
+      "steps": [
+        {"new": "r", "type": "Node", "with": {"name": "r"}},
+        {"new": "a", "type": "Node", "with": {"name": "a"}},
+        {"new": "b", "type": "Node", "with": {"name": "b"}},
+        {"add": "r.children", "objs": ["a", "b"]},
+        {"manage": "r", "action": "open"},
+        {"group": "r", "steps": [
+          {"set": "a.name", "value": "recorded"},
+          {"remove": "r.children", "at": 0},
+          {"set": "a.name", "value": "detached"},
+          {"add": "r.children", "obj": "a"},
+          {"set": "a.name", "value": "latest"}
+        ]},
+        {"listen": "r", "as": "L"},
+        {"manage": "r", "action": "undo", "expect": "stale"},
+        {"events": "L", "count": 0},
+        {"check": "a.name", "value": "latest"},
+        {"check": "r.children", "objs": ["b", "a"]},
+        {"check": "a.parent", "obj": "r"},
+        {"unlisten": "L"}
+      ]
     }
   ]
 }

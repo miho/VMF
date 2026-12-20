@@ -78,9 +78,9 @@ public readonly struct ModelChangeSource
         IEnumerable<ModelCollectionEntry> removed, IEnumerable<ModelCollectionEntry> added,
         Func<bool, bool> matches, Action<bool> replay, Action<object>? apply = null, bool isContainment = false,
         ReciprocalEdit reciprocal = default, bool isOrdinaryCollection = false, bool isKeyedContainment = false,
-        bool isTransferRemoval = false, bool allowCompatibleNulls = false) =>
+        bool isTransferRemoval = false, bool allowCompatibleNulls = false, IReplaySource? replaySource = null) =>
         new(owner!, modelName!, kind, isModelReference, removed, added, matches, replay, apply, isContainment, reciprocal,
-            isOrdinaryCollection, isKeyedContainment, isTransferRemoval, allowCompatibleNulls);
+            isOrdinaryCollection, isKeyedContainment, isTransferRemoval, allowCompatibleNulls) { ReplaySource = replaySource };
 
     internal ModelCollectionChange Create(ModelChangeKind kind, bool isModelReference, ModelCollectionEdit edit,
         bool isContainment = false, ReciprocalEdit reciprocal = default, bool isOrdinaryCollection = false,
@@ -102,6 +102,7 @@ public sealed record ModelCollectionEntry(object? Value, int? Index = null, obje
 /// </summary>
 internal abstract class ModelCollectionEdit
 {
+    internal virtual IReplaySource? ReplaySource => null;
     internal abstract int RemovedCount { get; }
     internal abstract int AddedCount { get; }
     internal abstract ModelCollectionEntry[] RemovedEntries();
@@ -158,6 +159,7 @@ public sealed class ModelCollectionChange : ModelChange
         : base(source, propertyName, null, null, isModelReference, kind, isContainment, reciprocal.IsInverse)
     {
         this.edit = edit;
+        ReplaySource = edit.ReplaySource;
         this.allowCompatibleNulls = allowCompatibleNulls;
         ReciprocalRemoval = reciprocal.Removal;
         RequiresEarlyCollectionCapture = RequiresEarlyCapture(reciprocal, isOrdinaryCollection, isKeyedContainment, isTransferRemoval);
@@ -192,6 +194,7 @@ public sealed class ModelCollectionChange : ModelChange
     internal object?[] RemovedObjects => edit?.RemovedObjects ?? Removed.Select(static entry => entry.Value).ToArray();
     internal object?[] AddedObjects => edit?.AddedObjects ?? Added.Select(static entry => entry.Value).ToArray();
 
+    internal IReplaySource? ReplaySource { get; init; }
     internal ReciprocalRemoval? ReciprocalRemoval { get; }
     internal bool RequiresEarlyCollectionCapture { get; }
     internal bool CanApplyToExplicitTarget => (apply is not null || edit is not null) && (!IsModelReference || allowCompatibleNulls);

@@ -203,7 +203,7 @@ Python also accepts `changes.edit(action)`. Both languages return the result
 of a synchronous action. Keep asynchronous work outside the scope. Read
 `changes.isEditing` or `changes.is_editing` to check the selected root.
 
-The top-level TypeScript and Python `vmf.edit` APIs still group writes into
+The top-level `vmf.atomicEdit` (TypeScript) and `vmf.atomic_edit` (Python) group writes into
 one undoable operation and roll back if the body fails. To observe an atomic
 operation, put it **inside** the completion scope. Committed events arrive
 when the atomic block exits. A rollback contributes no events. A completion
@@ -241,12 +241,15 @@ thrown `undefined` from success. Inspect secondary errors for a primitive on
 the same root before starting its next scope.
 
 Java and C# activate recursive observation with the first subscription and release
-it with the last unless a listener or recorder still needs it. TypeScript and
-Python collect events during observed scopes using their existing containment
-links. Only an observed edit buffers events. Validation, rollback, undo groups,
-and verified journal frames have separate APIs. An edit never starts, clears or
-publishes recording. Undo and redo performed inside the action contribute their
-ordinary live events to the batch.
+it with the last unless another listener, recorder or open undo history needs it.
+TypeScript and Python collect events during observed scopes using their existing
+containment links. Only an observed scope buffers a completion batch.
+
+For [live undo and redo](undo-history.md), open an `UndoHistory` on the root. It groups
+the writable changes of each outer edit into one step. Managed undo and redo each
+open their own scope. Direct replay of a saved change inside an action contributes
+ordinary live events to its batch. Edit scopes leave manual recordings and journal
+frame boundaries under the caller's control.
 
 For a live filtered count and validation warnings, see [incremental queries](incremental-queries.md).
 The optional libraries use `isEditing()` in Java, `IsEditing` in C#, `isEditing` in TypeScript

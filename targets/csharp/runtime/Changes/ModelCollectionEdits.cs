@@ -3,8 +3,30 @@ using System.Collections.Frozen;
 namespace Mihosoft.Vmf.Runtime;
 
 internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEqualityComparer<T> comparer,
-    ModelChangeKind kind, bool isModelReference, int upperBound = -1, bool unique = false)
+    ModelChangeKind kind, bool isModelReference, int upperBound = -1, bool unique = false) : IReplaySource
 {
+    ReplayProjection IReplaySource.Project()
+    {
+        var items = Items.ToList();
+        return (remove, add) =>
+        {
+            for (int i = remove.Count - 1; i >= 0; --i)
+            {
+                if (remove[i].Index is not int at || (uint)at >= (uint)items.Count) return false;
+                if (isModelReference ? !ReferenceEquals(items[at], remove[i].Value)
+                    : !comparer.Equals(items[at], (T)remove[i].Value!)) return false;
+                items.RemoveAt(at);
+            }
+            foreach (var entry in add)
+            {
+                if (entry.Index is not int at || (uint)at > (uint)items.Count) return false;
+                items.Insert(at, (T)entry.Value!);
+            }
+            return (upperBound < 0 || items.Count <= upperBound)
+                && (!unique || new HashSet<T>(items, comparer).Count == items.Count);
+        };
+    }
+
     private SharedModelSequenceOwners? sharedOwners;
     private ModelListListeners<T>? listeners;
 
@@ -202,6 +224,7 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
     private sealed class RangeEdit(ModelSequence<T> sequence, ModelChangeSource owner, int index, T[] removed, T[] added,
         int countBefore, bool? moveForward) : ModelCollectionEdit
     {
+        internal override IReplaySource ReplaySource => sequence;
         internal override int RemovedCount => removed.Length;
         internal override int AddedCount => added.Length;
         internal override ModelCollectionEntry[] RemovedEntries() => Entries(index, removed);
@@ -294,6 +317,7 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
         }
         var delivery = CaptureDelivery();
         int countBefore = Items.Count;
+        using var operation = UndoHistory.BeginOperation();
         var removed = !delivery.HasObservers && Reciprocal is null ? null : Range(index, removalCount);
         if (Reciprocal is not null)
         {
@@ -367,8 +391,19 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
 }
 
 internal sealed class ModelSetMembers<T>(ModelChangeSource source, IEqualityComparer<T> comparer,
-    ModelChangeKind kind, bool isModelReference, int upperBound = -1, ISetMembers<T>? storage = null)
+    ModelChangeKind kind, bool isModelReference, int upperBound = -1, ISetMembers<T>? storage = null) : IReplaySource
 {
+    ReplayProjection IReplaySource.Project()
+    {
+        var items = new HashSet<T>(Items, comparer);
+        return (remove, add) =>
+        {
+            foreach (var entry in remove) if (!items.Remove((T)entry.Value!)) return false;
+            foreach (var entry in add) if (!items.Add((T)entry.Value!)) return false;
+            return upperBound < 0 || items.Count <= upperBound;
+        };
+    }
+
     private ModelListeners<SetEdit>? setListeners;
     private ModelListeners<SetEdit>? viewListeners;
     private ReferenceSetProjectionRelay? referenceProjection;
@@ -508,7 +543,7 @@ internal sealed class ModelSetMembers<T>(ModelChangeSource source, IEqualityComp
             {
                 if (source.IsOwner(target)) ApplyMembership(removed, added);
                 else source.ResolveTarget<ScalarSet<T>>(target).ApplyEdit(removed, added);
-            }, reciprocal: reciprocal, isOrdinaryCollection: Reciprocal is null);
+            }, reciprocal: reciprocal, isOrdinaryCollection: Reciprocal is null, replaySource: this);
     }
 
     private bool Matches(T[] expected, T[] replacement)
@@ -529,6 +564,7 @@ internal sealed class ModelSetMembers<T>(ModelChangeSource source, IEqualityComp
         if (prior.Count == 0 && additions.Length == 0) return;
         ScalarCollectionBounds.CheckCapacity(upperBound, (long)Items.Count - prior.Count + additions.Length);
         var delivery = CaptureDelivery();
+        using var operation = UndoHistory.BeginOperation();
         Reciprocal?.PrepareCollectionEdit(prior, additions, edit);
         if (editStorage is null)
         {

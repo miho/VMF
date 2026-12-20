@@ -25,7 +25,9 @@ export interface ScalarListOptions<T = unknown> {
 export class ScalarList<T> implements Iterable<T> {
     readonly #items: T[] = [];
     readonly #unique: boolean;
+    /** @internal */ get __vmfUnique(): boolean { return this.#unique; }
     readonly #upperBound: number;
+    /** @internal */ get __vmfUpperBound(): number { return this.#upperBound; }
     readonly #nullable: boolean;
     readonly #normalize: (value: T) => T;
 
@@ -161,7 +163,7 @@ export class ScalarList<T> implements Iterable<T> {
         if (frame !== undefined) {
             effect(frame, { source: this.owner, property: this.property, kind: "remove", values: [...values],
                 indices: values.map((_, index) => index) },
-            () => { this.#items.push(...values); }, () => { this.#items.splice(0); });
+            () => { this.#items.push(...values); }, () => { this.#items.splice(0); }, { clear: true });
         }
         end(frame);
     }
@@ -201,6 +203,7 @@ function unchanged<T>(value: T): T {
 export class ScalarSet<T> implements Iterable<T> {
     readonly #items = new Set<T>();
     readonly #upperBound: number;
+    /** @internal */ get __vmfUpperBound(): number { return this.#upperBound; }
 
     constructor(readonly owner: object, readonly property: string, upperBound = -1) {
         this.#upperBound = checkedUpperBound(upperBound);
@@ -275,7 +278,7 @@ export class ScalarSet<T> implements Iterable<T> {
         this.#items.clear();
         if (frame !== undefined) {
             effect(frame, { source: this.owner, property: this.property, kind: "remove", values },
-                () => values.forEach(value => this.#items.add(value)), () => { this.#items.clear(); });
+                () => values.forEach(value => this.#items.add(value)), () => { this.#items.clear(); }, { clear: true });
         }
         end(frame);
     }
@@ -297,6 +300,7 @@ export class ScalarSet<T> implements Iterable<T> {
 export class ScalarMap<K, V> implements Iterable<[K, V]> {
     readonly #entries = new Map<K, V>();
     readonly #upperBound: number;
+    /** @internal */ get __vmfUpperBound(): number { return this.#upperBound; }
 
     constructor(readonly owner: object, readonly property: string, upperBound = -1) {
         this.#upperBound = checkedUpperBound(upperBound);
@@ -382,7 +386,7 @@ export class ScalarMap<K, V> implements Iterable<[K, V]> {
         if (frame !== undefined) {
             effect(frame, { source: this.owner, property: this.property, kind: "remove",
                 keys: entries.map(([key]) => key), values: entries.map(([, value]) => value) },
-            () => entries.forEach(([key, value]) => this.#entries.set(key, value)), () => { this.#entries.clear(); });
+            () => entries.forEach(([key, value]) => this.#entries.set(key, value)), () => { this.#entries.clear(); }, { clear: true });
         }
         end(frame);
     }

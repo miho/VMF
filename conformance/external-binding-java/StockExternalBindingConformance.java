@@ -8,7 +8,7 @@ import eu.mihosoft.vmf.jackson.VMFJacksonModule;
 import eu.mihosoft.vmf.jackson.VMFJournalCodec;
 import eu.mihosoft.vmf.runtime.core.VObject;
 import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal;
-import eu.mihosoft.vmf.runtime.core.journal.History;
+import eu.mihosoft.vmf.runtime.core.journal.JournalHistory;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
 import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
 import eu.mihosoft.vmf.runtime.core.journal.JournalReplayer;
@@ -157,7 +157,7 @@ final class StockExternalBindingConformance {
 
     private static void verifyInMemoryHistory(ChangeJournal journal) {
         var checkpoint = baseline();
-        var history = new History<ArchiveEntry>(ARCHIVE);
+        var history = new JournalHistory<ArchiveEntry>(ARCHIVE);
         history.addSegment("initial", checkpoint, journal);
         var original = history.seek(0);
         var after = history.seek(2);

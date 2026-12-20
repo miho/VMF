@@ -447,10 +447,10 @@ function project(value: unknown): unknown {
 
 export function projectChange(change: ModelChange): ModelChange {
     const projected: {
-        source: object; property: string; kind: ModelChange["kind"]; oldValue?: unknown; newValue?: unknown;
+        isReplay?: boolean; source: object; property: string; kind: ModelChange["kind"]; oldValue?: unknown; newValue?: unknown;
         values?: readonly unknown[]; replaced?: readonly unknown[]; indices?: readonly number[];
         keys?: readonly unknown[];
-    } = { source: project(change.source) as object, property: change.property, kind: change.kind };
+    } = { isReplay: change.isReplay, source: project(change.source) as object, property: change.property, kind: change.kind };
     if ("oldValue" in change) {
         projected.oldValue = project(change.oldValue);
     }

@@ -163,17 +163,21 @@ final class JournalConformance {
         }
 
         var published = ScalarSample.newInstance();
+        var originalNumber = published.getOptionalInt();
+        var previous = published.vmf().changes();
+        previous.start();
+        published.setDescription("previous");
+        previous.stop();
+        var saved = previous.transactions().get(0);
         rejectRecording(() -> JournalRecorder.recordFrame(published, BINDING, CHECKPOINT, BASE_SEQUENCE, sample -> {
             sample.setDescription("published");
             sample.vmf().changes().publishTransaction();
             sample.setOptionalInt(88);
         }));
-        var publishedHistory = published.vmf().changes();
-        check("published".equals(published.getDescription()) && published.getOptionalInt() == 88
-                        && !publishedHistory.isModelVersioningEnabled() && publishedHistory.all().size() == 2
-                        && publishedHistory.transactions().size() == 1
-                        && publishedHistory.transactions().get(0).changes().size() == 1,
-                "One-frame recording rejects manual publication without rolling back edits or publishing the pending range");
+        check("published".equals(published.getDescription()) && java.util.Objects.equals(originalNumber, published.getOptionalInt())
+                        && !previous.isModelVersioningEnabled() && previous.all().size() == 1
+                        && previous.transactions().size() == 1 && previous.transactions().get(0) == saved,
+                "The callback stops at the forbidden publication. Earlier native history remains intact.");
 
         var split = ScalarSample.newInstance();
         rejectRecording(() -> JournalRecorder.recordFrame(split, BINDING, CHECKPOINT, BASE_SEQUENCE, sample -> {
@@ -181,7 +185,7 @@ final class JournalConformance {
             sample.vmf().changes().startTransaction();
             sample.setOptionalInt(88);
         }));
-        check("ungrouped".equals(split.getDescription()) && split.getOptionalInt() == 88
+        check("ungrouped".equals(split.getDescription()) && java.util.Objects.equals(originalNumber, split.getOptionalInt())
                         && !split.vmf().changes().isModelVersioningEnabled(),
                 "One-frame recording rejects a split result and leaves already applied edits in place");
     }

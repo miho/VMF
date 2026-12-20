@@ -40,6 +40,10 @@ public abstract class ModelChange
     public ModelChangeKind Kind { get; }
     public bool IsContainment { get; }
     public bool IsInverse { get; }
+    /// <summary>True for writes caused by native undo or redo, including inverse links.</summary>
+    public bool IsReplay { get; } = InReplay;
+
+    [ThreadStatic] internal static bool InReplay;
 
     /// <summary>A strictly increasing process-local timestamp in stopwatch ticks.</summary>
     public long Timestamp { get; }
@@ -57,8 +61,10 @@ public abstract class ModelChange
         return deliveryStamp;
     }
 
-    public bool CanUndo => IsCurrent(undo: true);
-    public bool CanRedo => IsCurrent(undo: false);
+    internal void CopyDeliveryStamp(ModelChange delivered) => deliveryStamp = delivered.EnsureDeliveryStamp();
+
+    public bool CanUndo => ReplayPlan.Accepts(this, undo: true);
+    public bool CanRedo => ReplayPlan.Accepts(this, undo: false);
 
     /// <summary>Restores the old value when the current value still matches this edit.</summary>
     public bool Undo() => Replay(undo: true);
@@ -73,6 +79,8 @@ public abstract class ModelChange
     public abstract void Apply(object target);
 
     internal abstract bool IsCurrent(bool undo);
+    internal virtual bool MatchesPropertyValue(object? value, bool undo) =>
+        ReferenceEquals(value, undo ? NewValue : OldValue);
     internal abstract void SetValue(bool undo);
 
     internal bool RecordBeforeObservers => Kind is ModelChangeKind.Set or ModelChangeKind.Map
@@ -80,8 +88,11 @@ public abstract class ModelChange
 
     private bool Replay(bool undo)
     {
-        if (!IsCurrent(undo)) return false;
-        SetValue(undo);
+        if (!ReplayPlan.Accepts(this, undo)) return false;
+        bool previous = InReplay;
+        InReplay = true;
+        try { SetValue(undo); }
+        finally { InReplay = previous; }
         return true;
     }
 
@@ -136,6 +147,9 @@ internal sealed class ModelPropertyChange<TOwner, TValue>(
 
     internal override bool IsCurrent(bool undo) =>
         ModelPropertyValues<TValue>.AreEqual(get(owner), undo ? newValue : oldValue, IsModelReference);
+
+    internal override bool MatchesPropertyValue(object? value, bool undo) =>
+        ModelPropertyValues<TValue>.AreEqual((TValue)value!, undo ? newValue : oldValue, IsModelReference);
 
     internal override void SetValue(bool undo) => set(owner, undo ? oldValue : newValue);
 }

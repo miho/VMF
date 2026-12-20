@@ -15,7 +15,7 @@ const NOT_APPLICABLE = new Map([
 ]);
 const OPERATIONS = ["new", "set", "add", "insert", "remove", "clear", "check", "let", "equal", "notEqual",
     "nativeEqual", "nativeNotEqual", "same", "notSame", "copy", "readOnly", "instanceOf", "notInstanceOf",
-    "listen", "unlisten", "events", "record", "recorded", "undoAll", "redoAll", "properties", "methods", "annotations", "vmfAnnotation", "write",
+    "listen", "unlisten", "events", "record", "recorded", "group", "nativeGroup", "nativeReplay", "manage", "undoAll", "redoAll", "properties", "methods", "annotations", "vmfAnnotation", "write",
     "writeProto", "readProto", "protoBytes", "read", "document", "calls", "validate", "put", "putAll", "removeKey", "find", "call", "replaceBehavior",
     "traverse", "visit", "openCursor", "cursorNext", "cursorReplace", "cursorInsert", "cursorRejectReadOnly"];
 const generated = join(dirname(fileURLToPath(import.meta.url)), "build", "js", "build", "generated", "eu", "mihosoft",
@@ -465,6 +465,8 @@ function operationOf(node) {
 // ---------------------------------------------------------------------------------------------------- execution
 
 class Execution {
+    histories = new Map();
+    saved = new Map();
     labels = new Map();
     events = new Map();
     /** Shared call logs: which listener received which event, in delivery order. */
@@ -669,6 +671,43 @@ class Execution {
             case "events":
                 this.checkEvents(node.events, node);
                 break;
+            case "group":
+            case "nativeGroup":
+            case "nativeReplay":
+            case "manage": {
+                const root = this.resolve(node[operation]);
+                const stream = this.changes(root);
+                if (operation === "group") {
+                    stream.edit(() => this.run(node.steps));
+                    break;
+                }
+                if (operation === "nativeGroup") {
+                    const tx = vmf.ChangeRecorder.capture(root, () => this.run(node.steps));
+                    if (!tx.changes.length) throw new ScenarioFailure("expected a nonempty transaction");
+                    this.saved.set(root, tx);
+                    break;
+                }
+                if (node.action === "open") {
+                    this.histories.set(root, vmf.UndoHistory.open(root, node.limit));
+                    break;
+                }
+                const command = operation === "nativeReplay" ? this.saved.get(root) : this.histories.get(root);
+                if (node.action === "clear") { command.clear(); break; }
+                if (node.action === "close") { command.close(); break; }
+                const available = node.action === "undo" ? command.canUndo : command.canRedo;
+                let result;
+                try {
+                    result = node.action === "undo" ? command.undo() : command.redo();
+                    if (operation === "nativeReplay") result = "applied";
+                } catch (error) {
+                    if (operation !== "nativeReplay" || error.message !== "Stale model edit.") throw error;
+                    result = "stale";
+                }
+                if (result !== node.expect || available !== (result === "applied")) {
+                    throw new ScenarioFailure(`${node.action} returned ${result}, available=${available}`);
+                }
+                break;
+            }
             case "record":
                 this.changes(this.resolve(node.record)).start();
                 break;
