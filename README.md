@@ -14,6 +14,9 @@ VMF
 
 <br>
 
+> [**Open the interactive VMF tutorials**](https://miho.github.io/VMF-Tutorials/) · [**Browse the tutorial repository**](https://github.com/miho/VMF-Tutorials)
+>
+> Build a playlist in Java, C#, TypeScript or Python, save it as JSON and open it in another language.
 
 VMF is a lightweight modeling framework. It conveniently translates annotated Java interfaces into powerful implementations. It writes all the inevitable but boring boilerplate code for you and provides a modern and stable API. It is designed to work with the newest versions of Java as soon as they are released. It works well with Java 11-24.
 It generates/supports:
@@ -105,8 +108,7 @@ The [Workshop example](examples/csharp-workshop/README.md) exchanges plain and r
 
 ## Using VMF
 
-Start with the [VMF tutorials](https://github.com/miho/VMF-Tutorials). Build a playlist
-in Java, C#, TypeScript or Python, save it as JSON and open it in a second language.
+To run the playlist example locally, [choose a setup guide for your language](https://github.com/miho/VMF-Tutorials#choose-a-language).
 
 Download the VMF 0.6.0 Javadoc archives from Maven Central for
 [core](https://repo.maven.apache.org/maven2/eu/mihosoft/vmf/vmf/0.6.0/vmf-0.6.0-javadoc.jar),
