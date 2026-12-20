@@ -18,6 +18,10 @@ VMF
 >
 > Build a playlist in Java, C#, TypeScript or Python, save it as JSON and open it in another language.
 
+**Trying the new editor APIs?** [VMF 0.7.0-SNAPSHOT](#snapshots) adds
+[`UndoHistory` and `ChangeRecorder`](docs/undo-history.md) in all four languages.
+The [0.6.0 release](https://github.com/miho/VMF/releases/tag/v0.6.0) remains the stable version.
+
 VMF is a lightweight modeling framework. It conveniently translates annotated Java interfaces into powerful implementations. It writes all the inevitable but boring boilerplate code for you and provides a modern and stable API. It is designed to work with the newest versions of Java as soon as they are released. It works well with Java 11-24.
 It generates/supports:
 
@@ -192,7 +196,7 @@ plugin required by the file is missing, loading reports its type name.
 
 ### Snapshots
 
-Development builds of `main` use the `-SNAPSHOT` suffix. Once a build is published, add the Maven Central snapshot repository for plugins in `settings.gradle` and for dependencies such as `vmf-jackson` in `build.gradle`. The examples below use `0.6.1-SNAPSHOT`.
+Development builds of `main` use the `-SNAPSHOT` suffix. Once a build is published, add the Maven Central snapshot repository for plugins in `settings.gradle` and for dependencies such as `vmf-jackson` in `build.gradle`. The examples below use `0.7.0-SNAPSHOT`.
 
 ```gradle
 // settings.gradle
@@ -211,7 +215,7 @@ pluginManagement {
 ```gradle
 // build.gradle
 plugins {
-  id "eu.mihosoft.vmf" version "0.6.1-SNAPSHOT"
+  id "eu.mihosoft.vmf" version "0.7.0-SNAPSHOT"
 }
 
 repositories {

@@ -191,7 +191,7 @@ mapping operations, while a native setter may emit extra VMF events.
 ./gradlew :vmf:packTypeScriptSync :vmf:packPythonSync :vmf:verifyPackedSync
 ```
 
-For Java, add `eu.mihosoft.vmf:vmf-sync:0.6.1-SNAPSHOT` from Maven local.
+For Java, add `eu.mihosoft.vmf:vmf-sync:0.7.0-SNAPSHOT` from Maven local.
 For .NET, restore `Mihosoft.Vmf.Sync` from `core/build/sync-packages` and
 the matching runtime from `core/build/target-runtimes`. Generate the models
 with the same version. Install [`@mihosoft/vmf-sync`](../../targets/typescript/sync/README.md)

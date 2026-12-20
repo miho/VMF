@@ -3,7 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <VmfGeneratorVersion Condition="'$(VmfGeneratorVersion)' == ''">0.6.1-SNAPSHOT</VmfGeneratorVersion>
+    <VmfGeneratorVersion Condition="'$(VmfGeneratorVersion)' == ''">0.7.0-SNAPSHOT</VmfGeneratorVersion>
     <VmfModelProject>../../csharp-workshop</VmfModelProject>
     <VmfGradleWrapper>../../../gradlew</VmfGradleWrapper>
     <Version>$(VmfGeneratorVersion)</Version>
