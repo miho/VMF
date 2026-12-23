@@ -37,7 +37,7 @@ def verify_feed(staged, version):
 
 
 def main():
-    staged, version, java = sys.argv[1:]
+    staged, version, java, *options = sys.argv[1:]
     tarball, wheel = verify_feed(Path(staged), version)
     generated = ROOT / "examples/journal-interop/build/generated"
     fixtures = ROOT / "conformance/build/journal"
@@ -64,7 +64,12 @@ def main():
         tsc = ROOT / "conformance/portable/typescript/node_modules/typescript/bin/tsc"
         run("node", tsc, "--module", "NodeNext", "--strict", "--target", "ES2022", "--rootDir", "src",
             "--outDir", "js", *sorted((directory / "src").rglob("*.ts")))
-        run(sys.executable, "-sS", HERE / "exchange.py", java)
+        editor = ROOT / "test-suite/src/performance/editor/run.py"
+        if options == ["measure"]:
+            run(sys.executable, "-sS", editor, java)
+        else:
+            run(sys.executable, "-sS", HERE / "exchange.py", java)
+            run(sys.executable, "-sS", editor, java, "--check")
 
 
 if __name__ == "__main__":

@@ -17,6 +17,27 @@ Each operation is the unit in its case name. For example, a listener lifecycle o
 
 The ordered journal cases vary node count and retained tags independently and exercise one, eight, and 32 frames per sealed session on the large graph. Every frame includes a write followed by restoration of the old value. The report includes median and p99 for the sealed session and for ticks from opening a transaction through verified publication. Tick samples exclude opening and finishing the recorder.
 
+## Live editor workloads on all four targets
+
+Run `./gradlew :vmf:performanceEditorReport` with the [journal exchange prerequisites](../conformance/README.md).
+The task reuses the packaged journal workers' generated Panel model. The JSON report in
+`build/reports/performance/editor` includes the environment, raw samples and medians in ns/op.
+Each target uses three fresh processes, rotates case order and warms each case on a separate model.
+
+| Operation | One timed iteration with a 100-step UndoHistory |
+|---|---|
+| `write` | Change one gauge |
+| `edit` | Change the first and last gauges in one outer edit |
+| `undo-redo` | Undo that grouped edit and redo it through the checked live history |
+| `edit-journal` | Make the grouped edit and publish one verified frame while history remains active |
+
+Repeat with 16 and 1,024 gauges. The number of writes stays fixed. The journal case includes
+frame verification and the public return value. Model setup, starting and finishing a session,
+final checks, file I/O and process startup are outside the timer. The worker checks both values
+after a single undo and counts the frames. `verifyJournalExchange` runs short correctness checks
+on all 32 cases. The full report is diagnostic and leaves the existing performance baselines
+and legacy transaction measurements unchanged. Compare runs on the same machine and runtime.
+
 ## Comparing two Java checkouts
 
 For a noisy failure, keep the original baseline. Compile a separate, known-good

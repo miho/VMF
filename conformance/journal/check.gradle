@@ -15,20 +15,32 @@ def journalTargets = [scalars: scalarModel, stock: tests.file('probe/stock/vmfmo
     }
 }
 
+def configureJournalWorker = { Exec task, String mode ->
+    task.with {
+        dependsOn journalTargets, 'generateJournalInteropTypescript', 'generateJournalInteropPython',
+                'verifyPackedCSharpRuntime', 'stageTargetPackages', 'installPortableTypeScript'
+        def java = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
+        def version = providers.gradleProperty('vmfRuntimeVersion').getOrElse(project.version.toString())
+        workingDir rootProject.projectDir
+        environment 'PYTHONOPTIMIZE', '0'
+        environment 'PYTHONDONTWRITEBYTECODE', '1'
+        doFirst {
+            commandLine resolvePythonExecutable(), tests.file('packed_exchange.py').asFile,
+                    layout.buildDirectory.dir('staged-runtimes').get().asFile, version, java.get().executablePath.asFile, mode
+        }
+    }
+}
+
 tasks.register('verifyJournalExchange', Exec) {
     group = 'verification'
     description = 'Exchange V1 journals between Java and the three packaged target runtimes in both naming modes.'
-    dependsOn journalTargets, 'generateJournalInteropTypescript', 'generateJournalInteropPython',
-            'verifyPackedCSharpRuntime', 'stageTargetPackages', 'installPortableTypeScript'
-    def java = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(11) }
-    def version = providers.gradleProperty('vmfRuntimeVersion').getOrElse(project.version.toString())
-    workingDir rootProject.projectDir
-    environment 'PYTHONOPTIMIZE', '0'
-    environment 'PYTHONDONTWRITEBYTECODE', '1'
-    doFirst {
-        commandLine resolvePythonExecutable(), tests.file('packed_exchange.py').asFile,
-                layout.buildDirectory.dir('staged-runtimes').get().asFile, version, java.get().executablePath.asFile
-    }
+    configureJournalWorker(delegate, 'check')
+}
+
+tasks.register('performanceEditorReport', Exec) {
+    group = 'verification'
+    description = 'Measure live edits, checked undo/redo and journal publication on four runtimes.'
+    configureJournalWorker(delegate, 'measure')
 }
 
 // Keep the full four-target profile runnable without adding a second execution to the existing CI jobs.
