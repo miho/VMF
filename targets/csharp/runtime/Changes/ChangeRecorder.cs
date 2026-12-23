@@ -11,6 +11,7 @@ public sealed class ChangeRecorder : IDisposable
 
     private ChangeRecorder(ModelChanges stream)
     {
+        AtomicEdits.RequireIdle();
         this.stream = stream;
         Changes = changes.AsReadOnly();
         Transactions = transactions.AsReadOnly();
@@ -40,6 +41,7 @@ public sealed class ChangeRecorder : IDisposable
     /// <summary>Return the pending range. Only nonempty transactions enter the list.</summary>
     public ModelTransaction PublishTransaction()
     {
+        AtomicEdits.RequireIdle();
         ObjectDisposedException.ThrowIf(stream is null, this);
         var transaction = new ModelTransaction(changes.Skip(start));
         if (start < changes.Count) transactions.Add(transaction);
@@ -49,6 +51,7 @@ public sealed class ChangeRecorder : IDisposable
 
     public void Clear()
     {
+        AtomicEdits.RequireIdle();
         generation++;
         changes.Clear();
         transactions.Clear();
@@ -57,6 +60,7 @@ public sealed class ChangeRecorder : IDisposable
 
     public void Dispose()
     {
+        AtomicEdits.RequireIdle();
         stream?.Detach(this);
         stream = null;
         Clear();

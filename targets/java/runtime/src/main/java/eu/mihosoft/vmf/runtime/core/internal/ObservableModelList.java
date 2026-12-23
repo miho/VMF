@@ -56,6 +56,7 @@ public class ObservableModelList<T> extends AbstractList<T> implements VList<T> 
     // The order in which the observers' relays are called, kept for DeliveryOrder.
     Object deliveryOrder;
     private Subscription relay;
+    private boolean permanent;
     private VList<T> unmodifiable;
     private boolean crossReferencePending;
 
@@ -108,7 +109,13 @@ public class ObservableModelList<T> extends AbstractList<T> implements VList<T> 
     }
 
     public static <T> VList<T> newOrdinaryInstance(List<T> backing, boolean modelElements) {
-        return new ObservableModelList<>(VList.newInstance(backing), true, modelElements);
+        var result = new ObservableModelList<>(VList.newInstance(backing), true, modelElements);
+        // An atomic insertion subscribes a new subtree when its events commit.
+        if (backing instanceof AtomicList) {
+            result.permanent = true;
+            result.observable.addChangeListener(result::fire);
+        }
+        return result;
     }
 
     boolean isOrdinary() {
@@ -188,6 +195,11 @@ public class ObservableModelList<T> extends AbstractList<T> implements VList<T> 
         // Consume the synthetic tag before observers can make a nested public edit.
         boolean crossReference = crossReferencePending;
         if (crossReference) crossReferencePending = false;
+        if (ordinary && AtomicEdit.recording()) {
+            var change = new ModelListEvent<>(this, (VListChangeEvent<T>) event, crossReference);
+            AtomicEdit.signal(() -> dispatch(change));
+            return;
+        }
         if (!listeners.isEmpty()) {
             dispatch(new ModelListEvent<>(this, (VListChangeEvent<T>) event, crossReference));
         }
@@ -228,7 +240,7 @@ public class ObservableModelList<T> extends AbstractList<T> implements VList<T> 
                          Consumer<VListChangeEvent<T>> prepare) {
         var registration = new ListListenerRegistration<>(listener, prepare);
         if (listeners.isEmpty()) {
-            relay = observable.addChangeListener(this::fire);
+            if (!permanent) relay = observable.addChangeListener(this::fire);
             listeners = Collections.singletonList(registration);
         } else {
             var updated = new ArrayList<>(listeners);
@@ -248,7 +260,7 @@ public class ObservableModelList<T> extends AbstractList<T> implements VList<T> 
         if (index < 0) return false;
         if (listeners.size() == 1) {
             listeners = Collections.emptyList();
-            relay.unsubscribe();
+            if (!permanent) relay.unsubscribe();
             relay = null;
         } else if (listeners.size() == 2) {
             listeners = Collections.singletonList(listeners.get(1 - index));

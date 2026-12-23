@@ -166,6 +166,7 @@ public final class JournalRecorder implements AutoCloseable {
 
     private JournalRecorder(VObject root, JournalBinding binding, String checkpoint, long baseSequence,
                             boolean exposeLegacyHistory) {
+        eu.mihosoft.vmf.runtime.core.internal.AtomicEdit.requireIdle();
         this.root = Objects.requireNonNull(root, "root");
         this.binding = Objects.requireNonNull(binding, "binding");
         this.model = JournalSupport.requireName(binding.modelId(), "model");
@@ -481,6 +482,7 @@ public final class JournalRecorder implements AutoCloseable {
     }
 
     private void requireIdlePublication() {
+        eu.mihosoft.vmf.runtime.core.internal.AtomicEdit.requireIdle();
         if (publishingFrame) throw new IllegalStateException("A portable frame is being published");
     }
 

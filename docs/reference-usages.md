@@ -108,8 +108,9 @@ A detached **owner** stops contributing usages, even if a reference from inside 
 Use the index on one writer and query it after the mutation returns or inside
 [`afterEdit`](observing-models.md#explicit-edit-completion) (`after_edit` in Python). Immediate callbacks
 may run before invalidation or while a reparent is in progress. Consult the final state after a
-failed edit too. Inside a TypeScript or Python atomic `vmf.edit` block, lookups scan the tentative
-graph because rollback sends no events. Closing releases the subscription, root and cached objects.
+failed edit too. Inside an [atomic edit](observing-models.md#edit-and-rollback), lookups scan the
+tentative graph without caching it because rollback sends no events.
+Closing releases the subscription, root and cached objects.
 Results still held by the caller continue to reference their owners.
 
 ## Check document membership before saving

@@ -142,6 +142,7 @@ ${type.declaration}
 #else
 ${type.declaration}
 #if(!$type.interfaceOnly)
+    _vmf_atomic_edits: _vmf_typing.ClassVar[bool] = ${type.atomicEdits}
     _vmf_equality_mode: _vmf_typing.ClassVar[vmf.EqualityMode] = "${type.equalityMode}"
 #end
 #if($type.interfaceOnly)

@@ -19,8 +19,15 @@ public sealed partial class ModelChanges
     private CaptureBuffer Legacy => legacy ??= new(this);
     private bool RecordingActive => active is not null;
 
-    private CaptureBuffer Manual => active is not null && active != legacy
-        ? throw new InvalidOperationException("A journal owns the recording boundary.") : Legacy;
+    private CaptureBuffer Manual
+    {
+        get
+        {
+            AtomicEdits.RequireIdle();
+            return active is not null && active != legacy
+                ? throw new InvalidOperationException("A journal owns the recording boundary.") : Legacy;
+        }
+    }
 
     internal CaptureBuffer BeginJournal(bool exposeLegacyHistory)
     {
@@ -193,14 +200,44 @@ public sealed partial class ModelChanges
     public static bool SetProperty<TOwner, TValue>(TOwner owner, ContainmentLink link, string modelName,
         ref TValue field, TValue value, Func<TOwner, TValue> get, Action<TOwner, TValue> set,
         bool isModelReference, bool preserveSignedZero)
+        where TOwner : class => SetProperty(owner, link, modelName, ref field, value, get, set, null,
+            isModelReference, preserveSignedZero);
+
+    /// <summary>Generated setters supply a direct field store for silent restoration.</summary>
+    public static bool SetProperty<TOwner, TValue>(TOwner owner, ContainmentLink link, string modelName,
+        ref TValue field, TValue value, Func<TOwner, TValue> get, Action<TOwner, TValue> set,
+        Action<TOwner, TValue>? restore, bool isModelReference, bool preserveSignedZero = false)
         where TOwner : class
     {
         TValue oldValue = field;
         link.RequireKeyChange(owner, modelName, value);
         if (preserveSignedZero ? ModelPropertyValues<TValue>.AreEqual(oldValue, value, isModelReference)
             : ModelPropertyValues<TValue>.AreEqualForAssignment(oldValue, value, isModelReference)) return false;
+        if (AtomicEdits.Active)
+        {
+            DeferProperty(owner, link, modelName, oldValue, value, get, set, restore, isModelReference);
+            field = value;
+            return true;
+        }
         field = value;
+        return PublishProperty(owner, link, modelName, oldValue, value, get, set, isModelReference);
+    }
 
+    // Keep the closures out of the ordinary setter.
+    private static void DeferProperty<TOwner, TValue>(TOwner owner, ContainmentLink link, string modelName,
+        TValue oldValue, TValue value, Func<TOwner, TValue> get, Action<TOwner, TValue> set,
+        Action<TOwner, TValue>? restore, bool isModelReference) where TOwner : class
+    {
+        if (restore == null) throw new NotSupportedException("Regenerate the model for atomic edits.");
+        AtomicEdits.CheckWrite(owner);
+        AtomicEdits.Store(() => restore(owner, oldValue), () => restore(owner, value));
+        AtomicEdits.Signal(() => PublishProperty(owner, link, modelName, oldValue, value, get, set, isModelReference));
+    }
+
+    private static bool PublishProperty<TOwner, TValue>(TOwner owner, ContainmentLink link, string modelName,
+        TValue oldValue, TValue value, Func<TOwner, TValue> get, Action<TOwner, TValue> set,
+        bool isModelReference) where TOwner : class
+    {
         // The link keeps the observation state of its object: an unobserved setter looks nothing up.
         if (Volatile.Read(ref hasStreams) == 0 || link.ObservationOf(owner) is not { } node) return true;
         var groups = node.Groups;

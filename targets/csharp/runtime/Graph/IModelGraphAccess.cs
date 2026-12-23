@@ -16,6 +16,7 @@ namespace Mihosoft.Vmf.Runtime;
 public interface IModelLinkAccess
 {
     ContainmentLink VmfContainmentLink { get; }
+    bool VmfSupportsAtomicEdit => false;
 }
 
 /// <summary>Provides graph bookkeeping for generated model interfaces.</summary>

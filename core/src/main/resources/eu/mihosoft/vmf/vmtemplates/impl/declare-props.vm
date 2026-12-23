@@ -28,9 +28,23 @@
   //--------------------------------------------------------------------------------
   /*TODO make private package private*/ ${VMFPKG}.VObject __vmf_internal_container;
   @Override public ${VMFPKG}.VObject _vmf_getContainer() {return this.__vmf_internal_container;}
-  @Override public void _vmf_setContainer(${VMFPKG}.VObject container) {this.__vmf_internal_container = container;}
+  @Override public void _vmf_setContainer(${VMFPKG}.VObject container) {
+    if (${VMFPKG_INT}.AtomicEdit.active()) {
+      var previous = this.__vmf_internal_container;
+      ${VMFPKG_INT}.AtomicEdit.store(this, () -> this.__vmf_internal_container = previous,
+          () -> this.__vmf_internal_container = container);
+    }
+    this.__vmf_internal_container = container;
+  }
   @Override public int _vmf_getContainerPropertyId() {return this.__vmf_internal_container_prop_id;}
-  @Override public void _vmf_setContainerPropertyId(int id) {this.__vmf_internal_container_prop_id=id;}
+  @Override public void _vmf_setContainerPropertyId(int id) {
+    if (${VMFPKG_INT}.AtomicEdit.active()) {
+      int previous = __vmf_internal_container_prop_id;
+      ${VMFPKG_INT}.AtomicEdit.store(this, () -> __vmf_internal_container_prop_id = previous,
+          () -> __vmf_internal_container_prop_id = id);
+    }
+    __vmf_internal_container_prop_id = id;
+  }
   // id of the container property (the opposite of the containment property this
   // object is contained through); -1 if there is none or the containment has no
   // opposite, so that a container getter never reports a container of another kind
@@ -96,6 +110,13 @@
   @Override public void __vmf_set_prop_${prop.name}($prop.typeName obj) {
 #end
     if (this.__vmf_prop_${prop.name} == obj) return;
+    if (${VMFPKG_INT}.AtomicEdit.active()) {
+      var previous = this.__vmf_prop_${prop.name};
+      long revision = __vmf_containment_revision_${prop.name};
+      ${VMFPKG_INT}.AtomicEdit.store(this,
+          () -> { this.__vmf_prop_${prop.name} = previous; __vmf_containment_revision_${prop.name} = revision; },
+          () -> { this.__vmf_prop_${prop.name} = ($prop.typeName) obj; __vmf_containment_revision_${prop.name} = revision + 1; });
+    }
     this.__vmf_prop_${prop.name} = ($prop.typeName) obj;
     this.__vmf_containment_revision_${prop.name}++;
   }
@@ -114,7 +135,7 @@
   @Override public java.util.List<${prop.genericPackageName}.${prop.genericTypeName}> __vmf_get_prop_${prop.name}__vmf_RawList() {
 
     if(this.__vmf_prop_${prop.name}__vmf_RawList==null) {
-  	  __vmf_prop_${prop.name}__vmf_RawList = new java.util.ArrayList<>();
+      __vmf_prop_${prop.name}__vmf_RawList = new ${VMFPKG_INT}.AtomicList<>(this);
     }
 
     return this.__vmf_prop_${prop.name}__vmf_RawList;

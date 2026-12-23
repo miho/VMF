@@ -175,8 +175,8 @@ Setting a containment property or adding to a containment collection moves the c
 owner and updates its `@Container` property. Opposite references stay synchronized from either side. Any
 rejected edit raises an exception (`TypeError` or `ValueError`) and leaves the model unchanged.
 
-Use the `with vmf.atomic_edit(origin):` context manager to group multiple edits into an atomic transaction that
-rolls back if an exception is raised inside the block.
+Use `with root.vmf_changes.atomic_edit():` to group writes and roll back silently if an exception
+escapes the body. See [supported trees and structural edits](../observing-models.md#edit-and-rollback).
 
 For [edit completion (U1–U5, preview)](../observing-models.md#explicit-edit-completion), register
 `site.vmf_changes.after_edit(refresh)` and group writes with `with site.vmf_changes.edit():` or

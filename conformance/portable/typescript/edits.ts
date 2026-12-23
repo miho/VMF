@@ -1,6 +1,7 @@
 import { atomicEdit, UndoHistory, ChangeRecorder, type EditBatch, type ModelChange } from "@mihosoft/vmf-runtime";
 import { ListChild, ListChildProperties, ListModel, Reference } from "./build/generated/eu/mihosoft/vmf/portable/equality/model.g.js";
-import { Node } from "./build/generated/eu/mihosoft/vmf/portable/tree/model.g.js";
+import { Catalog } from "./build/generated/eu/mihosoft/vmf/portable/collections/model.g.js";
+import { Box, Node } from "./build/generated/eu/mihosoft/vmf/portable/tree/model.g.js";
 
 function check(ok: boolean, message: string): void {
     if (!ok) throw new Error(message);
@@ -200,6 +201,44 @@ function liveHistory(): void {
     history.close();
 }
 
+function atomicMoves(): void {
+    try {
+        new Catalog().vmfChanges.atomicEdit(() => { throw new Error("Unsupported root entered the body"); });
+        throw new Error("Unsupported root accepted");
+    } catch (failure) {
+        check(String(failure).includes("supported generated"), "reject before the body runs");
+    }
+    const root = new Node(), left = new Node(), right = new Node(), child = new Node();
+    root.children.add(left);
+    root.children.add(right);
+    child.name = "Draft";
+    child.parent = left;
+    const history = UndoHistory.open(root), batches: EditBatch[] = [], observed: string[] = [];
+    root.vmfChanges.afterEdit(batch => batches.push(batch));
+    left.vmfChanges.addListener(e => { if (e.property === "name") observed.push("left:" + child.name); });
+    right.vmfChanges.addListener(e => { if (e.property === "name") observed.push("right:" + child.name); });
+    root.vmfChanges.atomicEdit(() => {
+        child.name = "Moving";
+        child.parent = right;
+        root.vmfChanges.atomicEdit(() => { child.name = "Moved"; });
+        check(!batches.length && !observed.length, "early delivery");
+    });
+    check(observed.join() === "left:Moved,right:Moved" && batches.length === 1, "late delivery to the original parent");
+    check(history.undo() === "applied" && !history.canUndo && child.parent === left && child.name === "Draft", "undo move");
+    check(history.redo() === "applied" && child.parent === right && String(child.name) === "Moved", "redo move");
+    history.close();
+    const last = new Box(), inner = new Box(), outer = new Box(), error = Error("cancel");
+    inner.inner = last;
+    outer.inner = inner;
+    const slots = UndoHistory.open(outer);
+    expectFailure(() => outer.vmfChanges.atomicEdit(() => { outer.inner = last; throw error; }), error);
+    check(last.outer === inner && inner.outer === outer && !slots.canUndo, "restore links");
+    outer.vmfChanges.atomicEdit(() => { outer.inner = last; });
+    check(last.outer === outer && inner.outer === null, "promote");
+    check(slots.undo() === "applied" && inner.inner === last && outer.inner === inner, "undo promotion");
+    slots.close();
+}
+
 function failedMove(): void {
     const root = new Node(), left = new Node(), right = new Node(), child = new Node();
     root.children.add(left);
@@ -218,7 +257,7 @@ function failedMove(): void {
         check(child.parent === right && right.children.at(0) === child && !batches.length, "inside move");
         throw error;
     };
-    expectFailure(() => changes.edit(() => atomicEdit(root, move)), error);
+    expectFailure(() => changes.atomicEdit(move), error);
     check(!moves.length && !batches.length && !history.canUndo && !recorder.changes.length
         && child.parent === left && original.at(1) === child && child.name === "Draft", "silent rollback");
     expectFailure(() => changes.edit(move), error);
@@ -319,6 +358,7 @@ function sessions(): void {
     check(root.name === "two", "checked redo");
 }
 
+atomicMoves();
 failedMove();
 deferredCapture();
 replayAcrossParents();

@@ -92,7 +92,7 @@ public class VMFPropertyChangeSupport extends PropertyChangeSupport {
         if (changed) {
             var event = VMFPropertyChangeEvent.newInstance(source, propertyName, oldValue, newValue, eventInfo);
             prepare(listener, event);
-            listener.propertyChange(event);
+            notifyProperty(listener, event);
         }
     }
 
@@ -180,12 +180,18 @@ public class VMFPropertyChangeSupport extends PropertyChangeSupport {
                 if (propertyName == null ? !modelValue : !propertyName.equals(proxy.getPropertyName())) continue;
             }
             try {
-                listener.propertyChange(event);
+                notifyProperty(listener, event);
             } catch (RuntimeException | Error ex) {
                 failure = ObserverFailures.add(failure, ex);
             }
         }
         ObserverFailures.rethrow(failure);
+    }
+
+    private static void notifyProperty(PropertyChangeListener listener, PropertyChangeEvent event) {
+        if (!(listener instanceof PreparingListener) && AtomicEdit.active()
+                && AtomicEdit.deferObserver(() -> listener.propertyChange(event))) return;
+        listener.propertyChange(event);
     }
 
     private static void prepare(PropertyChangeListener listener, PropertyChangeEvent event) {

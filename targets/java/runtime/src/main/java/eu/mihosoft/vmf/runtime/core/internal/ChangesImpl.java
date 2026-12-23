@@ -73,6 +73,7 @@ public class ChangesImpl implements Changes {
     }
 
     private Recording manual() {
+        AtomicEdit.requireIdle();
         if (active != null && active != legacy)
             throw new IllegalStateException("A journal owns the recording boundary");
         return legacy();
@@ -123,6 +124,7 @@ public class ChangesImpl implements Changes {
     }
 
     public UndoHistory openHistory(int maxSteps) {
+        AtomicEdit.requireIdle();
         if (maxSteps <= 0) throw new IllegalArgumentException("Expected a positive history capacity");
         if (undoHistory != null) throw new IllegalStateException("An undo history is already open for this root");
         undoHistory = new LiveHistory(this, maxSteps);
@@ -137,6 +139,7 @@ public class ChangesImpl implements Changes {
     }
 
     public ChangeRecorder openRecorder() {
+        AtomicEdit.requireIdle();
         if (recorders == null) recorders = new ArrayList<>();
         var recorder = new RawRecorder(this);
         recorders.add(recorder);
@@ -483,6 +486,7 @@ public class ChangesImpl implements Changes {
     }
 
     private static Throwable notifyListener(ChangeListener listener, Change change, Throwable failure) {
+        if (AtomicEdit.active() && AtomicEdit.deferObserver(() -> listener.onChange(change))) return failure;
         try {
             listener.onChange(change);
         } catch (RuntimeException | Error ex) {
@@ -1127,6 +1131,7 @@ public class ChangesImpl implements Changes {
         public VList<Transaction> transactions() { return groupView; }
 
         private void insert(NativeChange change, long stamp) {
+            if (this == legacy && AtomicEdit.active() && AtomicEdit.deferObserver(() -> insert(change, stamp))) return;
             int at = OrderedChanges.insertionPoint(stamps, start, stamp);
             change.markRecorded();
             stamps.add(at, stamp);
@@ -1184,6 +1189,7 @@ public class ChangesImpl implements Changes {
 
     @Override
     public Subscription afterEdit(Consumer<? super EditBatch> listener) {
+        AtomicEdit.requireIdle();
         var completion = new Completion(Objects.requireNonNull(listener, "listener"));
         if (completions == null) completions = new ArrayList<>();
         completions.add(completion);
@@ -1200,6 +1206,7 @@ public class ChangesImpl implements Changes {
         }
 
         @Override public void unsubscribe() {
+            AtomicEdit.requireIdle();
             if (completions != null && completions.remove(this) && completions.isEmpty()) {
                 completions = null;
                 releasePendingEvent();
@@ -1230,6 +1237,12 @@ public class ChangesImpl implements Changes {
 
     private boolean capturingEdit() {
         return currentEdit != null && currentEdit != UNOBSERVED;
+    }
+
+    @Override
+    public void atomicEdit(Runnable action) {
+        Objects.requireNonNull(action, "action");
+        edit(() -> AtomicEdit.run(model, action));
     }
 
     @Override
@@ -1291,6 +1304,7 @@ public class ChangesImpl implements Changes {
 
     @Override
     public Subscription addListener(ChangeListener l, boolean recursive) {
+        AtomicEdit.requireIdle();
         Registration registration = new Registration(l, recursive);
         registration.listeners().add(registration);
         updateSubscriptions(recursive);
@@ -1312,6 +1326,7 @@ public class ChangesImpl implements Changes {
         }
 
         @Override public void unsubscribe() {
+            AtomicEdit.requireIdle();
             if (listeners().remove(this)) {
                 if (listeners().isEmpty()) releasePendingEvent();
                 updateSubscriptions(recursive);
@@ -1370,6 +1385,7 @@ public class ChangesImpl implements Changes {
     }
 
     public void enableModelVersioning() {
+        AtomicEdit.requireIdle();
 
         // unsubscribe previous listener
         if (modelVersioningSubscription != null) {
@@ -1386,6 +1402,7 @@ public class ChangesImpl implements Changes {
     }
 
     public void disableModelVersioning() {
+        AtomicEdit.requireIdle();
 
         if (active != null && active == legacy) {
             throw new RuntimeException("Cannot disable model versioning during"

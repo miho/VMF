@@ -34,6 +34,13 @@
        ${VMFPKG_INT}.ContainmentMutation mutation = ${VMFPKG_INT}.ContainmentMutation.open()) {
 
   // ----------------------------------------
+  // Promoting a descendant must release it while the old subtree is
+  // still observed. Its source removal belongs to the same undo step.
+  boolean __vmf_promote = ${VMFPKG_INT}.ContainmentList.promotesDescendant(
+      ${prop.javaVariableName}, this.__vmf_prop_${prop.name});
+  if (__vmf_promote) {
+    ((${VMFPKG_INT}.VObjectInternalModifiable) ${prop.javaVariableName})._vmf_unregisterFromContainers();
+  }
   // unregister current value from previous container
   // ----------------------------------------
   if(this.__vmf_prop_${prop.name} != null) {
@@ -43,7 +50,7 @@
   // ----------------------------------------
   // unregister new value from previous containers
   // ----------------------------------------
-  if(${prop.javaVariableName} != null) {
+  if(${prop.javaVariableName} != null && !__vmf_promote) {
     ${VMFPKG_INT}.VObjectInternalModifiable value_internal = (${VMFPKG_INT}.VObjectInternalModifiable)${prop.javaVariableName};
     value_internal._vmf_unregisterFromContainers();    
   }

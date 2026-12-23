@@ -57,6 +57,17 @@ internal sealed partial class ModelSequence<T>
         var delivery = CaptureDelivery();
         for (int i = 0; i < positions.Length; i++) Items[positions[i]] = after[i];
         MarkCursorVersion(structural: false);
+        if (AtomicEdits.Recording)
+        {
+            AtomicEdits.Range(Items, 0, before, after, positions);
+            AtomicEdits.Signal(() => PublishOrder(SnapshotDelivery(), positions, before, after));
+            return;
+        }
+        PublishOrder(delivery, positions, before, after);
+    }
+
+    private void PublishOrder(SequenceDelivery delivery, int[] positions, T[] before, T[] after)
+    {
         // Sorting only permutes existing occurrences, so the opposite ends stay intact.
         if (!delivery.HasObservers) return;
         var edit = delivery.ListObservers.Count == 0 ? default : ModelListListeners<T>.Delivery.CreateEdit(positions, before, after);

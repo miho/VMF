@@ -139,6 +139,8 @@ ${type.declaration} {
     /** @internal */
     readonly __vmfContainerLink = new vmf.ContainmentLink();
 #end
+    /** @internal */
+    ${type.staticOverride}get __vmfAtomicEdits(): boolean { return ${type.atomicEdits}; }
 #foreach($property in $type.properties)
 
 #if($property.container)

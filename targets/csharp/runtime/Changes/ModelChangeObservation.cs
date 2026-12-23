@@ -182,6 +182,7 @@ public sealed partial class ModelChanges
 
         internal IDisposable AddListener(Action<ModelChange> callback)
         {
+            AtomicEdits.RequireIdle();
             var subscription = listeners.Add(callback, order: NextObservationOrder());
             Refresh();
             return new ScopeSubscription(this, subscription);
@@ -373,6 +374,7 @@ public sealed partial class ModelChanges
         {
             public void Dispose()
             {
+                AtomicEdits.RequireIdle();
                 subscription.Dispose();
                 owner.Refresh();
             }

@@ -24,6 +24,7 @@ public sealed class UndoHistory : IDisposable
     /// <summary>Open one stack per mutable root. Dispose it before opening a new one.</summary>
     public static UndoHistory Open(object root, int maxSteps = int.MaxValue)
     {
+        AtomicEdits.RequireIdle();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxSteps);
         return new(ModelChanges.Mutable(root), maxSteps);
     }
@@ -40,6 +41,7 @@ public sealed class UndoHistory : IDisposable
 
     public void Clear()
     {
+        AtomicEdits.RequireIdle();
         if (moving) throw new InvalidOperationException("Cannot clear history during replay.");
         Discard();
     }
@@ -102,6 +104,7 @@ public sealed class UndoHistory : IDisposable
 
     private UndoResult Move(bool undo)
     {
+        AtomicEdits.RequireIdle();
         if (stream is null) return UndoResult.Empty;
         if (moving || stream.IsEditing || depth != 0)
             throw new InvalidOperationException("Cannot replay during an edit or delivery.");

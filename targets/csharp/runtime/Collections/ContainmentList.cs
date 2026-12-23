@@ -20,9 +20,19 @@ public class ContainmentLink
         get => currentCollection;
         set
         {
-            currentCollection = value;
-            keyedCollection = value is IKeyedContainment { HasKey: true } keyed ? keyed : null;
+            if (AtomicEdits.Recording)
+            {
+                var old = currentCollection;
+                AtomicEdits.Store(() => Assign(old), () => Assign(value));
+            }
+            Assign(value);
         }
+    }
+
+    private void Assign(IContainment? value)
+    {
+        currentCollection = value;
+        keyedCollection = value is IKeyedContainment { HasKey: true } keyed ? keyed : null;
     }
 
     public object? Owner => CurrentCollection?.OwnerObject;
@@ -144,6 +154,16 @@ public class ContainmentLink
 
     private void NotifyInverse(object child, IContainment? previous, IContainment? next, ref Exception? failure)
     {
+        if (AtomicEdits.Recording)
+        {
+            AtomicEdits.Signal(() =>
+            {
+                Exception? error = null;
+                NotifyInverse(child, previous, next, ref error);
+                ModelObserverFailures.Rethrow(error);
+            });
+            return;
+        }
         string? oppositeName = (previous ?? next)!.OppositeName;
         var propertyName = oppositeName ?? "__vmf_prop_unnamed_container";
         var deliver = ModelChanges.CapturePropertyDelivery(child, this, propertyName);
@@ -368,7 +388,7 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
 
         int first = Math.Min(oldIndex, newIndex);
         int length = Math.Abs(oldIndex - newIndex) + 1;
-        if (key is not null)
+        if (key is not null || AtomicEdits.Active)
         {
             // A keyed list checks the keys of its final contents with every edit.
             var reordered = items.GetRange(first, length);
@@ -450,8 +470,9 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
         var delivery = CaptureListDelivery();
         int countBefore = Count;
         items.RemoveAt(index);
+        if (AtomicEdits.Recording) TrackRange(index, [item], [], null);
         cursorVersion++;
-        if (!delivery.NeedsValues && changeSource.IsTracked) return;
+        if (!delivery.NeedsValues && changeSource.IsTracked && !AtomicEdits.Recording) return;
         Report(delivery, index, [item], [], countBefore, ref failure, transferRemoval: true);
     }
 
@@ -482,6 +503,7 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
 
     private void RequireWritable()
     {
+        if (AtomicEdits.Active) AtomicEdits.CheckWrite(Owner);
         if (updating) throw new ArgumentException("A containment edit for this list is already in progress.");
     }
 
@@ -588,6 +610,8 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
             {
                 ModelListSlots.Edit(items, positions, added);
             }
+            if (AtomicEdits.Recording && (count != 0 || added.Length != 0))
+                TrackRange(index, removed, added, positions);
             if (count != 0 || added.Length != 0) cursorVersion++;
             for (int position = 0; incoming is not null && position < incoming.Length; position++)
             {
@@ -709,9 +733,26 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
     }
 
     /// <summary>Reports a committed edit to the observers of the list and of its owner.</summary>
+    private void TrackRange(int index, TChild[] removed, TChild[] added, int[]? positions)
+    {
+        long version = cursorVersion;
+        AtomicEdits.Store(() => cursorVersion = version, () => cursorVersion = version + 1);
+        AtomicEdits.Range(items, index, removed, added, positions);
+    }
+
     private void Report(ListDelivery delivery, int index, TChild[] removed, TChild[] added, int countBefore,
         ref Exception? failure, int[]? positions = null, bool transferRemoval = false, bool? moveForward = null)
     {
+        if (AtomicEdits.Recording)
+        {
+            AtomicEdits.Signal(() =>
+            {
+                Exception? error = null;
+                Report(CaptureListDelivery(), index, removed, added, countBefore, ref error, positions, transferRemoval, moveForward);
+                ModelObserverFailures.Rethrow(error);
+            });
+            return;
+        }
         if (!delivery.NeedsValues && changeSource.IsTracked) return;
         var edit = !delivery.NeedsEdit || unordered ? default : positions is null
             ? ModelListListeners<TChild>.Delivery.CreateEdit(index, removed, added, moveForward)

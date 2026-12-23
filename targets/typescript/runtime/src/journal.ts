@@ -1,4 +1,4 @@
-import { __vmfJournal, __vmfJournalBoundary, changesOf, type ModelChange } from "./changes.js";
+import { __vmfJournal, __vmfJournalBoundary, __vmfRequireAtomicIdle, changesOf, type ModelChange } from "./changes.js";
 import { deepCopy } from "./content.js";
 import { isInstance } from "./model-types.js";
 import { modelTypeOf } from "./reflection.js";
@@ -631,6 +631,7 @@ export class JournalRecorder<T extends object> {
 
     /** Discard unpublished writes without undoing them. */
     close(): void {
+        __vmfRequireAtomicIdle();
         check(!this.#session?.busy, "Journal is busy");
         this.#session?.close();
         this.#session = undefined;

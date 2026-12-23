@@ -87,6 +87,10 @@ ${type.declaration}
     };
 
 #end
+#[[#if !VMF_LEGACY_RUNTIME]]#
+    ${type.propertyChangedVisibility}bool __vmfAtomicEdits => ${type.atomicEdits};
+#[[#endif]]#
+
     ${type.propertyChangedVisibility}string? __vmfPropertyChangedName(string modelName) => modelName switch
     {
 #foreach($property in $type.propertyChangedNames)
@@ -99,6 +103,9 @@ ${type.declaration}
     internal global::Mihosoft.Vmf.Runtime.ContainmentLink __vmfContainerLink { get; } = new();
 
     global::Mihosoft.Vmf.Runtime.ContainmentLink global::Mihosoft.Vmf.Runtime.IModelLinkAccess.VmfContainmentLink => __vmfContainerLink;
+#[[#if !VMF_LEGACY_RUNTIME]]#
+    bool global::Mihosoft.Vmf.Runtime.IModelLinkAccess.VmfSupportsAtomicEdit => __vmfAtomicEdits;
+#[[#endif]]#
 
     public global::Mihosoft.Vmf.Runtime.ModelChanges VmfChanges => global::Mihosoft.Vmf.Runtime.ModelChanges.For(this);
 
@@ -270,6 +277,9 @@ ${type.declaration}
         ${property.setter} => global::Mihosoft.Vmf.Runtime.ModelChanges.SetProperty<${property.ownerType}, ${property.type}>(
             this, __vmfContainerLink, ${property.modelName}, ref ${property.storage}, ${property.setterInput},
             static owner => owner.${property.name}, static (owner, newValue) => owner.${property.name} = newValue,
+#[[#if !VMF_LEGACY_RUNTIME]]#
+            static (owner, previous) => ((${type.instanceName})owner).${property.storage} = previous,
+#[[#endif]]#
             isModelReference: ${property.reference}${property.binaryAssignment});
     }
 #if($property.containsKey("boxedGuard"))

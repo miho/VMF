@@ -40,6 +40,10 @@ import eu.mihosoft.vmf.runtime.core.VObject;
 @Deprecated
 public interface VObjectInternalModifiable extends VObjectInternal {
 
+    /** Older generated classes do not intercept writes and must fail closed. */
+    default boolean _vmf_supportsAtomicEdit() { return false; }
+
+
     /**
      * Sets values of properties by id (calls setter methods).
      *

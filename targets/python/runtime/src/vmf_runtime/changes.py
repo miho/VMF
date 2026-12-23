@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import weakref
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -80,13 +81,14 @@ class _JournalSink(Protocol):
 class Frame:
     """Internal state changes of an edit in progress, in the order they were applied."""
 
-    __slots__ = ("origin", "effects", "mutation", "captures", "rollback")
+    __slots__ = ("origin", "effects", "mutation", "captures", "rollback", "paths")
 
     def __init__(self, origin: object, *, atomic: bool = False) -> None:
         self.origin = origin
         self.effects: list[_Effect] = []
         self.mutation = object()
         self.captures: list[_Capture] | None = [] if atomic else None
+        self.paths: list[list[object]] | None = None
         self.rollback: dict[_JournalSink, Callable[[], None]] | None = {} if atomic else None
 
 
@@ -130,6 +132,7 @@ class Watch:
 
 
 _active: Frame | None = None
+_atomic_root: object | None = None
 _replaying = False
 # Only observed scopes need a clock. Overlapping roots share the delivery order.
 _delivery_order: int | None = None
@@ -231,7 +234,14 @@ def atomic_edit(origin: object, body: Callable[[], T] | None = None) -> T | _Edi
 edit = atomic_edit
 
 
+def _require_atomic_idle() -> None:
+    if _atomic_root is not None:
+        raise RuntimeError("Cannot change a recording session during an atomic edit.")
+
+
 def _vmf_begin(origin: object, watched: bool) -> Frame | None:
+    if _atomic_root is not None and getattr(type(origin), "_vmf_atomic_edits", False) is not True:
+        raise RuntimeError("Unsupported model declaration in atomic edit.")
     if _active is not None:
         _active.mutation = object()
         if _managed and _active.captures is not None:
@@ -256,6 +266,16 @@ def _vmf_effect(
     if _managed and frame.captures and not inverse:
         _collect_sessions(frame.captures[-1].sessions, change.source)
     frame.effects.append(_Effect(change, undo, redo, frame.mutation, place, index, inverse, clear, insertion_size))
+    if _atomic_root is not None and _listening:
+        # A later write may move the source. Retain the parents for delivery only.
+        path: list[object] = []
+        link = _link_of(change.source)
+        while link is not None and link.owner is not None:
+            path.append(link.owner)
+            link = _link_of(link.owner)
+        if frame.paths is None:
+            frame.paths = []
+        frame.paths.append(path)
     if _journals and not inverse:
         _capture_journal(change)
 
@@ -266,6 +286,8 @@ def _vmf_in_atomic_edit() -> bool:
 
 
 def _vmf_require_editable() -> None:
+    if _atomic_root is not None and _active is None:
+        raise RuntimeError("Cannot write during atomic delivery.")
     if _replaying and _active is None:
         raise RuntimeError("A model cannot be edited while an edit is undone or redone.")
 
@@ -367,6 +389,7 @@ class ChangeRecorder:
     """Capture native changes. Keep a published ModelEdit to replay it after close."""
 
     def __init__(self, root: object) -> None:
+        _require_atomic_idle()
         self._stream: ModelChanges | None = _mutable_stream(root)
         self._effects: list[_Effect] = []
         self._transactions: list[ModelEdit] = []
@@ -405,6 +428,7 @@ class ChangeRecorder:
         return tuple(self._transactions)
 
     def publish_transaction(self) -> ModelEdit:
+        _require_atomic_idle()
         if self._stream is None:
             raise RuntimeError("Recorder is closed.")
         transaction = ModelEdit(self._stream.model, tuple(self._effects[self._start:]))
@@ -414,6 +438,7 @@ class ChangeRecorder:
         return transaction
 
     def clear(self) -> None:
+        _require_atomic_idle()
         self._effects.clear()
         self._transactions.clear()
         self._start = 0
@@ -422,6 +447,7 @@ class ChangeRecorder:
         if self._stream is None:
             return
         watch = self._stream._watch
+        _require_atomic_idle()
         if watch.captures and self in watch.captures:
             watch.captures.remove(self)
             if not watch.captures:
@@ -441,6 +467,7 @@ class UndoHistory:
     def __init__(self, root: object, max_steps: int | None = None) -> None:
         if max_steps is not None and (type(max_steps) is not int or max_steps < 1):
             raise ValueError("max_steps must be a positive integer.")
+        _require_atomic_idle()
         self._stream: ModelChanges | None = _mutable_stream(root)
         if self._stream._watch.undo_history is not None:
             raise RuntimeError("An undo history is already open for this root.")
@@ -478,6 +505,7 @@ class UndoHistory:
             self._stream = None
 
     def clear(self) -> None:
+        _require_atomic_idle()
         if self._moving:
             raise RuntimeError("Cannot clear history during replay.")
         self._done.clear()
@@ -553,7 +581,8 @@ def _collect_sessions(found: set[UndoHistory | ChangeRecorder], model: object) -
 
 
 def _deliver(effects: tuple[_Effect, ...], replayed: bool,
-             captures: list[_Capture] | None, origin: object | None = None) -> None:
+             captures: list[_Capture] | None, origin: object | None = None,
+             paths: list[list[object]] | None = None) -> None:
     global _deliveries
     _deliveries += 1
     try:
@@ -576,7 +605,7 @@ def _deliver(effects: tuple[_Effect, ...], replayed: bool,
             for session in found:
                 session._capture(effects)
         if _listening:
-            _notify(effects, replayed)
+            _notify(effects, replayed, paths)
     finally:
         _deliveries -= 1
         if not _deliveries:
@@ -633,10 +662,12 @@ class ModelChanges:
     def after_edit(self, listener: Callable[[EditBatch], None]) -> Callable[[], None]:
         """Observe nonempty explicit scopes on this root. Call the result to unsubscribe."""
         watch = self._watch
+        _require_atomic_idle()
         registration = _Completion(listener)
         watch.completions += (registration,)
 
         def unsubscribe() -> None:
+            _require_atomic_idle()
             watch.completions = tuple(c for c in watch.completions if c is not registration)
 
         return unsubscribe
@@ -658,6 +689,47 @@ class ModelChanges:
         return self._watch.editing
 
     @overload
+    def atomic_edit(self, body: Callable[[], T]) -> T: ...
+
+    @overload
+    def atomic_edit(self, body: None = None) -> ContextManager[None]: ...
+
+    def atomic_edit(self, body: Callable[[], T] | None = None) -> T | ContextManager[None]:
+        """Group synchronous model changes. A body failure silently restores fields, ordinary
+        lists, containment slots and parent links. Nested calls on the same root join the
+        outer atomic body. Listeners run after commit.
+        """
+        if body is None:
+            return self._atomic_scope()
+        with self._atomic_scope():
+            if inspect.iscoroutinefunction(body):
+                raise TypeError("Atomic edits must be synchronous.")
+            result = body()
+            if inspect.isawaitable(result):
+                if inspect.iscoroutine(result):
+                    result.close()
+                raise TypeError("Atomic edits must be synchronous.")
+            return result
+
+    @contextmanager
+    def _atomic_scope(self) -> Iterator[None]:
+        global _atomic_root
+        if getattr(type(self.model), "_vmf_atomic_edits", False) is not True:
+            raise RuntimeError("Atomic edits require a supported generated mutable root.")
+        if _atomic_root is not None or _active is not None:
+            if _atomic_root is not self.model or _active is None:
+                raise RuntimeError("Cannot start a different atomic edit.")
+            yield
+            return
+        with self._edit_scope():
+            try:
+                with _EditContext(self.model):
+                    _atomic_root = self.model
+                    yield
+            finally:
+                _atomic_root = None
+
+    @overload
     def edit(self, body: Callable[[], T]) -> T: ...
 
     @overload
@@ -667,8 +739,7 @@ class ModelChanges:
         """Group recursive notifications for a synchronous action or with block.
 
         Enabled undo history uses the outer scope as one step. Live listeners
-        and manual recording keep their own timing. Use the top-level
-        vmf.atomic_edit(origin) inside this scope for atomic rollback.
+        and manual recording keep their own timing. Use self.atomic_edit for rollback.
         """
         if body is None:
             return self._edit_scope()
@@ -740,6 +811,7 @@ class ModelChanges:
         global _listening
         if scope not in ("local", "recursive"):
             raise ValueError(f"Unknown listener scope '{scope}'. Expected 'local' or 'recursive'.")
+        _require_atomic_idle()
         registration = _Registration(listener, scope == "recursive")
         watch = self._watch
         counts = watch.counts
@@ -751,6 +823,7 @@ class ModelChanges:
 
         def _unsubscribe() -> None:
             nonlocal removed
+            _require_atomic_idle()
             global _listening
             if removed:
                 return
@@ -766,6 +839,7 @@ class ModelChanges:
     def start(self) -> None:
         """Deprecated. Use ChangeRecorder.open or UndoHistory.open."""
         global _recording
+        _require_atomic_idle()
         counts = self._watch.counts
         if self._watch.recorder is None:
             _recording += 1
@@ -776,6 +850,7 @@ class ModelChanges:
     def stop(self) -> None:
         """Deprecated. Close the recording session instead."""
         global _recording
+        _require_atomic_idle()
         counts = self._watch.counts
         if self._watch.recorder is not None:
             if not counts.collected:
@@ -795,6 +870,7 @@ class ModelChanges:
         return tuple(self._history or ())
 
     def clear(self) -> None:
+        _require_atomic_idle()
         """Deprecated. Use ChangeRecorder.clear."""
         self._history = None
 
@@ -836,7 +912,7 @@ def _complete(frame: Frame) -> None:
         if _recording > 0:
             _record(frame.origin, effects)
         if _listening or _managed:
-            _deliver(effects, False, frame.captures, frame.origin)
+            _deliver(effects, False, frame.captures, frame.origin, frame.paths)
 
 
 def _record(origin: object, effects: tuple[_Effect, ...]) -> None:
@@ -867,7 +943,7 @@ def _add_failure(first: BaseException | None, later: BaseException) -> BaseExcep
     return first
 
 
-def _notify(effects: tuple[_Effect, ...], replayed: bool) -> None:
+def _notify(effects: tuple[_Effect, ...], replayed: bool, paths: list[list[object]] | None = None) -> None:
     global _delivery_order
     failure: BaseException | None = None
     count = len(effects)
@@ -879,6 +955,7 @@ def _notify(effects: tuple[_Effect, ...], replayed: bool) -> None:
         order = _delivery_order
         if order is not None:
             _delivery_order = order + 1
+        parents = iter(paths[index]) if paths is not None else None
         own = True
         current: object | None = change.source
         while current is not None:
@@ -909,8 +986,8 @@ def _notify(effects: tuple[_Effect, ...], replayed: bool) -> None:
                                 if failure is None:
                                     failure = err
             own = False
-            # Read after listeners ran: a listener may have moved the object.
-            current = link.owner if link is not None else None
+            # Ordinary delivery follows moves made by a live listener.
+            current = next(parents, None) if parents is not None else (link.owner if link is not None else None)
     if failure is not None:
         raise failure
 
@@ -918,7 +995,7 @@ def _notify(effects: tuple[_Effect, ...], replayed: bool) -> None:
 def _replay(effects: tuple[_Effect, ...], backwards: bool,
             applied: Callable[[tuple[_Effect, ...]], None] | None = None) -> None:
     global _replaying
-    if _active is not None or _replaying:
+    if _atomic_root is not None or _active is not None or _replaying:
         raise RuntimeError("Cannot replay inside another edit.")
     sequence = tuple(replace(e, undo=e.redo, redo=e.undo, change=_invert(e.change))
                      for e in reversed(effects)) if backwards else effects

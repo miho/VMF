@@ -5,7 +5,8 @@ import weakref
 
 import vmf_runtime as vmf
 from eu.mihosoft.vmf.portable.equality.model import ListChild, ListChildProperties, ListModel, Reference
-from eu.mihosoft.vmf.portable.tree.model import Node
+from eu.mihosoft.vmf.portable.collections.model import Catalog
+from eu.mihosoft.vmf.portable.tree.model import Box, Node
 
 if not __debug__:
     raise RuntimeError("Enable Python assertions for conformance checks")
@@ -291,6 +292,49 @@ def release_steps() -> None:
     assert ref() is None
 
 
+def atomic_moves() -> None:
+    try:
+        with Catalog().vmf_changes.atomic_edit():
+            raise AssertionError("Unsupported root entered the body")
+    except RuntimeError as error:
+        assert "supported generated" in str(error)
+    root, left, right, child = Node(), Node(), Node(), Node(name="Draft")
+    root.children.add(left)
+    root.children.add(right)
+    child.parent = left
+    batches: list[vmf.EditBatch] = []
+    observed: list[str] = []
+    root.vmf_changes.after_edit(batches.append)
+    left.vmf_changes.add_listener(lambda e: observed.append("left:" + str(child.name)) if e.property == "name" else None)
+    right.vmf_changes.add_listener(lambda e: observed.append("right:" + str(child.name)) if e.property == "name" else None)
+    with vmf.UndoHistory.open(root) as history:
+        with root.vmf_changes.atomic_edit():
+            child.name = "Moving"
+            child.parent = right
+            with root.vmf_changes.atomic_edit():
+                child.name = "Moved"
+            assert not batches and not observed
+        assert observed == ["left:Moved", "right:Moved"] and len(batches) == 1
+        assert history.undo() == "applied" and not history.can_undo
+        assert child.parent is left and child.name == "Draft"
+        assert history.redo() == "applied" and child.parent is right and child.name == "Moved"
+    last = Box()
+    inner = Box(inner=last)
+    outer = Box(inner=inner)
+    with vmf.UndoHistory.open(outer) as history:
+        try:
+            with outer.vmf_changes.atomic_edit():
+                outer.inner = last
+                raise RuntimeError("cancel")
+        except RuntimeError as error:
+            assert str(error) == "cancel"
+        assert last.outer is inner and inner.outer is outer and not history.can_undo
+        with outer.vmf_changes.atomic_edit():
+            outer.inner = last
+        assert last.outer is outer and inner.outer is None
+        assert history.undo() == "applied" and inner.inner is last and outer.inner is inner
+
+
 def failed_move() -> None:
     root, left, right, child = Node(), Node(), Node(), Node(name="Draft")
     root.children.add(left)
@@ -313,7 +357,7 @@ def failed_move() -> None:
 
     with vmf.UndoHistory.open(root) as history, vmf.ChangeRecorder.open(root) as recorder:
         try:
-            with changes.edit(), vmf.atomic_edit(root):
+            with changes.atomic_edit():
                 move()
         except RuntimeError as caught:
             assert caught is error
@@ -427,6 +471,7 @@ def sessions() -> None:
     assert ref() is None
 
 
+atomic_moves()
 failed_move()
 deferred_capture()
 replay_across_parents()

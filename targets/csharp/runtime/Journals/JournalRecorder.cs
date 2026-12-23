@@ -31,6 +31,7 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
     private JournalRecorder(T working, SnapshotRegistry registry, JournalBinding binding, string checkpoint, long baseSequence,
         bool exposeLegacyHistory)
     {
+        AtomicEdits.RequireIdle();
         this.working = working ?? throw new ArgumentNullException(nameof(working));
         this.binding = binding ?? throw new ArgumentNullException(nameof(binding));
         this.registry = registry ?? throw new ArgumentNullException(nameof(registry));
@@ -49,7 +50,7 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
         editCapture = new JournalEditCapture(registry, workingObjects.ContainsInstance, ToOperations);
         changes = stream.BeginJournal(exposeLegacyHistory);
         stream.CaptureBeforeObservers = OnCommitted;
-        capture = changes.History.AddListener(OnHistory);
+        capture = changes.History.Capture(OnHistory);
         publication = changes.Transactions.AddListener(OnTransaction);
     }
 
@@ -163,6 +164,7 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
 
     private void RequireIdlePublication()
     {
+        AtomicEdits.RequireIdle();
         if (publishingFrame)
         {
             throw new InvalidOperationException("A portable frame is being published.");

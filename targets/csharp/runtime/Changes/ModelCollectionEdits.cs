@@ -37,6 +37,7 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
 
     internal void MarkCursorVersion(bool structural = true)
     {
+        if (AtomicEdits.Recording) TrackVersion(structural);
         CursorVersion++;
         if (structural) CursorStructureVersion++;
     }
@@ -67,7 +68,25 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
         sharedOwners.Add(owner);
     }
 
+    private void TrackVersion(bool structural)
+    {
+        long version = CursorVersion, structure = CursorStructureVersion;
+        AtomicEdits.Store(() => { CursorVersion = version; CursorStructureVersion = structure; },
+            () => { CursorVersion = version + 1; CursorStructureVersion = structure + (structural ? 1 : 0); });
+    }
+
     private SequenceDelivery CaptureDelivery()
+    {
+        if (AtomicEdits.Active)
+        {
+            AtomicEdits.CheckWrite(source.Owner);
+            if (sharedOwners is not null || Reciprocal is not null)
+                throw new NotSupportedException("Shared or reciprocal lists cannot be edited atomically.");
+        }
+        return SnapshotDelivery();
+    }
+
+    private SequenceDelivery SnapshotDelivery()
     {
         var listObservers = listeners?.Capture() ?? default;
         bool reciprocalList = Reciprocal is not null && !unique;
@@ -89,7 +108,7 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
         ModelChanges.SharedSequenceDelivery? Shared, ModelListListeners<T>.Delivery ListObservers,
         ModelChanges.CollectionRelayDelivery? Ordered = null)
     {
-        internal bool HasObservers => Single is not null || Shared is { HasModelGroups: true }
+        internal bool HasObservers => AtomicEdits.Recording || Single is not null || Shared is { HasModelGroups: true }
             || Ordered is { HasModelGroups: true } || ListObservers.HasObservers;
     }
 
@@ -185,6 +204,12 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
     private void Publish(SequenceDelivery delivery, int index, T[] removed, T[] added, int countBefore,
         ReciprocalEdit reciprocal = default, Exception? failure = null, ModelChange? prepared = null, bool? moveForward = null)
     {
+        if (AtomicEdits.Recording)
+        {
+            AtomicEdits.Range(Items, index, removed, added);
+            AtomicEdits.Signal(() => Publish(SnapshotDelivery(), index, removed, added, countBefore, moveForward: moveForward));
+            return;
+        }
         var edit = delivery.ListObservers.Count == 0 ? default : ModelListListeners<T>.Delivery.CreateEdit(index, removed, added, moveForward);
         if (delivery.Shared is not null)
         {

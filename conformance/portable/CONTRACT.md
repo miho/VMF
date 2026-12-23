@@ -730,16 +730,25 @@ for the native APIs.
   starts, clears, finishes or publishes a manual recording or journal frame. Direct replay of saved changes
   inside a scope contributes its live events like other writes. An open H6 history uses the outer
   edit boundary independently.
+- **U6** An [atomic edit](../../docs/observing-models.md#edit-and-rollback) on a supported generated
+  tree has the same completion and history boundary. It defers live delivery until the model is
+  committed. A listener failure at this point propagates and leaves the committed changes intact.
+  Nested calls on the same root join the outer atomic body. There are no nested savepoints.
+- **U7** A failure escaping the atomic body restores fields, membership, list order, identity and
+  inverse links before returning to the caller. It emits no live change or completion and leaves
+  recordings, journal operations and both history stacks untouched. An unsupported root rejects
+  the call before executing the body.
 
 | Rules | Java | C# | TypeScript | Python |
 |---|---|---|---|---|
 | U1–U5 | [`EditConformance`](../java/EditConformance.java) | [`EditTests`](../csharp/EditTests.cs) | [edits.ts](typescript/edits.ts) | [edits.py](python/edits.py) |
+| U6–U7 | [AtomicEdits](java/AtomicEdits.java) | [AtomicChecks](csharp/AtomicChecks.cs) | [edits.ts](typescript/edits.ts) | [edits.py](python/edits.py) |
 
 The U4 tests move a child and fail after the move. An ordinary edit retains
 the new parent. One undo restores the same instance at its original index and
-delivers another change. The separate [rollback blocks](../../docs/observing-models.md#edit-and-rollback)
-in TypeScript and Python also test silent restoration on failure. Those blocks
-are outside the shared U1–U5 contract.
+delivers another change. The atomic tests restore the child silently.
+[Journal verification](../journal/verification/) also checks failed and successful edits
+with a recorder and undo history open.
 
 ## Incoming references (extended, preview)
 
@@ -1172,7 +1181,7 @@ Target-specific features may exist and are tested by each target's own suite:
 - **Host-language & platform integrations:** executable/bound defaults (`vmf:csharp:bind-default`,
   `vmf:typescript:bind-default`), C# `INotifyPropertyChanged`, JavaBeans `PropertyChangeListener` and raw VCollections
   listeners, Java `vmfedit`/Gradle/Maven/IntelliJ tooling, TypeScript `installModelBindings(...)`,
-  and the TypeScript `vmf.atomicEdit(...)` and Python `vmf.atomic_edit(...)` rollback blocks.
+  and the older module-level TypeScript `vmf.atomicEdit(...)` and Python `vmf.atomic_edit(...)` helpers.
 
 The Workshop example additionally exchanges files between Java, C#, TypeScript and Python
 (`:vmf:verifyTypeScriptWorkshop`, `:vmf:verifyPythonWorkshop`); the JSON module states and checks the format those

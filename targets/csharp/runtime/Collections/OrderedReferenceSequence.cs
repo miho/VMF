@@ -56,6 +56,17 @@ internal sealed partial class ModelSequence<T>
         }
         int countAfter = Items.Count;
         MarkCursorVersion();
+        if (AtomicEdits.Recording)
+        {
+            AtomicEdits.Range(Items, 0, removed, added, indices);
+            AtomicEdits.Signal(() => PublishPositions(SnapshotDelivery(), indices, removed, added, countBefore, countAfter));
+            return;
+        }
+        PublishPositions(delivery, indices, removed, added, countBefore, countAfter);
+    }
+
+    private void PublishPositions(SequenceDelivery delivery, int[] indices, T[] removed, T[] added, int countBefore, int countAfter)
+    {
 
         Exception? failure = null;
         Reciprocal?.UpdateCollectionOpposites(removed, added, ref failure);

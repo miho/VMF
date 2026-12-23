@@ -47,6 +47,21 @@ public final class AotChecks {
         Catalog catalog = Catalog.newBuilder().withTitle("Workshop").withOptional(0).withSerial(9007199254740993L)
                 .withMain(Section.newBuilder().withItems(tool).build()).withFavorite(tool)
                 .withHighlights(tool, tool).build();
+        Section main = catalog.getMain();
+        try {
+            main.vmf().atomicEdit(() -> {
+                tool.setSize(42);
+                main.getItems().clear();
+                throw new IllegalStateException("cancel");
+            });
+            throw new AssertionError("Atomic body did not throw");
+        } catch (IllegalStateException expected) {
+            if (!"cancel".equals(expected.getMessage()) || tool.getSize() != 17
+                    || main.getItems().size() != 1 || main.getItems().get(0) != tool) throw expected;
+        }
+        main.vmf().atomicEdit(() -> { main.getItems().remove(0); main.getItems().add(tool); tool.setSize(18); });
+        if (tool.getSize() != 18 || main.getItems().get(0) != tool) throw new AssertionError("Atomic commit");
+        tool.setSize(17);
         Files.writeString(directory.resolve("java.json"), mapper().writeValueAsString(catalog));
         String schema = VMFJsonSchemaGenerator.newInstance(VMFJacksonModule.RUNTIME_TYPE.RELEASE)
                 .withModelWireTypeAliases(Catalog.class).withReferences(true).generateSchemaAsString(Catalog.class);

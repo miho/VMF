@@ -103,7 +103,8 @@ starts a new session after a removal so undo includes the restored objects' defi
 
 Closing leaves applied writes on the live model. If verification fails, the session closes
 without returning the invalid journal. Start from a known checkpoint before retrying.
-In TypeScript and Python a failed atomic block also discards its pending journal writes.
+On all four targets, a failed [atomic edit body](observing-models.md#edit-and-rollback)
+discards its pending journal writes. Publish only after the edit has returned.
 
 ### What a publication verifies
 

@@ -64,6 +64,16 @@ public interface VMF {
     }
 
     /**
+     * Group synchronous model changes, including moves between parents.
+     * A body failure restores the model without notification. Listener failures
+     * occur after commit. See {@link Changes#atomicEdit(Runnable)} for limits.
+     * @param action the edit to run
+     */
+    default void atomicEdit(Runnable action) {
+        changes().atomicEdit(action);
+    }
+
+    /**
      * Returns the reflection API of this object.
      * @return the reflection API of this object
      */

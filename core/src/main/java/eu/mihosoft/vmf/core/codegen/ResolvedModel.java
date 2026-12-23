@@ -111,6 +111,7 @@ public final class ResolvedModel {
         private final List<Property> effectiveProperties;
         private final boolean interfaceOnly;
         private final boolean getterOnlyTrait;
+        private final boolean atomicEditSupported;
         private final boolean immutable;
         private final Equality equality;
         private final List<Feature> features;
@@ -120,7 +121,7 @@ public final class ResolvedModel {
         Type(String name, String qualifiedName, String wireTypeName, Map<String, String> formatWireTypeNames,
              List<ValueType> superTypeApplications,
              List<TypeParameter> typeParameters, List<Property> properties, List<Property> effectiveProperties,
-             boolean interfaceOnly, boolean getterOnlyTrait, boolean immutable, Equality equality, List<Feature> features,
+             boolean interfaceOnly, boolean getterOnlyTrait, boolean atomicEditSupported, boolean immutable, Equality equality, List<Feature> features,
              Callables callables, List<MetadataAnnotation> annotations) {
             this.name = name;
             this.qualifiedName = qualifiedName;
@@ -133,6 +134,7 @@ public final class ResolvedModel {
             this.effectiveProperties = List.copyOf(effectiveProperties);
             this.interfaceOnly = interfaceOnly;
             this.getterOnlyTrait = getterOnlyTrait;
+            this.atomicEditSupported = atomicEditSupported;
             this.immutable = immutable;
             this.equality = equality;
             this.features = List.copyOf(features);
@@ -219,6 +221,10 @@ public final class ResolvedModel {
         /** Whether the nongeneric declaration and its ancestors form a getter-only trait contract. */
         public boolean isGetterOnlyTrait() {
             return getterOnlyTrait;
+        }
+
+        public boolean isAtomicEditSupported() {
+            return atomicEditSupported;
         }
 
         public boolean isImmutable() {

@@ -23,6 +23,7 @@
  */
 package eu.mihosoft.vmf.runtime.core;
 
+import eu.mihosoft.vmf.runtime.core.internal.AtomicEdit;
 import eu.mihosoft.vmf.runtime.core.internal.ChangesImpl;
 import eu.mihosoft.vmf.runtime.core.internal.VObjectInternal;
 import vjavax.observer.Subscription;
@@ -160,6 +161,8 @@ public final class VMFReferences {
         /** Returns a snapshot of occurrences in the same order as a fresh scan. */
         public List<Usage> findUsages(VObject target) {
             if (root == null) throw new IllegalStateException("Reference index is closed");
+            // The cache describes committed values. A rollback sends no invalidation.
+            if (AtomicEdit.active()) return VMFReferences.findUsages(root, target);
             Object key = identity(Objects.requireNonNull(target, "target"));
             var current = table;
             if (current == null) {
@@ -184,6 +187,7 @@ public final class VMFReferences {
 
         /** Releases the subscription and all model identities. Safe to call twice. */
         @Override public void close() {
+            if (subscription != null) AtomicEdit.requireIdle();
             root = null;
             table = null;
             if (subscription != null) {

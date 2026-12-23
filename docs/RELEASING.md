@@ -11,8 +11,9 @@ local `scripts/publish-runtimes.sh` and `scripts/publish-runtimes.ps1` scripts.
 
 The [live history preview](undo-history.md) adds one undo step per outer edit,
 independent change recording and checked replay on all four targets. Rebuild
-generated models using the same snapshot as the runtime. In TypeScript and
-Python use `atomicEdit` and `atomic_edit` for rollback. See the [migration guide](undo-history.md)
+generated models using the same snapshot as the runtime. On supported trees use
+[atomic edits](observing-models.md#edit-and-rollback) for silent rollback on body failure.
+See the [migration guide](undo-history.md)
 for the legacy recording API and journal sessions.
 
 Use the [snapshot repository](#snapshots) for Maven artifacts. Distribute the

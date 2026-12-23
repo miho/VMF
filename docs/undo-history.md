@@ -145,8 +145,9 @@ The moving stack ignores writes during its own replay. A listener that changes t
 model during replay can invalidate the next write.
 
 A failed edit leaves its applied changes undoable when their preconditions hold.
-An empty scope preserves both stacks. A failed [atomic block](observing-models.md#edit-and-rollback)
-in TypeScript or Python also preserves them. Undo is a separate observable action.
+An empty scope preserves both stacks. On all four targets, a failed body in an
+[atomic edit](observing-models.md#edit-and-rollback) silently restores the supported tree
+and preserves both stacks. Undo is a separate observable action.
 An exception interrupting replay can leave partial changes.
 The stack clears both directions and throws with the original cause. Java and C#
 deliver changes during replay. TypeScript and Python first apply the sequence,
@@ -170,8 +171,8 @@ boolean restored = saved.redo();
 
 C# uses `ChangeRecorder.Capture(root, action)`. TypeScript and Python use
 `ChangeRecorder.capture(root, action)` and return a `ModelEdit`. The action runs
-synchronously. Its applied writes survive an exception. Open a capture outside a
-TypeScript or Python atomic block so it can observe the committed writes.
+synchronously. Its applied writes survive an exception. Open a capture outside the
+atomic edit so it can observe the committed writes.
 During an atomic block, each recorder and history follows its own tree. If a
 child moves, each parent captures the changes made while it owned the child.
 Rolling back the block discards those pending changes.

@@ -104,6 +104,12 @@ public final class ContainmentList<T> extends CheckedContainmentView<T> implemen
         var restoredLinks = restoredLinksPending;
         restoredLinksPending = null;
         int count = listenerCount();
+        if (AtomicEdit.recording()) {
+            var change = new Change<>(this, (VListChangeEvent<T>) event, internalRemoval, restoredLinks != null);
+            if (!internalRemoval) updateParentLinks(restoredLinks == null ? change : restoredLinks);
+            AtomicEdit.signal(() -> publish(change));
+            return;
+        }
         if (internalRemoval && count == 0) return;
         // A synthetic source removal is one stage of the destination edit.
         boolean synthetic = internalRemoval || ChangeInternal.CHANGE_TYPE_CONTAINMENT.equals(event.eventInfo());
@@ -115,6 +121,18 @@ public final class ContainmentList<T> extends CheckedContainmentView<T> implemen
                 // The generated listener only reads change contents and event info.
                 updateParentLinks(restoredLinks == null ? event : restoredLinks);
             }
+        }
+    }
+
+    // At commit inverse maintenance has already been logged as raw stores.
+    private void publish(VListChangeEvent<T> event) {
+        if (listenerCount() == 0) return;
+        try (var mutation = ContainmentMutation.open()) {
+            var snapshot = new ArrayList<>(listeners);
+            if (capturesBeforeObservers(event)) {
+                for (var listener : snapshot) listener.prepare(event);
+            }
+            for (var listener : snapshot) notifyListener(listener, event);
         }
     }
 
@@ -133,7 +151,8 @@ public final class ContainmentList<T> extends CheckedContainmentView<T> implemen
             // no inverse callback of its own. If nobody can receive the event,
             // remove the single entry without constructing its payload.
             if (indices.length == 1 && containment.hasNoListObservers()
-                    && containment.backing != null && containment.backing.getClass() == ArrayList.class) {
+                    && !AtomicEdit.active() && (containment.backing instanceof AtomicList
+                    || containment.backing != null && containment.backing.getClass() == ArrayList.class)) {
                 containment.backing.remove(indices[0]);
                 return;
             }
@@ -366,6 +385,15 @@ public final class ContainmentList<T> extends CheckedContainmentView<T> implemen
     public static void attached(VObject parent, Object child) {
         Attachment attachment = PENDING.get().active;
         if (attachment != null && attachment.parent == parent) attachment.completeChild(child);
+    }
+
+    /** Detach an incoming descendant before its source leaves recursive observation. */
+    public static boolean promotesDescendant(VObject incoming, VObject outgoing) {
+        if (outgoing == null) return false;
+        for (VObject node = incoming; node != null; node = ((VObjectInternalModifiable) node)._vmf_getContainer()) {
+            if (node == outgoing) return true;
+        }
+        return false;
     }
 
     private static final class AttachmentStack {
@@ -736,7 +764,11 @@ public final class ContainmentList<T> extends CheckedContainmentView<T> implemen
             commitIteratorPosition();
             var linkEvent = new RangeChange<>(this, index, outgoing, incoming, getEventInfo());
             int observers = listenerCount();
-            if (observers == 0) {
+            if (AtomicEdit.recording()) {
+                var event = new RangeChange<>(this, index, range(index, removed), range(index, added), getEventInfo());
+                updateParentLinks(linkEvent, attachment);
+                AtomicEdit.signal(() -> publish(event));
+            } else if (observers == 0) {
                 updateParentLinks(linkEvent, attachment);
             } else {
                 var event = new RangeChange<>(this, index, range(index, removed), range(index, added), getEventInfo());

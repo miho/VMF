@@ -56,6 +56,8 @@ class $type.implementation.typeName implements ${type.typeName}, __VMF_TYPE_$typ
 
 #parse("${VMF_TEMPLATE_PATH}impl/declare-delegates.vm")
 
+  @Override public boolean _vmf_supportsAtomicEdit() { return ${type.atomicEditSupported}; }
+
   // Null, a single ordinary listener, or full JavaBeans support.
   private Object propertyChanges;
   private Object __vmf_deliveryOrder;
@@ -204,6 +206,11 @@ class $type.implementation.typeName implements ${type.typeName}, __VMF_TYPE_$typ
   @Override
   public void _vmf_firePropertyChangeIfListenersArePresent(
     String propertyName, Object oldValue, Object newValue, String evtInfo) {
+      if (${VMFPKG_INT}.AtomicEdit.recording()) {
+          ${VMFPKG_INT}.AtomicEdit.signal(() -> _vmf_firePropertyChangeIfListenersArePresent(
+                  propertyName, oldValue, newValue, evtInfo));
+          return;
+      }
       if (propertyChanges == null) return;
       if (propertyChanges instanceof java.beans.PropertyChangeListener
               && ${VMFPKG_INT}.VMFPropertyChangeSupport.canNotifySingleListener(oldValue, newValue)) {

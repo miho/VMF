@@ -547,6 +547,7 @@ final class TypeScriptRenderModel {
         // A subclass's constructor inherits Symbol.hasInstance (from Function at the latest), so redefining it
         // needs the override modifier under noImplicitOverride.
         result.put("staticOverride", base != null ? "override " : "");
+        result.put("atomicEdits", type.isAtomicEditSupported());
         result.put("hasBase", hasBase);
         result.put("readOnlyType", readOnlyType);
         List<String> methods = behaviors.methods(type, base, members);

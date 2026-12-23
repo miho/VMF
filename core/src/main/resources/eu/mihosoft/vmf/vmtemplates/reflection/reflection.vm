@@ -373,6 +373,7 @@
 
   @Override
   public void _vmf_setDefaultValueById(int propertyId, Object defaultValue) {
+    ${VMFPKG_INT}.AtomicEdit.requireIdle();
 
 #foreach($prop in ${type.implementation.properties})
 #if($prop.referenceSet && !$prop.containmentProperty)

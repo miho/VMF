@@ -154,6 +154,18 @@ public interface Changes {
     }
 
     /**
+     * Group synchronous writes on a generated root. A failure escaping the body
+     * restores fields, ordinary lists, containment slots and parent links before
+     * any notifications. Nested calls on this root join the outer atomic body.
+     * Listeners run after commit. Their failures do not undo the committed edit.
+     * @param action synchronous model changes
+     * @throws UnsupportedOperationException for an unsupported model declaration
+     */
+    default void atomicEdit(Runnable action) {
+        throw new UnsupportedOperationException("Atomic edits require a supported generated mutable root");
+    }
+
+    /**
      * Observes changes to the named property of this object. List edits also
      * match the name of their list property.
      *

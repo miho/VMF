@@ -262,51 +262,69 @@ even if a listener fails. An idle stream invokes them immediately.
 
 ## Edit and rollback
 
-**All four targets support ordinary edits.** Imagine renaming a child, moving it
-to a different parent and then throwing an exception. With an ordinary edit the
-move and rename stay visible. A list listener can already have seen the removal
-before the callback throws. An open history can undo both changes in one step.
-Undo sends its own notifications and a journal records it as another action.
+Use **`edit`** to group an action such as a drag. Use **`atomicEdit`** when a
+later check can reject the whole action. Both give a nonempty successful edit
+one completion batch and one undo step if history is open. Pick one call.
 
-| Behavior | Ordinary edit | Atomic block |
+| Target | Group live writes | Group with rollback |
 |---|---|---|
-| Available in this snapshot | Java, C#, TypeScript, Python | TypeScript and Python |
-| Read from inside the body | See the new values immediately | See the new values immediately |
-| Live listeners | During the writes | After the body succeeds |
-| Exception escaping the body | Applied changes remain. A nonempty batch reports failure. | Restore the previous model silently. No new events, history step or journal operations from the failed block. Redo survives. |
-| Completion batch | One for a nonempty outer edit | Wrap the block in an ordinary edit to get a batch on success |
-| Observer throws after commit | Applied changes remain | Committed changes remain |
+| Java | `root.vmf().edit(publish)` | `root.vmf().atomicEdit(publish)` |
+| C# | `root.Edit(Publish)` | `root.AtomicEdit(Publish)` |
+| TypeScript | `root.vmfChanges.edit(publish)` | `root.vmfChanges.atomicEdit(publish)` |
+| Python | `with root.vmf_changes.edit():` | `with root.vmf_changes.atomic_edit():` |
 
-For example, the following TypeScript and Python calls include the move and
-rename in one completion batch and one undo step on success. Open the history
-and any recorders before entering the edit. Publish journal frames separately.
+Suppose publishing moves a child to another parent in the same tree. A capacity
+check then fails. The body sees the new name and parent in either case.
 
-```typescript
-root.vmfChanges.edit(() => vmf.atomicEdit(root, () => {
-    child.name = "Approved";
-    child.parent = published;
-    if (!fits(published)) throw new Error("No room");
-}));
+```java
+Runnable publish = () -> {
+    child.setName("Approved");
+    child.setParent(published);
+    if (!fits(published)) throw new IllegalStateException("No room");
+};
+root.vmf().atomicEdit(publish);
 ```
 
-```python
-with root.vmf_changes.edit(), vmf.atomic_edit(root):
-    child.name = "Approved"
-    child.parent = published
-    if not fits(published):
-        raise ValueError("No room")
-```
+| What happens | `edit` | `atomicEdit` |
+|---|---|---|
+| Live listeners | Receive changes as they happen | Receive individual changes after commit and see the completed model |
+| Exception escapes the body | The rename and move remain. A nonempty batch reports failure. | VMF restores the name, original list position, child identity and parent link. No change notification or completion batch. |
+| History on failure | Applied changes form a step and can replace the redo branch. | Undo and redo stay where they were. |
+| Recorder on failure | Captures applied changes. A later undo is observable too. | The failed attempt contributes no recorded changes or journal operations. |
+| Listener throws after commit | Applied changes remain. | Committed changes remain. The error propagates. |
 
-These blocks track the effects of individual modeled writes. They do not make a
-full copy of the tree. Nested atomic blocks join the outer block. A failure
-caught inside that block does not trigger a separate rollback. Keep the body
-synchronous. Files, network requests and application state outside the model
-remain the responsibility of the caller. Validation stays explicit.
+### Boundaries in the snapshot
 
-Java and C# provide live grouping and undo. There is no equivalent atomic
-block on those targets in this snapshot. Checking inputs before writing can
-avoid expected failures. Calling undo in a catch handler cannot retract events,
-recover a discarded redo branch or erase a recorded write.
+- Regenerate the model and use the matching runtime. The generator checks the
+  root and possible contained types. The shared profile covers mutable generated
+  trees with primitive and string fields, plain one-way references, ordinary
+  ordered lists and single or list containment, including inverse parent links.
+  Add, remove, replace, reorder and reparent within one tree. Models with maps,
+  sets, explicit collection multiplicities, keyed fields, opposite references
+  (`@Refers`), synchronization declarations, delegates, generic or immutable
+  types are outside this profile. An unsupported root rejects the call before
+  the body runs. `@PortableJournal` checks a separate contract.
+- VMF tracks individual model writes without cloning the tree. Use one synchronous
+  writer. This provides no isolation from concurrent readers. Application state,
+  files and network calls are outside the model. Validation stays explicit.
+- Nested atomic calls on the same root join the outer atomic body. Only an
+  exception escaping that body triggers rollback. Catching an inner failure
+  lets the remaining writes commit. An ordinary edit inside the atomic body
+  shares its grouping. A surrounding ordinary edit cannot undo an already
+  successful atomic call if the surrounding code later throws.
+- Install listeners and open history, recorders and journals before the call.
+  Keep them in place until it returns. Publish journal frames separately.
+  Live notification callbacks during atomic delivery must be read-only.
+  Use an outer `afterEdit` callback to start a new action.
+- Java and C# also expose these calls on the changes object. Python accepts a
+  callable as well. The older module-level TypeScript `atomicEdit(root, body)`
+  and Python `atomic_edit(root)` helpers remain available for existing code.
+  Use the instance methods above for the shared completion and history contract.
+
+Try the same failing publish in [Java](https://miho.github.io/VMF-Tutorials/#java-04d),
+[C#](https://miho.github.io/VMF-Tutorials/#cs-04d),
+[TypeScript](https://miho.github.io/VMF-Tutorials/#ts-04d) and
+[Python](https://miho.github.io/VMF-Tutorials/#py-04d).
 
 ## Reflecting on property declarations
 

@@ -40,7 +40,7 @@ internal readonly struct CollectionCallbackSnapshot<TEdit>(ModelListeners<TEdit>
 
     internal Exception? NotifyAt(int index, TEdit edit, Exception? failure)
     {
-        try { entries![index].Callback(edit); }
+        try { entries![index].Invoke(edit); }
         catch (Exception error) { failure = ModelObserverFailures.Add(failure, error); }
         return failure;
     }

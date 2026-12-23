@@ -74,6 +74,15 @@
   // set the new value
   // ----------------------------------------
   ${prop.typeName} oldValue = this.__vmf_prop_${prop.name};
+  if (${VMFPKG_INT}.AtomicEdit.active()) {
+    ${VMFPKG_INT}.AtomicEdit.store(this,
+        () -> this.__vmf_prop_${prop.name} = oldValue,
+        () -> this.__vmf_prop_${prop.name} = ${prop.javaVariableName});
+    this.__vmf_prop_${prop.name} = ${prop.javaVariableName};
+    this._vmf_firePropertyChangeIfListenersArePresent("${prop.name}", oldValue, this.__vmf_prop_${prop.name},
+        ${VMFPKG_INT}.ChangeInternal.CHANGE_TYPE_ORDINARY_PROPERTY);
+    return;
+  }
   this.__vmf_prop_${prop.name} = ${prop.javaVariableName};
   // ----------------------------------------
 

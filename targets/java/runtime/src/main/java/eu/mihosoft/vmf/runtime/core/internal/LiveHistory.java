@@ -55,6 +55,7 @@ final class LiveHistory implements UndoHistory {
     }
 
     @Override public void clear() {
+        AtomicEdit.requireIdle();
         if (moving) throw new IllegalStateException("Cannot clear history during replay");
         discard();
     }
@@ -116,6 +117,7 @@ final class LiveHistory implements UndoHistory {
     @Override public Result redo() { return move(undone, done, false); }
 
     private Result move(ArrayDeque<OrderedChanges> from, ArrayDeque<OrderedChanges> to, boolean undo) {
+        AtomicEdit.requireIdle();
         if (stream == null) return Result.EMPTY;
         if (moving || stream.isEditing() || depth != 0 || pending != null || REPLAY.get() != null)
             throw new IllegalStateException("Cannot replay during an edit or delivery");

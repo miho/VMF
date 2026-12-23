@@ -890,6 +890,17 @@ public class Prop {
         }
     }
 
+    boolean supportsAtomicEdits() {
+        if (isCrossRefProperty() || getSyncInfo() != null || isKeyed() || isManagedValues() || isMapType()) return false;
+        if (isCollectionType()) {
+            if (hasExplicitMultiplicity() || !isOrdered() || isUnique() || isReferenceSet()) return false;
+            String element = getGenericPackageName() + "." + getGenericTypeName();
+            return getGenericType() != null || MAP_SCALAR_TYPES.stream().anyMatch(type -> type.getName().equals(element));
+        }
+        return isContainmentProperty() || getType() != null || propType == PropType.PRIMITIVE
+                || MAP_SCALAR_TYPES.stream().anyMatch(type -> type.getName().equals(getTypeName()));
+    }
+
     public boolean isMapType() {
         return propType == PropType.MAP;
     }

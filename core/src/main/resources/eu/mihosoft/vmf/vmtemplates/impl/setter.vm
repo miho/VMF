@@ -29,6 +29,9 @@ public $prop.setterDeclaration { throw new RuntimeException("Cannot set read-onl
 
 @Override
 public $prop.setterDeclaration {
+#if(!$type.atomicEditSupported)
+  ${VMFPKG_INT}.AtomicEdit.checkWrite(this);
+#end
 #if($prop.keyField)
   ${VMFPKG_INT}.KeyedEntries.requireKeyChange(this, "${prop.name}", ${prop.javaVariableName});
 #end

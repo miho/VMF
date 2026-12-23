@@ -7,7 +7,7 @@ import inspect
 import json
 from typing import Any, Callable, Generic, TypeVar
 
-from .changes import ModelChange, _journal_boundary, _watch_journal, changes_of
+from .changes import ModelChange, _journal_boundary, _require_atomic_idle, _watch_journal, changes_of
 from .content import deep_copy
 from .journal_protobuf import read_journal, write_journal
 from .journal_values import _hex
@@ -649,6 +649,7 @@ class JournalRecorder(Generic[T]):
 
     def close(self) -> None:
         """Discard unpublished writes without undoing them."""
+        _require_atomic_idle()
         if self._busy:
             raise RuntimeError("Journal is busy.")
         if self._unsubscribe is not None:

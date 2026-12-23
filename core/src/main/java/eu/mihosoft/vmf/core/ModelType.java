@@ -930,6 +930,28 @@ public class ModelType {
     }
 
 
+    /** All mutable storage reachable via containment must have a pre-write guard.
+     * Check the declarations once at generation, never by walking the live tree. */
+    public boolean isAtomicEditSupported() {
+        return !isInterfaceOnly() && supportsAtomicEdit(new HashSet<>());
+    }
+
+    private boolean supportsAtomicEdit(Set<ModelType> visited) {
+        if (!visited.add(this)) return true;
+        if (isImmutable() || !getTypeParameters().isEmpty() || !getImplementation().getDelegations().isEmpty()) return false;
+        for (var property : getImplementation().getProperties()) {
+            if (!property.supportsAtomicEdits()) return false;
+            if (!property.isContained()) continue;
+            var target = property.getRelationshipTarget();
+            if (target == null) return false;
+            for (var candidate : getModel().getTypes()) {
+                if (!candidate.isInterfaceOnly() && candidate.extendsType(target)
+                        && !candidate.supportsAtomicEdit(visited)) return false;
+            }
+        }
+        return true;
+    }
+
     public boolean isInterfaceOnlyWithGettersOnly() {
 
         boolean iFaceOnlyWithGettersOnly = isInterfaceOnly() 

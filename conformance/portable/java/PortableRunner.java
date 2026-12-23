@@ -71,6 +71,7 @@ public final class PortableRunner {
     }
 
     public static void main(String[] args) throws IOException {
+        AtomicEdits.check();
         Path scenarios = Paths.get(args[0]);
         Map<String, String> unsupported = readUnsupported(Paths.get(args[1]));
         Map<String, String> expectedFailures = readExpectedFailures(Paths.get(args[2]));

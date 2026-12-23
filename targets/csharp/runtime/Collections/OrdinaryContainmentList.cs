@@ -81,6 +81,18 @@ public sealed partial class ContainmentList<TParent, TChild>
         }
         if (positions.Count < 2) return false;
 
+        if (AtomicEdits.Recording)
+        {
+            int[] slots = positions.ToArray();
+            TChild[] removed = CopySlots(slots);
+            int countBefore = items.Count;
+            ModelListSlots.Edit(items, slots, []);
+            TrackRange(0, removed, [], slots);
+            cursorVersion++;
+            Report(CaptureListDelivery(), 0, removed, [], countBefore, ref failure, slots, transferRemoval: true);
+            return true;
+        }
+
         var delivery = CaptureListDelivery();
         var edit = delivery.NeedsEdit ? ModelListListeners<TChild>.Delivery.CreateRemoval(positions, (TChild)child) : default;
         var deliver = delivery.Prepare(edit, failure);

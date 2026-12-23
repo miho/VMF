@@ -72,6 +72,8 @@ export interface Frame {
     readonly effects: Effect[];
     mutation?: object;
     readonly captures?: Capture[];
+    /** Delivery only. Never retain the former parents in the undo stack. */
+    paths?: object[][];
 }
 
 type AtomicFrame = Frame & { readonly captures: Capture[]; rollback?: Map<JournalSink, () => void> };
@@ -123,6 +125,13 @@ export interface WatchedLink {
 }
 
 let active: AtomicFrame | undefined;
+// Set only for the portable instance method. Retain the guard through deferred delivery.
+let atomicRoot: object | undefined;
+
+/** @internal */
+export function __vmfRequireAtomicIdle(): void {
+    if (atomicRoot) throw new Error("Cannot change a recording session during an atomic edit.");
+}
 let replaying = false;
 // Defined only during observed scopes. Overlapping roots use the same delivery order.
 let deliveryOrder: number | undefined;
@@ -209,6 +218,8 @@ export function __vmfInAtomicEdit(): boolean {
  * everything before it changes anything: a change without a record cannot be taken back.
  */
 export function __vmfBegin(origin: object, watched: boolean): Frame | undefined {
+    if (atomicRoot && (origin as { __vmfAtomicEdits?: boolean }).__vmfAtomicEdits !== true)
+        throw new Error("Unsupported model declaration in atomic edit.");
     if (active !== undefined) {
         active.mutation = undefined;
         if (managed) {
@@ -233,11 +244,19 @@ export function __vmfEnd(frame: Frame | undefined): void {
 export function __vmfEffect(frame: Frame, change: ModelChange, undo: () => void, redo: () => void, info?: ReplayInfo): void {
     if (managed && frame.captures?.length && !info?.inverse) collectSessions(frame.captures.at(-1)!.sessions, change.source);
     frame.effects.push({ mutation: frame.mutation ??= {}, change: { ...change, isReplay: false }, undo, redo, info });
+    if (atomicRoot && listening) {
+        // A later write can move the source. Route this change through the parents
+        // it had at the write, while letting callbacks read the committed model.
+        const path: object[] = [];
+        for (let p = linkOf(change.source)?.owner; p; p = linkOf(p)?.owner) path.push(p);
+        (frame.paths ??= []).push(path);
+    }
     if (journals && !info?.inverse) captureJournal(change);
 }
 
 /** @internal Rejects a change outside of an edit while an edit is undone or redone. */
 export function __vmfRequireEditable(): void {
+    if (atomicRoot && !active) throw new Error("Cannot write during atomic delivery.");
     if (replaying && active === undefined) {
         throw new Error("A model cannot be edited while an edit is undone or redone.");
     }
@@ -348,6 +367,7 @@ export class ChangeRecorder {
     private constructor(private stream: ModelChanges | undefined) {}
 
     static open(root: object): ChangeRecorder {
+        __vmfRequireAtomicIdle();
         const recorder = new ChangeRecorder(mutableStream(root));
         const watch = watchOf(root);
         (watch.captures ??= new Set()).add(recorder);
@@ -371,6 +391,7 @@ export class ChangeRecorder {
     get transactions(): readonly ModelEdit[] { return this.#transactions.slice(); }
 
     publishTransaction(): ModelEdit {
+        __vmfRequireAtomicIdle();
         if (!this.stream) throw new Error("Recorder is closed.");
         const transaction = new ModelEdit(this.stream.model, this.#effects.slice(this.#start));
         if (this.#start < this.#effects.length) this.#transactions.push(transaction);
@@ -379,11 +400,13 @@ export class ChangeRecorder {
     }
 
     clear(): void {
+        __vmfRequireAtomicIdle();
         this.#start = this.#effects.length = this.#transactions.length = 0;
     }
 
     close(): void {
         if (!this.stream) return;
+        __vmfRequireAtomicIdle();
         const watch = watchOf(this.stream.model);
         watch.captures?.delete(this);
         if (!watch.captures?.size) watch.captures = undefined;
@@ -410,6 +433,7 @@ export class UndoHistory {
 
     /** Open once per mutable document. Omit the capacity for an unbounded history. */
     static open(root: object, maxSteps?: number): UndoHistory {
+        __vmfRequireAtomicIdle();
         if (maxSteps !== undefined && (!Number.isSafeInteger(maxSteps) || maxSteps < 1)) {
             throw new RangeError("maxSteps must be a positive integer.");
         }
@@ -439,6 +463,7 @@ export class UndoHistory {
     }
 
     clear(): void {
+        __vmfRequireAtomicIdle();
         if (this.#moving) throw new Error("Cannot clear history during replay.");
         this.#done.length = this.#undone.length = this.#pending.length = 0;
         touched.delete(this);
@@ -504,7 +529,7 @@ function collectSessions(found: Set<Session>, model: object): void {
 }
 
 /** A nested listener mutation belongs to the outer synchronous operation. */
-function deliver(effects: readonly Effect[], replayed: boolean, captures?: Capture[], origin?: object): void {
+function deliver(effects: readonly Effect[], replayed: boolean, captures?: Capture[], origin?: object, paths?: object[][]): void {
     deliveries++;
     try {
         if (managed && captures) {
@@ -520,7 +545,7 @@ function deliver(effects: readonly Effect[], replayed: boolean, captures?: Captu
             for (const effect of effects) if (!effect.info?.inverse) collectSessions(found, effect.change.source);
             for (const session of found) session[append](effects, 0, effects.length);
         }
-        if (listening) notify(effects, replayed);
+        if (listening) notify(effects, replayed, paths);
     } finally {
         if (--deliveries === 0) for (const history of touched) history[finish]();
     }
@@ -577,9 +602,11 @@ export class ModelChanges {
     /** Observe nonempty explicit scopes on this root. The returned function unsubscribes. */
     afterEdit(listener: (batch: EditBatch) => void): () => void {
         const watch = this.#watch;
+        __vmfRequireAtomicIdle();
         const registration = { listener };
         watch.completions = [...watch.completions, registration];
         return () => {
+            __vmfRequireAtomicIdle();
             watch.completions = watch.completions.filter(entry => entry !== registration);
         };
     }
@@ -601,9 +628,41 @@ export class ModelChanges {
     }
 
     /**
+     * Group synchronous model changes. A body failure silently restores fields, ordinary
+     * lists, containment slots and parent links. Nested calls on the same root join the
+     * outer atomic body. Listeners run after commit.
+     */
+    atomicEdit<T>(body: () => T): T {
+        if ((this.model as { __vmfAtomicEdits?: boolean }).__vmfAtomicEdits !== true) {
+            throw new Error("Atomic edits require a supported generated mutable root.");
+        }
+        if (body.constructor.name === "AsyncFunction") throw new TypeError("Atomic edits must be synchronous.");
+        const run = () => {
+            const result = body();
+            if (result != null && typeof (result as { then?: unknown }).then === "function") {
+                throw new TypeError("Atomic edits must be synchronous.");
+            }
+            return result;
+        };
+        if (atomicRoot || active) {
+            if (atomicRoot !== this.model || !active) throw new Error("Cannot start a different atomic edit.");
+            return run();
+        }
+        return this.edit(() => {
+            try {
+                return atomicEdit(this.model, () => {
+                    atomicRoot = this.model;
+                    return run();
+                });
+            } finally {
+                atomicRoot = undefined;
+            }
+        });
+    }
+
+    /**
      * Group recursive notifications and, when enabled, one live undo step. Immediate listeners
-     * and manual recording keep their own timing. Use the top-level atomicEdit(origin, body) inside
-     * this scope for atomic rollback.
+     * and manual recording keep their own timing. Use this.atomicEdit for rollback.
      */
     edit<T>(body: () => T): T {
         const watch = this.#watch;
@@ -677,6 +736,7 @@ export class ModelChanges {
 
     /** Adds a listener and returns a function that removes it again. */
     addListener(listener: ModelChangeListener, scope: ListenerScope = "recursive"): () => void {
+        __vmfRequireAtomicIdle();
         const registration: Registration = { listener, recursive: scope === "recursive" };
         const watch = this.#watch;
         const counts = watch.counts;
@@ -687,6 +747,7 @@ export class ModelChanges {
         trackWatch(this.model, counts);
         let removed = false;
         return () => {
+            __vmfRequireAtomicIdle();
             if (removed) {
                 return;
             }
@@ -701,6 +762,7 @@ export class ModelChanges {
 
     /** @deprecated Use ChangeRecorder.open or UndoHistory.open. */
     start(): void {
+        __vmfRequireAtomicIdle();
         const counts = this.#watch.counts;
         if (this.#watch.recorder === undefined) {
             recording++;
@@ -712,6 +774,7 @@ export class ModelChanges {
 
     /** @deprecated Use an owned ChangeRecorder. */
     stop(): void {
+        __vmfRequireAtomicIdle();
         const counts = this.#watch.counts;
         if (this.#watch.recorder !== undefined) {
             if (!counts.collected) {
@@ -734,6 +797,7 @@ export class ModelChanges {
 
     /** @deprecated Use an owned ChangeRecorder. */
     clear(): void {
+        __vmfRequireAtomicIdle();
         this.#history = undefined;
     }
 
@@ -781,7 +845,7 @@ function complete(frame: Frame): void {
         if (recording > 0) {
             record(frame.origin, frame.effects);
         }
-        if (managed || listening) deliver(frame.effects, false, frame.captures, frame.origin);
+        if (managed || listening) deliver(frame.effects, false, frame.captures, frame.origin, frame.paths);
     }
 }
 
@@ -817,7 +881,7 @@ function recordFor(model: object, completed: ModelEdit): boolean {
  * Reports the changes in their order, each to the listeners of the changed object and then to the recursive
  * listeners of the objects that contain it, nearest first. Effects are already in delivery order.
  */
-function notify(effects: readonly Effect[], replayed: boolean): void {
+function notify(effects: readonly Effect[], replayed: boolean, paths?: object[][]): void {
     let failure: unknown;
     let failed = false;
     const count = effects.length;
@@ -825,6 +889,8 @@ function notify(effects: readonly Effect[], replayed: boolean): void {
         const change = replayed ? { ...effects[index].change, isReplay: true } : effects[index].change;
         // Stamp before the nearest listener can cause another notification on the same path.
         const order = deliveryOrder === undefined ? 0 : deliveryOrder++;
+        const path = paths?.[index];
+        let parent = 0;
         let own = true;
         for (let current: object | undefined = change.source; current !== undefined;) {
             const link = linkOf(current);
@@ -863,8 +929,8 @@ function notify(effects: readonly Effect[], replayed: boolean): void {
                 }
             }
             own = false;
-            // Read after the listeners ran: a listener may have moved the object.
-            current = link?.owner;
+            // Ordinary delivery follows moves made by a live listener.
+            current = path ? path[parent++] : link?.owner;
         }
     }
     if (failed) {
@@ -886,7 +952,7 @@ function isObject(error: unknown): error is object {
 }
 
 function replay(effects: readonly Effect[], backwards: boolean, applied?: (sequence: readonly Effect[]) => void): void {
-    if (active || replaying) throw new Error("Cannot replay inside another edit.");
+    if (atomicRoot || active || replaying) throw new Error("Cannot replay inside another edit.");
     const sequence = backwards ? [...effects].reverse().map(reversed) : effects;
     if (!applied && !valid(sequence, false)) throw new Error("Stale model edit.");
     const captures: Capture[] | undefined = managed ? [] : undefined;

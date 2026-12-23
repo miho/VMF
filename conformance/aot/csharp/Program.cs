@@ -24,6 +24,20 @@ var catalog = Catalog.NewBuilder().WithTitle("Workshop").WithOptional(0).WithSer
     .WithHighlights([tool, tool]).Build();
 CheckCatalog(catalog);
 
+var main = catalog.Main!;
+try
+{
+    main.AtomicEdit(() => { tool.Size = 42; main.Items.Clear(); throw new InvalidOperationException("cancel"); });
+    throw new Exception("Atomic body did not throw");
+}
+catch (InvalidOperationException failure) when (failure.Message == "cancel")
+{
+    Check(tool.Size == 17 && main.Items.Count == 1 && main.Items[0] == tool, "silent atomic rollback");
+}
+main.AtomicEdit(() => { main.Items.RemoveAt(0); main.Items.Add(tool); tool.Size = 18; });
+Check(tool.Size == 18 && main.Items[0] == tool, "atomic commit");
+tool.Size = 17;
+
 var view = catalog.AsReadOnly();
 var title = ModelSnapshot.Reflection.Reflect(catalog).FindProperty("title")!;
 title.Set("Updated");

@@ -35,8 +35,19 @@ public sealed partial class ContainmentList<TParent, TChild> : IModelListOrderin
         RequireWritable();
         var delivery = CaptureListDelivery();
         for (int i = 0; i < positions.Length; i++) items[positions[i]] = after[i];
+        if (AtomicEdits.Recording)
+        {
+            TrackRange(0, before, after, positions);
+            cursorVersion++;
+            AtomicEdits.Signal(() => PublishOrder(CaptureListDelivery(), positions, before, after));
+            return;
+        }
         cursorVersion++;
+        PublishOrder(delivery, positions, before, after);
+    }
 
+    private void PublishOrder(ListDelivery delivery, int[] positions, TChild[] before, TChild[] after)
+    {
         Exception? failure = null;
         var edit = delivery.NeedsEdit ? ModelListListeners<TChild>.Delivery.CreateEdit(positions, before, after) : default;
         var deliver = delivery.Prepare(edit, failure);

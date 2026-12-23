@@ -512,6 +512,7 @@ final class CSharpRenderModel {
                         .flatMap(trait -> readOnly.traitGetters(trait).stream()).collect(Collectors.toUnmodifiableList())),
                 entry("isBase", hasSubtypes || type.isInterfaceOnly()),
                 entry("immutable", immutableType),
+                entry("atomicEdits", type.isAtomicEditSupported()),
                 entry("readOnly", view),
                 entry("descriptorGroups", descriptors.groups(type, declarationName, view)),
                 entry("constructor", immutableType ? immutable.constructorProperties(type, storageProperties) : List.of()),

@@ -116,6 +116,8 @@ public sealed class ModelReferenceIndex : IDisposable
     public IReadOnlyList<ModelReferenceUsage> FindUsages(object target)
     {
         ObjectDisposedException.ThrowIf(root is null, this);
+        // The cache describes committed values. A rollback sends no invalidation.
+        if (AtomicEdits.Active) return bind(root).Registry.FindUsages(root, target);
         object identity = bind(target).Identity;
         var current = table;
         if (current is null)
@@ -144,6 +146,7 @@ public sealed class ModelReferenceIndex : IDisposable
     /// <summary>Releases the subscription and all model identities. Safe to call twice.</summary>
     public void Dispose()
     {
+        if (subscription is not null) AtomicEdits.RequireIdle();
         root = null;
         table = null;
         subscription?.Dispose();

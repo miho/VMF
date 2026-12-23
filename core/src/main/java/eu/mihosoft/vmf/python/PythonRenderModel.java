@@ -471,6 +471,7 @@ final class PythonRenderModel {
         result.put("name", name);
         result.put("declaration", "class " + name + "(" + baseList + "):");
         result.put("interfaceOnly", type.isInterfaceOnly());
+        result.put("atomicEdits", type.isAtomicEditSupported() ? "True" : "False");
         result.put("hasBase", base != null);
         result.put("readOnlyType", readOnlyType);
         result.put("equalityMode", equalityModeName(type));

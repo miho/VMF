@@ -21,6 +21,10 @@ public sealed class ModelHistory<T> : IReadOnlyList<T>, IModelListObservation<T>
     /// <summary>Observes committed membership changes. A throwing listener ends delivery of that membership event.</summary>
     public IDisposable AddListener(Action<ModelHistoryChange<T>> listener) => listeners.Add(listener);
 
+    // Journal snapshots must see the graph as it was at this event.
+    internal IDisposable Capture(Action<ModelHistoryChange<T>> listener) =>
+        listeners.Add(listener, relayActive: static () => true);
+
     IDisposable IModelListObservation<T>.AddListener(Action<ModelListChange<T>> listener) =>
         AddListener(change => listener(change.AsListChange()));
 
@@ -130,7 +134,7 @@ internal sealed class ModelListeners<T>
             if (recursiveOnly && !subscription.Recursive) continue;
             try
             {
-                subscription.Callback(value);
+                subscription.Invoke(value);
             }
             catch (Exception error)
             {
@@ -145,6 +149,11 @@ internal sealed class ModelListeners<T>
         Func<bool>? relayActive, Func<bool>? relayAlive) : IDisposable
     {
         internal Action<T> Callback { get; } = callback;
+        internal void Invoke(T value)
+        {
+            if (!IsStructuralRelay && AtomicEdits.Active && AtomicEdits.DeferObserver(Callback, value)) return;
+            Callback(value);
+        }
         internal bool Recursive { get; } = recursive;
         internal long Order { get; } = order;
         internal bool IsStructuralRelay => relayActive is not null;

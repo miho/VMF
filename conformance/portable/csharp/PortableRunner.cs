@@ -35,6 +35,7 @@ public static class PortableRunner
 
     public static int Main(string[] args)
     {
+        AtomicChecks.Check();
         if (args is ["--protobuf", var directory, var vectors, var producer])
         {
             ProtobufChecks.Run(directory, vectors, producer == "cpp");

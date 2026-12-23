@@ -49,6 +49,7 @@ final class RawRecorder implements ChangeRecorder {
     @Override public List<Transaction> transactions() { return Collections.unmodifiableList(groups); }
 
     @Override public Transaction publishTransaction() {
+        AtomicEdit.requireIdle();
         if (stream == null) throw new IllegalStateException("Recorder is closed");
         int end = captured.changes.size();
         var tx = new ChangesImpl.TransactionImpl(captured.changes.subList(start, end));
@@ -58,6 +59,7 @@ final class RawRecorder implements ChangeRecorder {
     }
 
     @Override public void clear() {
+        AtomicEdit.requireIdle();
         generation++;
         captured.clear();
         groups.clear();
@@ -65,6 +67,7 @@ final class RawRecorder implements ChangeRecorder {
     }
 
     @Override public void close() {
+        AtomicEdit.requireIdle();
         if (stream == null) return;
         stream.detachRecorder(this);
         stream = null;

@@ -131,7 +131,7 @@ final class ResolvedModelProjection {
         return new Type(type.getTypeName(), type.getFullTypeName(), wireType, type.getFormatWireTypeNames(),
                 superTypes, parameters,
                 properties, effectiveProperties, type.isInterfaceOnly(), projectsGetterOnlyTrait(type, !effectiveProperties.isEmpty()),
-                type.isImmutable(), equality(type), features, projectCallables(type), typeAnnotations(type));
+                type.isAtomicEditSupported(), type.isImmutable(), equality(type), features, projectCallables(type), typeAnnotations(type));
     }
 
     private static List<MetadataAnnotation> typeAnnotations(ModelType type) {

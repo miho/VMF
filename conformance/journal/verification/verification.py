@@ -3,7 +3,7 @@ import sys
 from unittest import TestCase
 
 from probe.plant.model import Panel, Gauge, ModelSnapshot
-from vmf_runtime import atomic_edit, Journal, JournalRecorder, UndoHistory
+from vmf_runtime import atomic_edit, ChangeRecorder, Journal, JournalRecorder, UndoHistory
 
 
 def panel():
@@ -16,6 +16,98 @@ full = Journal(ModelSnapshot.registry, "Panel", 1, "base",
                id_of=lambda obj: "g6" if collision and obj.id == "g7" else obj.id)
 journal = Journal(ModelSnapshot.registry, "Panel", 1, "base") if mode == "auto" else full
 check = TestCase()
+
+
+def structural():
+    root = panel()
+    items, first = root.gauges, root.gauges[0]
+    child = Gauge(id="added")
+
+    def action():
+        items.remove_at(0)
+        items.insert(1, child)
+        child.level_mm = 7
+
+    with UndoHistory.open(root) as history, JournalRecorder.open(root, journal) as rec:
+        with check.assertRaisesRegex(ValueError, "cancel"), root.vmf_changes.atomic_edit():
+            action()
+            raise ValueError("cancel")
+        assert items[0] is first and child.level_mm == 0 and not history.can_undo and not rec.publish_frame()
+        root.vmf_changes.atomic_edit(action)
+        assert len(rec.publish_frame()["operations"]) == 3
+        assert history.undo() == "applied" and not history.can_undo
+        assert items[0] is first and child.level_mm == 0
+        assert rec.publish_frame()
+        assert history.redo() == "applied" and items[1] is child
+        assert journal.replay(panel(), 0, rec.finish())[0].gauges[1].level_mm == 7
+
+
+def atomic():
+    model = panel()
+    items = model.gauges
+    a, b = items[0], items[1]
+    with UndoHistory.open(model) as history:
+        a.level_mm = 9
+        history.undo()
+        changes, seen, batches = model.vmf_changes, [], []
+        changes.add_listener(seen.append)
+        changes.after_edit(batches.append)
+        with JournalRecorder.open(model, journal) as rec, ChangeRecorder.open(model) as log:
+            error = ValueError("cancel")
+            with check.assertRaises(ValueError) as raised, changes.atomic_edit():
+                a.level_mm = 1
+                with changes.atomic_edit():
+                    a.level_mm = 2
+                    b.level_mm = 3
+                assert not seen and a.level_mm == 2
+                raise error
+            assert raised.exception is error
+            for invalid in [history.clear, rec.publish_frame]:
+                with check.assertRaisesRegex(RuntimeError, "edit"), changes.atomic_edit():
+                    a.level_mm = 5
+                    invalid()
+            assert items[0] is a and items.count == 8 and a.level_mm == b.level_mm == 0
+            assert not seen and not batches and not log.changes and rec.publish_frame() is None
+            assert history.can_redo and not history.can_undo
+            with changes.atomic_edit():
+                a.level_mm = 4
+                with changes.edit():
+                    b.level_mm = 5
+                a.level_mm = 6
+            assert len(seen) == len(log.changes) == len(rec.publish_frame()["operations"]) == 3
+            assert len(batches) == 1 and not history.can_redo
+            history.undo()
+            assert a.level_mm == b.level_mm == 0 and not history.can_undo
+            history.redo()
+            assert journal.replay(panel(), 0, rec.finish())[0].gauges[0].level_mm == 6 and b.level_mm == 5
+
+
+
+def observer_failure():
+    model = panel()
+    a, b = model.gauges[0], model.gauges[1]
+    error, seen = ValueError("observer"), []
+
+    def fail(_):
+        seen.append(b.level_mm)
+        if len(seen) == 1:
+            raise error
+
+    with UndoHistory.open(model) as history:
+        stop = model.vmf_changes.add_listener(fail)
+        with check.assertRaises(ValueError) as raised, model.vmf_changes.atomic_edit():
+            a.level_mm = 1
+            b.level_mm = 2
+        stop()
+        assert raised.exception is error and seen == [2, 2]
+        assert a.level_mm == 1 and b.level_mm == 2
+        history.undo()
+        assert a.level_mm == b.level_mm == 0
+
+
+observer_failure()
+structural()
+atomic()
 for fault in ("write", "idle", "finish", "id", "detached", "provider", "copy", "new"):
     root = panel()
     items = root.gauges
@@ -64,7 +156,7 @@ with JournalRecorder.open(root, journal) as recorder, UndoHistory.open(root) as 
     assert recorder.publish_frame()
     for i, index in enumerate(targets, 1):
         gauge, value = gauges[int(index)], i + 0.125
-        with root.vmf_changes.edit():
+        with (root.vmf_changes.edit() if i % 2 else root.vmf_changes.atomic_edit()):
             gauge.level_mm = -value
             gauge.level_mm = value
         assert recorder.publish_frame()

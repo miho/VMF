@@ -187,8 +187,9 @@ JSON objects (`String` keys) or arrays of `{"key": k, "value": v}`.
 Setting a containment property or adding to a containment list moves the child: it leaves its previous owner,
 and its container property changes with it. Opposite references are kept consistent on both sides. An edit
 the contract rejects throws (`TypeError`, `RangeError` or `Error`) and leaves the model unchanged: a property
-or collection checks everything before it changes anything. `vmf.atomicEdit(origin, body)` makes several changes one
-unit, which is rolled back when the body throws.
+or collection checks everything before it changes anything. Use `root.vmfChanges.atomicEdit(body)` to group
+writes and roll back silently when the body throws. See
+[supported trees and structural edits](../observing-models.md#edit-and-rollback).
 
 For [edit completion (U1–U5, preview)](../observing-models.md#explicit-edit-completion), register
 `site.vmfChanges.afterEdit(batch => refresh(batch.changes))` and wrap synchronous writes in

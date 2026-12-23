@@ -75,12 +75,21 @@ public sealed class ContainmentSlot<TParent, TChild> : IContainment, IContainmen
         incoming?.Reserve(this);
         try
         {
+            // Release a promoted descendant before the source subtree leaves observation.
+            bool promote = false;
+            if (outgoing is not null)
+            {
+                for (var link = incoming; link is not null; link = link.CurrentCollection?.OwnerLink)
+                    if (ReferenceEquals(link, outgoing)) { promote = true; break; }
+            }
+            if (promote) incoming!.Unregister(value!, releaseBeforeInverse: false, ref failure);
             outgoing?.Unregister(previousChild!, releaseBeforeInverse: true, ref failure);
             if (incoming is not null)
             {
-                incoming.Unregister(value!, releaseBeforeInverse: false, ref failure);
+                if (!promote) incoming.Unregister(value!, releaseBeforeInverse: false, ref failure);
                 incoming.AssignOwner(value!, this, ref failure);
             }
+            if (AtomicEdits.Recording && value is not null) Track(null, value);
             child = value;
             if (value is not null) cursorVersion++;
         }
@@ -96,14 +105,32 @@ public sealed class ContainmentSlot<TParent, TChild> : IContainment, IContainmen
 
     private void RequireWritable()
     {
+        if (AtomicEdits.Active) AtomicEdits.CheckWrite(Owner);
         if (updating)
         {
             throw new ArgumentException("A containment edit for this slot is already in progress.");
         }
     }
 
+    private void Track(TChild? oldValue, TChild? newValue)
+    {
+        long version = cursorVersion;
+        AtomicEdits.Store(() => { child = oldValue; cursorVersion = version; },
+            () => { child = newValue; cursorVersion = version + 1; });
+    }
+
     private void Publish(TChild? oldValue, TChild? newValue, ref Exception? failure)
     {
+        if (AtomicEdits.Recording)
+        {
+            AtomicEdits.Signal(() =>
+            {
+                Exception? error = null;
+                Publish(oldValue, newValue, ref error);
+                ModelObserverFailures.Rethrow(error);
+            });
+            return;
+        }
         var deliver = changeSource.CapturePropertyDelivery(this);
         if (deliver is null)
         {
@@ -140,6 +167,7 @@ public sealed class ContainmentSlot<TParent, TChild> : IContainment, IContainmen
         TChild? previous = child;
         if (previous is null || !ReferenceEquals(previous, item)) throw Inconsistent();
 
+        if (AtomicEdits.Recording) Track(previous, null);
         child = null;
         cursorVersion++;
         Publish(previous, null, ref failure);

@@ -26,6 +26,13 @@ public static class ModelEdits
         ArgumentNullException.ThrowIfNull(root);
         ModelChanges.For(root).Edit(action);
     }
+
+    /// <summary>Run a synchronous atomic edit. See <see cref="ModelChanges.AtomicEdit"/>.</summary>
+    public static void AtomicEdit(this IModelLinkAccess root, Action action)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ModelChanges.For(root).AtomicEdit(action);
+    }
 }
 
 public sealed partial class ModelChanges
@@ -40,11 +47,23 @@ public sealed partial class ModelChanges
     public bool IsEditing => editing;
 
     /// <summary>
+    /// Group synchronous writes on a generated root. A body failure silently restores
+    /// fields, ordinary lists, containment slots and parent links. Nested calls
+    /// on the same root join the outer atomic body. Listeners run after commit.
+    /// </summary>
+    public void AtomicEdit(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        Edit(() => AtomicEdits.Run(local.Owner, action));
+    }
+
+    /// <summary>
     /// Observes nonempty outer <see cref="Edit"/> scopes on this root. Subscriptions must be present
     /// at entry and completion. Unscoped writes do not produce batches.
     /// </summary>
     public IDisposable AfterEdit(Action<ModelEditBatch> listener)
     {
+        AtomicEdits.RequireIdle();
         ArgumentNullException.ThrowIfNull(listener);
         completions ??= new();
         editObservation ??= AddRecursiveListener(CaptureEdit);
@@ -57,6 +76,7 @@ public sealed partial class ModelChanges
     {
         public void Dispose()
         {
+            AtomicEdits.RequireIdle();
             subscription.Dispose();
             if (stream.completions is not { Snapshot.Length: 0 }) return;
             stream.editObservation?.Dispose();

@@ -27,6 +27,7 @@ final class ListListenerRegistration<T> {
     }
 
     void onChange(CollectionChangeEvent<T, VList<T>, VListChange<T>> event) {
+        if (prepare == null && AtomicEdit.active() && AtomicEdit.deferObserver(() -> listener.onChange(event))) return;
         listener.onChange(event);
     }
 
