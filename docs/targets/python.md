@@ -162,7 +162,7 @@ checked exceptions, and `Object` methods other than `toString()` are rejected.
 |---|---|
 | `Set<T>` of scalars | `vmf.ScalarSet[T]` with `add`, `add_all`, `remove`, `clear`, `contains`, `count`, `to_list`, `len(...)`, `in`, and iteration |
 | `@Multiplicity(kind = ORDERED_SET)` list | `ScalarList` or `ReferenceList` with `unique=True`: `add` returns `False` for an already present element; `insert` and `set` reject duplicates |
-| `@Multiplicity(upper = n)` list of scalars | `ScalarList` rejecting `None` and edits exceeding `n` (`ValueError`); `add_all` performs a single atomic edit |
+| `@Multiplicity(upper = n)` list of scalars | `ScalarList` rejects `None` and edits exceeding `n` (`ValueError`). `add_all` checks the entire input before inserting it. |
 | `VMap<K, V>` | `vmf.ScalarMap[K, V \| None]`: `put(key, value)` (insert/replace in place, returns previous value or `None`), `add(key, value)` (rejects existing key), `put_all(entries)`, `get(key)`, `has(key)`, `remove(key)`, `clear()`, `count`, `keys()`, `values()`, `entries()`, `to_dict()`, `len(...)`, `in`, and insertion-order `(key, value)` iteration |
 | `Set<T>` of model objects | `vmf.ReferenceSet[T]` (also with opposite); `@Contains Set<T>` is `vmf.ContainmentSet[TOwner, TChild]` |
 | `@Contains @Keyed(by = "sku")` | keyed `ContainmentList` or `ContainmentSet`, plus `owner.find_items_by_sku(key) -> Item \| None` on both the mutable object and its read-only view |

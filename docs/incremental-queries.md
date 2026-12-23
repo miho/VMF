@@ -149,7 +149,7 @@ examples expose this logical pointer as `modelPath` and `model_path`. The native
 - During an explicit edit on that root, the last completed result stays visible. At
   completion, each affected dependency is evaluated on the final state. A reading
   going from 70 to 90 and back to 70 produces no net membership or diagnostic change.
-  Immediate VMF observers and history still see both writes. A failed edit leaves
+  VMF observers and history still see both writes. A failed ordinary edit leaves
   applied writes in place. The query updates for those writes before the failure escapes.
 - A delta contains additions in current order and removals in previous order.
   `issuesChanged()` (Java), `IssuesChanged` (C#), `issuesChanged` (TypeScript) or
@@ -157,8 +157,8 @@ examples expose this logical pointer as `modelPath` and `model_path`. The native
   a warning can produce a notification with empty membership lists. A pure reorder
   with unchanged membership and diagnostics produces no membership notification.
 - Start observation outside an edit on the selected root. Use a single writer.
-  In TypeScript and Python, also start outside any atomic `vmf.edit` block. An existing query
-  sees committed writes when the block returns. Rollback leaves the previous result intact.
+  An existing query sees committed writes when an [atomic edit](observing-models.md#edit-and-rollback)
+  returns. Rollback leaves the previous result intact on all four targets.
 - Unsubscribe one listener with `unsubscribe()` or `Dispose()` in Java or C#. Call the function
   returned by `onChanged` or `on_changed` in TypeScript or Python. Closing the query
   disconnects all listeners and clears its cached objects and diagnostics. Previously

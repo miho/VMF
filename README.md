@@ -45,12 +45,13 @@ diagram.vmfChanges.edit(() => {
 history.undo(); // Restores both coordinates.
 ```
 
-The editors use [VMF 0.7.0-SNAPSHOT](https://github.com/miho/VMF/releases/tag/v0.7.0-SNAPSHOT.c9b2549c).
+The editors use [VMF 0.7.0-SNAPSHOT](https://github.com/miho/VMF/releases/tag/v0.7.0-SNAPSHOT.7aecfd53).
 All four languages support [`UndoHistory` and `ChangeRecorder`](docs/undo-history.md) alongside [`JournalRecorder`](docs/change-journal.md#record-a-live-model).
 Mark a recording root with [`@PortableJournal`](docs/change-journal.md#check-a-journal-root-during-generation)
 to check its declarations during generation. An ordinary `edit` keeps writes on failure.
 On supported trees, [`atomicEdit`](docs/observing-models.md#edit-and-rollback) also groups the action
 and silently restores fields, lists and parent links if the body throws.
+[Try the same failed publish with both calls](https://miho.github.io/VMF-Tutorials/#java-04d).
 [VMF 0.6.0](https://github.com/miho/VMF/releases/tag/v0.6.0) remains the stable release.
 
 VMF is a lightweight modeling framework. It conveniently translates annotated Java interfaces into powerful implementations. It writes all the inevitable but boring boilerplate code for you and provides a modern and stable API. It is designed to work with the newest versions of Java as soon as they are released. It works well with Java 11-24.
