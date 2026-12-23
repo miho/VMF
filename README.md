@@ -28,7 +28,7 @@ Define a model once with annotated Java interfaces. VMF generates native APIs fo
 | [**Sync**](https://miho.github.io/VMF-Tutorials/sync/) | Drag **Review article** to **Writer** on the task board. | Updates the owner in a separate diagram model. Open **Transformation** to see the mapping. |
 | [**Replay**](https://miho.github.io/VMF-Tutorials/replay/) | Move a step, undo, then press **Play**. | Replays both actions on an independent copy. Drag the timeline to inspect any frame. |
 
-[**Download the Replay project**](https://github.com/miho/VMF/releases/download/v0.7.0-SNAPSHOT.62fedcf3/VMF-Replay.zip) · [Browse its source](https://github.com/miho/VMF-Tutorials/tree/master/replay)
+[**Download the Replay project**](https://github.com/miho/VMF/releases/download/v0.7.0-SNAPSHOT.b35a254d/VMF-Replay.zip) · [Browse its source](https://github.com/miho/VMF-Tutorials/tree/master/replay)
 
 Choose **Journal → Save recording** in Replay. Continue that recording in Java, C#, TypeScript or Python, then open the returned file in the browser. The [live recorder](docs/change-journal.md#record-a-live-model) captures ordinary model edits on all four targets.
 
@@ -45,7 +45,7 @@ diagram.vmfChanges.edit(() => {
 history.undo(); // Restores both coordinates.
 ```
 
-The editors use [VMF 0.7.0-SNAPSHOT](https://github.com/miho/VMF/releases/tag/v0.7.0-SNAPSHOT.62fedcf3).
+The editors use [VMF 0.7.0-SNAPSHOT](https://github.com/miho/VMF/releases/tag/v0.7.0-SNAPSHOT.b35a254d).
 All four languages support [`UndoHistory` and `ChangeRecorder`](docs/undo-history.md) alongside [`JournalRecorder`](docs/change-journal.md#record-a-live-model).
 [VMF 0.6.0](https://github.com/miho/VMF/releases/tag/v0.6.0) remains the stable release.
 
