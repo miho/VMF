@@ -5,7 +5,13 @@ def vmfVersion = manifest.first()
 def sources = manifest.tail()
 
 repositories {
-    mavenLocal { content { includeGroup 'eu.mihosoft.vmf' } }
+    // The pinned snapshot bundle also carries the runtime's VCollections dependency.
+    mavenLocal {
+        content {
+            includeGroup 'eu.mihosoft.vmf'
+            if (vmfVersion.endsWith('-SNAPSHOT')) includeModule 'eu.mihosoft.vcollections', 'vcollections'
+        }
+    }
     if (vmfVersion.endsWith('-SNAPSHOT')) {
         maven {
             url = uri('https://central.sonatype.com/repository/maven-snapshots/')
