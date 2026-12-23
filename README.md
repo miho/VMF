@@ -28,6 +28,10 @@ Define a model once with annotated Java interfaces. VMF generates native APIs fo
 | [**Sync**](https://miho.github.io/VMF-Tutorials/sync/) | Drag **Review article** to **Writer** on the task board. | Updates the owner in a separate diagram model. Open **Transformation** to see the mapping. |
 | [**Replay**](https://miho.github.io/VMF-Tutorials/replay/) | Move a step, undo, then press **Play**. | Replays both actions on an independent copy. Drag the timeline to inspect any frame. |
 
+[**Download the Replay project**](https://github.com/miho/VMF/releases/download/v0.7.0-SNAPSHOT.62fedcf3/VMF-Replay.zip) · [Browse its source](https://github.com/miho/VMF-Tutorials/tree/master/replay)
+
+Choose **Journal → Save recording** in Replay. Continue that recording in Java, C#, TypeScript or Python, then open the returned file in the browser. The [live recorder](docs/change-journal.md#record-a-live-model) captures ordinary model edits on all four targets.
+
 Moving a step changes two coordinates. One `edit` makes them a single undo step. The [TypeScript editor](https://github.com/miho/VMF-Tutorials/blob/master/editor/diagram.ts) opens one history per diagram.
 
 ```typescript
@@ -41,8 +45,8 @@ diagram.vmfChanges.edit(() => {
 history.undo(); // Restores both coordinates.
 ```
 
-The editors use [VMF 0.7.0-SNAPSHOT](https://github.com/miho/VMF/releases/tag/v0.7.0-SNAPSHOT.ae7bf551), which adds
-[`UndoHistory` and `ChangeRecorder`](docs/undo-history.md) in all four languages.
+The editors use [VMF 0.7.0-SNAPSHOT](https://github.com/miho/VMF/releases/tag/v0.7.0-SNAPSHOT.62fedcf3).
+All four languages support [`UndoHistory` and `ChangeRecorder`](docs/undo-history.md) alongside [`JournalRecorder`](docs/change-journal.md#record-a-live-model).
 [VMF 0.6.0](https://github.com/miho/VMF/releases/tag/v0.6.0) remains the stable release.
 
 VMF is a lightweight modeling framework. It conveniently translates annotated Java interfaces into powerful implementations. It writes all the inevitable but boring boilerplate code for you and provides a modern and stable API. It is designed to work with the newest versions of Java as soon as they are released. It works well with Java 11-24.
@@ -128,6 +132,7 @@ The [Workshop example](examples/csharp-workshop/README.md) exchanges plain and r
 
 - `./gradlew :vmf:verifyPortableContract` runs the shared scenarios and exchanges JSON and Protobuf snapshots.
 - `./gradlew :vmf:verifyPortableJournals` checks JSON and typed Protobuf recording and replay across all four targets.
+- `./gradlew :vmf:performanceEditorReport` [measures live edits, checked undo/redo and verified frame publication](test-suite/PERFORMANCE.md#live-editor-workloads-on-all-four-targets).
 - `./gradlew :vmf:verifyCSharpConformance` checks the [Java and C# extensions](conformance/TEST-AREAS.md), including XML, YAML and extended journals.
 - `./gradlew :vmf:verifyIncrementalQueries :vmf:verifySync` checks optional queries and local model synchronization.
 
