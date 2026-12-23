@@ -134,3 +134,20 @@ interface FrozenPresets {
     @DefaultValue("java.util.Set.of(\"new\")")
     Set<String> getTags();
 }
+
+// A single owner for atomic edits involving all membership and opposite shapes.
+interface Roster {
+    VMap<String, Integer> getPorts();
+    Set<String> getTags();
+
+    @Multiplicity(kind = Multiplicity.Kind.ORDERED_SET, upper = 3)
+    List<String> getStages();
+
+    @Contains Bin[] getBins();
+    @Contains Team[] getTeams();
+    @Contains Member[] getMembers();
+
+    Set<Member> getSelected();
+    @Multiplicity(kind = Multiplicity.Kind.ORDERED_SET)
+    Member[] getQueue();
+}

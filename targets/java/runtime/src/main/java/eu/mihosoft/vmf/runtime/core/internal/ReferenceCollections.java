@@ -207,6 +207,11 @@ public final class ReferenceCollections {
             List<E> next = new ArrayList<>(entries);
             check(next);
             if (sameMembers(this, next, ordered)) return;
+            if (AtomicEdit.active() && storage instanceof ObservableModelList) {
+                var source = (ObservableModelList<E>) storage;
+                source.checkEndpoints(this);
+                source.checkEndpoints(next);
+            }
             ContainmentList<?> containment = containment(storage);
             if (containment != null) {
                 @SuppressWarnings("unchecked") ContainmentList<E> children = (ContainmentList<E>) containment;

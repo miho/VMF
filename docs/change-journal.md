@@ -106,6 +106,12 @@ without returning the invalid journal. Start from a known checkpoint before retr
 On all four targets, a failed [atomic edit body](observing-models.md#edit-and-rollback)
 discards its pending journal writes. Publish only after the edit has returned.
 
+An atomic edit can change a managed map, a set or a reciprocal reference on
+all four targets. Journal support still depends on the chosen profile. Java
+and C# support additional membership and reciprocal operations in their
+extended journals. Keep using `@PortableJournal` to check declarations for
+four-language replay. An atomic commit does not publish or persist a frame.
+
 ### What a publication verifies
 
 Opening a recorder creates a private copy. Publishing replays the pending operations there,

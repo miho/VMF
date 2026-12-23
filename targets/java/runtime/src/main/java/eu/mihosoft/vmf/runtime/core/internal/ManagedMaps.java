@@ -44,6 +44,11 @@ public final class ManagedMaps {
         return VMap.newInstance(new ScalarMap<>(keyType, valueType, upper));
     }
 
+    @SuppressWarnings("deprecation")
+    public static <K, V> VMap<K, V> create(VObjectInternalModifiable owner, Class<K> keyType, Class<V> valueType, int upper) {
+        return new ModelMap<>(owner, new ScalarMap<>(keyType, valueType, upper));
+    }
+
     private static <K, V> Map<K, V> checkedCopy(Map<?, ?> source, Class<K> keyType, Class<V> valueType) {
         Map<K, V> result = new LinkedHashMap<>();
         source.forEach((key, value) -> result.put(

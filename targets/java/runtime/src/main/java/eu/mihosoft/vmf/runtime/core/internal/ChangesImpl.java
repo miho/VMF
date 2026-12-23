@@ -802,7 +802,7 @@ public class ChangesImpl implements Changes {
                     }
                 };
                 var relay = relay(map, recursive, position, handler,
-                        attached -> map.addChangeListener(event -> DeliveryOrder.deliver(attached, event)));
+                        attached -> MembershipPreparation.relay(map, event -> DeliveryOrder.deliver(attached, event)));
                 subscriptions.put(map, prepareMembership(map, preparation, relay));
             } else if (types[id] == VObjectInternal.VMF_TYPE_SET) {
                 var set = (VSet<Object>) owner._vmf_getPropertyValueById(id);
@@ -820,7 +820,7 @@ public class ChangesImpl implements Changes {
                     }
                 };
                 var relay = relay(set, recursive, position, handler,
-                        attached -> set.addChangeListener(event -> DeliveryOrder.deliver(attached, event)));
+                        attached -> MembershipPreparation.relay(set, event -> DeliveryOrder.deliver(attached, event)));
                 subscriptions.put(set, prepareMembership(set, preparation, relay));
             } else {
                 var list = (VList<Object>) owner._vmf_getPropertyValueById(id);

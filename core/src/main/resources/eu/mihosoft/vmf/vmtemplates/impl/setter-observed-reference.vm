@@ -22,7 +22,7 @@ private void __vmf_set_reference_with_observers_${prop.name}(
   // ----------------------------------------
   // set the new value
   // ----------------------------------------
-  this.__vmf_prop_$prop.name = $prop.javaVariableName;
+  this.__vmf_set_prop_${prop.name}(${prop.javaVariableName});
   // ----------------------------------------
 
   // ----------------------------------------

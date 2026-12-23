@@ -1,6 +1,7 @@
 import { atomicEdit, UndoHistory, ChangeRecorder, type EditBatch, type ModelChange } from "@mihosoft/vmf-runtime";
 import { ListChild, ListChildProperties, ListModel, Reference } from "./build/generated/eu/mihosoft/vmf/portable/equality/model.g.js";
-import { Catalog } from "./build/generated/eu/mihosoft/vmf/portable/collections/model.g.js";
+import { Bin, Catalog, Member, Part, Roster, Team } from "./build/generated/eu/mihosoft/vmf/portable/collections/model.g.js";
+import { Directory, EntityOneB, EntityOneC, EntityTwoB, EntityTwoC, Partner } from "./build/generated/eu/mihosoft/vmf/portable/references/model.g.js";
 import { Box, Node } from "./build/generated/eu/mihosoft/vmf/portable/tree/model.g.js";
 
 function check(ok: boolean, message: string): void {
@@ -201,6 +202,131 @@ function liveHistory(): void {
     history.close();
 }
 
+function atomicMembership(): void {
+    const root = new Roster(), ports = root.ports;
+    ports.putAll([["a", 1], ["b", null], ["c", 3]]);
+    root.tags.add("before");
+    root.stages.addAll(["a", "b"]);
+    const first = new Member(), second = new Member();
+    root.members.add(first);
+    root.members.add(second);
+    root.selected.add(first);
+    root.queue.add(first);
+    const left = new Bin(), right = new Bin(), item = new Part();
+    root.bins.add(left);
+    root.bins.add(right);
+    left.items.add(item);
+    const events: ModelChange[] = [], batches: EditBatch[] = [];
+    root.vmfChanges.addListener(e => events.push(e));
+    root.vmfChanges.afterEdit(e => batches.push(e));
+    const history = UndoHistory.open(root), recorder = ChangeRecorder.open(root);
+    const edit = () => {
+        ports.remove("b");
+        ports.put("d", 4);
+        root.tags.add("after");
+        root.stages.add("c");
+        root.selected.add(second);
+        root.queue.add(second);
+        right.items.add(item);
+        check(item.bin === right && root.selected.count === 2 && !events.length, "tentative membership");
+    };
+    const cancel = Error("cancel");
+    expectFailure(() => root.vmfChanges.atomicEdit(() => {
+        ports.put("a", 17);
+        root.tags.remove("before");
+        edit();
+        ports.clear();
+        root.tags.clear();
+        root.queue.clear();
+        throw cancel;
+    }), cancel);
+    check(ports === root.ports && [...ports.keys()].join() === "a,b,c" && ports.get("a") === 1 && ports.get("b") === null, "null and order");
+    check([...root.tags].join() === "before" && [...root.stages].join() === "a,b" && item.bin === left, "membership rollback");
+    check(left.items.contains(item) && root.queue.at(0) === first && !root.selected.contains(second), "identity rollback");
+    check(!events.length && !batches.length && !recorder.changes.length && !history.canUndo, "silent membership rollback");
+    root.vmfChanges.atomicEdit(edit);
+    check(batches.length === 1 && events.length > 0, "membership completion");
+    check(history.undo() === "applied" && !history.canUndo && item.bin === left, "undo membership");
+    check(ports.has("b") && !ports.has("d") && !root.tags.contains("after") && root.stages.count === 2, "undo scalar membership");
+    check(root.queue.count === 1 && !root.selected.contains(second), "undo identity membership");
+    check(history.redo() === "applied" && item.bin === right && root.selected.contains(second), "redo membership");
+    history.close();
+    recorder.close();
+}
+
+function outside(action: () => void): void {
+    try { action(); } catch (error) {
+        check(error instanceof Error && error.message.includes("atomic root"), "expected endpoint rejection");
+        return;
+    }
+    throw new Error("Cross-root link accepted");
+}
+
+function atomicOpposites(): void {
+    const root = new Directory(), a = new Partner(), b = new Partner(), c = new Partner(), d = new Partner();
+    for (const partner of [a, b, c, d]) root.people.add(partner);
+    a.partner = b;
+    c.partner = d;
+    const source = new EntityOneB(), other = new EntityOneB(), old = new EntityTwoB(), next = new EntityTwoB();
+    root.sources.add(source);
+    root.sources.add(other);
+    root.targets.add(old);
+    root.targets.add(next);
+    source.ref = old;
+    other.ref = old;
+    const left = new EntityOneC(), right = new EntityTwoC();
+    root.left.add(left);
+    root.right.add(right);
+    const outsider = new Partner(), linked = new Partner();
+    root.people.add(linked);
+    linked.partner = outsider;
+    const seen: ModelChange[] = [], batches: EditBatch[] = [];
+    root.vmfChanges.addListener(e => seen.push(e));
+    root.vmfChanges.afterEdit(e => batches.push(e));
+    const history = UndoHistory.open(root), cancel = Error("cancel");
+    const edit = () => {
+        a.partner = c;
+        check(b.partner === null && d.partner === null && c.partner === a, "displaced partners");
+        source.ref = next;
+        left.refs.add(right);
+        check(next.refs.at(0) === source && old.refs.at(0) === other && right.refs.at(0) === left && !seen.length, "tentative opposites");
+    };
+    const restored = () => {
+        check(a.partner === b && b.partner === a && c.partner === d && d.partner === c, "both pairs");
+        check(source.ref === old && old.refs.at(0) === source && !next.refs.count, "original incoming position");
+        check(!left.refs.count && !right.refs.count, "both lists");
+    };
+    expectFailure(() => root.vmfChanges.atomicEdit(() => { edit(); throw cancel; }), cancel);
+    restored();
+    outside(() => root.vmfChanges.atomicEdit(() => { a.partner = outsider; }));
+    outside(() => root.vmfChanges.atomicEdit(() => { a.partner = linked; }));
+    restored();
+    check(linked.partner === outsider && outsider.partner === linked && !seen.length && !batches.length && !history.canUndo, "isolated pairs");
+    root.vmfChanges.atomicEdit(edit);
+    check(batches.length === 1 && seen.length > 0, "reciprocal completion");
+    check(history.undo() === "applied" && !history.canUndo, "undo opposites");
+    restored();
+    check(history.redo() === "applied" && a.partner === c && source.ref === next && right.refs.at(0) === left, "redo opposites");
+    history.close();
+
+    const roster = new Roster(), member = new Member(), team = new Team();
+    roster.teams.add(team);
+    roster.members.add(member);
+    const h = UndoHistory.open(roster);
+    outside(() => roster.vmfChanges.atomicEdit(() => { team.members.add(new Member()); }));
+    expectFailure(() => roster.vmfChanges.atomicEdit(() => {
+        team.members.add(member);
+        check(member.teams.at(0) === team, "inverse list");
+        throw cancel;
+    }), cancel);
+    check(!team.members.count && !member.teams.count && !h.canUndo, "inverse membership rollback");
+    roster.vmfChanges.atomicEdit(() => { member.teams.add(team); });
+    check(team.members.contains(member), "inverse set");
+    check(h.undo() === "applied" && !team.members.count && !member.teams.count, "undo two ends");
+    check(h.redo() === "applied" && team.members.contains(member), "redo two ends");
+    h.close();
+}
+
 function atomicMoves(): void {
     try {
         new Catalog().vmfChanges.atomicEdit(() => { throw new Error("Unsupported root entered the body"); });
@@ -358,6 +484,8 @@ function sessions(): void {
     check(root.name === "two", "checked redo");
 }
 
+atomicMembership();
+atomicOpposites();
 atomicMoves();
 failedMove();
 deferredCapture();

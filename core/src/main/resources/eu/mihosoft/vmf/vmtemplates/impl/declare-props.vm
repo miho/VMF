@@ -77,13 +77,25 @@
 #if($prop.managedValues)
     private final $prop.typeName __vmf_prop_$prop.name =
 #if($prop.setType)
+#if(!${type.immutable})
+      ${VMFPKG_INT}.ManagedValues.set(this, ${prop.constrainedElementType}.class, ${prop.upperBound});
+#else
       ${VCOLL_PKG}.VSet.checked(${prop.constrainedElementType}.class, ${prop.upperBound});
+#end
+#else
+#if(!${type.immutable})
+      ${VMFPKG_INT}.ManagedValues.list(this, ${prop.constrainedElementType}.class, ${prop.upperBound}, ${prop.unique});
 #else
       ${VMFPKG}.internal.ManagedValues.list(${prop.constrainedElementType}.class, ${prop.upperBound}, ${prop.unique});
 #end
+#end
 #elseif($prop.mapType)
   private final $prop.typeName __vmf_prop_$prop.name =
+#if(!${type.immutable})
+      ${VMFPKG_INT}.ManagedMaps.create(this, ${prop.mapKeyTypeName}.class, ${prop.mapValueTypeName}.class, ${prop.upperBound});
+#else
       ${VMFPKG}.internal.ManagedMaps.create(${prop.mapKeyTypeName}.class, ${prop.mapValueTypeName}.class, ${prop.upperBound});
+#end
 #else
   /*package private*/ $prop.typeName __vmf_prop_$prop.name;
 #end
@@ -120,6 +132,20 @@
     this.__vmf_prop_${prop.name} = ($prop.typeName) obj;
     this.__vmf_containment_revision_${prop.name}++;
   }
+#elseif($prop.crossRefProperty && $prop.propType != "COLLECTION")
+#if($prop.isInheritedProp())
+  @Override public void __vmf_set_prop_${prop.name}(${prop.inheritedProp.typeName} obj) {
+#else
+  @Override public void __vmf_set_prop_${prop.name}(${prop.typeName} obj) {
+#end
+    ${prop.typeName} value = (${prop.typeName}) obj;
+    if (${VMFPKG_INT}.AtomicEdit.active()) {
+      var previous = this.__vmf_prop_${prop.name};
+      ${VMFPKG_INT}.AtomicEdit.store(this, () -> this.__vmf_prop_${prop.name} = previous,
+          () -> this.__vmf_prop_${prop.name} = value);
+    }
+    this.__vmf_prop_${prop.name} = value;
+  }
 #elseif(${prop.isInheritedProp()})## if   inheritedprop
   //  -> prop is inherited from: '${prop.inheritedProp.parent.typeName}.${prop.inheritedProp.name}'
   //  -> we have to stick to the parent method signature and do the necessary casting in the setter impl, see (*1*) 
@@ -135,7 +161,18 @@
   @Override public java.util.List<${prop.genericPackageName}.${prop.genericTypeName}> __vmf_get_prop_${prop.name}__vmf_RawList() {
 
     if(this.__vmf_prop_${prop.name}__vmf_RawList==null) {
+#if($prop.crossRefProperty)
+      __vmf_prop_${prop.name}__vmf_RawList = new ${VMFPKG_INT}.AtomicList<>(this, member -> {
+#if($prop.referenceInfo.opposite.propType == "COLLECTION")
+        ${VMFPKG_INT}.AtomicEdit.requireEndpoints(this, member);
+#else
+        ${VMFPKG_INT}.AtomicEdit.requireEndpoints(this, member, member == null ? null :
+            ((__VMF_TYPE_${prop.genericTypeName}Impl) member).__vmf_get_prop_${prop.referenceInfo.opposite.name}());
+#end
+      });
+#else
       __vmf_prop_${prop.name}__vmf_RawList = new ${VMFPKG_INT}.AtomicList<>(this);
+#end
     }
 
     return this.__vmf_prop_${prop.name}__vmf_RawList;

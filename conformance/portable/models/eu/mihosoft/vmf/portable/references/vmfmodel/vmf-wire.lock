@@ -1,6 +1,12 @@
 vmf-wire-lock 1
 model eu.mihosoft.vmf.portable.references
 
+field.Directory 1 left list/msg:EntityOneC
+field.Directory 2 people list/msg:Partner
+field.Directory 3 right list/msg:EntityTwoC
+field.Directory 4 sources list/msg:EntityOneB
+field.Directory 5 targets list/msg:EntityTwoB
+
 field.EntityOneA 1 name single/string
 field.EntityOneA 2 ref single/ref:EntityTwoA
 
@@ -47,3 +53,4 @@ type 9 Partner direct
 type 10 RolePerson direct
 type 11 RoleTeam direct
 type 12 Store direct
+type 13 Directory direct

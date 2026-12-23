@@ -38,6 +38,23 @@ main.AtomicEdit(() => { main.Items.RemoveAt(0); main.Items.Add(tool); tool.Size 
 Check(tool.Size == 18 && main.Items[0] == tool, "atomic commit");
 tool.Size = 17;
 
+var roster = new Eu.Mihosoft.Vmf.Portable.Collections.Roster();
+var member = new Eu.Mihosoft.Vmf.Portable.Collections.Member();
+var team = new Eu.Mihosoft.Vmf.Portable.Collections.Team();
+roster.Members.Add(member);
+roster.Teams.Add(team);
+void Enroll()
+{
+    roster.Ports.Put("http", null);
+    roster.Tags.Add("ready");
+    team.Members.Add(member);
+}
+try { roster.AtomicEdit(() => { Enroll(); throw new InvalidOperationException("cancel"); }); }
+catch (InvalidOperationException failure) when (failure.Message == "cancel") { }
+Check(roster.Ports.Count == 0 && roster.Tags.Count == 0 && member.Teams.Count == 0 && team.Members.Count == 0, "atomic membership rollback");
+roster.AtomicEdit(Enroll);
+Check(roster.Ports.ContainsKey("http") && roster.Tags.Contains("ready") && member.Teams[0] == team, "atomic membership commit");
+
 var view = catalog.AsReadOnly();
 var title = ModelSnapshot.Reflection.Reflect(catalog).FindProperty("title")!;
 title.Set("Updated");

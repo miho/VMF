@@ -48,7 +48,8 @@ public sealed partial class ModelChanges
 
     /// <summary>
     /// Group synchronous writes on a generated root. A body failure silently restores
-    /// fields, ordinary lists, containment slots and parent links. Nested calls
+    /// fields, lists, managed maps, sets, containment and reciprocal references.
+    /// All reciprocal endpoints must belong to this root. Nested calls
     /// on the same root join the outer atomic body. Listeners run after commit.
     /// </summary>
     public void AtomicEdit(Action action)

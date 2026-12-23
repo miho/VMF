@@ -90,3 +90,11 @@ interface RoleMember {
 interface RolePerson extends RoleMember {
     String getName();
 }
+
+interface Directory {
+    @Contains Partner[] getPeople();
+    @Contains EntityOneB[] getSources();
+    @Contains EntityTwoB[] getTargets();
+    @Contains EntityOneC[] getLeft();
+    @Contains EntityTwoC[] getRight();
+}

@@ -48,6 +48,8 @@
 #if(${prop.referenceInfo.opposite.propType} == "COLLECTION")## collection opposite 
 
   ${prop.typeName} oldValue = this.__vmf_prop_${prop.name};
+  if (${VMFPKG_INT}.AtomicEdit.active())
+    ${VMFPKG_INT}.AtomicEdit.requireEndpoints(this, oldValue, ${prop.javaVariableName});
   Throwable observerFailure = null;
   var oldRefs = oldValue == null ? null : ${prop.referenceInfo.opposite.internalGetter("oldValue")};
   try (var removal = ${VMFPKG_INT}.OppositeReferenceRemoval.begin(oldRefs, this)) {
@@ -69,7 +71,7 @@
     }
 
     boolean clearedByRemoval = oldValue != null && this.__vmf_prop_${prop.name} == null;
-    this.__vmf_prop_$prop.name = $prop.javaVariableName;
+    this.__vmf_set_prop_${prop.name}(${prop.javaVariableName});
     try {
       _vmf_firePropertyChangeIfListenersArePresent("$prop.name", oldValue, this.__vmf_prop_$prop.name,
           clearedByRemoval ? ${VMFPKG_INT}.ChangeInternal.CHANGE_TYPE_SCALAR_AFTER_OPPOSITE_REMOVAL : "");
@@ -98,7 +100,9 @@
   var oldTarget = (__VMF_TYPE_${prop.type.implementation.typeName})this.__vmf_prop_${prop.name};
   var previousOwner = target == null ? null : (__VMF_TYPE_${prop.referenceInfo.opposite.relationshipTarget.implementation.typeName})
           target.__vmf_get_prop_${prop.referenceInfo.opposite.name}();
-  if (propertyChanges != null
+  if (${VMFPKG_INT}.AtomicEdit.active())
+    ${VMFPKG_INT}.AtomicEdit.requireEndpoints(this, oldTarget, target, previousOwner);
+  if (${VMFPKG_INT}.AtomicEdit.recording() || propertyChanges != null
       || (oldTarget != null && oldTarget._vmf_hasPropertyChangeListeners())
       || (target != null && target._vmf_hasPropertyChangeListeners())
       || (previousOwner != null && previousOwner != this && previousOwner._vmf_hasPropertyChangeListeners())) {

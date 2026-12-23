@@ -36,13 +36,24 @@ public final class AtomicList<E> extends AbstractList<E> implements RandomAccess
     private final VObjectInternalModifiable owner;
     private final ArrayList<E> items = new ArrayList<>();
 
-    public AtomicList(VObjectInternalModifiable owner) { this.owner = owner; }
+    final java.util.function.Consumer<E> endpoint;
+    public AtomicList(VObjectInternalModifiable owner) { this(owner, null); }
+    public AtomicList(VObjectInternalModifiable owner, java.util.function.Consumer<E> endpoint) {
+        this.owner = owner;
+        this.endpoint = endpoint;
+    }
+
+    private void check(E item) {
+        if (endpoint != null) endpoint.accept(item);
+    }
     @Override public E get(int index) { return items.get(index); }
     @Override public int size() { return items.size(); }
 
     @Override public E set(int index, E value) {
         if (AtomicEdit.active()) {
             E previous = items.get(index);
+            check(previous);
+            check(value);
             AtomicEdit.store(owner, () -> items.set(index, previous), () -> items.set(index, value));
         }
         return items.set(index, value);
@@ -51,6 +62,7 @@ public final class AtomicList<E> extends AbstractList<E> implements RandomAccess
     @Override public void add(int index, E value) {
         if (AtomicEdit.active()) {
             AtomicEdit.checkWrite(owner);
+            check(value);
             items.add(index, value);
             structural(() -> items.remove(index), () -> items.add(index, value));
         } else items.add(index, value);
@@ -58,7 +70,10 @@ public final class AtomicList<E> extends AbstractList<E> implements RandomAccess
     }
 
     @Override public E remove(int index) {
-        if (AtomicEdit.active()) AtomicEdit.checkWrite(owner);
+        if (AtomicEdit.active()) {
+            AtomicEdit.checkWrite(owner);
+            check(items.get(index));
+        }
         E previous = items.remove(index);
         if (AtomicEdit.active()) structural(() -> items.add(index, previous), () -> items.remove(index));
         modCount++;
@@ -71,11 +86,22 @@ public final class AtomicList<E> extends AbstractList<E> implements RandomAccess
         if (AtomicEdit.active()) {
             AtomicEdit.checkWrite(owner);
             var copy = new ArrayList<E>(values);
+            if (endpoint != null) copy.forEach(endpoint);
             if (!items.addAll(index, copy)) return false;
             structural(() -> items.subList(index, index + copy.size()).clear(), () -> items.addAll(index, copy));
         } else if (!items.addAll(index, values)) return false;
         modCount++;
         return true;
+    }
+
+    @Override public boolean removeAll(Collection<?> values) {
+        if (endpoint != null && AtomicEdit.recording()) return removeIf(values::contains);
+        return super.removeAll(values);
+    }
+
+    @Override public boolean retainAll(Collection<?> values) {
+        if (endpoint != null && AtomicEdit.recording()) return removeIf(value -> !values.contains(value));
+        return super.retainAll(values);
     }
 
     // A throwing predicate must leave the entire list untouched. AbstractList's
@@ -91,7 +117,10 @@ public final class AtomicList<E> extends AbstractList<E> implements RandomAccess
         var matches = new java.util.BitSet();
         int index = 0;
         for (E item : items) {
-            if (predicate.test(item)) matches.set(index);
+            if (predicate.test(item)) {
+                check(item);
+                matches.set(index);
+            }
             index++;
         }
         for (int end = matches.length(); end > 0; ) {
@@ -107,6 +136,7 @@ public final class AtomicList<E> extends AbstractList<E> implements RandomAccess
         List<E> range = items.subList(from, to);
         if (AtomicEdit.active()) {
             var previous = new ArrayList<>(range);
+            if (endpoint != null) previous.forEach(endpoint);
             structural(() -> items.addAll(from, previous), () -> items.subList(from, to).clear());
         }
         range.clear();

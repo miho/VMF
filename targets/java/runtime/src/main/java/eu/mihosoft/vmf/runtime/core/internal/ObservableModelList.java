@@ -57,8 +57,10 @@ public class ObservableModelList<T> extends AbstractList<T> implements VList<T> 
     Object deliveryOrder;
     private Subscription relay;
     private boolean permanent;
+    private Consumer<VListChangeEvent<T>> inverse;
     private VList<T> unmodifiable;
     private boolean crossReferencePending;
+    private Consumer<T> endpoint;
 
     ObservableModelList(VList<T> observable) {
         this(observable, false, false);
@@ -81,17 +83,27 @@ public class ObservableModelList<T> extends AbstractList<T> implements VList<T> 
     }
 
     public static <T> VList<T> newReferenceInstance(List<T> backing) {
-        return new ObservableModelList<>(VList.newInstance(backing), false, true);
+        return referenceSequence(backing, ReciprocalOpposite.NONE);
     }
 
     /** A reciprocal positional source whose opposite updates are inverse-only. */
     public static <T> VList<T> newCollectionReciprocalSequence(List<T> backing) {
-        return new ObservableModelList<>(VList.newInstance(backing), false, true, ReciprocalOpposite.COLLECTION);
+        return referenceSequence(backing, ReciprocalOpposite.COLLECTION);
     }
 
     /** A positional source that keeps only one occurrence per singular opposite. */
     public static <T> VList<T> newScalarReciprocalSequence(List<T> backing) {
-        return new ObservableModelList<>(VList.newInstance(backing), false, true, ReciprocalOpposite.SCALAR);
+        return referenceSequence(backing, ReciprocalOpposite.SCALAR);
+    }
+
+    private static <T> VList<T> referenceSequence(List<T> backing, ReciprocalOpposite opposite) {
+        var list = new ObservableModelList<>(VList.newInstance(backing), false, true, opposite);
+        if (backing instanceof AtomicList) list.endpoint = ((AtomicList<T>) backing).endpoint;
+        return list;
+    }
+
+    void checkEndpoints(Collection<? extends T> values) {
+        if (endpoint != null && AtomicEdit.active()) values.forEach(endpoint);
     }
 
     public static boolean hasScalarReciprocalOpposite(VList<?> source) {
@@ -112,10 +124,35 @@ public class ObservableModelList<T> extends AbstractList<T> implements VList<T> 
         var result = new ObservableModelList<>(VList.newInstance(backing), true, modelElements);
         // An atomic insertion subscribes a new subtree when its events commit.
         if (backing instanceof AtomicList) {
-            result.permanent = true;
-            result.observable.addChangeListener(result::fire);
+            result.observeWrites();
         }
         return result;
+    }
+
+    /** Inverse maintenance must run synchronously in the body, even when
+     * nobody observes this endpoint. Only external delivery waits for commit. */
+    public static <E> void maintainOpposite(VList<E> list, Consumer<VListChangeEvent<E>> action) {
+        var source = (ObservableModelList<E>) list;
+        source.inverse = action;
+        source.observeWrites();
+        source.observe(event -> {
+            if (!AtomicEdit.active()) action.accept((VListChangeEvent<E>) event);
+        }, event -> {});
+    }
+
+    private Subscription forward() {
+        if (observable instanceof ObservableModelList) {
+            return ((ObservableModelList<T>) observable).observe(this::fire, event -> {});
+        }
+        if (observable instanceof ContainmentList) {
+            return ((ContainmentList<T>) observable).observe(this::fire, event -> {});
+        }
+        return observable.addChangeListener(this::fire);
+    }
+
+    final void observeWrites() {
+        permanent = true;
+        forward();
     }
 
     boolean isOrdinary() {
@@ -195,8 +232,9 @@ public class ObservableModelList<T> extends AbstractList<T> implements VList<T> 
         // Consume the synthetic tag before observers can make a nested public edit.
         boolean crossReference = crossReferencePending;
         if (crossReference) crossReferencePending = false;
-        if (ordinary && AtomicEdit.recording()) {
+        if (permanent && AtomicEdit.recording()) {
             var change = new ModelListEvent<>(this, (VListChangeEvent<T>) event, crossReference);
+            if (inverse != null) inverse.accept(change);
             AtomicEdit.signal(() -> dispatch(change));
             return;
         }
@@ -240,7 +278,7 @@ public class ObservableModelList<T> extends AbstractList<T> implements VList<T> 
                          Consumer<VListChangeEvent<T>> prepare) {
         var registration = new ListListenerRegistration<>(listener, prepare);
         if (listeners.isEmpty()) {
-            if (!permanent) relay = observable.addChangeListener(this::fire);
+            if (!permanent) relay = forward();
             listeners = Collections.singletonList(registration);
         } else {
             var updated = new ArrayList<>(listeners);
@@ -299,7 +337,17 @@ public class ObservableModelList<T> extends AbstractList<T> implements VList<T> 
     @Override public boolean addAll(int index, Collection<? extends T> values) { return observable.addAll(index, values); }
     @Override public boolean addAll(int[] indices, Collection<? extends T> values) { return observable.addAll(indices, values); }
     @Override public T set(int index, T value) { return observable.set(index, value); }
-    @Override public Collection<T> setAll(int index, Collection<T> values) { return observable.setAll(index, values); }
+    @Override public Collection<T> setAll(int index, Collection<T> values) {
+        // VList applies indexed edits slot by slot before publishing the event.
+        // Validate the entire range first, even if the body catches an error.
+        if (AtomicEdit.active()) {
+            values = new ArrayList<>(values);
+            Objects.checkFromIndexSize(index, values.size(), size());
+            checkEndpoints(values);
+            if (endpoint != null) checkEndpoints(subList(index, index + values.size()));
+        }
+        return observable.setAll(index, values);
+    }
     @Override public int size() { return observable.size(); }
     @Override public T get(int index) { return observable.get(index); }
     @Override public boolean isEmpty() { return observable.isEmpty(); }
@@ -313,7 +361,18 @@ public class ObservableModelList<T> extends AbstractList<T> implements VList<T> 
     @Override public <U> U[] toArray(U[] result) { return observable.toArray(result); }
     @Override public boolean remove(Object value) { return observable.remove(lookupValue(value)); }
     @Override public T remove(int index) { return observable.remove(index); }
-    @Override public boolean removeAll(int... indices) { return observable.removeAll(indices); }
+    @Override public boolean removeAll(int... indices) {
+        if (AtomicEdit.active()) {
+            int[] sorted = indices.clone();
+            java.util.Arrays.sort(sorted);
+            for (int i = 0; i < sorted.length; i++) {
+                Objects.checkIndex(sorted[i], size());
+                if (i > 0 && sorted[i] == sorted[i - 1]) throw new IllegalArgumentException("Duplicate index");
+                if (endpoint != null) endpoint.accept(get(sorted[i]));
+            }
+        }
+        return observable.removeAll(indices);
+    }
     @Override public boolean removeAll(Collection<?> values) { return observable.removeAll(values); }
     @Override public boolean retainAll(Collection<?> values) { return observable.retainAll(values); }
     @Override public boolean removeIf(Predicate<? super T> predicate) { return observable.removeIf(predicate); }
@@ -331,7 +390,7 @@ public class ObservableModelList<T> extends AbstractList<T> implements VList<T> 
         for (int index = 0; index < before.size(); index++) {
             if (observable.get(index) != before.get(index)) throw new ConcurrentModificationException();
         }
-        observable.setAll(0, after);
+        setAll(0, after);
     }
     @Override public void sort(Comparator<? super T> comparator) { observable.sort(comparator); }
     @Override public void clear() { observable.clear(); }

@@ -13,6 +13,9 @@ The [live history preview](undo-history.md) adds one undo step per outer edit,
 independent change recording and checked replay on all four targets. Rebuild
 generated models using the same snapshot as the runtime. On supported trees use
 [atomic edits](observing-models.md#edit-and-rollback) for silent rollback on body failure.
+This includes managed maps, scalar and reference sets, ordered and containment
+sets and same-root reciprocal references. Check the U6–U9 cases on all four
+targets and run the JVM Native Image and .NET NativeAOT checks before publishing.
 See the [migration guide](undo-history.md)
 for the legacy recording API and journal sessions.
 

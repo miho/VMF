@@ -891,9 +891,10 @@ public class Prop {
     }
 
     boolean supportsAtomicEdits() {
-        if (isCrossRefProperty() || getSyncInfo() != null || isKeyed() || isManagedValues() || isMapType()) return false;
+        if (getSyncInfo() != null || isKeyed()) return false;
+        if (isManagedValues() || isMapType() || isReferenceSet()) return true;
         if (isCollectionType()) {
-            if (hasExplicitMultiplicity() || !isOrdered() || isUnique() || isReferenceSet()) return false;
+            if (hasExplicitMultiplicity() || !isOrdered() || isUnique()) return false;
             String element = getGenericPackageName() + "." + getGenericTypeName();
             return getGenericType() != null || MAP_SCALAR_TYPES.stream().anyMatch(type -> type.getName().equals(element));
         }

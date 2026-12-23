@@ -75,6 +75,31 @@ public sealed class ScalarMap<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>,
 
     private MapDelivery CaptureDelivery()
     {
+        if (AtomicEdits.Active)
+        {
+            if (changeSource.IsTracked) AtomicEdits.CheckWrite(changeSource.Owner);
+            if (AtomicEdits.Recording)
+            {
+                AtomicEdits.Snapshot(this, CaptureContents);
+                return default;
+            }
+        }
+        return SnapshotDelivery();
+    }
+
+    private Action CaptureContents()
+    {
+        var original = ordered.ToArray();
+        return () =>
+        {
+            entries.Clear();
+            ordered.Clear();
+            foreach (var pair in original) AddNew(pair.Key, pair.Value);
+        };
+    }
+
+    private MapDelivery SnapshotDelivery()
+    {
         var callbacks = new CollectionCallbackSnapshot<MapEdit>(listeners?.Snapshot);
         var model = changeSource.IsTracked
             ? ModelChanges.CollectionRelayDelivery.Capture(changeSource.Owner, projectedRelayMayActivate: callbacks.HasProjections)
@@ -88,7 +113,7 @@ public sealed class ScalarMap<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>,
     private readonly record struct MapDelivery(ModelChanges.CollectionRelayDelivery? Model,
         CollectionCallbackSnapshot<MapEdit> Callbacks)
     {
-        internal bool HasObservers => Model?.HasModelGroups == true || Callbacks.HasObservers;
+        internal bool HasObservers => AtomicEdits.Recording || Model?.HasModelGroups == true || Callbacks.HasObservers;
     }
 
     public bool ContainsKey(TKey key) => key is not null && entries.ContainsKey(new Key(key));
@@ -195,6 +220,16 @@ public sealed class ScalarMap<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>,
     private void Publish(MapDelivery delivery, KeyValuePair<TKey, TValue>[] removed,
         KeyValuePair<TKey, TValue>[] added)
     {
+        if (AtomicEdits.Recording)
+        {
+            AtomicEdits.Signal(() =>
+            {
+                var retained = new HashSet<TKey>(added.Select(pair => pair.Key), ScalarEquality<TKey>.Instance);
+                Install(removed, added, retained);
+                Publish(SnapshotDelivery(), removed, added);
+            });
+            return;
+        }
         var edit = delivery.Callbacks.Count == 0 ? default : new MapEdit(Snapshot(removed), Snapshot(added));
         var failure = delivery.Model is { } model
             ? model.Dispatch(CreateChange(), delivery.Callbacks, edit, static (value, context) => value with { Context = context })
@@ -241,6 +276,15 @@ public sealed class ScalarMap<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>,
         return replacement.All(entry => keys.Contains(entry.Key) || !ContainsKey(entry.Key));
     }
 
+    private void Install(KeyValuePair<TKey, TValue>[] removed, KeyValuePair<TKey, TValue>[] added, HashSet<TKey> retained)
+    {
+        foreach (var entry in removed)
+        {
+            if (!retained.Contains(entry.Key)) RemoveEntry(entry.Key);
+        }
+        foreach (var entry in added) Write(entry);
+    }
+
     private void ApplyEntries(KeyValuePair<TKey, TValue>[] removed, KeyValuePair<TKey, TValue>[] added)
     {
         var retained = new HashSet<TKey>(added.Select(entry => entry.Key), ScalarEquality<TKey>.Instance);
@@ -257,11 +301,7 @@ public sealed class ScalarMap<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>,
             affected.UnionWith(removed.Select(entry => entry.Key));
             before = ordered.Where(entry => affected.Contains(entry.Key)).ToArray();
         }
-        foreach (var entry in removed)
-        {
-            if (!retained.Contains(entry.Key)) RemoveEntry(entry.Key);
-        }
-        foreach (var entry in added) Write(entry);
+        Install(removed, added, retained);
         if (delivery.HasObservers && (before!.Length != 0 || added.Length != 0))
         {
             Publish(delivery, before!, ordered.Where(entry => retained.Contains(entry.Key)).ToArray());

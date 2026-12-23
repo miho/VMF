@@ -42,6 +42,7 @@ import java.util.List;
 public final class AtomicEdit {
     private static final ThreadLocal<AtomicEdit> CURRENT = new ThreadLocal<>();
     private final VObject root;
+    private java.util.IdentityHashMap<Object, Boolean> touched;
     private final List<Runnable> restore = new ArrayList<>();
     private final List<Runnable> commit = new ArrayList<>();
     private final List<Runnable> observers = new ArrayList<>();
@@ -67,6 +68,30 @@ public final class AtomicEdit {
         if (scope.committed) throw new IllegalStateException("Cannot write during atomic delivery");
         if (!owner._vmf_supportsAtomicEdit())
             throw new UnsupportedOperationException("Unsupported model declaration in atomic edit");
+    }
+
+    /** Every end of a reciprocal assignment, including the displaced pair, must
+     * be visible to the same history. Plain one-way references may point outside. */
+    public static void requireEndpoints(VObject... endpoints) {
+        var scope = CURRENT.get();
+        if (scope == null) return;
+        for (VObject endpoint : endpoints) {
+            if (endpoint == null) continue;
+            checkWrite((VObjectInternalModifiable) endpoint);
+            VObject node = endpoint;
+            while (node != null && node != scope.root) node = ((VObjectInternalModifiable) node)._vmf_getContainer();
+            if (node == null) throw new IllegalArgumentException("Reciprocal endpoints must belong to the atomic root");
+        }
+    }
+
+    /** Membership stores keep one before-image per touched collection. During
+     * commit their frozen deltas run in the same order as scalar/list stores. */
+    static void snapshot(VObjectInternalModifiable owner, Object collection,
+                         java.util.function.Supplier<Runnable> restore) {
+        checkWrite(owner);
+        var scope = CURRENT.get();
+        if (scope.touched == null) scope.touched = new java.util.IdentityHashMap<>();
+        if (scope.touched.put(collection, Boolean.TRUE) == null) scope.restore.add(restore.get());
     }
 
     /** Register a direct, non-notifying store, including the inverse link of a move. */

@@ -80,8 +80,9 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
         if (AtomicEdits.Active)
         {
             AtomicEdits.CheckWrite(source.Owner);
-            if (sharedOwners is not null || Reciprocal is not null)
-                throw new NotSupportedException("Shared or reciprocal lists cannot be edited atomically.");
+            if (sharedOwners is not null)
+                throw new NotSupportedException("Shared lists cannot be edited atomically.");
+            return default;
         }
         return SnapshotDelivery();
     }
@@ -206,8 +207,9 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
     {
         if (AtomicEdits.Recording)
         {
-            AtomicEdits.Range(Items, index, removed, added);
-            AtomicEdits.Signal(() => Publish(SnapshotDelivery(), index, removed, added, countBefore, moveForward: moveForward));
+            // Reciprocal stores are logged before updating the other end.
+            if (Reciprocal is null) AtomicEdits.Range(Items, index, removed, added);
+            AtomicEdits.Signal(() => Publish(SnapshotDelivery(), index, removed, added, countBefore, reciprocal, moveForward: moveForward));
             return;
         }
         var edit = delivery.ListObservers.Count == 0 ? default : ModelListListeners<T>.Delivery.CreateEdit(index, removed, added, moveForward);
@@ -359,6 +361,7 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
             if (delivery.HasObservers) Publish(delivery, index, removed!, added, countBefore, moveForward: moveForward);
             return;
         }
+        if (AtomicEdits.Recording) AtomicEdits.Range(Items, index, removed!, added);
         Exception? failure = null;
         ModelChange? prepared = null;
         if (!edit.IsInverse && delivery.Ordered is { HasPortableRecorder: true } captured
@@ -391,7 +394,14 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
         var delivery = CaptureDelivery();
         for (int i = indices.Length - 1; i >= 0; i--) Items.RemoveAt(indices[i]);
         MarkCursorVersion();
-        if (delivery.HasObservers)
+        if (AtomicEdits.Recording)
+        {
+            AtomicEdits.Range(Items, 0, Enumerable.Repeat(value, indices.Length).ToArray(), [], indices);
+            AtomicEdits.Signal(() => PublishRemoval(SnapshotDelivery()));
+        }
+        else if (delivery.HasObservers) PublishRemoval(delivery);
+
+        void PublishRemoval(SequenceDelivery delivery)
         {
             var edit = delivery.ListObservers.Count == 0 ? default : ModelListListeners<T>.Delivery.CreateRemoval(indices, value);
             Dispatch(delivery, edit, Create, null);
@@ -463,6 +473,31 @@ internal sealed class ModelSetMembers<T>(ModelChangeSource source, IEqualityComp
 
     private SetDelivery CaptureDelivery()
     {
+        if (AtomicEdits.Active)
+        {
+            if (source.IsTracked) AtomicEdits.CheckWrite(source.Owner);
+            if (AtomicEdits.Recording)
+            {
+                // Reference sets log linked nodes in place, including cursor inserts.
+                if (!isModelReference) AtomicEdits.Snapshot(this, CaptureContents);
+                return default;
+            }
+        }
+        return SnapshotDelivery();
+    }
+
+    private Action CaptureContents()
+    {
+        var original = Items.ToArray();
+        return () =>
+        {
+            Items.Clear();
+            Items.AddRange(original);
+        };
+    }
+
+    private SetDelivery SnapshotDelivery()
+    {
         var direct = new CollectionCallbackSnapshot<SetEdit>(setListeners?.Snapshot);
         var projected = new CollectionCallbackSnapshot<SetEdit>(viewListeners?.Snapshot);
         return source.IsTracked && ((!isModelReference && kind is ModelChangeKind.Set) || referenceProjection is not null)
@@ -478,7 +513,7 @@ internal sealed class ModelSetMembers<T>(ModelChangeSource source, IEqualityComp
         CollectionCallbackSnapshot<SetEdit> Set, CollectionCallbackSnapshot<SetEdit> View)
     {
         internal bool HasDirectObservers => Set.HasObservers || View.HasObservers;
-        internal bool HasObservers => Model is not null || Ordered?.HasModelGroups == true || HasDirectObservers;
+        internal bool HasObservers => AtomicEdits.Recording || Model is not null || Ordered?.HasModelGroups == true || HasDirectObservers;
     }
 
     internal bool Add(T item)
@@ -533,6 +568,19 @@ internal sealed class ModelSetMembers<T>(ModelChangeSource source, IEqualityComp
 
     private void Publish(SetDelivery delivery, T[] removed, T[] added, ReciprocalEdit reciprocal = default)
     {
+        if (AtomicEdits.Recording)
+        {
+            AtomicEdits.Signal(() =>
+            {
+                if (!isModelReference)
+                {
+                    foreach (var item in removed) Items.Remove(item);
+                    Items.AddRange(added);
+                }
+                Publish(SnapshotDelivery(), removed, added, reciprocal);
+            });
+            return;
+        }
         if (delivery.Ordered is { } route)
         {
             var edit = !isModelReference && delivery.HasDirectObservers ? CreateEdit() : default;

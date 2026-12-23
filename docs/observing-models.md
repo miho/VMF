@@ -293,19 +293,41 @@ root.vmf().atomicEdit(publish);
 | Recorder on failure | Captures applied changes. A later undo is observable too. | The failed attempt contributes no recorded changes or journal operations. |
 | Listener throws after commit | Applied changes remain. | Committed changes remain. The error propagates. |
 
+### Maps, sets and two-way references
+
+The same call covers managed maps, scalar sets, ordered sets, sets of model
+references and containment sets. A failed body restores a map's key order
+and distinguishes a missing entry from a present entry with a null value.
+Ordered sets recover their positions. Sets of model objects preserve identity,
+even if two members have the same content. Moving a child back restores its
+original owner and the inverse parent link.
+
+For a two-way reference (`@Refers`), choose a root that contains both ends.
+For example, if Alice is paired with Bob and Carol with Dan, pairing Alice
+with Carol changes four people. VMF checks all four before changing the link.
+An exception escaping the body restores both pairs. A successful body gives
+history one action to undo.
+
+- Attach a new object under the root before linking it. Unlink it before
+  detaching it. The root itself is a valid endpoint.
+- An endpoint in another document, including a partner that would lose a link,
+  causes the operation to throw. Let the exception escape to roll back earlier
+  writes in the body. An ordinary one-way reference has no opposite to update.
+
 ### Boundaries in the snapshot
 
 - Regenerate the model and use the matching runtime. The generator checks the
-  root and possible contained types. The shared profile covers mutable generated
-  trees with primitive and string fields, plain one-way references, ordinary
-  ordered lists and single or list containment, including inverse parent links.
-  Add, remove, replace, reorder and reparent within one tree. Models with maps,
-  sets, explicit collection multiplicities, keyed fields, opposite references
-  (`@Refers`), synchronization declarations, delegates, generic or immutable
-  types are outside this profile. An unsupported root rejects the call before
+  root and its possible contained types. The shared profile covers mutable
+  generated trees with primitive and string fields, plain references, ordinary
+  lists, managed scalar collections, the sets and maps above, and single or
+  multi-valued containment. Add, remove, replace, reorder and reparent within
+  one tree. Models with keyed collections (`@Keyed`), unsupported explicit
+  list multiplicities, `@SyncWith`, delegates, open generic or immutable types
+  remain outside the profile. An unsupported root rejects the call before
   the body runs. `@PortableJournal` checks a separate contract.
-- VMF tracks individual model writes without cloning the tree. Use one synchronous
-  writer. This provides no isolation from concurrent readers. Application state,
+- VMF tracks model writes without cloning the tree. A runtime may save the
+  original contents of a touched map or set. Use one synchronous writer.
+  This provides no isolation from concurrent readers. Application state,
   files and network calls are outside the model. Validation stays explicit.
 - Nested atomic calls on the same root join the outer atomic body. Only an
   exception escaping that body triggers rollback. Catching an inner failure
@@ -320,6 +342,11 @@ root.vmf().atomicEdit(publish);
   callable as well. The older module-level TypeScript `atomicEdit(root, body)`
   and Python `atomic_edit(root)` helpers remain available for existing code.
   Use the instance methods above for the shared completion and history contract.
+
+On Java, scalar set events use the constructor supplied by VCollections 0.3.7.
+The VMF runtime includes the Native Image metadata. A restricted module setup
+that blocks access to that constructor disables atomic edits for affected
+models before the body runs. Ordinary edits remain available.
 
 Try the same failing publish in [Java](https://miho.github.io/VMF-Tutorials/#java-04d),
 [C#](https://miho.github.io/VMF-Tutorials/#cs-04d),

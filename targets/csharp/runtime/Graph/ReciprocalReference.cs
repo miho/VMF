@@ -58,7 +58,20 @@ public sealed class ReciprocalEndpoint
 
     internal object Owner => source.Owner;
     internal string Name => source.Name;
-    internal object? Value { get; private set; }
+    private object? stored;
+    internal object? Value
+    {
+        get => stored;
+        private set
+        {
+            if (AtomicEdits.Recording)
+            {
+                var original = stored;
+                AtomicEdits.Store(() => stored = original, () => stored = value);
+            }
+            stored = value;
+        }
+    }
     internal bool IsCollection => collection is not null;
     internal bool IsOrdered => collection?.RestoreSequence is not null;
     internal bool IsUnique => collection?.Unique ?? true;
@@ -75,6 +88,7 @@ public sealed class ReciprocalEndpoint
         object? oldValue = Value;
         var next = value is null ? null : Opposite(value);
         var previous = oldValue is null ? null : Opposite(oldValue);
+        if (AtomicEdits.Active) AtomicEdits.RequireEndpoints(Owner, oldValue, value, next?.Value);
         if ((next ?? previous)?.collection is not null) AssignToCollection(oldValue, value, previous, next);
         else AssignToScalar(oldValue, value, previous, next);
     }
@@ -146,7 +160,8 @@ public sealed class ReciprocalEndpoint
         finally
         {
             updating = false;
-            removal?.Clear();
+            if (removal is not null && AtomicEdits.Recording) AtomicEdits.Signal(removal.Clear);
+            else removal?.Clear();
         }
         if (next?.collection is { } target && target.Count(Owner) == 0)
         {
@@ -161,8 +176,9 @@ public sealed class ReciprocalEndpoint
         var deltas = CollectionDeltas(removed, added);
         foreach (var (target, delta) in deltas)
         {
-            if (delta == 0) continue;
             var destination = Opposite(target);
+            if (AtomicEdits.Active) AtomicEdits.RequireEndpoints(Owner, target, destination.Value);
+            if (delta == 0) continue;
             if (destination.collection is not null) continue;
             if (edit.Removal?.Scalar == destination) continue;
             destination.RequireAvailable();
@@ -302,6 +318,16 @@ public sealed class ReciprocalEndpoint
 
     private void Publish(object? oldValue, object? newValue, bool isInverse, ReciprocalRemoval? removal, ref Exception? failure)
     {
+        if (AtomicEdits.Recording)
+        {
+            AtomicEdits.Signal(() =>
+            {
+                Exception? error = null;
+                Publish(oldValue, newValue, isInverse, removal, ref error);
+                ModelObserverFailures.Rethrow(error);
+            });
+            return;
+        }
         var deliver = source.CapturePropertyDelivery();
         if (deliver is null) return;
         ContainmentEdits.Notify(deliver, new ReciprocalReferenceChange(this, oldValue, newValue, isInverse, removal),

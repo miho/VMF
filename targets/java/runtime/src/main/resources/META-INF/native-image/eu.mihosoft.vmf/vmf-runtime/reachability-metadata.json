@@ -1,6 +1,12 @@
 {
   "reflection": [
     {
+      "type": "eu.mihosoft.vcollections.VSetChangeEvent",
+      "methods": [
+        {"name": "<init>", "parameterTypes": ["eu.mihosoft.vcollections.VSet", "java.util.Set", "java.util.Set"]}
+      ]
+    },
+    {
       "type": "eu.mihosoft.vcollections.VCollectionPreparation",
       "methods": [
         {"name": "observe", "parameterTypes": ["eu.mihosoft.vcollections.VMap", "eu.mihosoft.vcollections.VMapChangeListener"]},

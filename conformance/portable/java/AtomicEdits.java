@@ -1,5 +1,16 @@
 package eu.mihosoft.vmf.portable;
 
+import eu.mihosoft.vmf.portable.collections.Bin;
+import eu.mihosoft.vmf.portable.collections.Part;
+import eu.mihosoft.vmf.portable.collections.Member;
+import eu.mihosoft.vmf.portable.collections.Team;
+import eu.mihosoft.vmf.portable.collections.Roster;
+import eu.mihosoft.vmf.portable.references.Directory;
+import eu.mihosoft.vmf.portable.references.Partner;
+import eu.mihosoft.vmf.portable.references.EntityOneB;
+import eu.mihosoft.vmf.portable.references.EntityTwoB;
+import eu.mihosoft.vmf.portable.references.EntityOneC;
+import eu.mihosoft.vmf.portable.references.EntityTwoC;
 import eu.mihosoft.vmf.portable.tree.Box;
 import eu.mihosoft.vmf.portable.tree.Node;
 import eu.mihosoft.vmf.portable.documents.Catalog;
@@ -7,6 +18,10 @@ import eu.mihosoft.vmf.portable.documents.Tool;
 import eu.mihosoft.vmf.runtime.core.VMFReferences;
 import eu.mihosoft.vmf.runtime.core.ChangeRecorder;
 import eu.mihosoft.vmf.runtime.core.UndoHistory;
+import eu.mihosoft.vmf.runtime.core.VObject;
+import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
+import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
+import eu.mihosoft.vmf.runtime.core.journal.JournalReplayer;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,7 +30,224 @@ final class AtomicEdits {
         if (!ok) throw new AssertionError("Atomic edit invariant");
     }
 
+    private static void membership() {
+        var root = Roster.newInstance();
+        var ports = root.getPorts();
+        ports.put("a", 1);
+        ports.put("b", null);
+        ports.put("c", 3);
+        var entry = ports.entrySet().iterator().next();
+        var tags = root.getTags();
+        tags.add("before");
+        var iterator = tags.iterator();
+        iterator.next();
+        var stages = root.getStages();
+        stages.addAll(List.of("a", "b"));
+        var first = Member.newInstance();
+        var second = Member.newInstance();
+        root.getMembers().addAll(List.of(first, second));
+        root.getSelected().add(first);
+        root.getQueue().add(first);
+        var left = Bin.newInstance();
+        var right = Bin.newInstance();
+        var item = Part.newInstance();
+        root.getBins().addAll(List.of(left, right));
+        left.getItems().add(item);
+        var events = new ArrayList<String>();
+        var batches = new ArrayList<Boolean>();
+        var view = root.asReadOnly();
+        ports.addChangeListener(e -> { require(e.source() == ports); events.add("ports"); });
+        view.getPorts().addChangeListener(e -> { require(e.source() == view.getPorts()); events.add("view-ports"); });
+        tags.addChangeListener(e -> { require(e.source() == tags); events.add("tags"); });
+        view.getTags().addChangeListener(e -> { require(e.source() == view.getTags()); events.add("view-tags"); });
+        stages.addChangeListener(e -> events.add("stages"));
+        root.vmf().changes().addListener(e -> events.add("root"));
+        root.vmf().changes().afterEdit(e -> batches.add(e.failure().isPresent()));
+        try (var h = UndoHistory.open(root); var recorder = ChangeRecorder.open(root)) {
+            Runnable edit = () -> {
+                ports.remove("b");
+                ports.put("d", 4);
+                tags.add("after");
+                stages.add("c");
+                root.getSelected().add(second);
+                root.getQueue().add(second);
+                right.getItems().add(item);
+                require(item.getBin() == right && root.getSelected().size() == 2 && events.isEmpty());
+            };
+            var cancel = new IllegalArgumentException("cancel");
+            try {
+                root.vmf().atomicEdit(() -> {
+                    entry.setValue(17);
+                    iterator.remove();
+                    edit.run();
+                    ports.keySet().remove("c");
+                    ports.clear();
+                    tags.clear();
+                    root.getQueue().clear();
+                    throw cancel;
+                });
+                throw new AssertionError("Expected rollback");
+            } catch (IllegalArgumentException ex) { require(ex == cancel); }
+            require(ports == root.getPorts() && new ArrayList<>(ports.keySet()).equals(List.of("a", "b", "c")));
+            require(ports.get("a") == 1 && ports.get("b") == null && tags.equals(java.util.Set.of("before")));
+            require(stages.equals(List.of("a", "b")) && item.getBin() == left && left.getItems().contains(item));
+            require(root.getQueue().size() == 1 && root.getQueue().get(0) == first && !root.getSelected().contains(second));
+            require(events.isEmpty() && batches.isEmpty() && recorder.changes().isEmpty() && !h.canUndo());
+            root.vmf().atomicEdit(edit);
+            require(batches.equals(List.of(false)) && events.containsAll(List.of("ports", "tags", "view-ports", "view-tags", "stages", "root")));
+            require(h.undo() == UndoHistory.Result.APPLIED && !h.canUndo() && item.getBin() == left);
+            require(ports.containsKey("b") && !ports.containsKey("d") && !tags.contains("after") && stages.size() == 2);
+            require(root.getQueue().size() == 1 && !root.getSelected().contains(second));
+            require(h.redo() == UndoHistory.Result.APPLIED && item.getBin() == right && root.getSelected().contains(second));
+        }
+    }
+
+    private static void opposites() {
+        var root = Directory.newInstance();
+        var a = Partner.newInstance();
+        var b = Partner.newInstance();
+        var c = Partner.newInstance();
+        var d = Partner.newInstance();
+        root.getPeople().addAll(List.of(a, b, c, d));
+        a.setPartner(b);
+        c.setPartner(d);
+        var source = EntityOneB.newInstance();
+        var other = EntityOneB.newInstance();
+        var old = EntityTwoB.newInstance();
+        var next = EntityTwoB.newInstance();
+        root.getSources().addAll(List.of(source, other));
+        root.getTargets().addAll(List.of(old, next));
+        source.setRef(old);
+        other.setRef(old);
+        var alternative = EntityOneB.newInstance();
+        root.getSources().add(alternative);
+        root.vmf().atomicEdit(() -> {
+            try {
+                old.getRefs().setAll(0, List.of(alternative, EntityOneB.newInstance()));
+                throw new AssertionError("Partial replacement accepted");
+            } catch (IllegalArgumentException expected) {
+                require(old.getRefs().get(0) == source && old.getRefs().get(1) == other && alternative.getRef() == null);
+            }
+        });
+        var left = EntityOneC.newInstance();
+        var right = EntityTwoC.newInstance();
+        root.getLeft().add(left);
+        root.getRight().add(right);
+        var linked = Partner.newInstance();
+        var outsider = Partner.newInstance();
+        root.getPeople().add(linked);
+        linked.setPartner(outsider);
+        var seen = new ArrayList<String>();
+        root.vmf().changes().addListener(e -> seen.add(e.propertyName()));
+        var batches = new ArrayList<Boolean>();
+        root.vmf().changes().afterEdit(e -> batches.add(e.failure().isPresent()));
+        var cancel = new IllegalArgumentException("cancel");
+        try (var h = UndoHistory.open(root)) {
+            Runnable edit = () -> {
+                a.setPartner(c);
+                require(b.getPartner() == null && d.getPartner() == null && c.getPartner() == a);
+                source.setRef(next);
+                left.getRefs().add(right);
+                require(next.getRefs().get(0) == source && old.getRefs().get(0) == other && right.getRefs().get(0) == left);
+                require(seen.isEmpty());
+            };
+            Runnable restored = () -> {
+                require(a.getPartner() == b && b.getPartner() == a && c.getPartner() == d && d.getPartner() == c);
+                require(source.getRef() == old && old.getRefs().get(0) == source && next.getRefs().isEmpty());
+                require(left.getRefs().isEmpty() && right.getRefs().isEmpty());
+            };
+            try {
+                root.vmf().atomicEdit(() -> { edit.run(); throw cancel; });
+            } catch (IllegalArgumentException ex) { require(ex == cancel); }
+            restored.run();
+            require(seen.isEmpty() && batches.isEmpty() && !h.canUndo());
+            try {
+                root.vmf().atomicEdit(() -> a.setPartner(Partner.newInstance()));
+                throw new AssertionError("Cross-root link accepted");
+            } catch (IllegalArgumentException expected) { restored.run(); }
+            try {
+                root.vmf().atomicEdit(() -> a.setPartner(linked));
+                throw new AssertionError("Displaced partner outside the root");
+            } catch (IllegalArgumentException expected) { restored.run(); }
+            require(linked.getPartner() == outsider && outsider.getPartner() == linked && seen.isEmpty() && batches.isEmpty());
+            root.vmf().atomicEdit(edit);
+            require(batches.equals(List.of(false)) && !seen.isEmpty());
+            require(h.undo() == UndoHistory.Result.APPLIED && !h.canUndo());
+            restored.run();
+            require(h.redo() == UndoHistory.Result.APPLIED && a.getPartner() == c && source.getRef() == next
+                    && right.getRefs().get(0) == left);
+        }
+        var roster = Roster.newInstance();
+        var member = Member.newInstance();
+        var team = Team.newInstance();
+        roster.getTeams().add(team);
+        roster.getMembers().add(member);
+        try (var h = UndoHistory.open(roster)) {
+            try {
+                roster.vmf().atomicEdit(() -> team.getMembers().add(Member.newInstance()));
+                throw new AssertionError("Cross-root set accepted");
+            } catch (IllegalArgumentException expected) { require(team.getMembers().isEmpty()); }
+            try {
+                roster.vmf().atomicEdit(() -> {
+                    team.getMembers().add(member);
+                    require(member.getTeams().get(0) == team);
+                    throw cancel;
+                });
+            } catch (IllegalArgumentException ex) { require(ex == cancel); }
+            require(team.getMembers().isEmpty() && member.getTeams().isEmpty() && !h.canUndo());
+            roster.vmf().atomicEdit(() -> member.getTeams().add(team));
+            require(team.getMembers().contains(member));
+            require(h.undo() == UndoHistory.Result.APPLIED && team.getMembers().isEmpty() && member.getTeams().isEmpty());
+            require(h.redo() == UndoHistory.Result.APPLIED && team.getMembers().contains(member));
+        }
+    }
+
+    private static Roster checkpoint() {
+        var root = Roster.newInstance();
+        root.getMembers().add(Member.newInstance());
+        root.getTeams().add(Team.newInstance());
+        return root;
+    }
+
+    private static void membershipJournal() {
+        var root = checkpoint();
+        var binding = new JournalBinding() {
+            @Override public String modelId() { return "atomic.roster"; }
+            @Override public int modelVersion() { return 1; }
+            @Override public String id(VObject object) { return type(object); }
+            @Override public String type(VObject object) {
+                if (object instanceof Roster) return "roster";
+                if (object instanceof Member) return "member";
+                if (object instanceof Team) return "team";
+                throw new IllegalArgumentException();
+            }
+            @Override public VObject create(String type, String id) { throw new UnsupportedOperationException(); }
+        };
+        try (var journal = JournalRecorder.open(root, binding, "base")) {
+            Runnable edit = () -> {
+                root.getPorts().put("http", null);
+                root.getTags().add("ready");
+                root.getStages().add("draft");
+                root.getTeams().get(0).getMembers().add(root.getMembers().get(0));
+            };
+            var cancel = new IllegalArgumentException("cancel");
+            try { root.vmf().atomicEdit(() -> { edit.run(); throw cancel; }); }
+            catch (IllegalArgumentException ex) { require(ex == cancel); }
+            require(journal.publishFrame().isEmpty());
+            root.vmf().atomicEdit(edit);
+            require(journal.publishFrame().isPresent());
+            var copy = JournalReplayer.replay(checkpoint(), binding, "base", journal.finish());
+            require(copy.getPorts().containsKey("http") && copy.getPorts().get("http") == null);
+            require(copy.getTags().contains("ready") && copy.getStages().equals(List.of("draft")));
+            require(copy.getMembers().get(0).getTeams().get(0) == copy.getTeams().get(0));
+            require(copy.getTeams().get(0).getMembers().contains(copy.getMembers().get(0)));
+        }
+    }
+
     static void check() {
+        membership();
+        opposites();
+        membershipJournal();
         try {
             eu.mihosoft.vmf.portable.collections.Catalog.newInstance().vmf().atomicEdit(() -> {
                 throw new AssertionError("Unsupported root entered the body");

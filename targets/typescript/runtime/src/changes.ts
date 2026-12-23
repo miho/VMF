@@ -211,6 +211,18 @@ export function __vmfInAtomicEdit(): boolean {
     return active !== undefined;
 }
 
+/** @internal The editor boundary covers both ends and any displaced partner. */
+export function __vmfRequireEndpoints(...ends: (object | null)[]): void {
+    if (!atomicRoot) return;
+    for (const endpoint of ends) {
+        if (endpoint === null) continue;
+        let node: object | undefined = endpoint;
+        while (node && node !== atomicRoot) node = linkOf(node)?.owner;
+        if (!node || (endpoint as { __vmfAtomicEdits?: boolean }).__vmfAtomicEdits !== true)
+            throw new Error("All reciprocal endpoints must be contained in the atomic root.");
+    }
+}
+
 /**
  * @internal Opens the record of a change that a property or collection is about to apply, as an edit of its own
  * unless an edit is open. Without an open edit and without anybody who may observe the change (`watched`) there is
@@ -628,9 +640,10 @@ export class ModelChanges {
     }
 
     /**
-     * Group synchronous model changes. A body failure silently restores fields, ordinary
-     * lists, containment slots and parent links. Nested calls on the same root join the
-     * outer atomic body. Listeners run after commit.
+     * Group synchronous model changes. A body failure silently restores fields,
+     * lists, managed maps, sets, containment and reciprocal references. All reciprocal
+     * endpoints must belong to this root. Nested calls on the same root join the outer
+     * atomic body. Listeners run after commit.
      */
     atomicEdit<T>(body: () => T): T {
         if ((this.model as { __vmfAtomicEdits?: boolean }).__vmfAtomicEdits !== true) {

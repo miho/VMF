@@ -12,6 +12,7 @@ from .changes import (
     ModelChange,
     Watch,
     _vmf_begin,
+    _vmf_require_endpoints,
     _vmf_effect,
     _vmf_end,
     _vmf_require_editable,
@@ -829,6 +830,8 @@ class ReferenceSet(Generic[T]):
     def remove(self, item: object) -> bool:
         if item not in self._items:
             return False
+        if self._opposite is not None:
+            _vmf_require_endpoints(self.owner, item)
         frame = _vmf_begin(self.owner, self._watched())
         self._delete(item, frame)  # type: ignore[arg-type]
         if self._opposite is not None:
@@ -839,6 +842,9 @@ class ReferenceSet(Generic[T]):
     def clear(self) -> None:
         if len(self._items) == 0:
             return
+        if self._opposite is not None:
+            for item in self._items:
+                _vmf_require_endpoints(self.owner, item)
         frame = _vmf_begin(self.owner, self._watched())
         items = tuple(self._items)
         self._items.clear()
@@ -1008,6 +1014,7 @@ def _unlink(target: object, opposite: str, owner: object, frame: Frame | None) -
 
 def _require_linkable(item: object, opposite: str, owner: object, prop: str) -> None:
     end = _end_of(item, opposite)
+    _vmf_require_endpoints(owner, item, end.value if isinstance(end, ReferenceSlot) else None)
     if isinstance(end, ReferenceSlot):
         previous = end.value
         if previous is not None and previous is not owner:
@@ -1039,6 +1046,7 @@ def set_reference(own: ReferenceSlot[Any], value: object | None, opposite: str) 
     _vmf_require_editable()
     target = None if value is None else _end_of(value, opposite)
     partner = target.value if isinstance(target, ReferenceSlot) else None
+    _vmf_require_endpoints(owner, previous, value, partner)
     frame = _vmf_begin(
         owner,
         _vmf_watched(owner)
@@ -1198,6 +1206,7 @@ class ReferenceList(Generic[T]):
                 _versioned_replaced(frame, self, self._items, index, previous, item)
             _vmf_end(frame)
             return previous
+        _vmf_require_endpoints(self.owner, previous)
         _require_linkable(item, self._opposite, self.owner, self.property)
         frame = _vmf_begin(self.owner, _vmf_watching())
         structure = self._vmf_structure_version
@@ -1218,6 +1227,8 @@ class ReferenceList(Generic[T]):
     def remove_at(self, index: int) -> T:
         _require_index(index, len(self._items) - 1)
         item = self._items[index]
+        if self._opposite is not None:
+            _vmf_require_endpoints(self.owner, item)
         frame = _vmf_begin(self.owner, self._watched())
         self._remove_at(index, frame)
         _vmf_end(frame)
@@ -1226,6 +1237,9 @@ class ReferenceList(Generic[T]):
     def clear(self) -> None:
         if not self._items:
             return
+        if self._opposite is not None:
+            for item in self._items:
+                _vmf_require_endpoints(self.owner, item)
         frame = _vmf_begin(self.owner, self._watched())
         items = tuple(self._items)
         self._items.clear()

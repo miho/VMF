@@ -1,5 +1,7 @@
 using Eu.Mihosoft.Vmf.Portable.Tree;
 using Eu.Mihosoft.Vmf.Portable.Documents;
+using Members = Eu.Mihosoft.Vmf.Portable.Collections;
+using Links = Eu.Mihosoft.Vmf.Portable.References;
 using Mihosoft.Vmf.Runtime;
 
 namespace Vmf.Portable;
@@ -11,8 +13,203 @@ internal static class AtomicChecks
         if (!ok) throw new Exception($"Atomic edit invariant at {line}");
     }
 
+    private static void Membership()
+    {
+        var root = new Members.Roster();
+        var ports = root.Ports;
+        ports.PutAll([new("a", 1), new("b", null), new("c", 3)]);
+        root.Tags.Add("before");
+        root.Stages.AddRange(["a", "b"]);
+        var first = new Members.Member();
+        var second = new Members.Member();
+        root.Members.AddRange([first, second]);
+        root.Selected.Add(first);
+        root.Queue.Add(first);
+        var left = new Members.Bin();
+        var right = new Members.Bin();
+        var item = new Members.Part();
+        root.Bins.AddRange([left, right]);
+        left.Items.Add(item);
+        List<string> events = [];
+        List<bool> batches = [];
+        using var map = ports.AddListener(_ => events.Add("ports"));
+        using var viewMap = root.AsReadOnly().Ports.AddListener(_ => events.Add("view-ports"));
+        using var tags = root.Tags.AddListener(_ => events.Add("tags"));
+        using var viewTags = root.AsReadOnly().Tags.AddListener(_ => events.Add("view-tags"));
+        using var stages = root.Stages.AddListener(_ => events.Add("stages"));
+        using var recursive = root.VmfChanges.AddListener(_ => events.Add("root"));
+        using var completed = root.VmfChanges.AfterEdit(b => batches.Add(b.Failure is not null));
+        using var history = UndoHistory.Open(root);
+        using var recorder = ChangeRecorder.Open(root);
+        void Edit()
+        {
+            ports.Remove("b");
+            ports.Put("d", 4);
+            root.Tags.Add("after");
+            root.Stages.Add("c");
+            root.Selected.Add(second);
+            root.Queue.Add(second);
+            right.Items.Add(item);
+            Require(item.Bin == right && root.Selected.Count == 2 && events.Count == 0);
+        }
+        var cancel = new InvalidOperationException("cancel");
+        try
+        {
+            root.AtomicEdit(() =>
+            {
+                ports.Put("a", 17);
+                root.Tags.Remove("before");
+                Edit();
+                ports.Clear();
+                root.Tags.Clear();
+                root.Queue.Clear();
+                throw cancel;
+            });
+            throw new Exception("Missing failure");
+        }
+        catch (InvalidOperationException ex) when (ex == cancel) { }
+        Require(ports == root.Ports && ports.Keys.SequenceEqual(["a", "b", "c"]) && ports["a"] == 1 && ports["b"] is null);
+        Require(root.Tags.Single() == "before" && root.Stages.SequenceEqual(["a", "b"]) && item.Bin == left);
+        Require(left.Items.Contains(item) && root.Queue.Single() == first && !root.Selected.Contains(second));
+        Require(events.Count == 0 && batches.Count == 0 && recorder.Changes.Count == 0 && !history.CanUndo);
+        root.AtomicEdit(Edit);
+        Require(batches.SequenceEqual([false]) && new[] { "ports", "tags", "view-ports", "view-tags", "stages", "root" }.All(events.Contains));
+        Require(history.Undo() == UndoResult.Applied && !history.CanUndo && item.Bin == left);
+        Require(ports.ContainsKey("b") && !ports.ContainsKey("d") && !root.Tags.Contains("after") && root.Stages.Count == 2);
+        Require(root.Queue.Single() == first && !root.Selected.Contains(second));
+        Require(history.Redo() == UndoResult.Applied && item.Bin == right && root.Selected.Contains(second));
+    }
+
+    private static void Opposites()
+    {
+        var root = new Links.Directory();
+        var a = new Links.Partner();
+        var b = new Links.Partner();
+        var c = new Links.Partner();
+        var d = new Links.Partner();
+        root.People.AddRange([a, b, c, d]);
+        a.PartnerReference = b;
+        c.PartnerReference = d;
+        var source = new Links.EntityOneB();
+        var other = new Links.EntityOneB();
+        var old = new Links.EntityTwoB();
+        var next = new Links.EntityTwoB();
+        root.Sources.AddRange([source, other]);
+        root.Targets.AddRange([old, next]);
+        source.Ref = old;
+        other.Ref = old;
+        var left = new Links.EntityOneC();
+        var right = new Links.EntityTwoC();
+        root.Left.Add(left);
+        root.Right.Add(right);
+        var linked = new Links.Partner();
+        var outsider = new Links.Partner();
+        root.People.Add(linked);
+        linked.PartnerReference = outsider;
+        List<string> seen = [];
+        List<bool> batches = [];
+        using var events = root.VmfChanges.AddListener(e => seen.Add(e.PropertyName));
+        using var completed = root.VmfChanges.AfterEdit(e => batches.Add(e.Failure is not null));
+        var cancel = new InvalidOperationException("cancel");
+        using var history = UndoHistory.Open(root);
+        void Edit()
+        {
+            a.PartnerReference = c;
+            Require(b.PartnerReference is null && d.PartnerReference is null && c.PartnerReference == a);
+            source.Ref = next;
+            left.Refs.Add(right);
+            Require(next.Refs.Single() == source && old.Refs.Single() == other && right.Refs.Single() == left);
+            Require(seen.Count == 0);
+        }
+        void Restored()
+        {
+            Require(a.PartnerReference == b && b.PartnerReference == a && c.PartnerReference == d && d.PartnerReference == c);
+            Require(source.Ref == old && old.Refs[0] == source && next.Refs.Count == 0);
+            Require(left.Refs.Count == 0 && right.Refs.Count == 0);
+        }
+        try { root.AtomicEdit(() => { Edit(); throw cancel; }); }
+        catch (InvalidOperationException ex) when (ex == cancel) { }
+        Restored();
+        Require(seen.Count == 0 && batches.Count == 0 && !history.CanUndo);
+        try { root.AtomicEdit(() => a.PartnerReference = new Links.Partner()); throw new Exception("Cross-root link accepted"); }
+        catch (ArgumentException) { Restored(); }
+        try { root.AtomicEdit(() => a.PartnerReference = linked); throw new Exception("Displaced partner outside the root"); }
+        catch (ArgumentException) { Restored(); }
+        Require(linked.PartnerReference == outsider && outsider.PartnerReference == linked && seen.Count == 0 && batches.Count == 0);
+        root.AtomicEdit(Edit);
+        Require(batches.SequenceEqual([false]) && seen.Count != 0);
+        Require(history.Undo() == UndoResult.Applied && !history.CanUndo);
+        Restored();
+        Require(history.Redo() == UndoResult.Applied && a.PartnerReference == c && source.Ref == next && right.Refs.Single() == left);
+
+        var roster = new Members.Roster();
+        var member = new Members.Member();
+        var team = new Members.Team();
+        roster.Teams.Add(team);
+        roster.Members.Add(member);
+        using var h = UndoHistory.Open(roster);
+        try { roster.AtomicEdit(() => team.Members.Add(new Members.Member())); throw new Exception("Cross-root set accepted"); }
+        catch (ArgumentException) { Require(team.Members.Count == 0); }
+        try
+        {
+            roster.AtomicEdit(() =>
+            {
+                team.Members.Add(member);
+                Require(member.Teams.Single() == team);
+                throw cancel;
+            });
+        }
+        catch (InvalidOperationException ex) when (ex == cancel) { }
+        Require(team.Members.Count == 0 && member.Teams.Count == 0 && !h.CanUndo);
+        roster.AtomicEdit(() => member.Teams.Add(team));
+        Require(team.Members.Contains(member));
+        Require(h.Undo() == UndoResult.Applied && team.Members.Count == 0 && member.Teams.Count == 0);
+        Require(h.Redo() == UndoResult.Applied && team.Members.Contains(member));
+    }
+
+    private static void MembershipJournal()
+    {
+        static Members.Roster Checkpoint()
+        {
+            var root = new Members.Roster();
+            root.Members.Add(new Members.Member());
+            root.Teams.Add(new Members.Team());
+            return root;
+        }
+        var root = Checkpoint();
+        var binding = new JournalBinding("atomic.roster", 1, model => model switch
+        {
+            Members.Roster => "roster",
+            Members.Member => "member",
+            Members.Team => "team",
+            _ => throw new ArgumentException()
+        });
+        var registry = Members.ModelSnapshot.Registry;
+        using var journal = JournalRecorder<Members.Roster>.Open(root, registry, binding, "base");
+        void Edit()
+        {
+            root.Ports.Put("http", null);
+            root.Tags.Add("ready");
+            root.Stages.Add("draft");
+            root.Teams[0]!.Members.Add(root.Members[0]!);
+        }
+        var cancel = new InvalidOperationException("cancel");
+        try { root.AtomicEdit(() => { Edit(); throw cancel; }); }
+        catch (InvalidOperationException ex) when (ex == cancel) { }
+        Require(journal.PublishFrame() is null);
+        root.AtomicEdit(Edit);
+        Require(journal.PublishFrame() is not null);
+        var copy = JournalReplayer.Replay(Checkpoint(), binding, "base", journal.Finish(), registry);
+        Require(copy.Ports.ContainsKey("http") && copy.Ports["http"] is null);
+        Require(copy.Tags.Contains("ready") && copy.Stages.Single() == "draft");
+        Require(copy.Members[0]!.Teams[0] == copy.Teams[0] && copy.Teams[0]!.Members.Contains(copy.Members[0]!));
+    }
+
     internal static void Check()
     {
+        Membership();
+        Opposites();
+        MembershipJournal();
         try
         {
             new Eu.Mihosoft.Vmf.Portable.Collections.Catalog().AtomicEdit(

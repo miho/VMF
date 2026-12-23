@@ -36,6 +36,21 @@ public final class ManagedValues {
         return new CheckedList<>(type, upper, unique);
     }
 
+    @SuppressWarnings("deprecation")
+    public static <E> VList<E> list(VObjectInternalModifiable owner, Class<E> type, int upper, boolean unique) {
+        var list = new CheckedList<>(type, upper, unique, VList.newInstance(new AtomicList<>(owner)));
+        list.observeWrites();
+        return list;
+    }
+
+    public static boolean atomicSetsAvailable() { return ModelSet.available(); }
+
+    @SuppressWarnings("deprecation")
+    public static <E> VSet<E> set(VObjectInternalModifiable owner, Class<E> type, int upper) {
+        var storage = VSet.checked(type, upper);
+        return ModelSet.available() ? new ModelSet<>(owner, storage) : storage;
+    }
+
     static boolean isOrderedSet(List<?> list) {
         return list instanceof CheckedList && !ReferenceCollections.isReferenceList(list)
                 && ((CheckedList<?>) list).unique;

@@ -56,7 +56,11 @@ class $type.implementation.typeName implements ${type.typeName}, __VMF_TYPE_$typ
 
 #parse("${VMF_TEMPLATE_PATH}impl/declare-delegates.vm")
 
+#if($type.atomicEditSupported && $type.atomicSetRequired)
+  @Override public boolean _vmf_supportsAtomicEdit() { return ${VMFPKG_INT}.ManagedValues.atomicSetsAvailable(); }
+#else
   @Override public boolean _vmf_supportsAtomicEdit() { return ${type.atomicEditSupported}; }
+#end
 
   // Null, a single ordinary listener, or full JavaBeans support.
   private Object propertyChanges;

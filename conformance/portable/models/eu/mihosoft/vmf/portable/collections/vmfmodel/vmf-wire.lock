@@ -34,6 +34,15 @@ field.Presets 2 ports map/string/int32
 field.Presets 3 stages ordered/string
 field.Presets 4 tags set/string
 
+field.Roster 1 bins list/msg:Bin
+field.Roster 2 members list/msg:Member
+field.Roster 3 ports map/string/int32
+field.Roster 4 queue ordered/ref:Member
+field.Roster 5 selected set/ref:Member
+field.Roster 6 stages ordered/string
+field.Roster 7 tags set/string
+field.Roster 8 teams list/msg:Team
+
 field.Settings 1 flags set/string
 field.Settings 2 steps ordered/string
 field.Settings 3 switches map/string/boolean
@@ -54,3 +63,4 @@ type 9 Starter direct
 type 10 Team direct
 type 11 Bin direct
 type 12 Part direct
+type 13 Roster direct

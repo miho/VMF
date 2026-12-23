@@ -738,15 +738,26 @@ for the native APIs.
   inverse links before returning to the caller. It emits no live change or completion and leaves
   recordings, journal operations and both history stacks untouched. An unsupported root rejects
   the call before executing the body.
+- **U8** Managed scalar maps restore key order, key presence and nullable values on failure.
+  Scalar and reference sets restore membership. Ordered sets restore positions and containment
+  sets restore ownership. Equal-looking model instances remain distinct. A successful mixed
+  body contributes one history step. Existing journal formats keep their own eligibility rules.
+- **U9** A reciprocal link requires the current, new and displaced endpoints to be the atomic
+  root or contained under it at the time of the operation. Reject an outside endpoint before
+  changing the link. A failed body restores the original pairs and collection positions.
+  Successful changes initiated at either end keep the opposite consistent through undo and redo.
 
 | Rules | Java | C# | TypeScript | Python |
 |---|---|---|---|---|
 | U1–U5 | [`EditConformance`](../java/EditConformance.java) | [`EditTests`](../csharp/EditTests.cs) | [edits.ts](typescript/edits.ts) | [edits.py](python/edits.py) |
-| U6–U7 | [AtomicEdits](java/AtomicEdits.java) | [AtomicChecks](csharp/AtomicChecks.cs) | [edits.ts](typescript/edits.ts) | [edits.py](python/edits.py) |
+| U6–U9 | [AtomicEdits](java/AtomicEdits.java) | [AtomicChecks](csharp/AtomicChecks.cs) | [edits.ts](typescript/edits.ts) | [edits.py](python/edits.py) |
 
 The U4 tests move a child and fail after the move. An ordinary edit retains
 the new parent. One undo restores the same instance at its original index and
 delivers another change. The atomic tests restore the child silently.
+The shared `Roster` and `Directory` fixtures exercise U8 and U9. Java and C# also
+publish a mixed membership and reference frame after an empty failed attempt and
+replay it on a fresh checkpoint.
 [Journal verification](../journal/verification/) also checks failed and successful edits
 with a recorder and undo history open.
 

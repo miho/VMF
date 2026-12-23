@@ -51,6 +51,9 @@ public final class OppositeReferenceRemoval implements AutoCloseable {
         if (list == null) return NONE;
         var removal = new OppositeReferenceRemoval(list, member, ACTIVE.get());
         ACTIVE.set(removal);
+        // A recorder distinguishes the indexed removal from the following scalar
+        // assignment. Keep that bracket around the internal commit relays too.
+        if (AtomicEdit.recording()) AtomicEdit.signal(() -> ACTIVE.set(removal));
         return removal;
     }
 
@@ -101,6 +104,7 @@ public final class OppositeReferenceRemoval implements AutoCloseable {
 
     @Override public void close() {
         if (list == null) return;
+        if (AtomicEdit.recording()) AtomicEdit.signal(this::close);
         ACTIVE.set(previous);
         if (completions != null) completions.forEach(Runnable::run);
     }

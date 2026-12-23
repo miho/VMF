@@ -5,7 +5,8 @@ import weakref
 
 import vmf_runtime as vmf
 from eu.mihosoft.vmf.portable.equality.model import ListChild, ListChildProperties, ListModel, Reference
-from eu.mihosoft.vmf.portable.collections.model import Catalog
+from eu.mihosoft.vmf.portable.collections.model import Bin, Catalog, Member, Part, Roster, Team
+from eu.mihosoft.vmf.portable.references.model import Directory, EntityOneB, EntityOneC, EntityTwoB, EntityTwoC, Partner
 from eu.mihosoft.vmf.portable.tree.model import Box, Node
 
 if not __debug__:
@@ -292,6 +293,148 @@ def release_steps() -> None:
     assert ref() is None
 
 
+def atomic_membership() -> None:
+    root = Roster()
+    ports = root.ports
+    ports.put_all([("a", 1), ("b", None), ("c", 3)])
+    root.tags.add("before")
+    root.stages.add_all(["a", "b"])
+    first, second = Member(), Member()
+    root.members.add(first)
+    root.members.add(second)
+    root.selected.add(first)
+    root.queue.add(first)
+    left, right, item = Bin(), Bin(), Part()
+    root.bins.add(left)
+    root.bins.add(right)
+    left.items.add(item)
+    events: list[vmf.ModelChange] = []
+    batches: list[vmf.EditBatch] = []
+    root.vmf_changes.add_listener(events.append)
+    root.vmf_changes.after_edit(batches.append)
+
+    def edit() -> None:
+        ports.remove("b")
+        ports.put("d", 4)
+        root.tags.add("after")
+        root.stages.add("c")
+        root.selected.add(second)
+        root.queue.add(second)
+        right.items.add(item)
+        assert item.bin is right and len(root.selected) == 2 and not events
+
+    cancel = RuntimeError("cancel")
+    with vmf.UndoHistory.open(root) as history, vmf.ChangeRecorder.open(root) as recorder:
+        try:
+            with root.vmf_changes.atomic_edit():
+                ports.put("a", 17)
+                root.tags.remove("before")
+                edit()
+                ports.clear()
+                root.tags.clear()
+                root.queue.clear()
+                raise cancel
+        except RuntimeError as err:
+            assert err is cancel
+        assert ports is root.ports and list(ports.items()) == [("a", 1), ("b", None), ("c", 3)]
+        assert list(root.tags) == ["before"] and list(root.stages) == ["a", "b"] and item.bin is left
+        assert left.items.contains(item) and list(root.queue) == [first] and not root.selected.contains(second)
+        assert not events and not batches and not recorder.changes and not history.can_undo
+        root.vmf_changes.atomic_edit(edit)
+        assert len(batches) == 1 and events
+        assert history.undo() == "applied" and not history.can_undo and item.bin is left
+        assert "b" in ports and "d" not in ports and "after" not in root.tags and len(root.stages) == 2
+        assert len(root.queue) == 1 and not root.selected.contains(second)
+        assert history.redo() == "applied" and item.bin is right and root.selected.contains(second)
+
+
+def atomic_opposites() -> None:
+    root = Directory()
+    a, b, c, d = Partner(), Partner(), Partner(), Partner()
+    for person in (a, b, c, d):
+        root.people.add(person)
+    a.partner = b
+    c.partner = d
+    source, other = EntityOneB(), EntityOneB()
+    old, new = EntityTwoB(), EntityTwoB()
+    root.sources.add(source)
+    root.sources.add(other)
+    root.targets.add(old)
+    root.targets.add(new)
+    source.ref = old
+    other.ref = old
+    left, right = EntityOneC(), EntityTwoC()
+    root.left.add(left)
+    root.right.add(right)
+    outsider, linked = Partner(), Partner()
+    root.people.add(linked)
+    linked.partner = outsider
+    seen: list[vmf.ModelChange] = []
+    batches: list[vmf.EditBatch] = []
+    root.vmf_changes.add_listener(seen.append)
+    root.vmf_changes.after_edit(batches.append)
+    cancel = RuntimeError("cancel")
+
+    def edit() -> None:
+        a.partner = c
+        assert b.partner is None and d.partner is None and c.partner is a
+        source.ref = new
+        left.refs.add(right)
+        assert new.refs[0] is source and old.refs[0] is other and right.refs[0] is left and not seen
+
+    def restored() -> None:
+        assert a.partner is b and b.partner is a and c.partner is d and d.partner is c
+        assert source.ref is old and old.refs[0] is source and not new.refs
+        assert not left.refs and not right.refs
+
+    with vmf.UndoHistory.open(root) as history:
+        try:
+            with root.vmf_changes.atomic_edit():
+                edit()
+                raise cancel
+        except RuntimeError as err:
+            assert err is cancel
+        restored()
+        for external in (outsider, linked):
+            try:
+                with root.vmf_changes.atomic_edit():
+                    a.partner = external
+                raise AssertionError("Cross-root link accepted")
+            except ValueError as err:
+                assert "atomic root" in str(err)
+            restored()
+        assert linked.partner is outsider and outsider.partner is linked and not seen and not batches and not history.can_undo
+        root.vmf_changes.atomic_edit(edit)
+        assert len(batches) == 1 and seen
+        assert history.undo() == "applied" and not history.can_undo
+        restored()
+        assert history.redo() == "applied" and a.partner is c and source.ref is new and right.refs[0] is left
+
+    roster, member, team = Roster(), Member(), Team()
+    roster.teams.add(team)
+    roster.members.add(member)
+    with vmf.UndoHistory.open(roster) as h:
+        try:
+            with roster.vmf_changes.atomic_edit():
+                team.members.add(Member())
+            raise AssertionError("Cross-root set accepted")
+        except ValueError as err:
+            assert "atomic root" in str(err)
+        try:
+            with roster.vmf_changes.atomic_edit():
+                team.members.add(member)
+                assert member.teams[0] is team
+                raise cancel
+        except RuntimeError as err:
+            assert err is cancel
+        assert not team.members and not member.teams and not h.can_undo
+        with roster.vmf_changes.atomic_edit():
+            member.teams.add(team)
+        assert team.members.contains(member)
+        assert h.undo() == "applied" and not team.members and not member.teams
+        assert h.redo() == "applied" and team.members.contains(member)
+
+
 def atomic_moves() -> None:
     try:
         with Catalog().vmf_changes.atomic_edit():
@@ -471,6 +614,8 @@ def sessions() -> None:
     assert ref() is None
 
 
+atomic_membership()
+atomic_opposites()
 atomic_moves()
 failed_move()
 deferred_capture()

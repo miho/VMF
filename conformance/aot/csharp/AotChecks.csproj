@@ -12,6 +12,7 @@
     <ProjectReference Include="../../../targets/csharp/query/Mihosoft.Vmf.Query.csproj" />
     <ProjectReference Include="../../../targets/csharp/sync/Mihosoft.Vmf.Sync.csproj" />
     <Compile Include="../../portable/build/generated/csharp/Eu/Mihosoft/Vmf/Portable/Documents/Model.g.cs" />
+    <Compile Include="../../portable/build/generated/csharp/Eu/Mihosoft/Vmf/Portable/Collections/Model.g.cs" />
     <Compile Include="../../portable/build/generated/csharp/Eu/Mihosoft/Vmf/Portable/Stableid/Model.g.cs" />
     <Compile Include="../../portable/build/generated/csharp/Eu/Mihosoft/Vmf/Portable/Delegation/Model.g.cs" />
     <Compile Include="../../portable/build/generated/csharp/Eu/Mihosoft/Vmf/Portable/Immutable/Model.g.cs" />

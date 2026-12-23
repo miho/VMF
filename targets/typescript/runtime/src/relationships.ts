@@ -1,7 +1,7 @@
 import { sameValue } from "./collections.js";
 import { insertAt, memberAdded, memberRemoved, removeAt } from "./effects.js";
 import {
-    __vmfBegin as begin, __vmfEffect as effect, __vmfEnd as end, __vmfRequireEditable as requireEditable,
+    __vmfBegin as begin, __vmfRequireEndpoints as requireEndpoints, __vmfEffect as effect, __vmfEnd as end, __vmfRequireEditable as requireEditable,
     __vmfUseContainers, __vmfWatched as watched, __vmfWatching as watching, type Frame, type Watch,
 } from "./changes.js";
 
@@ -635,6 +635,7 @@ export class ReferenceSet<T extends object> implements Iterable<T> {
         if (this.#items.has(item)) {
             return false;
         }
+        if (this.opposite !== undefined) requireLinkable(item, this.opposite, this.owner, this.property);
         const frame = begin(this.owner, this.#watched());
         if (this.opposite !== undefined) {
             linkFrom(item, this.opposite, this.owner, this.property, frame);
@@ -648,6 +649,7 @@ export class ReferenceSet<T extends object> implements Iterable<T> {
         if (!this.#items.has(item)) {
             return false;
         }
+        if (this.opposite !== undefined) requireEndpoints(this.owner, item);
         const frame = begin(this.owner, this.#watched());
         this.#delete(item, frame);
         if (this.opposite !== undefined) {
@@ -664,6 +666,9 @@ export class ReferenceSet<T extends object> implements Iterable<T> {
     clear(): void {
         if (this.#items.size === 0) {
             return;
+        }
+        if (this.opposite !== undefined) {
+            for (const item of this.#items) requireEndpoints(this.owner, item);
         }
         const frame = begin(this.owner, this.#watched());
         const items = [...this.#items];
@@ -832,6 +837,7 @@ function unlink(target: object, opposite: string, owner: object, frame: Frame | 
  */
 function requireLinkable(item: object, opposite: string, owner: object, property: string): void {
     const end = endOf(item, opposite);
+    requireEndpoints(owner, item, end instanceof ReferenceSlot ? end.value : null);
     if (end instanceof ReferenceSlot) {
         const previous = end.value;
         if (previous !== null && previous !== owner) {
@@ -876,6 +882,7 @@ export function setReference(own: ReferenceSlot<object>, value: object | null, o
     requireEditable();
     const target = value === null ? undefined : endOf(value, opposite);
     const partner = target instanceof ReferenceSlot ? target.value : null;
+    requireEndpoints(owner, previous, value, partner);
     // The old target, the new target and its previous partner change too.
     const frame = begin(owner, watched(owner) || (previous !== null && watched(previous))
         || (value !== null && watched(value)) || (partner !== null && watched(partner)));
@@ -985,6 +992,7 @@ export class ReferenceList<T extends object> implements Iterable<T> {
         if (this.opposite !== undefined ? this.#linked(item) : this.#unique && this.contains(item)) {
             return false;
         }
+        if (this.opposite !== undefined) requireLinkable(item, this.opposite, this.owner, this.property);
         const frame = begin(this.owner, this.#watched());
         if (this.opposite !== undefined) {
             linkFrom(item, this.opposite, this.owner, this.property, frame);
@@ -1000,6 +1008,7 @@ export class ReferenceList<T extends object> implements Iterable<T> {
         if (this.#unique && this.contains(item)) {
             throw new Error("The reference is already in this list.");
         }
+        if (this.opposite !== undefined) requireLinkable(item, this.opposite, this.owner, this.property);
         const frame = begin(this.owner, this.#watched());
         if (this.opposite !== undefined) {
             linkFrom(item, this.opposite, this.owner, this.property, frame);
@@ -1028,9 +1037,9 @@ export class ReferenceList<T extends object> implements Iterable<T> {
             end(frame);
             return previous;
         }
-        const frame = begin(this.owner, watching());
-        // Before anything changes: fails for an item that cannot be linked.
+        requireEndpoints(this.owner, previous);
         requireLinkable(item, this.opposite, this.owner, this.property);
+        const frame = begin(this.owner, watching());
         const structure = this.__vmfStructureVersion;
         this.#removeAt(index, frame);
         linkFrom(item, this.opposite, this.owner, this.property, frame);
@@ -1052,6 +1061,7 @@ export class ReferenceList<T extends object> implements Iterable<T> {
     removeAt(index: number): T {
         requireIndex(index, this.#items.length - 1);
         const item = this.#items[index];
+        if (this.opposite !== undefined) requireEndpoints(this.owner, item);
         const frame = begin(this.owner, this.#watched());
         this.#removeAt(index, frame);
         end(frame);
@@ -1061,6 +1071,9 @@ export class ReferenceList<T extends object> implements Iterable<T> {
     clear(): void {
         if (this.#items.length === 0) {
             return;
+        }
+        if (this.opposite !== undefined) {
+            for (const item of this.#items) requireEndpoints(this.owner, item);
         }
         const frame = begin(this.owner, this.#watched());
         const items = this.#items.splice(0);

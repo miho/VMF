@@ -147,7 +147,10 @@ model during replay can invalidate the next write.
 A failed edit leaves its applied changes undoable when their preconditions hold.
 An empty scope preserves both stacks. On all four targets, a failed body in an
 [atomic edit](observing-models.md#edit-and-rollback) silently restores the supported tree
-and preserves both stacks. Undo is a separate observable action.
+and preserves both stacks. This includes map entries, ordered and unordered
+membership and both ends of a reciprocal link. Undo is a separate observable
+action. For example, a failed atomic reassignment restores both previous
+partners silently. Undoing a successful reassignment sends notifications.
 An exception interrupting replay can leave partial changes.
 The stack clears both directions and throws with the original cause. Java and C#
 deliver changes during replay. TypeScript and Python first apply the sequence,

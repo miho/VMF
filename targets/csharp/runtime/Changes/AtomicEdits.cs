@@ -7,6 +7,7 @@ internal sealed class AtomicEdits(object root)
 {
     [ThreadStatic] private static AtomicEdits? current;
     private readonly List<Action> restore = [];
+    private readonly HashSet<object> snapshots = new(ReferenceEqualityComparer.Instance);
     private readonly List<Action> commit = [];
     private readonly List<Action> observers = [];
     private bool committed;
@@ -27,6 +28,26 @@ internal sealed class AtomicEdits(object root)
         if (current.committed) throw new InvalidOperationException("Cannot write during atomic delivery.");
         if (owner is not IModelLinkAccess { VmfSupportsAtomicEdit: true })
             throw new NotSupportedException("Unsupported model declaration in atomic edit.");
+    }
+
+    internal static void RequireEndpoints(params object?[] ends)
+    {
+        if (current is null) return;
+        foreach (var endpoint in ends)
+        {
+            if (endpoint is null) continue;
+            CheckWrite(endpoint);
+            object? node = endpoint;
+            while (node is not null && !ReferenceEquals(node, current.Root))
+                node = (node as IModelLinkAccess)?.VmfContainmentLink?.Owner;
+            if (node is null)
+                throw new ArgumentException("All reciprocal endpoints must be contained in the atomic root.");
+        }
+    }
+
+    internal static void Snapshot(object collection, Func<Action> capture)
+    {
+        if (current!.snapshots.Add(collection)) current.restore.Add(capture());
     }
 
     internal static void Store(Action undo, Action install)

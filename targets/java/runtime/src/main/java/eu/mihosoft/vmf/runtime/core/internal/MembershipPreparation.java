@@ -17,6 +17,7 @@
 package eu.mihosoft.vmf.runtime.core.internal;
 
 import eu.mihosoft.vcollections.VMap;
+import eu.mihosoft.vcollections.VMapChangeEvent;
 import eu.mihosoft.vcollections.VMapChangeListener;
 import eu.mihosoft.vcollections.VSet;
 import eu.mihosoft.vcollections.VSetChangeEvent;
@@ -40,11 +41,23 @@ final class MembershipPreparation {
     }
 
     static <K, V> Optional<Subscription> observe(VMap<K, V> map, VMapChangeListener<K, V> listener) {
+        if (map instanceof ModelMap) return Optional.of(((ModelMap<K, V>) map).events.prepare(listener::onChange));
         return subscribe(HOOKS.map, map, listener);
     }
 
     static <E> Optional<Subscription> observe(VSet<E> set, Consumer<? super VSetChangeEvent<E>> listener) {
+        if (set instanceof ModelSet) return Optional.of(((ModelSet<E>) set).events.prepare(listener::accept));
         return subscribe(HOOKS.set, set, listener);
+    }
+
+    static <K, V> Subscription relay(VMap<K, V> map, Consumer<VMapChangeEvent<K, V>> listener) {
+        if (map instanceof ModelMap) return ((ModelMap<K, V>) map).events.add(null, listener);
+        return map.addChangeListener(listener::accept);
+    }
+
+    static <E> Subscription relay(VSet<E> set, Consumer<VSetChangeEvent<E>> listener) {
+        if (set instanceof ModelSet) return ((ModelSet<E>) set).events.add(null, listener);
+        return set.addChangeListener(listener);
     }
 
     private static Hooks link() {

@@ -59,6 +59,9 @@ internal sealed partial class ModelSequence<T>
         if (AtomicEdits.Recording)
         {
             AtomicEdits.Range(Items, 0, removed, added, indices);
+            Exception? failure = null;
+            Reciprocal?.UpdateCollectionOpposites(removed, added, ref failure);
+            ModelObserverFailures.Rethrow(failure);
             AtomicEdits.Signal(() => PublishPositions(SnapshotDelivery(), indices, removed, added, countBefore, countAfter));
             return;
         }
@@ -67,9 +70,8 @@ internal sealed partial class ModelSequence<T>
 
     private void PublishPositions(SequenceDelivery delivery, int[] indices, T[] removed, T[] added, int countBefore, int countAfter)
     {
-
         Exception? failure = null;
-        Reciprocal?.UpdateCollectionOpposites(removed, added, ref failure);
+        if (!AtomicEdits.Active) Reciprocal?.UpdateCollectionOpposites(removed, added, ref failure);
         if (delivery.HasObservers)
         {
             var edit = delivery.ListObservers.Count == 0 ? default :

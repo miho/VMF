@@ -239,6 +239,21 @@ def _require_atomic_idle() -> None:
         raise RuntimeError("Cannot change a recording session during an atomic edit.")
 
 
+def _vmf_require_endpoints(*ends: object | None) -> None:
+    """A reciprocal edit also owns the old targets and any displaced partner."""
+    if _atomic_root is None:
+        return
+    for endpoint in ends:
+        if endpoint is None:
+            continue
+        node: object | None = endpoint
+        while node is not None and node is not _atomic_root:
+            link = _link_of(node)
+            node = link.owner if link is not None else None
+        if node is None or getattr(type(endpoint), "_vmf_atomic_edits", False) is not True:
+            raise ValueError("All reciprocal endpoints must be contained in the atomic root.")
+
+
 def _vmf_begin(origin: object, watched: bool) -> Frame | None:
     if _atomic_root is not None and getattr(type(origin), "_vmf_atomic_edits", False) is not True:
         raise RuntimeError("Unsupported model declaration in atomic edit.")
@@ -695,9 +710,10 @@ class ModelChanges:
     def atomic_edit(self, body: None = None) -> ContextManager[None]: ...
 
     def atomic_edit(self, body: Callable[[], T] | None = None) -> T | ContextManager[None]:
-        """Group synchronous model changes. A body failure silently restores fields, ordinary
-        lists, containment slots and parent links. Nested calls on the same root join the
-        outer atomic body. Listeners run after commit.
+        """Group synchronous model changes. A body failure silently restores fields,
+        lists, managed maps, sets, containment and reciprocal references. All reciprocal
+        endpoints must belong to this root. Nested calls on the same root join the outer
+        atomic body. Listeners run after commit.
         """
         if body is None:
             return self._atomic_scope()
