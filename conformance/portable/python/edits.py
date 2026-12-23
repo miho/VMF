@@ -1,11 +1,13 @@
-"""Exercise edit completion U1-U5 against generated models, alongside typescript/edits.ts."""
+"""Exercise edit completion and rollback U1-U10 against generated models, alongside typescript/edits.ts."""
 
 import gc
 import weakref
 
 import vmf_runtime as vmf
 from eu.mihosoft.vmf.portable.equality.model import ListChild, ListChildProperties, ListModel, Reference
-from eu.mihosoft.vmf.portable.collections.model import Bin, Catalog, Member, Part, Roster, Team
+from eu.mihosoft.vmf.portable.collections.model import (
+    Bin, Binding, Catalog, Inventory, Item, Member, Part, Product, Rate, Roster, Stock, Team,
+)
 from eu.mihosoft.vmf.portable.references.model import Directory, EntityOneB, EntityOneC, EntityTwoB, EntityTwoC, Partner
 from eu.mihosoft.vmf.portable.tree.model import Box, Node
 
@@ -348,6 +350,82 @@ def atomic_membership() -> None:
         assert history.redo() == "applied" and item.bin is right and root.selected.contains(second)
 
 
+def atomic_keys() -> None:
+    root, left, right = Inventory(), Stock(), Stock()
+    root.stores.add(left)
+    root.stores.add(right)
+    one, two = Product(sku="a"), Product(sku="b")
+    left.items.add(one)
+    left.items.add(two)
+    right.items.add(Product(sku="c"))
+    x, y, z = Item(), Item(), Item()
+    first, second = Binding(target=x), Binding(target=y)
+    left.bindings.add(first)
+    left.bindings.add(second)
+    positive, negative, nan = Rate(), Rate(code=-0.0), Rate(code=float("nan"))
+    root.rates.add(positive)
+    root.rates.add(nan)
+    events, batches = [], []
+    root.vmf_changes.add_listener(events.append)
+    root.vmf_changes.after_edit(batches.append)
+
+    def edit() -> None:
+        one.sku = "new"
+        right.items.add(one)
+        first.target = z
+        root.rates.add(negative)
+        assert one.stock is right and right.find_items_by_sku("new") is one
+        assert left.find_bindings_by_target(x) is None and left.find_bindings_by_target(z) is first
+        assert root.find_rates_by_code(-0.0) is negative and root.find_rates_by_code(0) is positive
+        assert not events and not batches
+
+    def restored() -> None:
+        assert one.stock is left and left.items[0] is one and left.items[1] is two
+        assert left.find_items_by_sku("a") is one and len(right.items) == 1
+        assert left.find_bindings_by_target(x) is first and left.find_bindings_by_target(y) is second
+        assert root.find_rates_by_code(-0.0) is None and root.find_rates_by_code(float("nan")) is nan
+
+    def move() -> None:
+        two.sku = "c"
+        right.items.add(two)
+
+    with vmf.UndoHistory.open(root) as history, vmf.ChangeRecorder.open(root) as recorder:
+        for invalid in (
+            lambda: setattr(one, "sku", "c"), lambda: setattr(one, "sku", None), lambda: setattr(first, "target", y),
+            lambda: left.items.add(Product(sku="b")), lambda: right.items.add(Product()), move,
+            lambda: setattr(negative, "code", 0.0), lambda: setattr(negative, "code", float("nan")),
+        ):
+            try:
+                with root.vmf_changes.atomic_edit():
+                    edit()
+                    invalid()
+                raise AssertionError("Invalid key accepted")
+            except (TypeError, ValueError) as error:
+                assert "keyed entry" in str(error) or "already has this" in str(error)
+            restored()
+            assert not history.can_undo and not events and not batches and not recorder.changes
+        root.vmf_changes.atomic_edit(edit)
+        assert len(batches) == 1 and history.undo() == "applied" and not history.can_undo
+        restored()
+        assert history.redo() == "applied" and one.stock is right and first.target is z
+
+    def reassign() -> None:
+        one.sku = "free"
+        one.stock = left
+
+    saved = vmf.ChangeRecorder.capture(root, lambda: root.vmf_changes.atomic_edit(reassign))
+    assert saved.can_undo
+    right.items.add(Product(sku="new"))
+    assert not saved.can_undo
+    events.clear()
+    try:
+        saved.undo()
+        raise AssertionError("Stale undo accepted")
+    except ValueError as error:
+        assert str(error) == "Stale model edit."
+    assert not events and one.stock is left and left.find_items_by_sku("free") is one
+
+
 def atomic_opposites() -> None:
     root = Directory()
     a, b, c, d = Partner(), Partner(), Partner(), Partner()
@@ -632,6 +710,7 @@ def sessions() -> None:
 
 
 atomic_membership()
+atomic_keys()
 atomic_opposites()
 atomic_moves()
 failed_move()

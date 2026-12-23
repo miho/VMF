@@ -202,8 +202,8 @@ public class ChangesImpl implements Changes {
     /** Early and public deliveries may wrap one origin event in separate native changes. */
     public static Object deliveryIdentity(Change change) {
         if (change instanceof PropChangeImpl) return ((PropChangeImpl) change).deliveryIdentity();
-        if (change instanceof MapChangeImpl && MembershipPreparation.available()) return ((MapChangeImpl) change).deliveryIdentity();
-        if (change instanceof SetChangeImpl && MembershipPreparation.available()) return ((SetChangeImpl) change).deliveryIdentity();
+        if (change instanceof MapChangeImpl) return ((MapChangeImpl) change).deliveryIdentity();
+        if (change instanceof SetChangeImpl) return ((SetChangeImpl) change).deliveryIdentity();
         return change instanceof ListChangeImpl ? ((ListChangeImpl) change).deliveryIdentity() : null;
     }
 
@@ -788,7 +788,7 @@ public class ChangesImpl implements Changes {
             String name = owner._vmf_getPropertyNames()[id];
             if (types[id] == VObjectInternal.VMF_TYPE_MAP) {
                 var map = (VMap<Object, Object>) owner._vmf_getPropertyValueById(id);
-                var preparation = recursive && MembershipPreparation.available() ? MembershipPreparation.observe(map, event -> {
+                var preparation = recursive ? MembershipPreparation.observe(map, event -> {
                     if (active != null && journalCapture != null) journalCapture.accept(new MapChangeImpl(owner, name, event));
                 }) : Optional.<Subscription>empty();
                 Consumer<VMapChangeEvent<Object, Object>> handler = event -> {
@@ -806,7 +806,7 @@ public class ChangesImpl implements Changes {
                 subscriptions.put(map, prepareMembership(map, preparation, relay));
             } else if (types[id] == VObjectInternal.VMF_TYPE_SET) {
                 var set = (VSet<Object>) owner._vmf_getPropertyValueById(id);
-                var preparation = recursive && MembershipPreparation.available() ? MembershipPreparation.observe(set, event -> {
+                var preparation = recursive ? MembershipPreparation.observe(set, event -> {
                     if (active != null && journalCapture != null) journalCapture.accept(new SetChangeImpl(owner, name, event));
                 }) : Optional.<Subscription>empty();
                 Consumer<VSetChangeEvent<Object>> handler = event -> {

@@ -302,6 +302,24 @@ Ordered sets recover their positions. Sets of model objects preserve identity,
 even if two members have the same content. Moving a child back restores its
 original owner and the inverse parent link.
 
+A `@Keyed(by = "sku")` containment list or set identifies each child by its
+SKU. Both `edit` and `atomicEdit` check keys at each write. An attached child
+needs a non-null key unique among its siblings in that property. A rename
+updates the lookup immediately. A move into a conflicting collection fails
+while the child still belongs to the old owner.
+
+For example, rename item A to C and then try to move it to a stock that
+already has C. An ordinary edit keeps the rename. If the error escapes an
+atomic edit, the old owner again finds the original item under A, in its
+original position. No listener sees C. Catching the error inside the body
+keeps the successful rename. To exchange two keys, use an unused temporary
+key for the first rename.
+
+Scalar keys compare by value. For floating-point keys, positive and negative
+zero are distinct and all NaNs count as one key. Reference keys compare by
+object identity. Undo and redo check the keys at each step before writing.
+If another child has claimed the old key, undo is stale.
+
 For a two-way reference (`@Refers`), choose a root that contains both ends.
 For example, if Alice is paired with Bob and Carol with Dan, pairing Alice
 with Carol changes four people. VMF checks all four before changing the link.
@@ -321,7 +339,7 @@ history one action to undo.
   generated trees with primitive and string fields, plain references, ordinary
   lists, managed scalar collections, the sets and maps above, and single or
   multi-valued containment. Add, remove, replace, reorder and reparent within
-  one tree. Models with keyed collections (`@Keyed`), unsupported explicit
+  one tree. Models with unsupported explicit
   list multiplicities, `@SyncWith`, delegates, open generic or immutable types
   remain outside the profile. An unsupported root rejects the call before
   the body runs. `@PortableJournal` checks a separate contract.
@@ -343,10 +361,8 @@ history one action to undo.
   and Python `atomic_edit(root)` helpers remain available for existing code.
   Use the instance methods above for the shared completion and history contract.
 
-On Java, scalar set events use the constructor supplied by VCollections 0.3.7.
-The VMF runtime includes the Native Image metadata. A restricted module setup
-that blocks access to that constructor disables atomic edits for affected
-models before the body runs. Ordinary edits remain available.
+Regenerate models with the matching snapshot. Java uses the public set event
+API from VCollections `0.3.8-SNAPSHOT`, included in the VMF snapshot bundle.
 
 Try the same failing publish in [Java](https://miho.github.io/VMF-Tutorials/#java-04d),
 [C#](https://miho.github.io/VMF-Tutorials/#cs-04d),

@@ -1,0 +1,7 @@
+// Gradle resolves transitive dependencies in each consumer's repositories.
+// Keep the snapshot repository scoped to the one external module that needs it.
+repositories.maven {
+    url = uri('https://central.sonatype.com/repository/maven-snapshots/')
+    mavenContent { snapshotsOnly() }
+    content { includeModule 'eu.mihosoft.vcollections', 'vcollections' }
+}

@@ -1,4 +1,4 @@
-import { sameValue } from "./collections.js";
+import { containmentKey } from "./collections.js";
 import { insertAt, memberAdded, memberRemoved, removeAt } from "./effects.js";
 import {
     __vmfBegin as begin, __vmfRequireEndpoints as requireEndpoints, __vmfEffect as effect, __vmfEnd as end, __vmfRequireEditable as requireEditable,
@@ -181,7 +181,7 @@ export class ContainmentList<TParent extends object, TChild extends object> impl
             throw new TypeError("A lookup key must not be null.");
         }
         const of = this.#key.of;
-        return this.#items.find(child => sameValue(of(child), key)) ?? null;
+        return this.#items.find(child => Object.is(of(child), key)) ?? null;
     }
 
     /** Appends the child, moving it from its previous container. Returns false if it is already here. */
@@ -341,15 +341,19 @@ export class ContainmentList<TParent extends object, TChild extends object> impl
         if (changed !== undefined && !this.#items.includes(changed)) {
             return;
         }
-        const keys = this.#items.filter(child => child !== changed && !outgoing.includes(child)).map(of);
+        const keys = new Set<unknown>();
+        for (const child of this.#items) {
+            if (child !== changed && !outgoing.includes(child)) keys.add(containmentKey(of(child)));
+        }
         const check = (key: unknown): void => {
             if (key === null || key === undefined) {
                 throw new TypeError(`A keyed entry needs a '${property}'.`);
             }
-            if (keys.some(other => sameValue(other, key))) {
+            const token = containmentKey(key);
+            if (keys.has(token)) {
                 throw new Error(`Another entry already has this '${property}'.`);
             }
-            keys.push(key);
+            keys.add(token);
         };
         if (changed !== undefined) {
             check(value);

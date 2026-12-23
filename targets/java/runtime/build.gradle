@@ -5,7 +5,7 @@ plugins {
 
 ext.commonProps = new Properties()
 file(new File(rootDir,"config/common.properties")).withInputStream { commonProps.load(it) }
-def vcollectionsVersion = '0.3.7'
+def vcollectionsVersion = '0.3.8-SNAPSHOT'
 
 apply plugin: 'java-library'
 apply from: 'gradle/publishing.gradle'
@@ -37,12 +37,10 @@ repositories {
         mavenLocal {
             content { includeVersion 'eu.mihosoft.vcollections', 'vcollections', vcollectionsVersion }
         }
-        maven {
-            url = uri('https://central.sonatype.com/repository/maven-snapshots/')
-            content { includeVersion 'eu.mihosoft.vcollections', 'vcollections', vcollectionsVersion }
-        }
     }
 }
+
+apply from: rootProject.file('gradle/vcollections-snapshots.gradle')
 
 dependencies {
     testImplementation 'junit:junit:4.13.1'

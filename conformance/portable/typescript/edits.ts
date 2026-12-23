@@ -1,6 +1,6 @@
 import { atomicEdit, UndoHistory, ChangeRecorder, type EditBatch, type ModelChange } from "@mihosoft/vmf-runtime";
 import { ListChild, ListChildProperties, ListModel, Reference } from "./build/generated/eu/mihosoft/vmf/portable/equality/model.g.js";
-import { Bin, Catalog, Member, Part, Roster, Team } from "./build/generated/eu/mihosoft/vmf/portable/collections/model.g.js";
+import { Bin, Binding, Catalog, Inventory, Item, Member, Part, Product, Rate, Roster, Stock, Team } from "./build/generated/eu/mihosoft/vmf/portable/collections/model.g.js";
 import { Directory, EntityOneB, EntityOneC, EntityTwoB, EntityTwoC, Partner } from "./build/generated/eu/mihosoft/vmf/portable/references/model.g.js";
 import { Box, Node } from "./build/generated/eu/mihosoft/vmf/portable/tree/model.g.js";
 
@@ -262,6 +262,89 @@ function outside(action: () => void): void {
     throw new Error("Cross-root link accepted");
 }
 
+function atomicKeys(): void {
+    const root = new Inventory(), left = new Stock(), right = new Stock();
+    root.stores.add(left);
+    root.stores.add(right);
+    function product(sku: string): Product {
+        const item = new Product();
+        item.sku = sku;
+        return item;
+    }
+    const one = product("a"), two = product("b");
+    left.items.add(one);
+    left.items.add(two);
+    right.items.add(product("c"));
+    const x = new Item(), y = new Item(), z = new Item();
+    const first = new Binding(), second = new Binding();
+    first.target = x;
+    second.target = y;
+    left.bindings.add(first);
+    left.bindings.add(second);
+    const positive = new Rate(), negative = new Rate(), nan = new Rate();
+    negative.code = -0;
+    nan.code = NaN;
+    root.rates.add(positive);
+    root.rates.add(nan);
+    let events = 0, batches = 0;
+    root.vmfChanges.addListener(() => events++);
+    root.vmfChanges.afterEdit(() => batches++);
+
+    function edit(): void {
+        one.sku = "new";
+        right.items.add(one);
+        first.target = z;
+        root.rates.add(negative);
+        check(one.stock === right && right.findItemsBySku("new") === one, "moved key");
+        check(!left.findBindingsByTarget(x) && left.findBindingsByTarget(z) === first, "identity key");
+        check(root.findRatesByCode(-0) === negative && root.findRatesByCode(0) === positive, "signed zero keys");
+        check(!events && !batches, "early delivery");
+    }
+    function restored(): void {
+        check(one.stock === left && left.items.at(0) === one && left.items.at(1) === two, "owners and order");
+        check(left.findItemsBySku("a") === one && right.items.count === 1, "key rollback");
+        check(left.findBindingsByTarget(x) === first && left.findBindingsByTarget(y) === second, "identity rollback");
+        check(!root.findRatesByCode(-0) && root.findRatesByCode(NaN) === nan, "floating key rollback");
+    }
+    const history = UndoHistory.open(root), recorder = ChangeRecorder.open(root);
+    for (const invalid of [
+        () => one.sku = "c", () => one.sku = null, () => first.target = y,
+        () => left.items.add(product("b")), () => right.items.add(new Product()),
+        () => { two.sku = "c"; right.items.add(two); },
+        () => negative.code = 0, () => negative.code = NaN,
+    ]) {
+        try {
+            root.vmfChanges.atomicEdit(() => { edit(); invalid(); });
+            throw new Error("Invalid key accepted");
+        } catch (error) {
+            if (!/keyed entry|already has this/i.test(String(error))) throw error;
+        }
+        restored();
+        check(!history.canUndo && !events && !batches && !recorder.changes.length, "key failure leaked");
+    }
+    root.vmfChanges.atomicEdit(edit);
+    check(batches === 1 && history.undo() === "applied" && !history.canUndo, "one keyed step");
+    restored();
+    check(history.redo() === "applied" && one.stock === right && first.target === z, "redo keyed step");
+    history.close();
+    recorder.close();
+    const saved = ChangeRecorder.capture(root, () => root.vmfChanges.atomicEdit(() => {
+        one.sku = "free";
+        one.stock = left;
+    }));
+    check(saved.canUndo, "fresh key");
+    right.items.add(product("new"));
+    check(!saved.canUndo, "claimed key makes undo stale");
+    events = 0;
+    try {
+        saved.undo();
+        throw new Error("Stale undo accepted");
+    } catch (error) {
+        if (!(error instanceof Error && error.message === "Stale model edit.")) throw error;
+    }
+    check(!events && one.stock === left && left.findItemsBySku("free") === one, "no partial undo");
+}
+
 function atomicOpposites(): void {
     const root = new Directory(), a = new Partner(), b = new Partner(), c = new Partner(), d = new Partner();
     for (const partner of [a, b, c, d]) root.people.add(partner);
@@ -500,6 +583,7 @@ function sessions(): void {
 }
 
 atomicMembership();
+atomicKeys();
 atomicOpposites();
 atomicMoves();
 failedMove();

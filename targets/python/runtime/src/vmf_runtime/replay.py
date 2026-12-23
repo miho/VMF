@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .scalars import same_stored_value, same_value
+from .scalars import same_stored_value
 
 
 def _member(owner: Any, prop: str) -> Any:
@@ -40,7 +40,7 @@ class ReplayPlan:
         for child in self._items(place):
             slot = (id(child), rule.property)
             key = self.slots[slot] if slot in self.slots else rule.of(child)
-            if key is None or any((key is k if rule.identity else same_value(key, k)) for k in keys):
+            if key is None or any(rule._matches(k, key) for k in keys):
                 return False
             keys.append(key)
         return True

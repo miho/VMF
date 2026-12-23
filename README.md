@@ -51,6 +51,7 @@ Mark a recording root with [`@PortableJournal`](docs/change-journal.md#check-a-j
 to check its declarations during generation. An ordinary `edit` keeps writes on failure.
 On supported trees, [`atomicEdit`](docs/observing-models.md#edit-and-rollback) also groups the action
 and silently restores fields, lists, managed maps, sets and parent links if the body throws.
+Keyed lists and sets restore the original keys and owners, including after a rename and move.
 Two-way references roll back together when all affected objects belong to the same tree.
 [Try the same failed publish with both calls](https://miho.github.io/VMF-Tutorials/#java-04d).
 [VMF 0.6.0](https://github.com/miho/VMF/releases/tag/v0.6.0) remains the stable release.

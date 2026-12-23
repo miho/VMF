@@ -1,3 +1,4 @@
+import { containmentKey } from "./collections.js";
 import type { ModelChange } from "./changes.js";
 
 /** Only data needed for native replay, including the hidden position of an unordered child. */
@@ -48,7 +49,7 @@ export class ReplayPlan {
         const seen = new Set<unknown>();
         for (const child of this.#items(place) as object[]) {
             const slots = this.#slots.get(child);
-            const key = slots?.has(rule.property) ? slots.get(rule.property) : rule.of(child);
+            const key = containmentKey(slots?.has(rule.property) ? slots.get(rule.property) : rule.of(child));
             if (key == null || seen.has(key)) return false;
             seen.add(key);
         }

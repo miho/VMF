@@ -38,6 +38,8 @@ main.AtomicEdit(() => { main.Items.RemoveAt(0); main.Items.Add(tool); tool.Size 
 Check(tool.Size == 18 && main.Items[0] == tool, "atomic commit");
 tool.Size = 17;
 
+Vmf.Portable.KeyedEdits.Check();
+
 var roster = new Eu.Mihosoft.Vmf.Portable.Collections.Roster();
 var member = new Eu.Mihosoft.Vmf.Portable.Collections.Member();
 var team = new Eu.Mihosoft.Vmf.Portable.Collections.Team();

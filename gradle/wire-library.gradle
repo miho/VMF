@@ -10,6 +10,7 @@ if (providers.gradleProperty('vmfStagedWire').getOrElse('false').toBoolean()) {
         mavenLocal()
         mavenCentral()
     }
+    apply from: new File(vmfCheckout, 'gradle/vcollections-snapshots.gradle')
 }
 
 java {

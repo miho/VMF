@@ -151,3 +151,23 @@ interface Roster {
     @Multiplicity(kind = Multiplicity.Kind.ORDERED_SET)
     Member[] getQueue();
 }
+
+// Keyed containment with both inverse ownership and one-way identity keys.
+interface Inventory {
+    @Contains Stock[] getStores();
+    @Contains @Keyed(by = "code") Rate[] getRates();
+}
+
+interface Stock {
+    @Contains(opposite = "stock") @Keyed(by = "sku") Product[] getItems();
+    @Contains @Keyed(by = "target") Set<Binding> getBindings();
+}
+
+interface Product {
+    @Container(opposite = "items") Stock getStock();
+    String getSku();
+}
+
+interface Rate {
+    double getCode();
+}

@@ -26,15 +26,11 @@ package eu.mihosoft.vmf.runtime.core.internal;
 import eu.mihosoft.vcollections.VSet;
 import eu.mihosoft.vcollections.VSetChangeEvent;
 import vjavax.observer.Subscription;
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
 import java.util.AbstractSet;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -46,29 +42,6 @@ final class ModelSet<E> extends AbstractSet<E> implements VSet<E> {
     private final VSet<E> values;
     private ModelSet<E> view;
     private boolean silent;
-
-    // VCollections 0.3.7 has a public final event with a package constructor.
-    // Only construct events here. Never access or mutate private collection state.
-    private static final MethodHandle EVENT = eventFactory();
-    private static MethodHandle eventFactory() {
-        try {
-            return MethodHandles.privateLookupIn(VSetChangeEvent.class, MethodHandles.lookup())
-                    .findConstructor(VSetChangeEvent.class, MethodType.methodType(void.class, VSet.class, Set.class, Set.class));
-        } catch (ReflectiveOperationException | SecurityException unavailable) {
-            return null;
-        }
-    }
-
-    static boolean available() { return EVENT != null; }
-
-    @SuppressWarnings("unchecked")
-    private VSetChangeEvent<E> project(VSetChangeEvent<E> event) {
-        try {
-            return (VSetChangeEvent<E>) EVENT.invokeExact((VSet<E>) this, event.added(), event.removed());
-        } catch (Throwable ex) {
-            throw new IllegalStateException("Cannot construct a scalar set event", ex);
-        }
-    }
 
     ModelSet(VObjectInternalModifiable owner, VSet<E> values) {
         this.owner = owner;
@@ -102,7 +75,8 @@ final class ModelSet<E> extends AbstractSet<E> implements VSet<E> {
     }
 
     private void publish(VSetChangeEvent<E> event) {
-        events.publish(project(event), view == null ? null : view.events, view == null ? null : view.project(event));
+        events.publish(event.withSource(this), view == null ? null : view.events,
+                view == null ? null : event.withSource(view));
     }
 
     @Override public VSet<E> asUnmodifiable() {

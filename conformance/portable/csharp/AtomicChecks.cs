@@ -223,6 +223,7 @@ internal static class AtomicChecks
     internal static void Check()
     {
         Membership();
+        KeyedEdits.Check();
         Opposites();
         MembershipJournal();
         try

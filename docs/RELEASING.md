@@ -14,7 +14,9 @@ independent change recording and checked replay on all four targets. Rebuild
 generated models using the same snapshot as the runtime. On supported trees use
 [atomic edits](observing-models.md#edit-and-rollback) for silent rollback on body failure.
 This includes managed maps, scalar and reference sets, ordered and containment
-sets and same-root reciprocal references. Check the U6–U9 cases on all four
+sets, keyed containment and same-root reciprocal references. Include the exact
+VCollections `0.3.8-SNAPSHOT` dependency in the downloadable Maven repository
+so consumers can regenerate after Central retires that build. Check U6–U10 on all four
 targets and run the JVM Native Image and .NET NativeAOT checks before publishing.
 See the [migration guide](undo-history.md)
 for the legacy recording API and journal sessions.

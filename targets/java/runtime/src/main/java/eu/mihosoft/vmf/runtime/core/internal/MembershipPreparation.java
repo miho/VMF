@@ -16,6 +16,7 @@
  */
 package eu.mihosoft.vmf.runtime.core.internal;
 
+import eu.mihosoft.vcollections.VCollectionPreparation;
 import eu.mihosoft.vcollections.VMap;
 import eu.mihosoft.vcollections.VMapChangeEvent;
 import eu.mihosoft.vcollections.VMapChangeListener;
@@ -23,31 +24,21 @@ import eu.mihosoft.vcollections.VSet;
 import eu.mihosoft.vcollections.VSetChangeEvent;
 import vjavax.observer.Subscription;
 
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
 import java.util.Optional;
 import java.util.function.Consumer;
 
-/** Connects to the optional public VCollections preparation API at subscription time. */
+/** Prepares journal changes before public map and set callbacks. */
 final class MembershipPreparation {
-    private static final MethodType CALLBACK = MethodType.methodType(Optional.class, Object.class, Object.class);
-    private static final Hooks HOOKS = link();
-
     private MembershipPreparation() {}
-
-    static boolean available() {
-        return HOOKS != null;
-    }
 
     static <K, V> Optional<Subscription> observe(VMap<K, V> map, VMapChangeListener<K, V> listener) {
         if (map instanceof ModelMap) return Optional.of(((ModelMap<K, V>) map).events.prepare(listener::onChange));
-        return subscribe(HOOKS.map, map, listener);
+        return VCollectionPreparation.observe(map, listener);
     }
 
     static <E> Optional<Subscription> observe(VSet<E> set, Consumer<? super VSetChangeEvent<E>> listener) {
         if (set instanceof ModelSet) return Optional.of(((ModelSet<E>) set).events.prepare(listener::accept));
-        return subscribe(HOOKS.set, set, listener);
+        return VCollectionPreparation.observe(set, listener);
     }
 
     static <K, V> Subscription relay(VMap<K, V> map, Consumer<VMapChangeEvent<K, V>> listener) {
@@ -58,43 +49,5 @@ final class MembershipPreparation {
     static <E> Subscription relay(VSet<E> set, Consumer<VSetChangeEvent<E>> listener) {
         if (set instanceof ModelSet) return ((ModelSet<E>) set).events.add(null, listener);
         return set.addChangeListener(listener);
-    }
-
-    private static Hooks link() {
-        try {
-            Class<?> preparation = Class.forName("eu.mihosoft.vcollections.VCollectionPreparation",
-                    false, VMap.class.getClassLoader());
-            return new Hooks(hook(preparation, VMap.class, VMapChangeListener.class),
-                    hook(preparation, VSet.class, Consumer.class));
-        } catch (ReflectiveOperationException | SecurityException unavailable) {
-            return null;
-        }
-    }
-
-    private static MethodHandle hook(Class<?> preparation, Class<?> source, Class<?> listener)
-            throws ReflectiveOperationException {
-        return MethodHandles.publicLookup().findStatic(preparation, "observe",
-                MethodType.methodType(Optional.class, source, listener)).asType(CALLBACK);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Optional<Subscription> subscribe(MethodHandle hook, Object source, Object listener) {
-        try {
-            return (Optional<Subscription>) hook.invokeExact(source, listener);
-        } catch (RuntimeException | Error failure) {
-            throw failure;
-        } catch (Throwable failure) {
-            throw new IllegalStateException("Could not register a VCollections preparation listener", failure);
-        }
-    }
-
-    private static final class Hooks {
-        final MethodHandle map;
-        final MethodHandle set;
-
-        Hooks(MethodHandle map, MethodHandle set) {
-            this.map = map;
-            this.set = set;
-        }
     }
 }

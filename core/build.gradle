@@ -34,11 +34,8 @@ repositories {
     mavenLocal {
         content { includeModule 'eu.mihosoft.vcollections', 'vcollections' }
     }
-    maven {
-        url = uri('https://central.sonatype.com/repository/maven-snapshots/')
-        content { includeModule 'eu.mihosoft.vcollections', 'vcollections' }
-    }
 }
+apply from: rootProject.file('gradle/vcollections-snapshots.gradle')
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'

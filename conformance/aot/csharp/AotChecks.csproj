@@ -16,6 +16,7 @@
     <Compile Include="../../portable/build/generated/csharp/Eu/Mihosoft/Vmf/Portable/Stableid/Model.g.cs" />
     <Compile Include="../../portable/build/generated/csharp/Eu/Mihosoft/Vmf/Portable/Delegation/Model.g.cs" />
     <Compile Include="../../portable/build/generated/csharp/Eu/Mihosoft/Vmf/Portable/Immutable/Model.g.cs" />
+    <Compile Include="../../portable/csharp/KeyedEdits.cs" />
     <Compile Include="../../portable/csharp/Hosts/DelegationHosts.cs" />
   </ItemGroup>
 </Project>

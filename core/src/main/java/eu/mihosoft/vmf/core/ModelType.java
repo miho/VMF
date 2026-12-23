@@ -943,13 +943,6 @@ public class ModelType {
                 .collect(java.util.stream.Collectors.toList());
     }
 
-    /** Java needs a scalar-set event factory only for models that can actually use it. */
-    public boolean isAtomicSetRequired() {
-        var reachable = new HashSet<ModelType>();
-        return supportsAtomicEdit(reachable) && reachable.stream()
-                .flatMap(type -> type.getImplementation().getProperties().stream()).anyMatch(Prop::isSetType);
-    }
-
     private boolean supportsAtomicEdit(Set<ModelType> visited) {
         if (!visited.add(this)) return true;
         if (isImmutable() || !getTypeParameters().isEmpty() || !getImplementation().getDelegations().isEmpty()) return false;

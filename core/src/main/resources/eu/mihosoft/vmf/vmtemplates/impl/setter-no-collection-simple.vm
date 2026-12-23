@@ -28,12 +28,12 @@
   // ----------------------------------------
   // return early if identical value has been set
   // ----------------------------------------
-#if($type.model.wirePlan && ${prop.typeName}=="double")
-  // A binary snapshot distinguishes -0.0 from +0.0.
+#if(($type.model.wirePlan || $prop.keyField) && ${prop.typeName}=="double")
+  // Keys and binary snapshots distinguish -0.0 from +0.0.
   if (java.lang.Double.compare(this.__vmf_prop_${prop.name}, ${prop.javaVariableName}) == 0) {
     return;
   }
-#elseif($type.model.wirePlan && ${prop.typeName}=="float")
+#elseif(($type.model.wirePlan || $prop.keyField) && ${prop.typeName}=="float")
   if (java.lang.Float.compare(this.__vmf_prop_${prop.name}, ${prop.javaVariableName}) == 0) {
     return;
   }

@@ -459,6 +459,13 @@ export function sameValue(left: unknown, right: unknown): boolean {
     return left === right || (left !== left && right !== right);
 }
 
+const negativeZero = Symbol("negative zero");
+
+/** @internal Keyed containment uses Object.is equality, including in replay's Set. */
+export function containmentKey(value: unknown): unknown {
+    return Object.is(value, -0) ? negativeZero : value;
+}
+
 /** @internal Rejects an edit that would make a bounded collection hold more than `upperBound` elements. */
 export function requireCapacity(upperBound: number, size: number): void {
     if (upperBound >= 0 && size > upperBound) {

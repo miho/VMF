@@ -20,6 +20,9 @@ field.Catalog 11 tags set/string
 
 field.FrozenPresets 1 tags set/string
 
+field.Inventory 1 rates list/msg:Rate
+field.Inventory 2 stores list/msg:Stock
+
 field.Item 1 name single/string
 field.Item 2 sku single/string
 
@@ -33,6 +36,10 @@ field.Presets 1 limits list/int64
 field.Presets 2 ports map/string/int32
 field.Presets 3 stages ordered/string
 field.Presets 4 tags set/string
+
+field.Product 1 sku single/string
+
+field.Rate 1 code single/float64
 
 field.Roster 1 bins list/msg:Bin
 field.Roster 2 members list/msg:Member
@@ -49,6 +56,9 @@ field.Settings 3 switches map/string/boolean
 
 field.Starter 1 picks set/ref:Item
 
+field.Stock 1 bindings set/msg:Binding
+field.Stock 2 items list/msg:Product
+
 field.Team 1 members set/ref:Member
 
 type 1 Binding direct
@@ -64,3 +74,7 @@ type 10 Team direct
 type 11 Bin direct
 type 12 Part direct
 type 13 Roster direct
+type 14 Inventory direct
+type 15 Product direct
+type 16 Rate direct
+type 17 Stock direct

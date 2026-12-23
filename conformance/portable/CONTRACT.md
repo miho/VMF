@@ -420,9 +420,10 @@ events, history, views and json modules, the K rules below extend those modules 
   no other entry of the same property has; scalar keys compare by value, model objects by identity. An edit that
   would add, insert or replace in an entry without a key or with a key another entry has is rejected and leaves the
   model unchanged; an entry moving in from elsewhere stays where it was. The owner finds an entry by its key
-  (`find<Property>By<Key>`), which returns the entry or none. While an entry is in the list, setting its key to `null`
+  (`find<Property>By<Key>`), which returns the entry or none. While an entry is attached, setting its key to `null`
   or to the key of another entry is rejected; other key changes are allowed and the lookup follows them. An entry
-  that left the list can change its key freely.
+  that left the collection can change its key freely. These rules apply to containment lists and sets.
+  Floating-point containment keys distinguish positive and negative zero and treat all NaNs as equal.
 - **K7** Content equality (Q1) compares sets as sets and maps as sets of entries: iteration order does not matter,
   but a key with a `null` value differs from an absent key. Ordered sets and keyed lists compare in order. A deep
   copy (Q3) has the same set members and the same map entries in the same order.
@@ -748,11 +749,15 @@ for the native APIs.
   Successful changes initiated at either end keep the opposite consistent through undo and redo.
   A later assignment in the same step may reuse a released endpoint. A saved step that would
   take a partner away from a newer pairing is stale and must leave that pair alone.
+- **U10** Apply K6 to each write in ordinary and atomic edits. Tentative lookups follow renames and moves.
+  A key error escaping an atomic body restores the original keys, objects, owners and list positions under U7.
+  A successful body gives history one step. Preflight projected keys in replay order and reject a stale step
+  before writing if a later entry has claimed a required key.
 
 | Rules | Java | C# | TypeScript | Python |
 |---|---|---|---|---|
 | U1–U5 | [`EditConformance`](../java/EditConformance.java) | [`EditTests`](../csharp/EditTests.cs) | [edits.ts](typescript/edits.ts) | [edits.py](python/edits.py) |
-| U6–U9 | [AtomicEdits](java/AtomicEdits.java) | [AtomicChecks](csharp/AtomicChecks.cs) | [edits.ts](typescript/edits.ts) | [edits.py](python/edits.py) |
+| U6–U10 | [AtomicEdits](java/AtomicEdits.java) | [AtomicChecks](csharp/AtomicChecks.cs), [KeyedEdits](csharp/KeyedEdits.cs) | [edits.ts](typescript/edits.ts) | [edits.py](python/edits.py) |
 
 The U4 tests move a child and fail after the move. An ordinary edit retains
 the new parent. One undo restores the same instance at its original index and

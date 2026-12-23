@@ -29,14 +29,15 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Identifies entries in a containment list by a single property of the entry.
+ * Identifies entries in a containment list or set by a single property of the entry.
  * Generates a typed lookup method. Scalar keys use value equality and model
  * references use object identity. An attached entry must have a non-null,
- * unique key. Edits to a detached entry may leave its key unset.
+ * unique key. Floating-point keys distinguish signed zero and treat all NaNs
+ * as equal. Edits to a detached entry may leave its key unset.
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.METHOD)
 public @interface Keyed {
-    /** Name of the entry property that identifies a member of this list. */
+    /** Name of the entry property that identifies a member of this collection. */
     String by();
 }

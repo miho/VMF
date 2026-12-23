@@ -160,25 +160,17 @@ class ManagedMapJournalTest {
     }
 
     @Test
-    void reentrantMapInsertionsReplayInCommitOrderOrFailOnOlderCollections() {
+    void reentrantMapInsertionsReplayInCommitOrder() {
         Ledger working = ledger("root");
         var subscription = working.getCounts().addChangeListener(event -> {
             if (event.added().entries().containsKey("first")) working.getCounts().put("second", 2);
         });
         try {
-            var hooks = working.getCounts().getClass().getClassLoader()
-                    .getResource("eu/mihosoft/vcollections/VCollectionPreparation.class");
-            if (hooks == null) {
-                assertThrows(IllegalStateException.class,
-                        () -> JournalRecorder.recordFrame(working, BINDING, "base", 0,
-                                root -> root.getCounts().put("first", 1)));
-            } else {
-                var journal = JournalRecorder.recordFrame(working, BINDING, "base", 0,
-                        root -> root.getCounts().put("first", 1));
-                var replayed = JournalReplayer.replay(ledger("root"), BINDING, "base", journal);
-                assertEquals(List.of("first", "second"), new ArrayList<>(replayed.getCounts().keySet()));
-                assertEquals(Map.of("first", 1, "second", 2), replayed.getCounts());
-            }
+            var journal = JournalRecorder.recordFrame(working, BINDING, "base", 0,
+                    root -> root.getCounts().put("first", 1));
+            var replayed = JournalReplayer.replay(ledger("root"), BINDING, "base", journal);
+            assertEquals(List.of("first", "second"), new ArrayList<>(replayed.getCounts().keySet()));
+            assertEquals(Map.of("first", 1, "second", 2), replayed.getCounts());
             assertEquals(List.of("first", "second"), new ArrayList<>(working.getCounts().keySet()));
         } finally {
             subscription.unsubscribe();

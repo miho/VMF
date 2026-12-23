@@ -1,5 +1,11 @@
 package eu.mihosoft.vmf.portable;
 
+import eu.mihosoft.vmf.portable.collections.Binding;
+import eu.mihosoft.vmf.portable.collections.Inventory;
+import eu.mihosoft.vmf.portable.collections.Item;
+import eu.mihosoft.vmf.portable.collections.Product;
+import eu.mihosoft.vmf.portable.collections.Rate;
+import eu.mihosoft.vmf.portable.collections.Stock;
 import eu.mihosoft.vmf.portable.collections.Bin;
 import eu.mihosoft.vmf.portable.collections.Part;
 import eu.mihosoft.vmf.portable.collections.Member;
@@ -100,6 +106,90 @@ final class AtomicEdits {
             require(root.getQueue().size() == 1 && !root.getSelected().contains(second));
             require(h.redo() == UndoHistory.Result.APPLIED && item.getBin() == right && root.getSelected().contains(second));
         }
+    }
+
+    private static Product product(String sku) {
+        Product item = Product.newInstance();
+        item.setSku(sku);
+        return item;
+    }
+
+    private static void keyed() {
+        var root = Inventory.newInstance();
+        var left = Stock.newInstance();
+        var right = Stock.newInstance();
+        root.getStores().addAll(List.of(left, right));
+        var one = product("a");
+        var two = product("b");
+        left.getItems().addAll(List.of(one, two));
+        right.getItems().add(product("c"));
+
+        // Equal content does not make these the same reference key.
+        var x = Item.newInstance();
+        var y = Item.newInstance();
+        var z = Item.newInstance();
+        var first = Binding.newInstance();
+        var second = Binding.newInstance();
+        first.setTarget(x);
+        second.setTarget(y);
+        left.getBindings().addAll(List.of(first, second));
+        var positive = Rate.newInstance();
+        var negative = Rate.newInstance();
+        negative.setCode(-0.0);
+        var nan = Rate.newInstance();
+        nan.setCode(Double.NaN);
+        root.getRates().addAll(List.of(positive, nan));
+        var events = new ArrayList<Object>();
+        var batches = new ArrayList<Object>();
+        root.vmf().changes().addListener(events::add);
+        root.vmf().changes().afterEdit(batches::add);
+
+        Runnable edit = () -> {
+            one.setSku("new");
+            right.getItems().add(one);
+            first.setTarget(z);
+            root.getRates().add(negative);
+            require(one.getStock() == right && right.findItemsBySku("new").orElseThrow() == one);
+            require(left.findBindingsByTarget(x).isEmpty() && left.findBindingsByTarget(z).orElseThrow() == first);
+            require(root.findRatesByCode(-0.0).orElseThrow() == negative && root.findRatesByCode(0.0).orElseThrow() == positive);
+            require(events.isEmpty() && batches.isEmpty());
+        };
+        Runnable restored = () -> {
+            require(one.getStock() == left && left.getItems().get(0) == one && left.getItems().get(1) == two);
+            require(left.findItemsBySku("a").orElseThrow() == one && right.getItems().size() == 1);
+            require(left.findBindingsByTarget(x).orElseThrow() == first && left.findBindingsByTarget(y).orElseThrow() == second);
+            require(root.findRatesByCode(-0.0).isEmpty() && root.findRatesByCode(Double.NaN).orElseThrow() == nan);
+        };
+        try (var history = UndoHistory.open(root); var recorder = ChangeRecorder.open(root)) {
+            for (Runnable invalid : List.<Runnable>of(
+                    () -> one.setSku("c"), () -> one.setSku(null), () -> first.setTarget(y),
+                    () -> left.getItems().add(product("b")), () -> right.getItems().add(Product.newInstance()),
+                    () -> { two.setSku("c"); right.getItems().add(two); },
+                    () -> negative.setCode(0.0), () -> negative.setCode(Double.NaN))) {
+                try {
+                    root.vmf().atomicEdit(() -> { edit.run(); invalid.run(); });
+                    throw new AssertionError("Invalid key accepted");
+                } catch (IllegalArgumentException expected) {
+                    restored.run();
+                    require(events.isEmpty() && batches.isEmpty() && recorder.changes().isEmpty() && !history.canUndo());
+                }
+            }
+            root.vmf().atomicEdit(edit);
+            require(batches.size() == 1 && history.undo() == UndoHistory.Result.APPLIED && !history.canUndo());
+            restored.run();
+            require(history.redo() == UndoHistory.Result.APPLIED && one.getStock() == right && first.getTarget() == z);
+        }
+        // The last inverse write would conflict. Reject it before moving the item back.
+        var saved = ChangeRecorder.capture(root, () -> root.vmf().atomicEdit(() -> {
+            one.setSku("free");
+            one.setStock(left);
+        }));
+        require(saved.isUndoable());
+        right.getItems().add(product("new"));
+        require(!saved.isUndoable());
+        events.clear();
+        saved.undo();
+        require(events.isEmpty() && one.getStock() == left && left.findItemsBySku("free").orElseThrow() == one);
     }
 
     private static void opposites() {
@@ -263,6 +353,7 @@ final class AtomicEdits {
 
     static void check() {
         membership();
+        keyed();
         opposites();
         membershipJournal();
         try {

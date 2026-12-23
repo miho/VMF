@@ -21,7 +21,7 @@ from .changes import (
     _vmf_watching,
 )
 from .model_types import is_instance
-from .scalars import same_value
+from .scalars import same_stored_value
 
 TParent = TypeVar("TParent")
 TChild = TypeVar("TChild")
@@ -159,6 +159,12 @@ class ContainmentKey(Generic[TChild]):
     of: Callable[[TChild], Any]
     identity: bool = False
 
+    def _matches(self, stored: Any, key: Any) -> bool:
+        # A Python int is also valid input for a floating-point lookup.
+        if isinstance(stored, float) and type(key) is int:
+            key = float(key)
+        return same_stored_value(stored, key, identity=self.identity)
+
 
 class ContainmentList(Generic[TParent, TChild]):
     """Ordered identity collection maintaining single-owner containment and optional uniqueness by key."""
@@ -235,14 +241,8 @@ class ContainmentList(Generic[TParent, TChild]):
             raise TypeError(f"'{self.property}' is not a keyed containment.")
         if key is None:
             raise TypeError("A lookup key must not be None.")
-        key_of = self._key.of
-        if self._key.identity:
-            for child in self._items:
-                if key_of(child) is key:
-                    return child
-            return None
         for child in self._items:
-            if same_value(key_of(child), key):
+            if self._key._matches(self._key.of(child), key):
                 return child
         return None
 
@@ -407,12 +407,8 @@ class ContainmentList(Generic[TParent, TChild]):
         def _check(candidate: Any) -> None:
             if candidate is None:
                 raise TypeError(f"A keyed entry needs a '{key_rule.property}'.")
-            if key_rule.identity:
-                if any(other is candidate for other in existing_keys):
-                    raise ValueError(f"Another entry already has this '{key_rule.property}'.")
-            else:
-                if any(same_value(other, candidate) for other in existing_keys):
-                    raise ValueError(f"Another entry already has this '{key_rule.property}'.")
+            if any(key_rule._matches(other, candidate) for other in existing_keys):
+                raise ValueError(f"Another entry already has this '{key_rule.property}'.")
             existing_keys.append(candidate)
 
         if changed is not None:

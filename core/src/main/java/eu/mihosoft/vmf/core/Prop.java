@@ -891,7 +891,7 @@ public class Prop {
     }
 
     boolean supportsAtomicEdits() {
-        if (getSyncInfo() != null || isKeyed()) return false;
+        if (getSyncInfo() != null) return false;
         if (isManagedValues() || isMapType() || isReferenceSet()) return true;
         if (isCollectionType()) {
             if (hasExplicitMultiplicity() || !isOrdered() || isUnique()) return false;
