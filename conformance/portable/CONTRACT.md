@@ -735,6 +735,12 @@ for the native APIs.
 |---|---|---|---|---|
 | U1–U5 | [`EditConformance`](../java/EditConformance.java) | [`EditTests`](../csharp/EditTests.cs) | [edits.ts](typescript/edits.ts) | [edits.py](python/edits.py) |
 
+The U4 tests move a child and fail after the move. An ordinary edit retains
+the new parent. One undo restores the same instance at its original index and
+delivers another change. The separate [rollback blocks](../../docs/observing-models.md#edit-and-rollback)
+in TypeScript and Python also test silent restoration on failure. Those blocks
+are outside the shared U1–U5 contract.
+
 ## Incoming references (extended, preview)
 
 The `reference-usages` module builds on containment traversal, reflection, views and events.
@@ -987,6 +993,10 @@ Protobuf. The same operations have the same meaning in both encodings.
   unpacked indices. Reject unknown fields, duplicate singular fields and multiple
   alternatives in one value. Reject unrepresentable records before returning bytes.
 
+The optional [`@PortableJournal` declaration check](../../docs/change-journal.md#check-a-journal-root-during-generation)
+catches incompatible model shapes for generated string-ID bindings. It changes
+none of the JP1–JP6 checks on data, capture, verification or replay.
+
 Run `./gradlew :vmf:verifyPortableJournals` for both required checks. They use
 local artifacts and require no server. A new target must join the writer and
 reader exchanges and pass the same checks to claim this profile.
@@ -1161,7 +1171,8 @@ Target-specific features may exist and are tested by each target's own suite:
   `sort`/`removeIf` are recorded as candidates for future contract extension.
 - **Host-language & platform integrations:** executable/bound defaults (`vmf:csharp:bind-default`,
   `vmf:typescript:bind-default`), C# `INotifyPropertyChanged`, JavaBeans `PropertyChangeListener` and raw VCollections
-  listeners, Java `vmfedit`/Gradle/Maven/IntelliJ tooling, and TypeScript `vmf.atomicEdit(...)` / `installModelBindings(...)`.
+  listeners, Java `vmfedit`/Gradle/Maven/IntelliJ tooling, TypeScript `installModelBindings(...)`,
+  and the TypeScript `vmf.atomicEdit(...)` and Python `vmf.atomic_edit(...)` rollback blocks.
 
 The Workshop example additionally exchanges files between Java, C#, TypeScript and Python
 (`:vmf:verifyTypeScriptWorkshop`, `:vmf:verifyPythonWorkshop`); the JSON module states and checks the format those

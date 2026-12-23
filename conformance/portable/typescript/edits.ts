@@ -200,6 +200,38 @@ function liveHistory(): void {
     history.close();
 }
 
+function failedMove(): void {
+    const root = new Node(), left = new Node(), right = new Node(), child = new Node();
+    root.children.add(left);
+    root.children.add(right);
+    child.name = "Draft";
+    const original = left.children;
+    for (const item of [new Node(), child, new Node()]) original.add(item);
+    const changes = root.vmfChanges, batches: EditBatch[] = [], moves: number[] = [];
+    left.vmfChanges.addListener(() => moves.push(original.count), "local");
+    changes.afterEdit(batch => batches.push(batch));
+    const history = UndoHistory.open(root), recorder = ChangeRecorder.open(root);
+    const error = Error("cancel");
+    const move = () => {
+        child.name = "Moved";
+        child.parent = right;
+        check(child.parent === right && right.children.at(0) === child && !batches.length, "inside move");
+        throw error;
+    };
+    expectFailure(() => changes.edit(() => atomicEdit(root, move)), error);
+    check(!moves.length && !batches.length && !history.canUndo && !recorder.changes.length
+        && child.parent === left && original.at(1) === child && child.name === "Draft", "silent rollback");
+    expectFailure(() => changes.edit(move), error);
+    check(moves.join() === "2" && batches.length === 1 && batches[0].failure === error
+        && child.parent === right && child.name === "Moved", "failed move stays live");
+    check(history.undo() === "applied" && !history.canUndo && moves.join() === "2,3"
+        && child.parent === left && original.at(1) === child && child.name === "Draft", "visible undo");
+    check(history.redo() === "applied" && child.parent === right && child.name === "Moved"
+        && batches.length === 3, "redo failed move");
+    recorder.close();
+    history.close();
+}
+
 function deferredCapture(): void {
     const root = new ListModel(), other = new ListModel(), child = new ListChild();
     child.parent = root;
@@ -287,6 +319,7 @@ function sessions(): void {
     check(root.name === "two", "checked redo");
 }
 
+failedMove();
 deferredCapture();
 replayAcrossParents();
 sessions();

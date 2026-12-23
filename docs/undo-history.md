@@ -145,8 +145,9 @@ The moving stack ignores writes during its own replay. A listener that changes t
 model during replay can invalidate the next write.
 
 A failed edit leaves its applied changes undoable when their preconditions hold.
-An empty scope and a rolled-back `atomicEdit` (TypeScript) or `atomic_edit` (Python)
-preserve both stacks. An exception interrupting replay can leave partial changes.
+An empty scope preserves both stacks. A failed [atomic block](observing-models.md#edit-and-rollback)
+in TypeScript or Python also preserves them. Undo is a separate observable action.
+An exception interrupting replay can leave partial changes.
 The stack clears both directions and throws with the original cause. Java and C#
 deliver changes during replay. TypeScript and Python first apply the sequence,
 then notify. When notification fails after the move, or a completion callback

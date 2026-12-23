@@ -291,6 +291,46 @@ def release_steps() -> None:
     assert ref() is None
 
 
+def failed_move() -> None:
+    root, left, right, child = Node(), Node(), Node(), Node(name="Draft")
+    root.children.add(left)
+    root.children.add(right)
+    original = left.children
+    for item in (Node(), child, Node()):
+        original.add(item)
+    changes = root.vmf_changes
+    batches: list[vmf.EditBatch] = []
+    moves: list[int] = []
+    left.vmf_changes.add_listener(lambda _: moves.append(len(original)), "local")
+    changes.after_edit(batches.append)
+    error = RuntimeError("cancel")
+
+    def move() -> None:
+        child.name = "Moved"
+        child.parent = right
+        assert child.parent is right and right.children[0] is child and not batches
+        raise error
+
+    with vmf.UndoHistory.open(root) as history, vmf.ChangeRecorder.open(root) as recorder:
+        try:
+            with changes.edit(), vmf.atomic_edit(root):
+                move()
+        except RuntimeError as caught:
+            assert caught is error
+        assert not moves and not batches and not history.can_undo and not recorder.changes
+        assert child.parent is left and original[1] is child and child.name == "Draft"
+        try:
+            changes.edit(move)
+        except RuntimeError as caught:
+            assert caught is error
+        assert moves == [2] and len(batches) == 1 and batches[0].failure is error
+        assert child.parent is right and child.name == "Moved"
+        assert history.undo() == "applied" and not history.can_undo and moves == [2, 3]
+        assert child.parent is left and original[1] is child and child.name == "Draft"
+        assert history.redo() == "applied" and child.parent is right and child.name == "Moved"
+        assert len(batches) == 3
+
+
 def deferred_capture() -> None:
     root, other, child = ListModel(), ListModel(), ListChild()
     child.parent = root
@@ -387,6 +427,7 @@ def sessions() -> None:
     assert ref() is None
 
 
+failed_move()
 deferred_capture()
 replay_across_parents()
 release_steps()

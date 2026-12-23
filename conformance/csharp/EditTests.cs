@@ -276,6 +276,45 @@ public class EditTests
     }
 
     [Fact]
+    public void FailedMoveIsVisibleAndUndoRestoresTheOriginalPosition()
+    {
+        var root = new ArchiveNode();
+        var left = new ArchiveNode();
+        var right = new ArchiveNode();
+        var child = new ArchiveNode { Name = "Draft" };
+        root.Children.AddRange([left, right]);
+        var original = left.Children;
+        original.AddRange([new ArchiveNode(), child, new ArchiveNode()]);
+        var batches = new List<ModelEditBatch>();
+        var moves = new List<int>();
+        using var raw = original.AddListener(_ => moves.Add(original.Count));
+        using var done = root.VmfChanges.AfterEdit(batches.Add);
+        using var history = UndoHistory.Open(root);
+        var error = Assert.Throws<InvalidOperationException>(() => root.Edit(() =>
+        {
+            child.Name = "Moved";
+            child.Parent = right;
+            Assert.Equal([2], moves);
+            Assert.Empty(batches);
+            throw new InvalidOperationException("cancel");
+        }));
+        Assert.Same(error, Assert.Single(batches).Failure);
+        Assert.Same(child, Assert.Single(right.Children));
+        Assert.Same(right, child.Parent);
+        Assert.Equal("Moved", child.Name);
+        Assert.Equal(UndoResult.Applied, history.Undo());
+        Assert.False(history.CanUndo);
+        Assert.Equal([2, 3], moves);
+        Assert.Same(child, original[1]);
+        Assert.Same(left, child.Parent);
+        Assert.Equal("Draft", child.Name);
+        Assert.Equal(UndoResult.Applied, history.Redo());
+        Assert.Same(right, child.Parent);
+        Assert.Equal("Moved", child.Name);
+        Assert.Equal(3, batches.Count);
+    }
+
+    [Fact]
     public void JournalRetainsEarlierChangesAndItsOwnFrameBoundary()
     {
         var root = new ArchiveNode { Name = "Start" };

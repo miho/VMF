@@ -23,12 +23,15 @@
  */
 package eu.mihosoft.vmf.core.codegen;
 
+import eu.mihosoft.vmf.core.Model;
+import eu.mihosoft.vmf.core.PortableJournal;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.CallableType;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.Feature;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.Property;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.Type;
 import eu.mihosoft.vmf.core.codegen.ResolvedModel.ValueType;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -36,6 +39,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /** Checks the subset shared by portable model backends before opening any output files. */
@@ -63,6 +67,62 @@ public final class PortableCapabilities {
 
     public static void validatePython(ResolvedModel model) {
         validate(model, "Python", Profile.PYTHON);
+    }
+
+    /** Check only opted-in roots, before any backend opens its first output file. */
+    public static void validateJournals(Model source, Class<?>... declarations) {
+        var roots = new TreeSet<String>();
+        for (var declaration : declarations) {
+            if (declaration.isAnnotationPresent(PortableJournal.class)) roots.add(declaration.getSimpleName());
+        }
+        if (roots.isEmpty()) return;
+        var model = ResolvedModel.from(source, declarations);
+        var issues = new TreeSet<String>();
+        var pending = new ArrayDeque<>(roots);
+        // Resolve each declared target once, including all of its concrete subtypes.
+        // A subtype can also be the declared target of another edge.
+        var visited = new HashSet<String>();
+        var checked = new HashSet<Type>();
+        while (!pending.isEmpty()) {
+            String name = pending.remove();
+            if (!visited.add(name)) continue;
+            boolean found = false;
+            for (var type : model.getTypes()) {
+                if (type.isInterfaceOnly()) continue;
+                if (!type.getName().equals(name) && !model.isSubtypeOf(type, name)) continue;
+                found = true;
+                if (!checked.add(type)) continue;
+                String owner = type.getQualifiedName();
+                if (type.isImmutable()) {
+                    issues.add(owner + " is immutable. Use mutable journal objects.");
+                    continue;
+                }
+                if (type.getIdProperty().filter(id -> id.getValueType().getKind() == ValueType.Kind.STRING).isEmpty()) {
+                    issues.add(owner + " needs a string @Id. Declare or inherit @Id String getId().");
+                }
+                for (var property : type.getEffectiveProperties()) {
+                    if (property.isIdProperty() || property.getKind() == Property.Kind.CONTAINER) continue;
+                    String path = owner + "." + property.getName();
+                    var value = property.getValueType();
+                    if (property.getKind() == Property.Kind.MAP) {
+                        issues.add(path + " is a map. Portable journals support indexed lists.");
+                    } else if (property.isCollection() && !property.isOrdered()) {
+                        issues.add(path + " is unordered. Use an ordered collection.");
+                    } else if (property.getKind() == Property.Kind.REFERENCE && !property.getOppositeName().isEmpty()) {
+                        issues.add(path + " uses reciprocal @Refers. Use a one-way reference.");
+                    } else if (value.getKind() == ValueType.Kind.MODEL) {
+                        pending.add(value.getModelType());
+                    } else if (!value.isPortableScalar()) {
+                        issues.add(path + " needs a built-in scalar or a mutable model object.");
+                    }
+                }
+            }
+            if (!found) issues.add(name + " has no concrete model type.");
+        }
+        if (!issues.isEmpty()) {
+            throw new IllegalArgumentException("Portable journal check failed for " + String.join(", ", roots)
+                    + ":\n - " + String.join("\n - ", issues));
+        }
     }
 
     private static boolean isDynamicTarget(Profile profile) {

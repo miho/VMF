@@ -23,6 +23,38 @@ result before persisting a new document with `VMFJournalCodec.write`. Keep the o
 copy has replayed successfully. Ordinary reads remain strict, and editing a version number alone bypasses
 the compatibility checks.
 
+## Check a journal root during generation
+
+Add `@PortableJournal` to the root declaration when all four targets need to
+exchange edits using generated string IDs. The same check runs before Java,
+C#, TypeScript or Python source generation.
+
+```java
+import eu.mihosoft.vmf.core.*;
+
+@PortableJournal
+interface Panel {
+    @Id String getId();
+    @Contains Gauge[] getGauges();
+}
+
+interface Gauge {
+    @Id String getId();
+    double getReading();
+}
+```
+
+Remove the ID from `Gauge` and the generator names the type that needs it.
+It checks concrete subtypes, inherited properties and reachable references,
+including cycles. Derived containers need no separate binding. Maps, unordered
+collections, reciprocal references, immutable objects and external values
+require a different model shape or the extended profile. Omit the annotation
+for custom identity bindings or to leave this choice to the application.
+
+The check cannot inspect instance data. A duplicate or missing ID, a reference
+outside the tree or a stale checkpoint still fails at runtime. The annotation
+does not start a recorder, verify individual edits or change the wire format.
+
 ## Record a live model
 
 In 0.7.0-SNAPSHOT, open `JournalRecorder` on the same root you edit in Java, C#, TypeScript or Python.

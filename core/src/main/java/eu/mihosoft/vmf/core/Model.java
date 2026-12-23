@@ -258,6 +258,7 @@ public class Model {
         } // end pass 7
 
         validateWireNames();
+        eu.mihosoft.vmf.core.codegen.PortableCapabilities.validateJournals(this, interfacesRaw);
     }
 
     private void validateWireNames() {

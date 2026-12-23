@@ -203,11 +203,8 @@ Python also accepts `changes.edit(action)`. Both languages return the result
 of a synchronous action. Keep asynchronous work outside the scope. Read
 `changes.isEditing` or `changes.is_editing` to check the selected root.
 
-The top-level `vmf.atomicEdit` (TypeScript) and `vmf.atomic_edit` (Python) group writes into
-one undoable operation and roll back if the body fails. To observe an atomic
-operation, put it **inside** the completion scope. Committed events arrive
-when the atomic block exits. A rollback contributes no events. A completion
-scope opened and closed inside an atomic block ends before those events arrive.
+See [edit and rollback](#edit-and-rollback) for the difference between grouping
+live writes and rolling them back on failure.
 
 Use one writer and a synchronous action. Place the scope around the whole operation.
 Opening a scope inside a listener covers only its own action. An unscoped write still reaches immediate
@@ -262,6 +259,54 @@ the outermost containment delivery on that stream and its recursive subscription
 and Python, `changes.whenObservationReady(action)` and `changes.when_observation_ready(action)`
 wait for the outermost live listener delivery on that stream. These callbacks run synchronously
 even if a listener fails. An idle stream invokes them immediately.
+
+## Edit and rollback
+
+**All four targets support ordinary edits.** Imagine renaming a child, moving it
+to a different parent and then throwing an exception. With an ordinary edit the
+move and rename stay visible. A list listener can already have seen the removal
+before the callback throws. An open history can undo both changes in one step.
+Undo sends its own notifications and a journal records it as another action.
+
+| Behavior | Ordinary edit | Atomic block |
+|---|---|---|
+| Available in this snapshot | Java, C#, TypeScript, Python | TypeScript and Python |
+| Read from inside the body | See the new values immediately | See the new values immediately |
+| Live listeners | During the writes | After the body succeeds |
+| Exception escaping the body | Applied changes remain. A nonempty batch reports failure. | Restore the previous model silently. No new events, history step or journal operations from the failed block. Redo survives. |
+| Completion batch | One for a nonempty outer edit | Wrap the block in an ordinary edit to get a batch on success |
+| Observer throws after commit | Applied changes remain | Committed changes remain |
+
+For example, the following TypeScript and Python calls include the move and
+rename in one completion batch and one undo step on success. Open the history
+and any recorders before entering the edit. Publish journal frames separately.
+
+```typescript
+root.vmfChanges.edit(() => vmf.atomicEdit(root, () => {
+    child.name = "Approved";
+    child.parent = published;
+    if (!fits(published)) throw new Error("No room");
+}));
+```
+
+```python
+with root.vmf_changes.edit(), vmf.atomic_edit(root):
+    child.name = "Approved"
+    child.parent = published
+    if not fits(published):
+        raise ValueError("No room")
+```
+
+These blocks track the effects of individual modeled writes. They do not make a
+full copy of the tree. Nested atomic blocks join the outer block. A failure
+caught inside that block does not trigger a separate rollback. Keep the body
+synchronous. Files, network requests and application state outside the model
+remain the responsibility of the caller. Validation stays explicit.
+
+Java and C# provide live grouping and undo. There is no equivalent atomic
+block on those targets in this snapshot. Checking inputs before writing can
+avoid expected failures. Calling undo in a catch handler cannot retract events,
+recover a discarded redo branch or erase a recorded write.
 
 ## Reflecting on property declarations
 

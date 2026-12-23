@@ -24,6 +24,7 @@ final class EditConformance {
     public static void main(String[] args) {
         workshop();
         for (boolean recording : List.of(false, true)) causalOrder(recording);
+        failedMove();
         failuresAndReentry();
         subscriptions();
         sessions();
@@ -132,6 +133,43 @@ final class EditConformance {
             check(changes.all().isEmpty(), "scope never starts recording");
         }
         subscription.unsubscribe();
+    }
+
+    // A listener can see a removal before the body fails. A later undo is another visible edit.
+    private static void failedMove() {
+        var root = ArchiveNode.newInstance();
+        var left = ArchiveNode.newInstance();
+        var right = ArchiveNode.newInstance();
+        var child = ArchiveNode.newBuilder().withName("Draft").build();
+        root.getChildren().addAll(List.of(left, right));
+        var original = left.getChildren();
+        original.addAll(List.of(ArchiveNode.newInstance(), child, ArchiveNode.newInstance()));
+        var batches = new ArrayList<EditBatch>();
+        var moves = new ArrayList<Integer>();
+        var watch = left.vmf().changes().addLocalListener(event -> moves.add(original.size()));
+        var done = root.vmf().changes().afterEdit(batches::add);
+        var failure = new IllegalStateException("cancel");
+        try (var history = UndoHistory.open(root)) {
+            try {
+                root.vmf().edit(() -> {
+                    child.setName("Moved");
+                    child.setParent(right);
+                    check(moves.equals(List.of(2)) && batches.isEmpty(), "immediate list delivery before failure");
+                    throw failure;
+                });
+                throw new AssertionError("missing failure");
+            } catch (IllegalStateException ex) { check(ex == failure, "original failure"); }
+            check(child.getParent() == right && right.getChildren().get(0) == child && "Moved".equals(child.getName())
+                    && batches.size() == 1 && batches.get(0).failure().orElseThrow() == failure, "failed move stays live");
+            check(history.undo() == UndoHistory.Result.APPLIED && !history.canUndo()
+                    && moves.equals(List.of(2, 3)) && original.get(1) == child && child.getParent() == left
+                    && "Draft".equals(child.getName()), "one visible undo restores identity, order and name");
+            check(history.redo() == UndoHistory.Result.APPLIED && child.getParent() == right
+                    && "Moved".equals(child.getName()) && batches.size() == 3, "redo failed move");
+        } finally {
+            done.unsubscribe();
+            watch.unsubscribe();
+        }
     }
 
     private static void failuresAndReentry() {
