@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import copy
 import inspect
 import json
 from typing import Any, Callable, Generic, TypeVar
 
-from .changes import ModelChange, changes_of
+from .changes import ModelChange, _journal_boundary, _watch_journal, changes_of
 from .content import deep_copy
 from .journal_protobuf import read_journal, write_journal
 from .journal_values import _hex
@@ -265,6 +266,23 @@ class Journal(Generic[T]):
         known = self._graph(working)
         operations: list[dict[str, Any]] = []
 
+        capture = self._encoder(known, operations)
+        unsubscribe = changes_of(working).add_listener(capture)
+        try:
+            result = edit(working)
+            if inspect.isawaitable(result):
+                if inspect.iscoroutine(result):
+                    result.close()
+                raise TypeError("A journal edit must be synchronous")
+        finally:
+            unsubscribe()
+        frames = [dict(sequence=_number(sequence + 1), operations=operations)] if operations else []
+        data = dict(format="vmf-journal", version=1, model=dict(id=self.model, version=self.version),
+                    root=self._id(checkpoint), base=dict(checkpoint=self.checkpoint, sequence=sequence),
+                    transactions=frames)
+        return data, working
+
+    def _encoder(self, known: dict[str, object], operations: list[dict[str, Any]]) -> Callable[[ModelChange], None]:
         def capture(change: ModelChange) -> None:
             # A generated @Container change is the inverse of the owning containment edit.
             field = model_type_of(change.source).property(change.property)
@@ -296,20 +314,7 @@ class Journal(Generic[T]):
                                    before=[self._value(prop, v) for v in old or ()],
                                    after=[encode(v) for v in new or ()], created=created))
 
-        unsubscribe = changes_of(working).add_listener(capture)
-        try:
-            result = edit(working)
-            if inspect.isawaitable(result):
-                if inspect.iscoroutine(result):
-                    result.close()
-                raise TypeError("A journal edit must be synchronous")
-        finally:
-            unsubscribe()
-        frames = [dict(sequence=_number(sequence + 1), operations=operations)] if operations else []
-        data = dict(format="vmf-journal", version=1, model=dict(id=self.model, version=self.version),
-                    root=self._id(checkpoint), base=dict(checkpoint=self.checkpoint, sequence=sequence),
-                    transactions=frames)
-        return data, working
+        return capture
 
     def _introduce(self, obj: object, known: dict[str, object], created: list[dict[str, Any]]) -> None:
         key = self._id(obj)
@@ -460,3 +465,113 @@ class Journal(Generic[T]):
                 for members in entry["properties"].values():
                     pending.extend(members)
         _require(not unused, "Unreferenced creation record")
+
+
+class JournalRecorder(Generic[T]):
+    """Record ordinary live writes, including undo and redo, as verified V1 frames."""
+
+    def __init__(self, live: T, journal: Journal[T], base_sequence: int = 0) -> None:
+        self._live = live
+        self._journal = journal
+        self._shadow = journal.copy_checkpoint(live, base_sequence)
+        self._known = journal._graph(live)
+        # Keep detached objects addressable across frames of the same journal.
+        self._objects = journal._graph(self._shadow)
+        self._pending: list[dict[str, Any]] = []
+        self._encode = journal._encoder(self._known, self._pending)
+        self._frames: list[dict[str, Any]] = []
+        self._base_sequence = base_sequence
+        self._document = dict(format="vmf-journal", version=1, model=dict(id=journal.model, version=journal.version),
+                              root=journal.root_id(live), base=dict(checkpoint=journal.checkpoint, sequence=base_sequence),
+                              transactions=self._frames)
+        self._busy = False
+        self._failure: Exception | None = None
+        self._unsubscribe: Callable[[], None] | None = _watch_journal(live, self)
+
+    @classmethod
+    def open(cls, live: T, journal: Journal[T], base_sequence: int = 0) -> JournalRecorder[T]:
+        return cls(live, journal, base_sequence)
+
+    def __enter__(self) -> JournalRecorder[T]:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def _savepoint(self) -> Callable[[], None]:
+        before, length, previous = self._known.copy(), len(self._pending), self._failure
+
+        def restore() -> None:
+            del self._pending[length:]
+            self._known.clear()
+            self._known.update(before)
+            self._failure = previous
+
+        return restore
+
+    def _capture_change(self, change: ModelChange) -> None:
+        if self._failure is not None:
+            return
+        if self._busy:
+            self._failure = RuntimeError("Write during journal capture or verification.")
+            return
+        self._busy = True
+        try:
+            self._encode(change)
+        except Exception as error:
+            self._failure = error
+        finally:
+            self._busy = False
+
+    def _publish(self) -> dict[str, Any] | None:
+        if self._unsubscribe is None:
+            raise RuntimeError("Journal recorder is closed.")
+        _journal_boundary()
+        if self._busy:
+            raise RuntimeError("Journal is busy.")
+        self._busy = True
+        try:
+            if self._failure is not None:
+                raise self._failure
+            for op in self._pending:
+                self._journal._apply(self._objects, op)
+            _require(self._journal.same_state(self._live, self._shadow), "Uncaptured journal edit")
+            if self._failure is not None:
+                raise self._failure
+            if not self._pending:
+                return None
+            frame = dict(sequence=_number(self._base_sequence + len(self._frames) + 1),
+                         operations=self._pending.copy())
+            self._pending.clear()
+            self._frames.append(frame)
+            return frame
+        except BaseException:
+            self._busy = False
+            self.close()
+            raise
+        finally:
+            self._busy = False
+
+    def publish_frame(self) -> dict[str, Any] | None:
+        """Verify the pending group. An empty group leaves the sequence unchanged."""
+        return copy.deepcopy(self._publish())
+
+    def _finish(self) -> dict[str, Any]:
+        self._publish()
+        self.close()
+        return self._document
+
+    def finish(self) -> str:
+        """Publish pending writes, close, and return a V1 journal for Journal.replay."""
+        return json.dumps(self._finish(), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+    def finish_protobuf(self) -> bytes:
+        return write_journal(self._finish())
+
+    def close(self) -> None:
+        """Discard unpublished writes without undoing them."""
+        if self._busy:
+            raise RuntimeError("Journal is busy.")
+        if self._unsubscribe is not None:
+            self._unsubscribe()
+            self._unsubscribe = None

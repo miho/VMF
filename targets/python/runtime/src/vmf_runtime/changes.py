@@ -5,7 +5,7 @@ from __future__ import annotations
 import weakref
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from typing import Any, Callable, ContextManager, Iterator, Literal, TypeVar, overload
+from typing import Any, Callable, ContextManager, Iterator, Literal, Protocol, TypeVar, overload
 
 from ._identity import WeakIdentityDict
 from .replay import ReplayPlan
@@ -72,16 +72,22 @@ class _Capture:
     sessions: set[UndoHistory | ChangeRecorder]
 
 
+class _JournalSink(Protocol):
+    def _capture_change(self, change: ModelChange) -> None: ...
+    def _savepoint(self) -> Callable[[], None]: ...
+
+
 class Frame:
     """Internal state changes of an edit in progress, in the order they were applied."""
 
-    __slots__ = ("origin", "effects", "mutation", "captures")
+    __slots__ = ("origin", "effects", "mutation", "captures", "rollback")
 
     def __init__(self, origin: object, *, atomic: bool = False) -> None:
         self.origin = origin
         self.effects: list[_Effect] = []
         self.mutation = object()
         self.captures: list[_Capture] | None = [] if atomic else None
+        self.rollback: dict[_JournalSink, Callable[[], None]] | None = {} if atomic else None
 
 
 class _Registration:
@@ -93,12 +99,13 @@ class _Registration:
 
 
 class _WatchCounts:
-    __slots__ = ("listeners", "recording", "managed", "collected", "finalizer")
+    __slots__ = ("listeners", "recording", "managed", "journals", "collected", "finalizer")
 
     def __init__(self) -> None:
         self.listeners = 0
         self.recording = 0
         self.managed = 0
+        self.journals = 0
         self.collected = False
         self.finalizer: weakref.finalize[[_WatchCounts], object] | None = None
 
@@ -106,7 +113,7 @@ class _WatchCounts:
 class Watch:
     """Internal listener and recording state attached to a model object's containment link."""
 
-    __slots__ = ("listeners", "recorder", "handle", "undo_history", "captures", "counts", "completions", "editing", "pending", "ready")
+    __slots__ = ("listeners", "recorder", "handle", "undo_history", "captures", "journal", "counts", "completions", "editing", "pending", "ready")
 
     def __init__(self) -> None:
         self.listeners: tuple[_Registration, ...] = ()
@@ -118,6 +125,7 @@ class Watch:
         self.handle: ModelChanges | None = None
         self.undo_history: UndoHistory | None = None
         self.captures: set[ChangeRecorder] | None = None
+        self.journal: _JournalSink | None = None
         self.counts = _WatchCounts()
 
 
@@ -127,17 +135,20 @@ _replaying = False
 _delivery_order: int | None = None
 _listening = 0
 _recording = 0
+_journals = 0
 _link_of: Callable[[object], Any] = lambda _model: None
 _unlinked: WeakIdentityDict[object, Watch] = WeakIdentityDict()
 
 
 def _on_watch_collected(counts: _WatchCounts) -> None:
-    global _listening, _recording, _managed
+    global _listening, _recording, _managed, _journals
     if not counts.collected:
         counts.collected = True
         _listening -= counts.listeners
         _recording -= counts.recording
         _managed -= counts.managed
+        _journals -= counts.journals
+        counts.journals = 0
         counts.managed = 0
         counts.listeners = 0
         counts.recording = 0
@@ -153,7 +164,7 @@ def _track_watch(model: object, counts: _WatchCounts) -> None:
 
 
 def _untrack_watch_if_idle(counts: _WatchCounts) -> None:
-    if counts.finalizer is not None and counts.listeners == 0 and counts.recording == 0 and counts.managed == 0:
+    if counts.finalizer is not None and counts.listeners == 0 and counts.recording == 0 and counts.managed == 0 and not counts.journals:
         counts.finalizer.detach()
         counts.finalizer = None
 
@@ -192,6 +203,9 @@ class _EditContext:
         if exc_type is not None:
             for index in range(len(frame.effects) - 1, -1, -1):
                 frame.effects[index].undo()
+            if frame.rollback:
+                for restore in frame.rollback.values():
+                    restore()
             return False
         _complete(frame)
         return False
@@ -242,6 +256,8 @@ def _vmf_effect(
     if _managed and frame.captures and not inverse:
         _collect_sessions(frame.captures[-1].sessions, change.source)
     frame.effects.append(_Effect(change, undo, redo, frame.mutation, place, index, inverse, clear, insertion_size))
+    if _journals and not inverse:
+        _capture_journal(change)
 
 
 def _vmf_in_atomic_edit() -> bool:
@@ -257,21 +273,21 @@ def _vmf_require_editable() -> None:
 def _vmf_watched(model: object) -> bool:
     if _active is not None:
         return True
-    if _listening == 0 and _recording == 0 and _managed == 0:
+    if _listening == 0 and _recording == 0 and _managed == 0 and _journals == 0:
         return False
     current: object | None = model
     while current is not None:
         link = _link_of(current)
         watch = _watch_at(current, link)
         if watch is not None and (watch.listeners or watch.recorder is not None or watch.pending is not None
-                                  or watch.undo_history is not None or watch.captures):
+                                  or watch.undo_history is not None or watch.captures or watch.journal is not None):
             return True
         current = link.owner if link is not None else None
     return False
 
 
 def _vmf_watching() -> bool:
-    return _active is not None or _listening > 0 or _recording > 0 or _managed > 0
+    return _active is not None or _listening > 0 or _recording > 0 or _managed > 0 or _journals > 0
 
 
 UndoResult = Literal["applied", "empty", "stale"]
@@ -302,6 +318,49 @@ def _detach(stream: ModelChanges) -> None:
         _managed -= 1
         counts.managed -= 1
         _untrack_watch_if_idle(counts)
+
+
+def _journal_boundary() -> None:
+    if _active is not None or _replaying or _deliveries:
+        raise RuntimeError("Wait for the edit or notification to complete.")
+
+
+def _watch_journal(root: object, sink: _JournalSink) -> Callable[[], None]:
+    global _journals
+    _journal_boundary()
+    stream = _mutable_stream(root)
+    if stream._watch.journal is not None:
+        raise RuntimeError("A journal is already open for this root.")
+    stream._watch.journal = sink
+    counts = stream._watch.counts
+    _journals += 1
+    counts.journals += 1
+    _track_watch(root, counts)
+
+    def close() -> None:
+        global _journals
+        if stream._watch.journal is sink:
+            stream._watch.journal = None
+            if not counts.collected:
+                _journals -= 1
+                counts.journals -= 1
+                _untrack_watch_if_idle(counts)
+
+    return close
+
+
+def _capture_journal(change: ModelChange) -> None:
+    # Freeze new objects before a later write or listener can change their initial values.
+    current: object | None = change.source
+    while current is not None:
+        link = _link_of(current)
+        watch = _watch_at(current, link)
+        if watch is not None and watch.journal is not None:
+            sink = watch.journal
+            if _active is not None and _active.rollback is not None and sink not in _active.rollback:
+                _active.rollback[sink] = sink._savepoint()
+            sink._capture_change(change)
+        current = link.owner if link is not None else None
 
 
 class ChangeRecorder:
@@ -875,6 +934,8 @@ def _replay(effects: tuple[_Effect, ...], backwards: bool,
                 if not eff.inverse:
                     _collect_sessions(captures[-1].sessions, eff.change.source)
             eff.redo()
+            if _journals and not eff.inverse:
+                _capture_journal(eff.change)
         if applied is not None:
             applied(sequence)
     finally:

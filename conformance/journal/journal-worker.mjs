@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Journal, JournalConflict } from "@mihosoft/vmf-runtime";
+import { atomicEdit, ChangeRecorder, Journal, JournalConflict, JournalRecorder, UndoHistory } from "@mihosoft/vmf-runtime";
 import { Panel, Gauge, ModelSnapshot } from "./js/probe/plant/model.g.js";
 
 const [action, mode, ...args] = process.argv.slice(2);
@@ -85,10 +85,68 @@ if (action === "scalars") {
     assert.equal(ModelSnapshot.write(current), ModelSnapshot.write(replayed.model));
     console.log(JSON.stringify({ ticks, replayed: JSON.parse(ModelSnapshot.write(replayed.model)) }));
 } else if (action === "record") {
-    console.log(journal.recordFrame(checkpoint, 0, panel => {
+    const edit = panel => {
         panel.gauges.add(gauge("gauge-1", Number(args[1])));
         panel.gauges.at(0).levelMm = Number(args[0]);
-    }));
+    };
+    const live = journal.copyCheckpoint(checkpoint, 0);
+    const recorder = JournalRecorder.open(live, journal);
+    edit(live);
+    const text = recorder.finish();
+    assert.equal(text, journal.recordFrame(checkpoint, 0, edit));
+    console.log(text);
+} else if (action === "live") {
+    const live = journal.copyCheckpoint(checkpoint, 40);
+    const history = UndoHistory.open(live);
+    const changes = ChangeRecorder.open(live);
+    const first = live.gauges.at(0);
+    const child = gauge("second", 1);
+    first.vmfChanges.addListener(() => {
+        if (first.levelMm === 2) first.levelMm = 3;
+    });
+    const recorder = JournalRecorder.open(live, journal, 40);
+    assert.throws(() => JournalRecorder.open(live, journal));
+    assert.equal(recorder.publishFrame(), undefined);
+    assert.throws(() => atomicEdit(live, () => {
+        live.gauges.add(gauge("second", 10));
+        throw Error("rollback");
+    }), /rollback/);
+    assert.equal(recorder.publishFrame(), undefined);
+    live.vmfChanges.edit(() => {
+        atomicEdit(live, () => { live.gauges.add(child); child.levelMm = 4; });
+        first.levelMm = 2;
+    });
+    const frame = recorder.publishFrame();
+    assert.equal(frame.sequence, 41);
+    assert.equal(frame.operations.length, 4);
+    frame.operations.length = 0;
+    assert.equal(history.undo(), "applied");
+    assert.equal(recorder.publishFrame().sequence, 42);
+    assert.equal(history.redo(), "applied");
+    const text = recorder.finish();
+    assert.throws(() => recorder.finish());
+    recorder.close();
+    const replay = journal.replay(checkpoint, 40, text);
+    assert.equal(replay.sequence, 43);
+    assert.equal(replay.model.gauges.at(0).levelMm, 3);
+    assert.equal(replay.model.gauges.at(1).levelMm, 4);
+    assert.ok(journal.sameState(replay.model, live));
+    assert.equal(changes.publishTransaction().changes.length, 12);
+    changes.close();
+    const binary = JournalRecorder.open(live, journal);
+    const before = journal.copyCheckpoint(live, 0);
+    first.levelMm = 5;
+    assert.ok(journal.sameState(journal.replayProtobuf(before, 0, binary.finishProtobuf()).model, live));
+    const failed = JournalRecorder.open(live, journal);
+    first.id = "changed";
+    assert.throws(() => failed.finish(), /changed ID/);
+    const discard = JournalRecorder.open(live, journal);
+    first.levelMm = 6;
+    discard.close();
+    assert.equal(first.levelMm, 6);
+    assert.equal(history.undo(), "applied");
+    history.close();
+    console.log(text);
 } else {
     const text = readFileSync(0, "utf8");
     const replay = () => journal.replay(checkpoint, 0, text);

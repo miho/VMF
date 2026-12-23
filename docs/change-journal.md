@@ -23,7 +23,60 @@ result before persisting a new document with `VMFJournalCodec.write`. Keep the o
 copy has replayed successfully. Ordinary reads remain strict, and editing a version number alone bypasses
 the compatibility checks.
 
-`JournalRecorder` captures native VMF changes as immutable records. `VMFJournalCodec` writes and reads those records in JSON, YAML, and XML (and `VMFJacksonModule` also serializes/deserializes `ChangeJournal` directly via `ObjectMapper`, `YAMLMapper`, and `XmlMapper`). `JournalReplayer` resolves IDs in a copy of a checkpoint and returns the replayed root.
+## Record a live model
+
+In 0.7.0-SNAPSHOT, open `JournalRecorder` on the same root you edit in Java, C#, TypeScript or Python.
+Save a checkpoint first. Each call to `publishFrame` verifies the pending writes on a private model
+and returns the frame, or an empty result if there were no writes. The starting sequence defaults to
+zero. Pass the current sequence when continuing a recording.
+
+| Action | Java | C# | TypeScript | Python |
+|---|---|---|---|---|
+| Start | `JournalRecorder.open(live, binding, id)` | `JournalRecorder<T>.Open(live, registry, binding, id)` | `JournalRecorder.open(live, journal)` | `JournalRecorder.open(live, journal)` |
+| Publish a group | `publishFrame()` | `PublishFrame()` | `publishFrame()` | `publish_frame()` |
+| Publish pending writes and close | `finish()` | `Finish()` | `finish()` | `finish()` |
+| Discard pending writes and close | `close()` | `Dispose()` | `close()` | `close()` |
+
+Use the existing model binding for your language. TypeScript and Python keep the registry,
+model version, checkpoint ID and naming rules together in `Journal`. Their `finish` returns JSON
+ready for `journal.replay`. Use `finishProtobuf()` or `finish_protobuf()` for binary output.
+Java and C# return a `ChangeJournal` for their existing codecs and replayers.
+
+For example, move a step and undo the move in the [Replay editor](https://miho.github.io/VMF-Tutorials/replay/).
+The outer `edit` groups the two coordinate writes for [UndoHistory](undo-history.md).
+Publish after the move and after undo to preserve both actions, even if a new edit clears redo.
+A single publication after both actions keeps the writes together in one frame.
+
+```ts
+const history = UndoHistory.open(live);
+const recorder = JournalRecorder.open(live, journal);
+try {
+    live.vmfChanges.edit(() => { step.x += 80; step.y += 40; });
+    recorder.publishFrame();
+    history.undo();
+    const text = recorder.finish(); // Two frames. The second undoes the first.
+    const { model, sequence } = journal.replay(checkpoint, 0, text);
+} finally {
+    recorder.close();
+    history.close();
+}
+```
+
+Keep one journal recorder per root. Publish after synchronous delivery, for example in an
+edit completion callback. A frame belongs to the journal that created it. Earlier frames can
+define objects that later frames reattach. For independently replayable segments, finish a
+journal at each boundary and open the next at the current sequence. This is how the
+[Replay project](https://github.com/miho/VMF-Tutorials/tree/master/replay) exchanges files.
+
+Closing leaves applied writes on the live model. If verification fails, the session closes
+without returning the invalid journal. Start from a known checkpoint before retrying.
+In TypeScript and Python a failed atomic block also discards its pending journal writes.
+
+## Java bindings and codecs
+
+`VMFJournalCodec` reads and writes JSON, YAML and XML. `VMFJacksonModule` also supports
+`ChangeJournal` through `ObjectMapper`, `YAMLMapper` and `XmlMapper`. `JournalReplayer`
+resolves IDs in a copy of a checkpoint and returns the replayed root.
 
 ### Zero-boilerplate binding with `@Id`
 
@@ -211,8 +264,9 @@ interpreting the data. A Protobuf library alone cannot validate a model edit.
 | Python | `journal.record_frame_protobuf(base, sequence, edit)` | `journal.replay_protobuf(base, sequence, data)` |
 
 Java and C# return a `ChangeJournal` for the normal sequence-aware replayer.
-TypeScript and Python record one frame and replay one or more directly on
-an independent copy. The JSON and binary entry points use the same binding.
+In TypeScript and Python these callback methods record one frame on a copy. Use
+[live recording](#record-a-live-model) for an existing model or a sequence of frames.
+The JSON and binary entry points use the same binding.
 Neither format stores simulation time or includes a model snapshot.
 
 ## TypeScript and Python JSON preview

@@ -92,8 +92,9 @@ with UndoHistory.open(document, 100) as history:
   The editor can explicitly wrap such a mutation in an edit to request completion.
 - For a custom tool, use [ChangeRecorder](#save-a-transaction) to inspect changes or keep a transaction.
   A recorder sees undo and redo as additional mutations. Clearing a recorder leaves the editor cursor alone.
-- For durable replay use [a journal](change-journal.md). A Java or C# journal session can capture the
-  same writes with its own frame boundaries. TypeScript and Python journal actions work on a private copy.
+- For durable replay open a [JournalRecorder](change-journal.md#record-a-live-model) on the same
+  model in any of the four languages. Publish a frame when the edits belong together. Undo and
+  redo add new writes to the journal. Replaying a journal leaves the live cursor alone.
 
 ### What a recorder sees during undo
 

@@ -1,4 +1,4 @@
-import { changesOf, type ModelChange } from "./changes.js";
+import { __vmfJournal, __vmfJournalBoundary, changesOf, type ModelChange } from "./changes.js";
 import { deepCopy } from "./content.js";
 import { isInstance } from "./model-types.js";
 import { modelTypeOf } from "./reflection.js";
@@ -16,6 +16,9 @@ const kinds = new Map(Object.entries({
     string: "STRING", boolean: "BOOLEAN", char: "CHAR", int8: "BYTE", int16: "SHORT",
     int32: "INT", int64: "LONG", float32: "FLOAT", float64: "DOUBLE",
 }));
+
+const begin = Symbol("begin");
+export type JournalFrame = Document["transactions"][number];
 
 export class JournalConflict extends Error {}
 
@@ -276,7 +279,28 @@ export class Journal<T extends object> {
         integer(sequence);
         const working = deepCopy(checkpoint, this.registry), known = this.#graph(working);
         const operations: Edit[] = [];
-        const capture = (change: ModelChange) => {
+        const capture = this.#encoder(known, operations);
+        const unsubscribe = changesOf(working).addListener(capture);
+        try {
+            const outcome: unknown = edit(working);
+            if (outcome instanceof Promise) {
+                // The caller can catch the synchronous error, but cannot observe this promise.
+                void outcome.catch(() => {});
+                throw new TypeError("A journal edit must be synchronous");
+            }
+        } finally {
+            unsubscribe();
+        }
+        const document = {
+            format: "vmf-journal", version: 1, model: { id: this.model, version: this.version },
+            root: this.#id(checkpoint), base: { checkpoint: this.checkpoint, sequence },
+            transactions: operations.length ? [{ sequence: integer(sequence + 1), operations }] : [],
+        };
+        return { document, working };
+    }
+
+    #encoder(known: Map<string, object>, operations: Edit[]) {
+        return (change: ModelChange) => {
             // A generated @Container change is the inverse of the owning containment edit.
             const field = modelTypeOf(change.source).property(change.property);
             if (field?.annotationValues("vmf:property:containment-info")
@@ -303,23 +327,60 @@ export class Journal<T extends object> {
                 }), created,
             });
         };
-        const unsubscribe = changesOf(working).addListener(capture);
-        try {
-            const outcome: unknown = edit(working);
-            if (outcome instanceof Promise) {
-                // The caller can catch the synchronous error, but cannot observe this promise.
-                void outcome.catch(() => {});
-                throw new TypeError("A journal edit must be synchronous");
-            }
-        } finally {
-            unsubscribe();
-        }
-        const document = {
+    }
+
+    /** @internal Each live session owns a verifier, including objects detached in earlier frames. */
+    [begin](live: T, sequence: number) {
+        const shadow = this.copyCheckpoint(live, sequence);
+        const known = this.#graph(live), objects = this.#graph(shadow);
+        const pending: Edit[] = [];
+        const capture = this.#encoder(known, pending);
+        const document: Document = {
             format: "vmf-journal", version: 1, model: { id: this.model, version: this.version },
-            root: this.#id(checkpoint), base: { checkpoint: this.checkpoint, sequence },
-            transactions: operations.length ? [{ sequence: integer(sequence + 1), operations }] : [],
+            root: this.#id(live), base: { checkpoint: this.checkpoint, sequence }, transactions: []
         };
-        return { document, working };
+        let failure: { cause: unknown } | undefined;
+        let busy = false;
+        const close = __vmfJournal(live, {
+            capture(change) {
+                if (failure) return;
+                if (busy) {
+                    failure = { cause: new Error("Write during journal capture or verification.") };
+                    return;
+                }
+                busy = true;
+                try { capture(change); }
+                catch (cause) { failure = { cause }; }
+                finally { busy = false; }
+            },
+            savepoint() {
+                const before = new Map(known), length = pending.length, previous = failure;
+                return () => {
+                    pending.length = length;
+                    known.clear();
+                    before.forEach((value, key) => known.set(key, value));
+                    failure = previous;
+                };
+            }
+        });
+        const checkCapture = () => { if (failure) throw failure.cause; };
+        const publish = () => {
+            check(!busy, "Journal is busy");
+            busy = true;
+            try {
+                checkCapture();
+                for (const op of pending) this.#apply(objects, op);
+                check(this.sameState(live, shadow), "Uncaptured journal edit");
+                checkCapture();
+                if (!pending.length) return undefined;
+                const frame = {
+                    sequence: integer(sequence + document.transactions.length + 1), operations: pending.splice(0)
+                };
+                document.transactions.push(frame);
+                return frame;
+            } finally { busy = false; }
+        };
+        return { document, publish, close, get busy() { return busy; } };
     }
 
     #introduce(obj: object, known: Map<string, object>, created: Definition[]): void {
@@ -475,5 +536,52 @@ export class Journal<T extends object> {
             }
         }
         check(!unused.size, "Unreferenced creation record");
+    }
+}
+
+/** Record ordinary writes on a live model. Undo and redo are writes too. */
+export class JournalRecorder<T extends object> {
+    #session?: ReturnType<Journal<T>[typeof begin]>;
+
+    private constructor(live: T, journal: Journal<T>, baseSequence: number) {
+        this.#session = journal[begin](live, baseSequence);
+    }
+
+    static open<T extends object>(live: T, journal: Journal<T>, baseSequence = 0): JournalRecorder<T> {
+        return new JournalRecorder(live, journal, baseSequence);
+    }
+
+    #publish() {
+        const session = this.#session;
+        if (!session) throw new Error("Journal recorder is closed.");
+        __vmfJournalBoundary();
+        check(!session.busy, "Journal is busy");
+        try { return session.publish(); }
+        catch (cause) { this.close(); throw cause; }
+    }
+
+    /** Verify the pending group. An empty group leaves the sequence unchanged. */
+    publishFrame(): JournalFrame | undefined {
+        const frame = this.#publish();
+        // Keep the verified journal private even if the caller edits the returned frame.
+        return frame && JSON.parse(JSON.stringify(frame));
+    }
+
+    #finish(): Document {
+        this.#publish();
+        const document = this.#session!.document;
+        this.close();
+        return document;
+    }
+
+    /** Publish pending writes, close, and return a V1 journal for Journal.replay. */
+    finish(): string { return JSON.stringify(this.#finish()); }
+    finishProtobuf(): Uint8Array { return writeJournal(this.#finish()); }
+
+    /** Discard unpublished writes without undoing them. */
+    close(): void {
+        check(!this.#session?.busy, "Journal is busy");
+        this.#session?.close();
+        this.#session = undefined;
     }
 }

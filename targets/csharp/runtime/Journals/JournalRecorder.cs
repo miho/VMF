@@ -58,7 +58,7 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
 
     /// <summary>Capture frames privately without touching existing manual history or version tracking.</summary>
     public static JournalRecorder<T> Open(T working, SnapshotRegistry registry, JournalBinding binding,
-        string checkpoint, long baseSequence) => new(working, registry, binding, checkpoint, baseSequence, false);
+        string checkpoint, long baseSequence = 0) => new(working, registry, binding, checkpoint, baseSequence, false);
 
     /// <summary>Executes one model edit and returns its verified single-frame journal.</summary>
     /// <remarks>The callback leaves native recording and transaction publication to this method.</remarks>

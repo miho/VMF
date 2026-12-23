@@ -108,6 +108,11 @@ public final class JournalRecorder implements AutoCloseable {
         return new JournalRecorder(root, binding, checkpoint, baseSequence, true);
     }
 
+    /** Start a new journal at sequence zero. */
+    public static JournalRecorder open(VObject root, JournalBinding binding, String checkpoint) {
+        return open(root, binding, checkpoint, 0);
+    }
+
     /** Record privately without modifying manual history or enabling version tracking. */
     public static JournalRecorder open(VObject root, JournalBinding binding, String checkpoint, long baseSequence) {
         return new JournalRecorder(root, binding, checkpoint, baseSequence, false);

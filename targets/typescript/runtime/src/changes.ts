@@ -74,7 +74,13 @@ export interface Frame {
     readonly captures?: Capture[];
 }
 
-type AtomicFrame = Frame & { readonly captures: Capture[] };
+type AtomicFrame = Frame & { readonly captures: Capture[]; rollback?: Map<JournalSink, () => void> };
+
+/** @internal Freeze creation records at the write, before a later edit or observer can change them. */
+interface JournalSink {
+    capture(change: ModelChange): void;
+    savepoint(): () => void;
+}
 
 interface Registration {
     readonly listener: ModelChangeListener;
@@ -83,6 +89,7 @@ interface Registration {
 
 interface WatchCounts {
     managed: number;
+    journals: number;
     listeners: number;
     recording: number;
     registered: boolean;
@@ -91,6 +98,7 @@ interface WatchCounts {
 
 /** @internal The listeners and the recording of one model object. Every {@link ModelChanges} of the object uses them. */
 export interface Watch {
+    journal?: JournalSink;
     undoHistory?: UndoHistory;
     captures?: Set<ChangeRecorder>;
     listeners: readonly Registration[];
@@ -122,6 +130,7 @@ const suppressed = new WeakMap<object, unknown[]>();
 /** The number of listeners and of recordings. While both are zero, nobody can observe a change. */
 let listening = 0;
 let recording = 0;
+let journals = 0;
 let linkOf: (model: object) => WatchedLink | undefined = () => undefined;
 /** Listeners and recordings of objects that have no containment link. Generated model objects have one. */
 const unlinked = new WeakMap<object, Watch>();
@@ -134,6 +143,8 @@ const watchFinalizer = typeof FinalizationRegistry === "function"
             listening -= counts.listeners;
             recording -= counts.recording;
             managed -= counts.managed;
+            journals -= counts.journals;
+            counts.journals = 0;
             counts.managed = 0;
             counts.listeners = 0;
             counts.recording = 0;
@@ -175,6 +186,7 @@ export function atomicEdit<T>(origin: object, body: () => T): T {
         for (let index = frame.effects.length - 1; index >= 0; index--) {
             frame.effects[index].undo();
         }
+        if (frame.rollback) for (const restore of frame.rollback.values()) restore();
         throw error;
     }
     active = undefined;
@@ -221,6 +233,7 @@ export function __vmfEnd(frame: Frame | undefined): void {
 export function __vmfEffect(frame: Frame, change: ModelChange, undo: () => void, redo: () => void, info?: ReplayInfo): void {
     if (managed && frame.captures?.length && !info?.inverse) collectSessions(frame.captures.at(-1)!.sessions, change.source);
     frame.effects.push({ mutation: frame.mutation ??= {}, change: { ...change, isReplay: false }, undo, redo, info });
+    if (journals && !info?.inverse) captureJournal(change);
 }
 
 /** @internal Rejects a change outside of an edit while an edit is undone or redone. */
@@ -238,13 +251,13 @@ export function __vmfWatched(model: object): boolean {
     if (active !== undefined) {
         return true;
     }
-    if (listening === 0 && recording === 0 && managed === 0) {
+    if (listening === 0 && recording === 0 && managed === 0 && journals === 0) {
         return false;
     }
     for (let current: object | undefined = model; current !== undefined;) {
         const link = linkOf(current);
         const watch = watchAt(current, link);
-        if (watch !== undefined && (watch.listeners.length > 0 || watch.recorder !== undefined || watch.undoHistory || watch.captures?.size || watch.pending != null)) {
+        if (watch !== undefined && (watch.listeners.length > 0 || watch.recorder !== undefined || watch.undoHistory || watch.captures?.size || watch.journal || watch.pending != null)) {
             return true;
         }
         current = link?.owner;
@@ -254,7 +267,7 @@ export function __vmfWatched(model: object): boolean {
 
 /** @internal True if somebody may observe a change of any object: an edit is open, or there are listeners or recordings. */
 export function __vmfWatching(): boolean {
-    return active !== undefined || listening > 0 || recording > 0 || managed > 0;
+    return active !== undefined || listening > 0 || recording > 0 || managed > 0 || journals > 0;
 }
 
 /** Result of a checked operation. Observer exceptions still propagate to the caller. */
@@ -283,6 +296,46 @@ function detach(watch: Watch): void {
     if (!watch.counts.collected) {
         watch.counts.managed--;
         managed--;
+    }
+}
+
+/** @internal An independent journal owns only its own frame boundaries. */
+export function __vmfJournal(root: object, sink: JournalSink): () => void {
+    __vmfJournalBoundary();
+    mutableStream(root);
+    const watch = watchOf(root);
+    if (watch.journal) throw new Error("A journal is already open for this root.");
+    watch.journal = sink;
+    journals++;
+    watch.counts.journals++;
+    trackWatch(root, watch.counts);
+    return () => {
+        if (watch.journal !== sink) return;
+        watch.journal = undefined;
+        if (!watch.counts.collected) {
+            journals--;
+            watch.counts.journals--;
+        }
+    };
+}
+
+/** @internal Publication is safe after the entire mutation has been delivered. */
+export function __vmfJournalBoundary(): void {
+    if (active || replaying || deliveries) throw new Error("Wait for the edit or notification to complete.");
+}
+
+function captureJournal(change: ModelChange): void {
+    for (let current: object | undefined = change.source; current;) {
+        const link = linkOf(current);
+        const sink = watchAt(current, link)?.journal;
+        if (sink) {
+            if (active) {
+                const undo = active.rollback ??= new Map();
+                if (!undo.has(sink)) undo.set(sink, sink.savepoint());
+            }
+            sink.capture(change);
+        }
+        current = link?.owner;
     }
 }
 
@@ -712,7 +765,7 @@ function watchOf(model: object): Watch {
             completions: [],
             recorder: undefined,
             handle: undefined,
-            counts: { listeners: 0, recording: 0, managed: 0, registered: false, collected: false },
+            counts: { listeners: 0, recording: 0, managed: 0, journals: 0, registered: false, collected: false },
         };
         if (link === undefined) {
             unlinked.set(model, watch);
@@ -847,6 +900,7 @@ function replay(effects: readonly Effect[], backwards: boolean, applied?: (seque
                 if (!effect.info?.inverse) collectSessions(captures.at(-1)!.sessions, effect.change.source);
             }
             effect.redo();
+            if (journals && !effect.info?.inverse) captureJournal(effect.change);
         }
         applied?.(sequence);
     } finally {

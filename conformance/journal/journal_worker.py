@@ -3,7 +3,7 @@ import json
 import sys
 
 from probe.plant.model import Panel, Gauge, ModelSnapshot
-from vmf_runtime import Journal, JournalConflict
+from vmf_runtime import atomic_edit, ChangeRecorder, Journal, JournalConflict, JournalRecorder, UndoHistory
 
 action, mode, *args = sys.argv[1:]
 journal = Journal[Panel](ModelSnapshot.registry, "Panel", 1, "base", wire_names=mode == "wire")
@@ -94,7 +94,64 @@ elif action == "record":
         panel.gauges.add(Gauge(id="gauge-1", level_mm=float(args[1])))
         panel.gauges[0].level_mm = float(args[0])
 
-    print(journal.record_frame(checkpoint, 0, edit))
+    live = journal.copy_checkpoint(checkpoint, 0)
+    with JournalRecorder.open(live, journal) as recorder:
+        edit(live)
+        text = recorder.finish()
+    assert text == journal.record_frame(checkpoint, 0, edit)
+    print(text)
+elif action == "live":
+    from unittest import TestCase
+
+    check = TestCase()
+    live = journal.copy_checkpoint(checkpoint, 40)
+    first = live.gauges[0]
+    child = Gauge(id="second", level_mm=1)
+
+    def follow_up(_):
+        if first.level_mm == 2:
+            first.level_mm = 3
+
+    first.vmf_changes.add_listener(follow_up)
+    with UndoHistory.open(live) as history, ChangeRecorder.open(live) as changes:
+        with JournalRecorder.open(live, journal, 40) as recorder:
+            with check.assertRaises(RuntimeError):
+                JournalRecorder.open(live, journal)
+            assert recorder.publish_frame() is None
+            with check.assertRaisesRegex(ValueError, "rollback"), atomic_edit(live):
+                live.gauges.add(Gauge(id="second", level_mm=10))
+                raise ValueError("rollback")
+            assert recorder.publish_frame() is None
+            with live.vmf_changes.edit():
+                with atomic_edit(live):
+                    live.gauges.add(child)
+                    child.level_mm = 4
+                first.level_mm = 2
+            frame = recorder.publish_frame()
+            assert frame["sequence"] == 41 and len(frame["operations"]) == 4
+            frame["operations"].clear()
+            assert history.undo() == "applied"
+            assert recorder.publish_frame()["sequence"] == 42
+            assert history.redo() == "applied"
+            text = recorder.finish()
+            with check.assertRaises(RuntimeError):
+                recorder.finish()
+        replay, end = journal.replay(checkpoint, 40, text)
+        assert end == 43 and replay.gauges[0].level_mm == 3 and replay.gauges[1].level_mm == 4
+        assert journal.same_state(replay, live)
+        assert len(changes.publish_transaction().changes) == 12
+        before = journal.copy_checkpoint(live, 0)
+        with JournalRecorder.open(live, journal) as binary:
+            first.level_mm = 5
+            assert journal.same_state(journal.replay_protobuf(before, 0, binary.finish_protobuf())[0], live)
+        failed = JournalRecorder.open(live, journal)
+        first.id = "changed"
+        with check.assertRaisesRegex(ValueError, "changed ID"):
+            failed.finish()
+        with JournalRecorder.open(live, journal):
+            first.level_mm = 6
+        assert first.level_mm == 6 and history.undo() == "applied"
+    print(text)
 elif action == "invalid":
     for group, documents in json.load(sys.stdin).items():
         for bad in documents:

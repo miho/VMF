@@ -92,6 +92,12 @@ def journals():
     verify_stock(cases, peer)
     # Keep the existing Java and .NET demo workers unchanged as independent oracles.
     for mode in ("model", "wire"):
+        live = [run(writer, "live", mode) for writer in ("node", "python")]
+        assert json.loads(live[0]) == json.loads(live[1])
+        for document in live:
+            for reader in ("java", "csharp"):
+                result = json.loads(run(reader, "replay", mode, data=document))
+                assert [g["level_mm"] for g in result["gauges"]] == [3, 4]
         records = {writer: run(writer, "record", mode, "3.45", "4.15") for writer in WORKERS}
         reference = json.loads(records["java"])
         if mode == "model":
