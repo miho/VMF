@@ -236,7 +236,11 @@ export class Journal<T extends object> {
     }
 
     #state(root: T): string {
-        return JSON.stringify([...this.#graph(root).values()].map(obj => this.#definition(obj)));
+        return this.#definitions(this.#graph(root));
+    }
+
+    #definitions(graph: Map<string, object>): string {
+        return JSON.stringify([...graph.values()].map(obj => this.#definition(obj)));
     }
 
     /** Stable root identity and exact graph comparison for journal checkpoint recovery. */
@@ -329,10 +333,49 @@ export class Journal<T extends object> {
         };
     }
 
+    // Only cache facts established by a complete comparison. The backing fields are
+    // accessible to JS, so an absence of notifications is never proof of equality.
+    #scalarCheck(left: Map<string, object>, right: Map<string, object>) {
+        type Field = { prop: SnapshotProperty; a: unknown; b: unknown };
+        const nodes: { source: object; copy: object; type: Function; fields: Field[] }[] = [];
+        for (const [id, source] of left) {
+            const copy = right.get(id)!;
+            const type = source.constructor;
+            if (copy.constructor !== type) return;
+            const fields = [];
+            for (const prop of this.#properties.get(type)!.values()) {
+                if (prop.kind === "scalarList" || ("literals" in prop && prop.literals)) return;
+                const read = (owner: object) => list(prop) ? Array.from(prop.get(owner) as Iterable<unknown>) : prop.get(owner);
+                fields.push({ prop, a: read(source), b: read(copy) });
+            }
+            nodes.push({ source, copy, type, fields });
+        }
+        return () => {
+            for (const { source, copy, type, fields } of nodes) {
+                if (source.constructor !== type || copy.constructor !== type) return false;
+                for (const field of fields) {
+                    const { prop, a, b } = field;
+                    const x = prop.get(source), y = prop.get(copy);
+                    if (list(prop)) {
+                        if (!sameMembers(x, a) || !sameMembers(y, b)) return false;
+                    } else if (!Object.is(x, a) || !Object.is(y, b)) {
+                        if (prop.kind !== "scalar" || prop.idProperty) return false;
+                        check(sameValue(this.#value(prop, x), this.#value(prop, y)), "Uncaptured journal edit");
+                        field.a = x;
+                        field.b = y;
+                    }
+                }
+            }
+            return true;
+        };
+    }
+
     /** @internal Each live session owns a verifier, including objects detached in earlier frames. */
     [begin](live: T, sequence: number) {
         const shadow = this.copyCheckpoint(live, sequence);
         const known = this.#graph(live), objects = this.#graph(shadow);
+        let verify = !this.#idOf && this.#definitions(known) === this.#definitions(objects)
+            ? this.#scalarCheck(known, objects) : undefined;
         const pending: Edit[] = [];
         const capture = this.#encoder(known, pending);
         const document: Document = {
@@ -364,13 +407,21 @@ export class Journal<T extends object> {
             }
         });
         const checkCapture = () => { if (failure) throw failure.cause; };
-        const publish = () => {
+        const publish = (finish: boolean) => {
             check(!busy, "Journal is busy");
             busy = true;
             try {
                 checkCapture();
                 for (const op of pending) this.#apply(objects, op);
-                check(this.sameState(live, shadow), "Uncaptured journal edit");
+                if (finish || this.#idOf) {
+                    check(this.sameState(live, shadow), "Uncaptured journal edit");
+                } else if (!verify || !pending.every(scalarWrite) || !verify()) {
+                    // The ID tables used for replay also contain detached objects.
+                    // Only the reachable graphs may seed the next comparison.
+                    const left = this.#graph(live), right = this.#graph(shadow);
+                    check(this.#definitions(left) === this.#definitions(right), "Uncaptured journal edit");
+                    verify = this.#scalarCheck(left, right);
+                }
                 checkCapture();
                 if (!pending.length) return undefined;
                 const frame = {
@@ -551,12 +602,12 @@ export class JournalRecorder<T extends object> {
         return new JournalRecorder(live, journal, baseSequence);
     }
 
-    #publish() {
+    #publish(finish = false) {
         const session = this.#session;
         if (!session) throw new Error("Journal recorder is closed.");
         __vmfJournalBoundary();
         check(!session.busy, "Journal is busy");
-        try { return session.publish(); }
+        try { return session.publish(finish); }
         catch (cause) { this.close(); throw cause; }
     }
 
@@ -568,7 +619,7 @@ export class JournalRecorder<T extends object> {
     }
 
     #finish(): Document {
-        this.#publish();
+        this.#publish(true);
         const document = this.#session!.document;
         this.close();
         return document;
@@ -584,4 +635,18 @@ export class JournalRecorder<T extends object> {
         this.#session?.close();
         this.#session = undefined;
     }
+}
+
+function scalarWrite(op: Edit): boolean {
+    return op.kind === "SET" && !op.created.length
+        && op.before[0].kind !== "REFERENCE" && op.after[0].kind !== "REFERENCE";
+}
+
+function sameMembers(current: unknown, previous: unknown): boolean {
+    const members = previous as unknown[];
+    let index = 0;
+    for (const value of current as Iterable<unknown>) {
+        if (value !== members[index++]) return false;
+    }
+    return index === members.length;
 }

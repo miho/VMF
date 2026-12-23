@@ -256,6 +256,10 @@ public final class ModelJournalBinding implements JournalBinding {
         return entryFor(object).wireToModelProperty.getOrDefault(propertyKey, propertyKey);
     }
 
+    String idPropertyName(VObject object) {
+        return entryFor(object).idPropertyName;
+    }
+
     private TypeEntry entryFor(VObject object) {
         String name = object.vmf().reflect().type().getName();
         TypeEntry entry = byModelName.get(name);

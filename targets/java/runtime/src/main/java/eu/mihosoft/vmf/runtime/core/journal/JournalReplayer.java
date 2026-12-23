@@ -158,8 +158,12 @@ public final class JournalReplayer {
     }
 
     void applyFrame(Frame frame, VObject root) {
-        for (Operation operation : frame.operations()) apply(operation);
+        applyOperations(frame);
         verifyGraph(root);
+    }
+
+    void applyOperations(Frame frame) {
+        for (Operation operation : frame.operations()) apply(operation);
     }
 
     void verifyGraph(VObject root) {

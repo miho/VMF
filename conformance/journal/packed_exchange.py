@@ -69,6 +69,7 @@ def main():
             run(sys.executable, "-sS", editor, java)
         else:
             run(sys.executable, "-sS", HERE / "exchange.py", java)
+            run(sys.executable, "-sS", HERE / "verification/check.py", java)
             run(sys.executable, "-sS", editor, java, "--check")
 
 

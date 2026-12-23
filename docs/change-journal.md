@@ -65,12 +65,31 @@ try {
 Keep one journal recorder per root. Publish after synchronous delivery, for example in an
 edit completion callback. A frame belongs to the journal that created it. Earlier frames can
 define objects that later frames reattach. For independently replayable segments, finish a
-journal at each boundary and open the next at the current sequence. This is how the
-[Replay project](https://github.com/miho/VMF-Tutorials/tree/master/replay) exchanges files.
+journal at each segment boundary and open the next at the current sequence. The
+[Replay editor](https://github.com/miho/VMF-Tutorials/blob/master/editor/recording.ts)
+starts a new session after a removal so undo includes the restored objects' definitions.
 
 Closing leaves applied writes on the live model. If verification fails, the session closes
 without returning the invalid journal. Start from a known checkpoint before retrying.
 In TypeScript and Python a failed atomic block also discards its pending journal writes.
+
+### What a publication verifies
+
+Opening a recorder creates a private copy. Publishing replays the pending operations there,
+including old-value checks, before comparing the result to the live graph. Keep the recorder
+open across edits so it can reuse the copy and the last verified correspondence.
+
+For example, when a gauge reading changes, VMF can reuse the verified IDs and relationships
+of a generated model with string `@Id` properties and ordinary scalar fields. It reads both
+graphs independently of the notification stream. It checks the exact identity and order
+of relationship targets and rechecks changed scalar values. No sampled checks or hashes
+stand in for equality. These guard reads still grow with model size.
+
+Structural edits, changed IDs, custom ID functions and unsupported property shapes use full
+verification. This matters when an object is edited while detached. The root can miss that
+write, so publication must catch any mismatch when the object returns. An empty publication
+also verifies the model. Finishing always performs a full comparison. The same rules apply to
+undo and redo. Loading an external journal still validates every frame independently.
 
 ## Java bindings and codecs
 

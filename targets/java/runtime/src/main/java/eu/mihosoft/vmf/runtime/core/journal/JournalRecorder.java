@@ -93,6 +93,7 @@ public final class JournalRecorder implements AutoCloseable {
     private int nextChange;
     private int verifiedPublications;
     private boolean publishingFrame;
+    private ScalarVerification scalarCheck;
     private RuntimeException failure;
     private boolean closed;
 
@@ -180,7 +181,9 @@ public final class JournalRecorder implements AutoCloseable {
         this.rootId = identities.get(root);
         this.replayRoot = root.clone();
         workspace.verifyState(root, replayRoot, binding);
-        this.verifier = new JournalReplayer(binding, known, workspace.snapshot(replayRoot, binding), workspace);
+        var shadow = workspace.snapshot(replayRoot, binding);
+        this.verifier = new JournalReplayer(binding, known, shadow, workspace);
+        if (!exposeLegacyHistory) scalarCheck = ScalarVerification.fromVerified(known, shadow, binding);
         this.changes = stream.beginJournal(exposeLegacyHistory);
         try {
             subscriptions.add(ChangesImpl.captureBeforeObservers(stream, change -> {
@@ -442,9 +445,9 @@ public final class JournalRecorder implements AutoCloseable {
             int expectedPublications = verifiedPublications + (start == end ? 0 : 1);
             changes.publishTransaction();
             verifyFramePublication(start, end, expectedPublications);
-            try (var liveIndex = workspace.index(root, binding)) {
-                verifyKnownObjects(liveIndex);
-                workspace.verifyState(liveIndex, replayRoot, binding);
+            try {
+                // A native publication callback can still write after captureBoundary.
+                if (scalarCheck == null || !scalarCheck.matches()) verifyPublishedState();
             } catch (IllegalArgumentException ex) {
                 throw new IllegalStateException("Recorded changes could not reproduce the model state after publication", ex);
             }
@@ -494,6 +497,19 @@ public final class JournalRecorder implements AutoCloseable {
         });
     }
 
+    private void verifyPublishedState() {
+        try (var liveIndex = workspace.index(root, binding)) {
+            verifyKnownObjects(liveIndex);
+            workspace.verifyState(liveIndex, replayRoot, binding);
+            if (scalarCheck != null) {
+                // Retained (detached) objects are not part of this verified graph.
+                Map<String, VObject> reachable = new LinkedHashMap<>();
+                liveIndex.forEach(reachable::put);
+                scalarCheck = ScalarVerification.fromVerified(reachable, workspace.snapshot(replayRoot, binding), binding);
+            }
+        }
+    }
+
     /**
      * Stops recording, publishes any pending native transaction, and returns the captured journal.
      * @throws IllegalStateException if recording failed
@@ -536,9 +552,9 @@ public final class JournalRecorder implements AutoCloseable {
             throw new IllegalStateException("Native transaction does not match recorded changes");
         }
         appendUngroupedUntil(start);
-        appendFrame(start, end);
+        boolean verified = appendFrame(start, end, publishingFrame);
         nextChange = end;
-        workspace.verifyState(root, replayRoot, binding);
+        if (!verified) workspace.verifyState(root, replayRoot, binding);
         published.add(List.copyOf(group));
     }
 
@@ -567,17 +583,23 @@ public final class JournalRecorder implements AutoCloseable {
 
     private void appendUngroupedUntil(int end) {
         while (nextChange < end) {
-            appendFrame(nextChange, nextChange + 1);
+            appendFrame(nextChange, nextChange + 1, false);
             nextChange++;
         }
     }
 
-    private void appendFrame(int from, int to) {
+    private boolean appendFrame(int from, int to, boolean publishing) {
         var edits = editCapture.operationsForFrame(from, to);
-        if (edits.isEmpty()) return;
+        if (edits.isEmpty()) return false;
         Frame frame = new Frame(Math.addExact(baseSequence, frames.size() + 1L), edits);
-        verifier.applyFrame(frame, replayRoot);
+        verifier.applyOperations(frame);
+        boolean verified = publishing && scalarCheck != null && edits.stream().allMatch(op ->
+                op.kind() == Kind.SET && op.created().isEmpty()
+                        && !op.before().get(0).kind().isReference() && !op.after().get(0).kind().isReference())
+                && scalarCheck.matches();
+        if (!verified) verifier.verifyGraph(replayRoot);
         frames.add(frame);
+        return verified;
     }
 
     /**
@@ -605,6 +627,7 @@ public final class JournalRecorder implements AutoCloseable {
         } finally {
             subscriptions.forEach(Subscription::unsubscribe);
             editCapture.discardReservations();
+            scalarCheck = null;
         }
     }
 }

@@ -31,12 +31,20 @@ Each target uses three fresh processes, rotates case order and warms each case o
 | `undo-redo` | Undo that grouped edit and redo it through the checked live history |
 | `edit-journal` | Make the grouped edit and publish one verified frame while history remains active |
 
-Repeat with 16 and 1,024 gauges. The number of writes stays fixed. The journal case includes
+Repeat with 16, 1,024 and 10,000 gauges. The number of writes per edit stays fixed. Each measured
+process publishes 128, 32 and 12 frames respectively, with a separate recorder per size.
+The journal case includes
 frame verification and the public return value. Model setup, starting and finishing a session,
 final checks, file I/O and process startup are outside the timer. The worker checks both values
 after a single undo and counts the frames. `verifyJournalExchange` runs short correctness checks
-on all 32 cases. The full report is diagnostic and leaves the existing performance baselines
+on all 48 cases. The full report is diagnostic and leaves the existing performance baselines
 and legacy transaction measurements unchanged. Compare runs on the same machine and runtime.
+
+The [verification workload](../conformance/journal/verification/check.py) runs separately from
+the timer. Each target records the same seeded edits with generated IDs and then with a custom
+ID provider that forces full verification. It compares all four documents, independently replays
+them and checks rejection of unreported writes. The timings above measure the generated ID path.
+Guard reads of unchanged fields and edges still cost time on large graphs.
 
 ## Comparing two Java checkouts
 

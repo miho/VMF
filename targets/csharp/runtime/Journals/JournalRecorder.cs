@@ -25,6 +25,7 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
     private int publications;
     private int verifiedPublications;
     private bool publishingFrame;
+    private ScalarVerification? scalarCheck;
     private bool closed;
 
     private JournalRecorder(T working, SnapshotRegistry registry, JournalBinding binding, string checkpoint, long baseSequence,
@@ -43,6 +44,7 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
         shadow = workingObjects.CopyCheckpoint(working);
         shadowObjects = new JournalWorkspace(shadow, binding, registry);
         shadowObjects.ValidateCheckpointCopy(workingObjects, shadow, root, verifyState: true);
+        if (!exposeLegacyHistory) scalarCheck = workingObjects.CheckpointVerification(shadowObjects);
 
         editCapture = new JournalEditCapture(registry, workingObjects.ContainsInstance, ToOperations);
         changes = stream.BeginJournal(exposeLegacyHistory);
@@ -96,7 +98,8 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
             int expectedPublications = verifiedPublications + (start == end ? 0 : 1);
             var transaction = changes.PublishTransaction();
             VerifyFramePublication(end, end - start, expectedPublications, transaction);
-            VerifyShadow();
+            // Guard against edits inside callbacks after OnTransaction.
+            if (scalarCheck?.Matches() != true) VerifyShadow(refresh: scalarCheck != null);
             VerifyFramePublication(end, end - start, expectedPublications, transaction);
             verifiedPublications = expectedPublications;
             return frames.Count == previousFrames ? null : frames[previousFrames];
@@ -125,6 +128,7 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
         BeginPublication();
         try
         {
+            scalarCheck = null;
             CheckOwnership();
             changes.PublishTransaction();
             CheckOwnership();
@@ -204,8 +208,7 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
                     throw new InvalidOperationException("The native transaction does not match the recorded changes.");
                 }
             }
-            Stage(entries, transaction);
-            VerifyShadow();
+            if (!Stage(entries, transaction, publishingFrame)) VerifyShadow();
             frames.AddRange(entries);
             consumed = index;
             publications++;
@@ -217,12 +220,16 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
         }
     }
 
-    private void Stage(List<JournalFrame> entries, IEnumerable<ModelChange> edits)
+    private bool Stage(List<JournalFrame> entries, IEnumerable<ModelChange> edits, bool publishing = false)
     {
         var frame = editCapture.PrepareFrame(checked(baseSequence + frames.Count + entries.Count + 1), edits);
         shadowObjects.Apply(frame);
-        shadowObjects.VerifyReachable(shadow);
+        bool verified = publishing && scalarCheck != null && frame.Operations.All(op =>
+            op is JournalSet set && set.Created.Count == 0 && !set.Before.IsReference && !set.After.IsReference)
+            && scalarCheck.Matches();
+        if (!verified) shadowObjects.VerifyReachable(shadow);
         entries.Add(frame);
+        return verified;
     }
 
     private void CheckOwnership()
@@ -387,12 +394,13 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
     private static int[] Positions(IEnumerable<ModelCollectionEntry> entries) =>
         entries.Select(entry => entry.Index ?? throw new InvalidOperationException("The journal edit requires positions.")).ToArray();
 
-    private void VerifyShadow()
+    private void VerifyShadow(bool refresh = false)
     {
-        if (!JournalWorkspace.EquivalentGraphs(working, shadow, binding, registry))
+        if (!JournalWorkspace.EquivalentGraphs(working, shadow, binding, registry, refresh, out var updated))
         {
             throw new InvalidOperationException("The journal frame did not reproduce the working model.");
         }
+        if (refresh) scalarCheck = updated;
     }
 
     public void Dispose()
@@ -408,6 +416,7 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
             return;
         }
         closed = true;
+        scalarCheck = null;
         if (stream.CaptureBeforeObservers == OnCommitted) stream.CaptureBeforeObservers = null;
         publication.Dispose();
         capture.Dispose();

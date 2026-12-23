@@ -140,7 +140,12 @@ internal sealed partial class JournalWorkspace
     }
 
     internal static bool EquivalentGraphs(object expectedRoot, object actualRoot, JournalBinding binding, SnapshotRegistry registry)
+        => EquivalentGraphs(expectedRoot, actualRoot, binding, registry, false, out _);
+
+    internal static bool EquivalentGraphs(object expectedRoot, object actualRoot, JournalBinding binding,
+        SnapshotRegistry registry, bool refresh, out ScalarVerification? verification)
     {
+        verification = null;
         var expected = IndexReachable(expectedRoot, binding, registry);
         var actual = IndexReachable(actualRoot, binding, registry);
         if (expected.Count != actual.Count) return false;
@@ -152,6 +157,7 @@ internal sealed partial class JournalWorkspace
                 return false;
             if (!SameProperties(type, source, copy, binding)) return false;
         }
+        if (refresh) verification = ScalarVerification.FromVerified(expected, actual, registry);
         return true;
     }
 

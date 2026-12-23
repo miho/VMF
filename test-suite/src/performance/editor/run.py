@@ -33,8 +33,9 @@ def workers():
 
 
 def main():
-    cases = [(op, size, 4 if SMOKE else (10_000 if op != "edit-journal" else 128 if size == 16 else 8))
-             for size in (16, 1024) for op in OPS]
+    journal_counts = {16: 128, 1024: 32, 10_000: 12}
+    cases = [(op, size, 4 if SMOKE else (journal_counts[size] if op == "edit-journal" else 10_000))
+             for size in journal_counts for op in OPS]
     results = []
     for language, command in workers().items():
         samples = {case: [] for case in cases}
@@ -53,7 +54,7 @@ def main():
             if not SMOKE:
                 print(f"{language:11} {op:14} {size:4} gauges {median:12,.0f} ns/op", flush=True)
     if SMOKE:
-        print("Checked all 32 editor scenarios with live history and journal assertions.")
+        print(f"Checked all {len(results)} editor scenarios with live history and journal assertions.")
         return
     report = ROOT / "build/reports/performance/editor"
     report.mkdir(parents=True, exist_ok=True)

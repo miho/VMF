@@ -221,7 +221,10 @@ class Journal(Generic[T]):
         return {"id": self._id(obj), "type": self.names[type(obj)], "properties": props}
 
     def _state(self, root: T) -> dict[str, Any]:
-        return {key: self._definition(obj) for key, obj in self._graph(root).items()}
+        return self._definitions(self._graph(root))
+
+    def _definitions(self, graph: dict[str, object]) -> dict[str, Any]:
+        return {key: self._definition(obj) for key, obj in graph.items()}
 
     def root_id(self, root: T) -> str:
         """Resolve the root with the same ID binding used in journal headers."""
@@ -467,6 +470,71 @@ class Journal(Generic[T]):
         _require(not unused, "Unreferenced creation record")
 
 
+def _scalar_write(op: dict[str, Any]) -> bool:
+    return (op["kind"] == "SET" and not op["created"]
+            and op["before"][0]["kind"] != "REFERENCE" and op["after"][0]["kind"] != "REFERENCE")
+
+
+def _same_members(current: Any, previous: tuple[Any, ...]) -> bool:
+    # Compare by identity, including order and repetitions. Never use model equality.
+    size = 0
+    for item in current:
+        if size == len(previous) or item is not previous[size]:
+            return False
+        size += 1
+    return size == len(previous)
+
+
+def _scalar_check(journal: Journal[Any], left: dict[str, object],
+                  right: dict[str, object]) -> Callable[[], bool] | None:
+    """Reuse a verified graph only while all IDs and edges are identical.
+
+    Check actual storage on both sides, including writes bypassing generated
+    setters. Identity is sufficient only for immutable built-in scalar values.
+    """
+    nodes = []
+    for key, source in left.items():
+        copy_obj = right[key]
+        cls = type(source)
+        if type(copy_obj) is not cls:
+            return None
+        fields = []
+        for prop in journal.properties[cls].values():
+            if prop.kind == "scalarList" or prop.literals is not None:
+                return None
+            x, y = prop.get(source), prop.get(copy_obj)
+            if prop.kind in _LISTS:
+                x, y = tuple(x), tuple(y)
+            elif prop.kind == "scalar" and not (_cacheable(x) and _cacheable(y)):
+                return None
+            fields.append((prop, x, y))
+        nodes.append((source, copy_obj, cls, fields))
+
+    def verify() -> bool:
+        for source, copy_obj, cls, fields in nodes:
+            if type(source) is not cls or type(copy_obj) is not cls:
+                return False
+            for i, (prop, a, b) in enumerate(fields):
+                x, y = prop.get(source), prop.get(copy_obj)
+                if x is a and y is b:
+                    continue
+                if prop.kind in _LISTS:
+                    if not _same_members(x, a) or not _same_members(y, b):
+                        return False
+                elif prop.kind != "scalar" or prop.id_property or not (_cacheable(x) and _cacheable(y)):
+                    return False
+                else:
+                    _require(journal._value(prop, x) == journal._value(prop, y), "Uncaptured journal edit")
+                    fields[i] = (prop, x, y)
+        return True
+
+    return verify
+
+
+def _cacheable(value: Any) -> bool:
+    return value is None or type(value) in (str, int, float, bool)
+
+
 class JournalRecorder(Generic[T]):
     """Record ordinary live writes, including undo and redo, as verified V1 frames."""
 
@@ -477,6 +545,9 @@ class JournalRecorder(Generic[T]):
         self._known = journal._graph(live)
         # Keep detached objects addressable across frames of the same journal.
         self._objects = journal._graph(self._shadow)
+        self._verify = None
+        if journal.id_of is None and journal._definitions(self._known) == journal._definitions(self._objects):
+            self._verify = _scalar_check(journal, self._known, self._objects)
         self._pending: list[dict[str, Any]] = []
         self._encode = journal._encoder(self._known, self._pending)
         self._frames: list[dict[str, Any]] = []
@@ -523,7 +594,7 @@ class JournalRecorder(Generic[T]):
         finally:
             self._busy = False
 
-    def _publish(self) -> dict[str, Any] | None:
+    def _publish(self, *, finish: bool = False) -> dict[str, Any] | None:
         if self._unsubscribe is None:
             raise RuntimeError("Journal recorder is closed.")
         _journal_boundary()
@@ -535,7 +606,15 @@ class JournalRecorder(Generic[T]):
                 raise self._failure
             for op in self._pending:
                 self._journal._apply(self._objects, op)
-            _require(self._journal.same_state(self._live, self._shadow), "Uncaptured journal edit")
+            journal = self._journal
+            if finish or journal.id_of is not None:
+                self._verify = None
+                _require(journal.same_state(self._live, self._shadow), "Uncaptured journal edit")
+            elif self._verify is None or not all(map(_scalar_write, self._pending)) or not self._verify():
+                # Exclude detached objects retained in the session's replay tables.
+                left, right = journal._graph(self._live), journal._graph(self._shadow)
+                _require(journal._definitions(left) == journal._definitions(right), "Uncaptured journal edit")
+                self._verify = _scalar_check(journal, left, right)
             if self._failure is not None:
                 raise self._failure
             if not self._pending:
@@ -557,7 +636,7 @@ class JournalRecorder(Generic[T]):
         return copy.deepcopy(self._publish())
 
     def _finish(self) -> dict[str, Any]:
-        self._publish()
+        self._publish(finish=True)
         self.close()
         return self._document
 
@@ -575,3 +654,4 @@ class JournalRecorder(Generic[T]):
         if self._unsubscribe is not None:
             self._unsubscribe()
             self._unsubscribe = None
+            self._verify = None

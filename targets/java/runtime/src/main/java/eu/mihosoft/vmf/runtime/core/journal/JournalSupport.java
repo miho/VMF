@@ -56,7 +56,7 @@ final class JournalSupport {
         return value;
     }
 
-    private static void requireUnicode(String value) {
+    static void requireUnicode(String value) {
         for (int i = 0; i < value.length(); i++) {
             char character = value.charAt(i);
             if (!Character.isSurrogate(character)) continue;

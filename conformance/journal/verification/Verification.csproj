@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Panel>$(MSBuildThisFileDirectory)../../../examples/journal-interop/build</Panel>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Mihosoft.Vmf.Runtime" HintPath="$(Panel)/packed/csharp/Mihosoft.Vmf.Runtime.dll" />
+    <Compile Include="$(Panel)/generated/csharp/**/*.cs" />
+  </ItemGroup>
+</Project>

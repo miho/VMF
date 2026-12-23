@@ -138,6 +138,7 @@ public sealed class JournalBinding
     internal bool HasInboundPropertyName => InboundPropertyName is not null;
     internal bool HasObjectTypes => ObjectType is not null;
     internal bool UsesModelFactory => ModelRegistry is not null && !HasObjectTypes;
+    internal bool UsesDeclaredIds(SnapshotRegistry registry) => ReferenceEquals(ModelRegistry, registry) && !HasObjectTypes;
 
     internal string CheckedPropertyKey(object instance, string property)
     {
@@ -260,6 +261,9 @@ internal sealed partial class JournalWorkspace : IDisposable
     }
 
     internal bool ContainsInstance(object source) => identities.ContainsKey(source);
+
+    internal ScalarVerification? CheckpointVerification(JournalWorkspace shadow) =>
+        binding.UsesDeclaredIds(registry) ? ScalarVerification.FromVerified(objects, shadow.objects, registry) : null;
 
     internal JournalWorkspace CopyForReplay<T>(T checkpoint, string rootId, out T copy, bool verifyState = false) where T : class
     {
