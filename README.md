@@ -28,7 +28,7 @@ Define a model once with annotated Java interfaces. VMF generates native APIs fo
 | [**Sync**](https://miho.github.io/VMF-Tutorials/sync/) | Drag **Review article** to **Writer** on the task board. | Updates the owner in a separate diagram model. Open **Transformation** to see the mapping. |
 | [**Replay**](https://miho.github.io/VMF-Tutorials/replay/) | Move a step, undo, then press **Play**. | Replays both actions on an independent copy. Drag the timeline to inspect any frame. |
 
-[**Download the Replay project**](https://github.com/miho/VMF/releases/download/v0.7.0-SNAPSHOT.b35a254d/VMF-Replay.zip) · [Browse its source](https://github.com/miho/VMF-Tutorials/tree/master/replay)
+[**Download the Replay project**](https://miho.github.io/VMF-Tutorials/replay/VMF-Replay.zip) · [Browse its source](https://github.com/miho/VMF-Tutorials/tree/master/replay)
 
 Choose **Journal → Save recording** in Replay. Continue that recording in Java, C#, TypeScript or Python, then open the returned file in the browser. The [live recorder](docs/change-journal.md#record-a-live-model) captures ordinary model edits on all four targets.
 
