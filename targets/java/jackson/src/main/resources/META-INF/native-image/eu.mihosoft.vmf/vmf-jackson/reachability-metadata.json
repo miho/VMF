@@ -20,6 +20,8 @@
     {"type": "eu.mihosoft.vmf.runtime.core.internal.CheckedContainmentView"},
     {"type": "eu.mihosoft.vmf.runtime.core.internal.ContainmentList"},
     {"type": "eu.mihosoft.vmf.runtime.core.internal.ManagedValues$CheckedList"},
+    {"type": "eu.mihosoft.vmf.runtime.core.internal.ModelMap"},
+    {"type": "eu.mihosoft.vmf.runtime.core.internal.ModelSet"},
     {"type": "eu.mihosoft.vmf.runtime.core.internal.ObservableModelList"},
     {"type": "eu.mihosoft.vmf.runtime.core.internal.TypeMetadataProvider"},
     {"type": "eu.mihosoft.vmf.runtime.core.internal.VObjectInternal"},

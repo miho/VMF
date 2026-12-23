@@ -5,6 +5,7 @@ namespace Mihosoft.Vmf.Runtime;
 internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEqualityComparer<T> comparer,
     ModelChangeKind kind, bool isModelReference, int upperBound = -1, bool unique = false) : IReplaySource
 {
+    ReciprocalEndpoint? IReplaySource.OppositeSource => Reciprocal;
     ReplayProjection IReplaySource.Project()
     {
         var items = Items.ToList();
@@ -430,6 +431,7 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
 internal sealed class ModelSetMembers<T>(ModelChangeSource source, IEqualityComparer<T> comparer,
     ModelChangeKind kind, bool isModelReference, int upperBound = -1, ISetMembers<T>? storage = null) : IReplaySource
 {
+    ReciprocalEndpoint? IReplaySource.OppositeSource => Reciprocal;
     ReplayProjection IReplaySource.Project()
     {
         var items = new HashSet<T>(Items, comparer);

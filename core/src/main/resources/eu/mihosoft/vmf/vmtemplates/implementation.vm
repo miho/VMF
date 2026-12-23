@@ -62,6 +62,18 @@ class $type.implementation.typeName implements ${type.typeName}, __VMF_TYPE_$typ
   @Override public boolean _vmf_supportsAtomicEdit() { return ${type.atomicEditSupported}; }
 #end
 
+#set($opposites = $type.reciprocalProperties)
+#if(!$opposites.isEmpty())
+  @Override public String _vmf_getReferenceOpposite(String propertyName) {
+    switch (propertyName) {
+#foreach($prop in $opposites)
+      case "$prop.name": return "$prop.referenceInfo.opposite.name";
+#end
+      default: return null;
+    }
+  }
+
+#end
   // Null, a single ordinary listener, or full JavaBeans support.
   private Object propertyChanges;
   private Object __vmf_deliveryOrder;

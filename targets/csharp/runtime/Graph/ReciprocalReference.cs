@@ -302,7 +302,7 @@ public sealed class ReciprocalEndpoint
         if (updating) throw new ArgumentException($"A reciprocal reference update for '{Name}' is already in progress.");
     }
 
-    private static Dictionary<object, int> CollectionDeltas<T>(IEnumerable<T> removed, IEnumerable<T> added)
+    internal static Dictionary<object, int> CollectionDeltas<T>(IEnumerable<T> removed, IEnumerable<T> added)
     {
         var deltas = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
         foreach (var item in added)

@@ -146,6 +146,8 @@ final class AtomicEdits {
             Runnable edit = () -> {
                 a.setPartner(c);
                 require(b.getPartner() == null && d.getPartner() == null && c.getPartner() == a);
+                // Reuse two just-cleared endpoints within the same history step.
+                b.setPartner(d);
                 source.setRef(next);
                 left.getRefs().add(right);
                 require(next.getRefs().get(0) == source && old.getRefs().get(0) == other && right.getRefs().get(0) == left);
@@ -174,13 +176,22 @@ final class AtomicEdits {
             require(batches.equals(List.of(false)) && !seen.isEmpty());
             require(h.undo() == UndoHistory.Result.APPLIED && !h.canUndo());
             restored.run();
-            require(h.redo() == UndoHistory.Result.APPLIED && a.getPartner() == c && source.getRef() == next
+            require(h.redo() == UndoHistory.Result.APPLIED && a.getPartner() == c && b.getPartner() == d && source.getRef() == next
                     && right.getRefs().get(0) == left);
         }
+        // Testing the saved step must never take a partner from a newer pair.
+        var release = ChangeRecorder.capture(root, () -> root.vmf().atomicEdit(() -> a.setPartner(null)));
+        require(release.isUndoable());
+        var newcomer = Partner.newInstance();
+        newcomer.setPartner(c);
+        require(!release.isUndoable() && c.getPartner() == newcomer && a.getPartner() == null);
+
         var roster = Roster.newInstance();
         var member = Member.newInstance();
         var team = Team.newInstance();
         roster.getTeams().add(team);
+        var secondTeam = Team.newInstance();
+        roster.getTeams().add(secondTeam);
         roster.getMembers().add(member);
         try (var h = UndoHistory.open(roster)) {
             try {
@@ -199,6 +210,12 @@ final class AtomicEdits {
             require(team.getMembers().contains(member));
             require(h.undo() == UndoHistory.Result.APPLIED && team.getMembers().isEmpty() && member.getTeams().isEmpty());
             require(h.redo() == UndoHistory.Result.APPLIED && team.getMembers().contains(member));
+            roster.vmf().atomicEdit(() -> {
+                member.getTeams().remove(0);
+                secondTeam.getMembers().add(member);
+            });
+            require(h.undo() == UndoHistory.Result.APPLIED && member.getTeams().get(0) == team);
+            require(h.redo() == UndoHistory.Result.APPLIED && member.getTeams().get(0) == secondTeam);
         }
     }
 

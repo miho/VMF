@@ -184,6 +184,8 @@ final class ReplayPlan {
                 if (!(projected instanceof List) || hasIdentity((List<?>) projected, source)) return false;
             }
             if (owns && !transfer(source, Collections.singletonList(expected), Collections.singletonList(next), List.of())) return false;
+            if (!owns && (current instanceof VObject || next instanceof VObject)
+                    && !opposites(source, name, null, Collections.singletonList(current), Collections.singletonList(next))) return false;
             state.put(name, next);
             return keyChange(source, name);
         }
@@ -246,6 +248,53 @@ final class ReplayPlan {
         }
         if (ManagedValues.isOrderedSet(delta.list) && new HashSet<>(items).size() != items.size()) return false;
         if (!owns && upper >= 0 && items.size() > upper) return false;
+        if (!owns && !opposites(source, name, items, removed, added)) return false;
         return property.getKeyPropertyName().map(key -> keys(items, key)).orElse(true);
+    }
+
+    // Replay invokes only the primary setters. Their inverse writes also affect
+    // the preconditions of later changes in this same step. Project those slots
+    // by identity without invoking a setter or accepting an occupied endpoint.
+    @SuppressWarnings("unchecked")
+    private boolean opposites(VObjectInternal owner, String name, List<?> items, List<?> removed, List<?> added) {
+        String opposite = owner._vmf_getReferenceOpposite(name);
+        if (opposite == null) return true;
+        var deltas = new IdentityHashMap<Object, Integer>();
+        for (Object target : removed) if (target != null) deltas.merge(target, -1, Integer::sum);
+        for (Object target : added) if (target != null) deltas.merge(target, 1, Integer::sum);
+        boolean unique = items == null || ReferenceCollections.isReferenceList(
+                owner._vmf_getPropertyValueById(owner._vmf_getPropertyIdByName(name)));
+        for (var entry : deltas.entrySet()) {
+            int delta = entry.getValue();
+            if (delta == 0) continue;
+            var target = (VObjectInternal) entry.getKey();
+            if (target == owner && name.equals(opposite)) continue;
+            int id = target._vmf_getPropertyIdByName(opposite);
+            if (id < 0) return false;
+            var fields = slots.computeIfAbsent(target, ignored -> new HashMap<>());
+            Object live = target._vmf_getPropertyValueById(id);
+            if (live instanceof List) {
+                var links = (List<Object>) fields.computeIfAbsent(opposite, ignored -> new ArrayList<>((List<?>) live));
+                if (unique || ReferenceCollections.isReferenceList(live)) {
+                    if (delta < 0 && items != null && hasIdentity(items, target)) continue;
+                    if (delta < 0) {
+                        if (!links.removeIf(value -> value == owner)) return false;
+                    } else if (!hasIdentity(links, owner)) links.add(owner);
+                } else {
+                    for (; delta < 0; delta++) {
+                        int index = 0;
+                        while (index < links.size() && links.get(index) != owner) index++;
+                        if (index == links.size()) return false;
+                        links.remove(index);
+                    }
+                    for (; delta > 0; delta--) links.add(owner);
+                }
+            } else {
+                Object current = fields.getOrDefault(opposite, live);
+                if (delta < 0 && current != owner || delta > 0 && current != null && current != owner) return false;
+                fields.put(opposite, delta > 0 || items != null && hasIdentity(items, target) ? owner : null);
+            }
+        }
+        return true;
     }
 }

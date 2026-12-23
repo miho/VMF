@@ -746,6 +746,8 @@ for the native APIs.
   root or contained under it at the time of the operation. Reject an outside endpoint before
   changing the link. A failed body restores the original pairs and collection positions.
   Successful changes initiated at either end keep the opposite consistent through undo and redo.
+  A later assignment in the same step may reuse a released endpoint. A saved step that would
+  take a partner away from a newer pairing is stale and must leave that pair alone.
 
 | Rules | Java | C# | TypeScript | Python |
 |---|---|---|---|---|

@@ -287,6 +287,7 @@ function atomicOpposites(): void {
     const edit = () => {
         a.partner = c;
         check(b.partner === null && d.partner === null && c.partner === a, "displaced partners");
+        b.partner = d;
         source.ref = next;
         left.refs.add(right);
         check(next.refs.at(0) === source && old.refs.at(0) === other && right.refs.at(0) === left && !seen.length, "tentative opposites");
@@ -306,11 +307,19 @@ function atomicOpposites(): void {
     check(batches.length === 1 && seen.length > 0, "reciprocal completion");
     check(history.undo() === "applied" && !history.canUndo, "undo opposites");
     restored();
-    check(history.redo() === "applied" && a.partner === c && source.ref === next && right.refs.at(0) === left, "redo opposites");
+    check(history.redo() === "applied" && a.partner === c && b.partner === d && source.ref === next && right.refs.at(0) === left, "redo opposites");
     history.close();
+
+    const release = ChangeRecorder.capture(root, () => root.vmfChanges.atomicEdit(() => { a.partner = null; }));
+    check(release.canUndo, "released pair is restorable");
+    const newcomer = new Partner();
+    newcomer.partner = c;
+    check(!release.canUndo && c.partner === newcomer && a.partner === null, "preserve newer pair");
 
     const roster = new Roster(), member = new Member(), team = new Team();
     roster.teams.add(team);
+    const secondTeam = new Team();
+    roster.teams.add(secondTeam);
     roster.members.add(member);
     const h = UndoHistory.open(roster);
     outside(() => roster.vmfChanges.atomicEdit(() => { team.members.add(new Member()); }));
@@ -324,6 +333,12 @@ function atomicOpposites(): void {
     check(team.members.contains(member), "inverse set");
     check(h.undo() === "applied" && !team.members.count && !member.teams.count, "undo two ends");
     check(h.redo() === "applied" && team.members.contains(member), "redo two ends");
+    roster.vmfChanges.atomicEdit(() => {
+        member.teams.removeAt(0);
+        secondTeam.members.add(member);
+    });
+    check(h.undo() === "applied" && member.teams.at(0) === team, "undo edit from both ends");
+    check(h.redo() === "applied" && member.teams.at(0) === secondTeam, "redo edit from both ends");
     h.close();
 }
 

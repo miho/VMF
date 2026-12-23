@@ -116,6 +116,7 @@ internal static class AtomicChecks
         {
             a.PartnerReference = c;
             Require(b.PartnerReference is null && d.PartnerReference is null && c.PartnerReference == a);
+            b.PartnerReference = d;
             source.Ref = next;
             left.Refs.Add(right);
             Require(next.Refs.Single() == source && old.Refs.Single() == other && right.Refs.Single() == left);
@@ -140,12 +141,19 @@ internal static class AtomicChecks
         Require(batches.SequenceEqual([false]) && seen.Count != 0);
         Require(history.Undo() == UndoResult.Applied && !history.CanUndo);
         Restored();
-        Require(history.Redo() == UndoResult.Applied && a.PartnerReference == c && source.Ref == next && right.Refs.Single() == left);
+        Require(history.Redo() == UndoResult.Applied && a.PartnerReference == c && b.PartnerReference == d && source.Ref == next && right.Refs.Single() == left);
+
+        var release = ChangeRecorder.Capture(root, () => root.AtomicEdit(() => a.PartnerReference = null));
+        Require(release.CanUndo);
+        var newcomer = new Links.Partner { PartnerReference = c };
+        Require(!release.CanUndo && c.PartnerReference == newcomer && a.PartnerReference is null);
 
         var roster = new Members.Roster();
         var member = new Members.Member();
         var team = new Members.Team();
         roster.Teams.Add(team);
+        var secondTeam = new Members.Team();
+        roster.Teams.Add(secondTeam);
         roster.Members.Add(member);
         using var h = UndoHistory.Open(roster);
         try { roster.AtomicEdit(() => team.Members.Add(new Members.Member())); throw new Exception("Cross-root set accepted"); }
@@ -165,6 +173,13 @@ internal static class AtomicChecks
         Require(team.Members.Contains(member));
         Require(h.Undo() == UndoResult.Applied && team.Members.Count == 0 && member.Teams.Count == 0);
         Require(h.Redo() == UndoResult.Applied && team.Members.Contains(member));
+        roster.AtomicEdit(() =>
+        {
+            member.Teams.RemoveAt(0);
+            secondTeam.Members.Add(member);
+        });
+        Require(h.Undo() == UndoResult.Applied && member.Teams.Single() == team);
+        Require(h.Redo() == UndoResult.Applied && member.Teams.Single() == secondTeam);
     }
 
     private static void MembershipJournal()

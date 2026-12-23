@@ -152,6 +152,9 @@ public interface VObjectInternal extends VObject, ObservableObject {
      */
     public int _vmf_getPropertyIdByName(String propertyName);
 
+    /** Opposite of an explicit reciprocal reference, excluding containment. */
+    default String _vmf_getReferenceOpposite(String propertyName) { return null; }
+
     /**
      * Indicates whether this object is a read-only instance.
      * @return {@code true} if this object is a read-only instance; {@code false} otherwise

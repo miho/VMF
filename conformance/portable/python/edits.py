@@ -378,6 +378,7 @@ def atomic_opposites() -> None:
     def edit() -> None:
         a.partner = c
         assert b.partner is None and d.partner is None and c.partner is a
+        b.partner = d
         source.ref = new
         left.refs.add(right)
         assert new.refs[0] is source and old.refs[0] is other and right.refs[0] is left and not seen
@@ -408,10 +409,21 @@ def atomic_opposites() -> None:
         assert len(batches) == 1 and seen
         assert history.undo() == "applied" and not history.can_undo
         restored()
-        assert history.redo() == "applied" and a.partner is c and source.ref is new and right.refs[0] is left
+        assert history.redo() == "applied" and a.partner is c and b.partner is d and source.ref is new and right.refs[0] is left
+
+    with vmf.ChangeRecorder.open(root) as recorder:
+        with root.vmf_changes.atomic_edit():
+            a.partner = None
+        release = recorder.publish_transaction()
+    assert release.can_undo
+    newcomer = Partner()
+    newcomer.partner = c
+    assert not release.can_undo and c.partner is newcomer and a.partner is None
 
     roster, member, team = Roster(), Member(), Team()
     roster.teams.add(team)
+    second_team = Team()
+    roster.teams.add(second_team)
     roster.members.add(member)
     with vmf.UndoHistory.open(roster) as h:
         try:
@@ -433,6 +445,11 @@ def atomic_opposites() -> None:
         assert team.members.contains(member)
         assert h.undo() == "applied" and not team.members and not member.teams
         assert h.redo() == "applied" and team.members.contains(member)
+        with roster.vmf_changes.atomic_edit():
+            member.teams.remove_at(0)
+            second_team.members.add(member)
+        assert h.undo() == "applied" and member.teams[0] is team
+        assert h.redo() == "applied" and member.teams[0] is second_team
 
 
 def atomic_moves() -> None:

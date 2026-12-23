@@ -151,6 +151,9 @@ and preserves both stacks. This includes map entries, ordered and unordered
 membership and both ends of a reciprocal link. Undo is a separate observable
 action. For example, a failed atomic reassignment restores both previous
 partners silently. Undoing a successful reassignment sends notifications.
+The replay check accounts for links that earlier operations in the same step
+will release. If a separate action has since taken a required partner, the
+saved transaction is stale.
 An exception interrupting replay can leave partial changes.
 The stack clears both directions and throws with the original cause. Java and C#
 deliver changes during replay. TypeScript and Python first apply the sequence,

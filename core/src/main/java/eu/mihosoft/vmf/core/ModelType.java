@@ -936,6 +936,13 @@ public class ModelType {
         return !isInterfaceOnly() && supportsAtomicEdit(new HashSet<>());
     }
 
+    /** Relationship names that the runtime needs to simulate inverse writes during replay checks. */
+    public List<Prop> getReciprocalProperties() {
+        return getImplementation().getProperties().stream()
+                .filter(p -> p.isCrossRefProperty() && !p.isContained() && !p.isContainer())
+                .collect(java.util.stream.Collectors.toList());
+    }
+
     /** Java needs a scalar-set event factory only for models that can actually use it. */
     public boolean isAtomicSetRequired() {
         var reachable = new HashSet<ModelType>();
