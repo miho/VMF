@@ -7,7 +7,6 @@ import eu.mihosoft.vmf.jackson.VMFDocumentFormat;
 import eu.mihosoft.vmf.jackson.VMFJournalCodec;
 import eu.mihosoft.vmf.runtime.core.Changes;
 import eu.mihosoft.vmf.runtime.core.VObject;
-import eu.mihosoft.vmf.runtime.core.internal.PreparedMembershipConformance;
 import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
 import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
@@ -36,7 +35,6 @@ final class ScalarMembershipObserverConformance {
     private ScalarMembershipObserverConformance() {}
 
     public static void main(String[] args) throws IOException {
-        boolean prepared = PreparedMembershipConformance.available();
         var traces = new ObjectMapper().readValue(Path.of(args[0]).toFile(),
                 new TypeReference<Map<String, Map<String, List<String>>>>() {});
         for (boolean map : new boolean[]{true, false}) {
@@ -52,15 +50,13 @@ final class ScalarMembershipObserverConformance {
             verifyHistory(create(map, expected), false);
             verifyHistory(create(map, expected), true);
             verifyFirstFailure(create(map, expected));
-            if (prepared) {
-                for (boolean projected : new boolean[]{false, true}) {
-                    verifyPortableInitiation(create(map, expected), projected, false);
-                    verifyPortableInitiation(create(map, expected), projected, true);
-                }
+            for (boolean projected : new boolean[]{false, true}) {
+                verifyPortableInitiation(create(map, expected), projected, false);
+                verifyPortableInitiation(create(map, expected), projected, true);
             }
         }
         System.out.println("Java verified 22 shared scalar map and set observer cases.");
-        if (prepared) System.out.println("Java verified all eight prepared V1 initiation cases.");
+        System.out.println("Java verified all eight prepared V1 initiation cases.");
     }
 
     private static void verifyMixedOrder(Fixture f) {

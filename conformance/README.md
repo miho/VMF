@@ -35,21 +35,10 @@ all targets share.
 GitHub CI runs the target gates on Windows and Linux. The Linux job also
 validates the generated Draft-07 schemas independently with `jsonschema`.
 
-The Java scalar membership gate runs against the published VCollections
-dependency by default, including failed-callback replay. A companion build of
-VCollections supplies the preparation hooks for reentrant edits and recorders
-opened inside a direct listener. Supply that build from a local Maven
-repository to exercise those boundaries against the same model declarations.
-The JVM cases and Java-to-C# exchange automatically include prepared membership
-when VMF links both hooks. The Java exchange writer refreshes a capability
-marker so C# uses only the current run's prepared membership documents.
-Set the test environment variable to require both hooks and fail if either
-is unavailable.
-
-```shell
-VMF_CONFORMANCE_PREPARED_MEMBERSHIP=1 ./gradlew -Dmaven.repo.local=/path/to/local-maven \
-  :vmf:verifyJavaScalarMembershipObserverConformance
-```
+The Java and C# suite always checks reentrant map and set changes, recorders
+opened inside a direct listener, and replay after a callback fails. VMF uses
+the public VCollections preparation API. Run the Java observer checks alone
+with `./gradlew :vmf:verifyJavaScalarMembershipObserverConformance`.
 
 ## Existing wire formats
 

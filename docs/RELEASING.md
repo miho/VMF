@@ -330,9 +330,8 @@ The [Java and C# suite](../conformance/README.md) additionally checks XML, YAML 
 The journal grammar remains a [feature preview](change-journal.md), including in a stable VMF build.
 
 1. Run the clean Java build using `build-and-test-all.bat` or `sh ./build-and-test-all.sh`.
-2. Resolve the proposed VCollections artifact and set `VMF_CONFORMANCE_PREPARED_MEMBERSHIP=1` for the
-   Java and C# suite. The strict check requires both map and set preparation hooks. The ordinary suite
-   alone can pass with earlier snapshots that lack these hooks.
+2. Check that the Java and C# exchange covers the proposed VCollections dependency.
+   Both map and set observer tests run unconditionally.
 3. Run `./gradlew :vmf:verifyPortableContract :vmf:verifyPortableJournals :vmf:verifyCSharpConformance :vmf:verifyPythonWorkshop :vmf:verifyTypeScriptStockModels :vmf:verifyPythonStockModels checkPerformanceTargets`.
    The Python workshop includes the TypeScript workshop. Check both the per-language results and the
    [cross-language JSON reads](../conformance/portable/README.md#running).

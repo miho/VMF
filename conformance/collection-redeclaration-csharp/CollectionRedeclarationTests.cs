@@ -137,7 +137,6 @@ public class CollectionRedeclarationTests
 
         string? exchange = Environment.GetEnvironmentVariable("VMF_CONFORMANCE_COLLECTION_REDECLARATIONS");
         string category = property is "counters" or "codes" ? "membership" : "list";
-        bool readJava = exchange is not null && (category != "membership" || PreparedMembershipEnabled(exchange));
         string suffix = $"-scalar-{category}-relay-{property}-{(ancestorFirst ? "ancestor-first" : "local-first")}";
         VerifyFormat("json", JournalJson.Write, JournalJson.Read);
         VerifyFormat("yaml", JournalYaml.Write, JournalYaml.Read);
@@ -153,8 +152,7 @@ public class CollectionRedeclarationTests
             string native = write(journal);
             VerifyScalarRelayJournal(property, read(native));
             if (exchange is null) return;
-            if (readJava)
-                VerifyScalarRelayJournal(property, read(File.ReadAllText(Path.Combine(exchange, $"java{suffix}.{extension}"))));
+            VerifyScalarRelayJournal(property, read(File.ReadAllText(Path.Combine(exchange, $"java{suffix}.{extension}"))));
             File.WriteAllText(Path.Combine(exchange, $"csharp{suffix}.{extension}"), native);
         }
     }
@@ -182,7 +180,6 @@ public class CollectionRedeclarationTests
         Assert.Equal(2, callbacks);
         var journal = recorder.Finish();
         string? exchange = Environment.GetEnvironmentVariable("VMF_CONFORMANCE_COLLECTION_REDECLARATIONS");
-        bool readJava = exchange is not null && PreparedMembershipEnabled(exchange);
 
         VerifyFormat("json", JournalJson.Write, JournalJson.Read);
         VerifyFormat("yaml", JournalYaml.Write, JournalYaml.Read);
@@ -193,8 +190,7 @@ public class CollectionRedeclarationTests
             string native = write(journal);
             Verify(read(native));
             if (exchange is null) return;
-            if (readJava)
-                Verify(read(File.ReadAllText(Path.Combine(exchange, $"java-reentrant-{property}.{extension}"))));
+            Verify(read(File.ReadAllText(Path.Combine(exchange, $"java-reentrant-{property}.{extension}"))));
             File.WriteAllText(Path.Combine(exchange, $"csharp-reentrant-{property}.{extension}"), native);
         }
 
@@ -233,19 +229,6 @@ public class CollectionRedeclarationTests
             if (map) Assert.Equal(3, result.Counters["added"]);
             else Assert.Equal(new[] { 2L, 3L }, result.Codes.Order());
         }
-    }
-
-    private static bool PreparedMembershipEnabled(string exchange)
-    {
-        string marker = File.ReadAllText(Path.Combine(exchange, "java-prepared-membership.txt"));
-        return marker switch
-        {
-            "prepared" => true,
-            "legacy" when Environment.GetEnvironmentVariable("VMF_CONFORMANCE_PREPARED_MEMBERSHIP") == "1" =>
-                throw new InvalidOperationException("VMF_CONFORMANCE_PREPARED_MEMBERSHIP=1 requires Java to link the VCollections preparation hooks."),
-            "legacy" => false,
-            _ => throw new InvalidDataException("Unknown Java prepared membership capability. Run the Java exchange writer.")
-        };
     }
 
     private static void VerifyScalarRelayJournal(string property, ChangeJournal journal)

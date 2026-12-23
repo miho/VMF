@@ -16,7 +16,6 @@ import eu.mihosoft.vmf.jackson.VMFJacksonModule;
 import eu.mihosoft.vmf.jackson.VMFJournalCodec;
 import eu.mihosoft.vmf.runtime.core.Multiplicity;
 import eu.mihosoft.vmf.runtime.core.VObject;
-import eu.mihosoft.vmf.runtime.core.internal.PreparedMembershipConformance;
 import eu.mihosoft.vmf.runtime.core.journal.ChangeJournal;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
 import eu.mihosoft.vmf.runtime.core.journal.JournalRecorder;
@@ -55,9 +54,6 @@ final class CollectionRedeclarationConformance {
         }
         boolean write = args[0].equals("write");
         var directory = Path.of(args[1]);
-        var membershipCapability = directory.resolve("java-prepared-membership.txt");
-        if (write) Files.deleteIfExists(membershipCapability);
-        boolean prepared = PreparedMembershipConformance.available();
         if (write) {
             Files.createDirectories(directory);
             var specimen = specimen();
@@ -71,27 +67,22 @@ final class CollectionRedeclarationConformance {
             System.out.println("Java restored reordered sets, containment and reference aliases in the C# collection redeclarations.");
         }
         ArrayDeclarationConformance.verify(write, directory);
-        var relayProperties = write && !prepared ? List.of("numbers", "labels")
-                : List.of("numbers", "labels", "counters", "codes");
-        for (var property : relayProperties) {
+        for (var property : List.of("numbers", "labels", "counters", "codes")) {
             for (boolean ancestorFirst : List.of(false, true)) {
                 verifyScalarRelay(directory, write, property, ancestorFirst);
             }
         }
-        if (!write || prepared) {
-            for (var property : List.of("counters", "codes")) {
-                if (write) {
-                    verifyDirectMembershipCapture(property, false);
-                    verifyDirectMembershipCapture(property, true);
-                }
-                verifyReentrantMembership(directory, write, property);
+        for (var property : List.of("counters", "codes")) {
+            if (write) {
+                verifyDirectMembershipCapture(property, false);
+                verifyDirectMembershipCapture(property, true);
             }
+            verifyReentrantMembership(directory, write, property);
         }
         verifyMembershipNativeRelay("counters", false);
         verifyMembershipNativeRelay("counters", true);
         verifyMembershipNativeRelay("codes", false);
         verifyMembershipNativeRelay("codes", true);
-        if (write) Files.writeString(membershipCapability, prepared ? "prepared" : "legacy");
         System.out.println("Java verified scalar collection relay timing and V1 replay in JSON, XML, and YAML.");
     }
 
