@@ -30,12 +30,48 @@ jobs:
       # Core and the model tests compile with 11, the Gradle plugin with 17.
       # setup-java makes the last installed version the launcher.
       - uses: actions/setup-java@v6
+        if: runner.os != 'macOS'
         with:
           distribution: temurin
           java-version: |
             11
             17
-            ${{ matrix.jdk != 17 && matrix.jdk || '' }}
+            ${{ matrix.jdk == 21 && '21' || '' }}
+
+      - name: Select the installed JDKs on macOS
+        if: runner.os == 'macOS'
+        run: |
+          jdk11=$(/usr/libexec/java_home -F -v 11)
+          jdk17=$(/usr/libexec/java_home -F -v 17)
+          echo "JAVA_HOME_11_AARCH64=$jdk11" >> "$GITHUB_ENV"
+          echo "JAVA_HOME_17_AARCH64=$jdk17" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$jdk17" >> "$GITHUB_ENV"
+          echo "$jdk17/bin" >> "$GITHUB_PATH"
+
+      # 24 is absent from the runner cache. Use the final Temurin build
+      # directly so the matrix does not depend on Adoptium's lookup service.
+      - name: Verify the Temurin 24 archive
+        if: matrix.jdk == 24
+        id: temurin
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            archive=OpenJDK24U-jdk_x64_windows_hotspot_24.0.2_12.zip
+            digest=3890b8ed5af12224b80ee8a3b2476edc9e0e7276ce2cd35a50952e4fd7b68b4f
+          else
+            archive=OpenJDK24U-jdk_x64_linux_hotspot_24.0.2_12.tar.gz
+            digest=aea1cc55e51cf651c85f2f00ad021603fe269c4bb6493fa97a321ad770c9b096
+          fi
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/adoptium/temurin24-binaries/releases/download/jdk-24.0.2%2B12/$archive"
+          echo "$digest  $archive" | sha256sum --check
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v6
+        if: matrix.jdk == 24
+        with:
+          distribution: jdkfile
+          jdk-file: ${{ runner.temp }}/${{ steps.temurin.outputs.archive }}
+          java-version: '24.0.2'
 
       - uses: gradle/actions/setup-gradle@v6
         with:
