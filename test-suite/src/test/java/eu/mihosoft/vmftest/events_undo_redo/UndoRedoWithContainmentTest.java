@@ -60,6 +60,66 @@ public class UndoRedoWithContainmentTest {
     }
 
     @Test
+    public void aReplacementUsesTheLiveSlotAndRechecksNewListeners() {
+        var parent = HistoryNode.newInstance();
+        var original = HistoryNode.newInstance();
+        var replacement = HistoryNode.newInstance();
+        var intervening = HistoryNode.newInstance();
+        parent.getChildren().add(original);
+        var tx = record(parent, () -> parent.getChildren().set(0, replacement));
+        tx.undo();
+        assertChildren(parent, original);
+        assertNull(((VObjectInternal) replacement)._vmf_getContainer());
+
+        parent.getChildren().set(0, intervening);
+        assertFalse(tx.redo());
+        assertChildren(parent, intervening);
+        var links = new ArrayList<Change>();
+        intervening.vmf().changes().addLocalListener(links::add);
+        // Direct apply is unconditional. Detach the actual child, even if it is
+        // equal to the one in the recording.
+        tx.changes().get(0).apply(parent);
+        assertChildren(parent, replacement);
+        assertNull(((VObjectInternal) intervening)._vmf_getContainer());
+        assertEquals(1, links.size());
+        assertTrue(links.get(0).isReplay());
+
+        var notifications = new AtomicInteger();
+        parent.getChildren().addChangeListener(event -> {
+            assertTrue(event.wasSet());
+            assertSame(parent.getChildren(), event.source());
+            assertSame(replacement, event.removed().elements().get(0));
+            assertSame(original, event.added().elements().get(0));
+            notifications.incrementAndGet();
+        });
+        tx.undo();
+        assertChildren(parent, original);
+        assertEquals(1, notifications.get());
+    }
+
+    @Test
+    public void anAtomicAbortRestoresAReplayedReplacement() {
+        var parent = HistoryNode.newInstance();
+        var first = HistoryNode.newInstance();
+        var second = HistoryNode.newInstance();
+        parent.getChildren().add(first);
+        var tx = record(parent, () -> parent.getChildren().set(0, second));
+        var abort = new IllegalStateException("abort");
+        assertSame(abort, org.junit.Assert.assertThrows(IllegalStateException.class, () ->
+                parent.vmf().atomicEdit(() -> {
+                    tx.undo();
+                    assertChildren(parent, first);
+                    throw abort;
+                })));
+        assertChildren(parent, second);
+        assertNull(((VObjectInternal) first)._vmf_getContainer());
+        tx.undo();
+        assertChildren(parent, first);
+        assertTrue(tx.redo());
+        assertChildren(parent, second);
+    }
+
+    @Test
     public void checkedSingleChangeDoesNotTakeAChildFromAnotherOwner() {
         var a = ParentSingleContainment.newInstance();
         var b = ParentSingleContainment.newInstance();

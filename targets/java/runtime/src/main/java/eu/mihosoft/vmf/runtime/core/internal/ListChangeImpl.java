@@ -173,7 +173,7 @@ class ListChangeImpl extends NativeChange implements ChangeInternal {
         // singleton set. Keep the original event payload for public listeners.
         if (indices.length == 1 && list instanceof ContainmentList<?>
                 && ((ContainmentList<?>) list).hasNoListObservers()) {
-            list.set(indices[0], change.elements().get(0));
+            ((ContainmentList) list).replaySet(indices[0], change.elements().get(0));
             return;
         }
         boolean contiguous = true;

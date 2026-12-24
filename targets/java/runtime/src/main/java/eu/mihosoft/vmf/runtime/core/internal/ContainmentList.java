@@ -177,6 +177,22 @@ public final class ContainmentList<T> extends CheckedContainmentView<T> implemen
         }
     }
 
+    // A recorded single-slot replacement still needs the actual outgoing child:
+    // apply() may target a slot that has changed since recording. Keep the same
+    // write guards and inverse-link delivery, without dispatching through VList.
+    void replaySet(int index, T value) {
+        if (!(backing instanceof AtomicList) || keys != null || AtomicEdit.active()) {
+            set(index, value);
+            return;
+        }
+        requireWritable();
+        try (var attachment = attachingToList(containingModel(), value, true)) {
+            T old = backing.set(index, value);
+            fire(VListChangeEvent.getSetEvent(observable, new int[] { index },
+                    Collections.singletonList(old), Collections.singletonList(value), getEventInfo()));
+        }
+    }
+
     boolean hasNoListObservers() { return maintenance == null && listenerCount() == 0; }
 
     private int listenerCount() {
