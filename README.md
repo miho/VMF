@@ -45,7 +45,7 @@ diagram.vmfChanges.edit(() => {
 history.undo(); // Restores both coordinates.
 ```
 
-The editors use [VMF 0.7.0-SNAPSHOT](https://github.com/miho/VMF/releases/tag/v0.7.0-SNAPSHOT.c0a0b351).
+The editors use [VMF 0.7.0-SNAPSHOT](https://github.com/miho/VMF/releases/tag/v0.7.0-SNAPSHOT.071cbefb).
 All four languages support [`UndoHistory` and `ChangeRecorder`](docs/undo-history.md) alongside [`JournalRecorder`](docs/change-journal.md#record-a-live-model).
 The snapshot adds `publishSegment()` for incremental replay, portable maps, sets and reciprocal links, and
 [explicit validation before an atomic edit commits](docs/model-validation.md#check-an-edit).
