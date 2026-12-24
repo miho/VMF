@@ -112,11 +112,11 @@ try {
 ```
 
 Keep one journal recorder per root. Publish after synchronous delivery, for example in an
-edit completion callback. A frame belongs to the journal that created it. Earlier frames can
-define objects that later frames reattach. For independently replayable segments, finish a
-journal at each segment boundary and open the next at the current sequence. The
+edit completion callback. A single frame can depend on definitions from earlier frames.
+To send each action separately, call `publishSegment()` after each action. The
 [Replay editor](https://github.com/miho/VMF-Tutorials/blob/master/editor/recording.ts)
-starts a new session after a removal so undo includes the restored objects' definitions.
+keeps the recorder open across deletion and undo. The undo segment includes the restored
+objects' definitions, so a reader can apply it to the diagram just after deletion.
 
 Closing leaves applied writes on the live model. If verification fails, the session closes
 without returning the invalid journal. Start from a known checkpoint before retrying.
@@ -180,7 +180,8 @@ In C#, the equivalent one-liner is `ModelSnapshot.CreateJournalBinding("example.
 
 `JournalRecorder.open` owns its frame boundaries. It leaves the document's earlier manual
 history and version tracking alone. Use `publishFrame()` to verify a group, then `finish()`
-to publish any pending changes and obtain the complete journal. Plain `close()` discards
+to publish pending changes and return all frames since the last segment, or the whole
+journal if you never called `publishSegment()`. Plain `close()` discards
 the pending group and leaves applied changes on the model. The recorder verifies each
 boundary against a private replay graph. Edit a child after reattaching it so the root
 can observe its changes.
@@ -673,7 +674,7 @@ All three formats encode the same version 1 records and use the same validation 
   cannot substitute for a missing property. Custom Java and C# factories can still
   supply initial values for omitted mutable fields.
 
-The journal supports forward replay of mutable generated VMF graphs with stable IDs, containment, internal references, and scalar or scalar-list values. References must resolve within the containment tree at each transaction boundary. The binding handles concrete factories and stable property keys.
+The journal supports forward replay of mutable generated VMF graphs with stable IDs, containment, internal references, scalars, lists, managed maps and sets. References must resolve within the containment tree at each transaction boundary. The binding handles concrete factories and stable property keys.
 
 ## External values
 
@@ -706,7 +707,7 @@ Map edits identify entries by key. Native undo restores the previous mappings. F
 
 A `SET_EDIT` names the target and property and gives two arrays of typed scalar values, `before` for removed members and `after` for added members. Membership must be unique and the arrays must be disjoint. Replay requires all removed members to be present and all added members to be absent. Set equivalence ignores iteration order. Ordered unique lists retain the positional list operations.
 
-A `TYPED_MAP_EDIT` uses `beforeEntries` and `afterEntries`. Each entry contains a `typedKey` and a `value`, both in the journal's existing `kind` and `text` scalar format. For example, an integer key of 7 is encoded as `{"kind":"INT","text":"7"}`. Null map values remain distinct from missing keys. Typed floating-point keys retain the distinction between positive and negative zero. New object snapshots may carry `typedMapProperties` with named entry arrays and `setProperties` with named member arrays.
+A `TYPED_MAP_EDIT` uses `beforeEntries` and `afterEntries`. Each entry contains a `typedKey` and a `value`, both in the journal's existing `kind` and `text` scalar format. For example, an integer key of 7 is encoded as `{"kind":"INT","text":"7"}`. Null map values remain distinct from missing keys. Floating-point keys require the extended profile because targets disagree on the distinction between positive and negative zero. New object snapshots may carry `typedMapProperties` with named entry arrays and `setProperties` with named member arrays.
 
 A keyed containment list persists its entry objects in list order. The lookup uses the recorded entry properties, so a key edit and an entry move remain ordinary property and list changes. Give each mutable entry its own stable journal ID and keep business keys separate from journal IDs when allowing key edits. Mutable reference targets must belong to the checkpoint containment tree at publication boundaries.
 
