@@ -15,6 +15,10 @@ import java.util.List;
 
 public final class Editor {
     public static void main(String[] args) throws Exception {
+        if (args[0].equals("--segments")) {
+            Segments.run(Path.of(args[1]), args[2]);
+            return;
+        }
         if (args[0].equals("--encode")) {
             for (int i = 1; i < args.length; i += 2) {
                 var bytes = VMFJournalProtobuf.write(VMFJournalCodec.read(Files.readString(Path.of(args[i]))));

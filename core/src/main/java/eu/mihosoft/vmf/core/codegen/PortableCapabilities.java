@@ -69,6 +69,10 @@ public final class PortableCapabilities {
         validate(model, "Python", Profile.PYTHON);
     }
 
+    private static boolean floating(ValueType value) {
+        return value.getKind() == ValueType.Kind.FLOAT32 || value.getKind() == ValueType.Kind.FLOAT64;
+    }
+
     /** Check only opted-in roots, before any backend opens its first output file. */
     public static void validateJournals(Model source, Class<?>... declarations) {
         var roots = new TreeSet<String>();
@@ -105,12 +109,13 @@ public final class PortableCapabilities {
                     String path = owner + "." + property.getName();
                     var value = property.getValueType();
                     if (property.getKind() == Property.Kind.MAP) {
-                        issues.add(path + " is a map. Portable journals support indexed lists.");
-                    } else if (property.isCollection() && !property.isOrdered()) {
-                        issues.add(path + " is unordered. Use an ordered collection.");
-                    } else if (property.getKind() == Property.Kind.REFERENCE && !property.getOppositeName().isEmpty()) {
-                        issues.add(path + " uses reciprocal @Refers. Use a one-way reference.");
-                    } else if (value.getKind() == ValueType.Kind.MODEL) {
+                        if (!property.getKeyType().isPortableScalar() || floating(property.getKeyType())) {
+                            issues.add(path + " needs a non-floating built-in scalar map key.");
+                        }
+                    } else if (property.isCollection() && !property.isOrdered() && floating(value)) {
+                        issues.add(path + " needs non-floating set members. Signed zero has different membership across targets.");
+                    }
+                    if (value.getKind() == ValueType.Kind.MODEL) {
                         pending.add(value.getModelType());
                     } else if (!value.isPortableScalar()) {
                         issues.add(path + " needs a built-in scalar or a mutable model object.");

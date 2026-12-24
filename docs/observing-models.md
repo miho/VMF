@@ -293,6 +293,15 @@ root.vmf().atomicEdit(publish);
 | Recorder on failure | Captures applied changes. A later undo is observable too. | The failed attempt contributes no recorded changes or journal operations. |
 | Listener throws after commit | Applied changes remain. | Committed changes remain. The error propagates. |
 
+### Validate before commit
+
+A draft can be incomplete in either kind of edit. For a Publish command,
+call [`requireValid`](model-validation.md#check-an-edit) as the last line
+of the atomic body and catch the validation error outside. The diagnostics
+describe the rejected state. The live model, undo position and journal
+remain where they started. Ordinary `edit` leaves the writes visible.
+[Compare the same failed publish in the tutorials](https://miho.github.io/VMF-Tutorials/#java-04d).
+
 ### Maps, sets and two-way references
 
 The same call covers managed maps, scalar sets, ordered sets, sets of model

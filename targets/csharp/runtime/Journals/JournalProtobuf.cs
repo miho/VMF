@@ -2,7 +2,7 @@ using static Mihosoft.Vmf.Runtime.ProtobufWire;
 
 namespace Mihosoft.Vmf.Runtime;
 
-/// <summary>Preview codec for the scalar, reference and list edits in journal-v1.proto.</summary>
+/// <summary>Preview codec for the portable edits in journal-v1.proto.</summary>
 public static class JournalProtobuf
 {
     private const int Limit = 16 * 1024 * 1024;
@@ -44,6 +44,10 @@ public static class JournalProtobuf
             JournalListEdit { Kind: JournalListEditKind.Add } => 2,
             JournalListEdit { Kind: JournalListEditKind.Remove } => 3,
             JournalListEdit { Kind: JournalListEditKind.Set } => 4,
+            JournalMapEdit { TypedKeys: false } => 5,
+            JournalMapEdit => 6,
+            JournalMembershipEdit { References: false } => 7,
+            JournalMembershipEdit => 8,
             _ => throw new InvalidDataException("Unsupported portable edit."),
         });
         edit.Tag(2, Bytes); edit.Text(op.Target);
@@ -61,23 +65,55 @@ public static class JournalProtobuf
             WriteValue(edit, 5, set.Before);
             WriteValue(edit, 6, set.After);
         }
+        else if (op is JournalMembershipEdit members)
+        {
+            foreach (var value in members.Removed) WriteValue(edit, 5, Member(value));
+            foreach (var value in members.Added) WriteValue(edit, 6, Member(value));
+        }
+        else if (op is JournalMapEdit map)
+        {
+            foreach (var value in Flatten(map.Before)) WriteValue(edit, 5, value);
+            foreach (var value in Flatten(map.After)) WriteValue(edit, 6, value);
+        }
         foreach (var item in op.Created)
         {
-            Require(item.MapProperties.Count == 0 && item.TypedMapProperties.Count == 0 && item.SetProperties.Count == 0,
-                "Nonportable creation properties.");
             var creation = edit.Child();
             creation.Tag(1, Bytes); creation.Text(item.Id);
             creation.Tag(2, Bytes); creation.Text(item.Type);
-            foreach (var (key, values) in item.Properties)
+            void Property(int field, string key, IEnumerable<JournalValue> values)
             {
                 var property = creation.Child();
                 property.Tag(1, Bytes); property.Text(key);
                 foreach (var value in values) WriteValue(property, 2, value);
-                creation.Message(3, property);
+                creation.Message(field, property);
             }
+            foreach (var (key, values) in item.Properties) Property(3, key, values);
+            foreach (var (key, entries) in item.MapProperties) Property(4, key, Flatten(entries));
+            foreach (var (key, entries) in item.TypedMapProperties) Property(5, key, Flatten(entries));
+            foreach (var (key, values) in item.SetProperties) Property(6, key, values.Select(Member));
             edit.Message(7, creation);
         }
         frame.Message(2, edit);
+    }
+
+    // Native map/set equality disagrees on the sign of zero. Values remain exact.
+    private static JournalValue Member(JournalValue value)
+    {
+        Require(value.Kind is not ("FLOAT" or "DOUBLE"), "Nonportable floating-point membership.");
+        return value;
+    }
+
+    private static IEnumerable<JournalValue> Flatten(IEnumerable<JournalMapEntry> entries)
+    {
+        foreach (var pair in entries) { yield return Member(pair.Key); yield return pair.Value; }
+    }
+
+    private static List<JournalMapEntry> Entries(List<JournalValue> values)
+    {
+        Require(values.Count % 2 == 0, "Incomplete map entry.");
+        var entries = new List<JournalMapEntry>();
+        for (int i = 0; i < values.Count; i += 2) entries.Add(new(Member(values[i]), values[i + 1]));
+        return entries;
     }
 
     private static void WriteValue(Output parent, int field, JournalValue value)
@@ -183,7 +219,7 @@ public static class JournalProtobuf
         {
             switch (Next(input, 3, ref seen))
             {
-                case (1, Varint): kind = (int)Number(input, 4); break;
+                case (1, Varint): kind = (int)Number(input, 8); break;
                 case (2, Bytes): target = input.Text(); break;
                 case (3, Bytes): property = input.Text(); break;
                 case (4, Varint): indices.Add((int)Number(input)); break;
@@ -202,6 +238,12 @@ public static class JournalProtobuf
             Require(indices.Count == 0 && before.Count == 1 && after.Count == 1, "Invalid SET operation.");
             return new JournalSet(target, property, before[0], after[0], created);
         }
+        if (kind >= 5)
+        {
+            Require(indices.Count == 0 && (kind == 8 || created.Count == 0), "Invalid membership edit.");
+            if (kind <= 6) return new JournalMapEdit(target, property, kind == 6, Entries(before), Entries(after));
+            return new JournalMembershipEdit(target, property, kind == 8, before.Select(Member), after.Select(Member), created);
+        }
         var action = kind switch
         {
             2 => JournalListEditKind.Add, 3 => JournalListEditKind.Remove, 4 => JournalListEditKind.Set,
@@ -215,20 +257,30 @@ public static class JournalProtobuf
         int seen = 0;
         string id = "", type = "";
         var properties = new Dictionary<string, IReadOnlyList<JournalValue>>(StringComparer.Ordinal);
+        var maps = new Dictionary<string, IReadOnlyList<JournalMapEntry>>(StringComparer.Ordinal);
+        var typed = new Dictionary<string, IReadOnlyList<JournalMapEntry>>(StringComparer.Ordinal);
+        var sets = new Dictionary<string, IReadOnlyList<JournalValue>>(StringComparer.Ordinal);
         while (input.More)
         {
             switch (Next(input, 2, ref seen))
             {
                 case (1, Bytes): id = input.Text(); break;
                 case (2, Bytes): type = input.Text(); break;
-                case (3, Bytes):
+                case (int field, Bytes) when field is >= 3 and <= 6:
                     var (key, values) = ReadProperty(input.Child());
-                    Require(properties.TryAdd(key, values), "Duplicate creation property.");
+                    bool added = field switch
+                    {
+                        3 => properties.TryAdd(key, values),
+                        4 => maps.TryAdd(key, Entries(values)),
+                        5 => typed.TryAdd(key, Entries(values)),
+                        _ => sets.TryAdd(key, values.Select(Member).ToArray())
+                    };
+                    Require(added, "Duplicate creation property.");
                     break;
                 default: throw Unknown();
             }
         }
-        return new(id, type, properties);
+        return new(id, type, properties, maps, typed, sets);
     }
 
     private static (string, List<JournalValue>) ReadProperty(Input input)

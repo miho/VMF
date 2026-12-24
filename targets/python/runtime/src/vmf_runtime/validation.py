@@ -24,6 +24,20 @@ class ValidationIssue:
     severity: ValidationSeverity = "error"
 
 
+class ModelValidationError(ValueError):
+    """Diagnostics recorded at the point where validation failed."""
+
+    def __init__(self, issues: tuple[ValidationIssue, ...]) -> None:
+        super().__init__(f"VMF model validation failed ({len(issues)} findings).")
+        self.issues = issues
+
+
+def require_valid(issues: tuple[ValidationIssue, ...]) -> None:
+    """Enforce declared or application diagnostics. Warnings are allowed."""
+    if any(issue.severity == "error" for issue in issues):
+        raise ModelValidationError(tuple(issues))
+
+
 ValidationTask = tuple[Any, str, str]
 
 _PATTERNS: dict[tuple[str, int], re.Pattern[str]] = {}

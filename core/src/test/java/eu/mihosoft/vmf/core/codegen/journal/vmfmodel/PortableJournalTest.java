@@ -54,7 +54,7 @@ interface Branch {
     Branch getNext();
 }
 interface NamedBranch extends Branch { String getName(); }
-interface UnsupportedBranch extends Branch { VMap<String, String> getLabels(); }
+interface UnsupportedBranch extends Branch { java.time.Instant getTimestamp(); }
 interface Unrelated { VMap<String, String> getData(); }
 
 @PortableJournal
@@ -70,6 +70,14 @@ interface Network {
     @Refers(opposite = "previous") Network getNext();
     @Refers(opposite = "next") Network getPrevious();
     Set<String> getTags();
+    VMap<String, String> getLabels();
+}
+
+@PortableJournal
+interface Measurements {
+    @Id String getId();
+    VMap<Double, Integer> getOffsets();
+    Set<Float> getSamples();
 }
 
 @PortableJournal
@@ -98,12 +106,12 @@ public class PortableJournalTest {
         String message = reject(Playlist.class, Song.class);
         assertTrue(message, message.contains("Playlist needs a string @Id"));
         assertTrue(message, message.contains("Song needs a string @Id"));
-        assertTrue(message, message.contains("Playlist.metadata is a map"));
+        assertFalse(message, message.contains("Playlist.metadata"));
     }
 
     @Test public void checksPossibleSubtypes() {
         String message = reject(Tree.class, Branch.class, UnsupportedBranch.class);
-        assertTrue(message, message.contains("UnsupportedBranch.labels is a map"));
+        assertTrue(message, message.contains("UnsupportedBranch.timestamp needs a built-in scalar"));
     }
 
     @Test public void checksReferenceTargetsAndHostValues() {
@@ -112,10 +120,18 @@ public class PortableJournalTest {
         assertTrue(message, message.contains("Selection.timestamp needs a built-in scalar"));
     }
 
-    @Test public void rejectsExtendedRelationships() {
-        String message = reject(Network.class);
-        assertTrue(message, message.contains("Network.next uses reciprocal @Refers"));
-        assertTrue(message, message.contains("Network.tags is unordered"));
+    @Test public void rejectsPlatformDependentMembership() {
+        String message = reject(Measurements.class);
+        assertTrue(message, message.contains("Measurements.offsets needs a non-floating"));
+        assertTrue(message, message.contains("Measurements.samples needs non-floating"));
+    }
+
+    @Test public void acceptsMapsSetsAndReciprocalReferences() throws Exception {
+        for (var target : TARGETS) {
+            var output = new MemoryResourceSet();
+            VMF.generate(target, output, Network.class);
+            assertFalse(output.getMemSet().isEmpty());
+        }
     }
 
     private static String reject(Class<?>... declarations) {

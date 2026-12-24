@@ -50,6 +50,7 @@ interface EditEntry {
 export type ListenerScope = "local" | "recursive";
 
 interface Effect {
+    readonly journalOpposite?: boolean;
     /** One mutator and its automatic side effects stay together when a step spans several roots. */
     readonly mutation: object;
     readonly info?: ReplayInfo;
@@ -68,6 +69,7 @@ interface Capture {
 
 /** @internal The state changes of an edit in progress, in the order they were applied. */
 export interface Frame {
+    journalOpposite?: boolean;
     readonly origin: object;
     readonly effects: Effect[];
     mutation?: object;
@@ -255,7 +257,7 @@ export function __vmfEnd(frame: Frame | undefined): void {
 /** @internal Registers a state change that was just applied, with the way back and the way forward again. */
 export function __vmfEffect(frame: Frame, change: ModelChange, undo: () => void, redo: () => void, info?: ReplayInfo): void {
     if (managed && frame.captures?.length && !info?.inverse) collectSessions(frame.captures.at(-1)!.sessions, change.source);
-    frame.effects.push({ mutation: frame.mutation ??= {}, change: { ...change, isReplay: false }, undo, redo, info });
+    frame.effects.push({ journalOpposite: frame.journalOpposite, mutation: frame.mutation ??= {}, change: { ...change, isReplay: false }, undo, redo, info });
     if (atomicRoot && listening) {
         // A later write can move the source. Route this change through the parents
         // it had at the write, while letting callbacks read the committed model.
@@ -263,7 +265,7 @@ export function __vmfEffect(frame: Frame, change: ModelChange, undo: () => void,
         for (let p = linkOf(change.source)?.owner; p; p = linkOf(p)?.owner) path.push(p);
         (frame.paths ??= []).push(path);
     }
-    if (journals && !info?.inverse) captureJournal(change);
+    if (journals && !info?.inverse && !frame.journalOpposite) captureJournal(change);
 }
 
 /** @internal Rejects a change outside of an edit while an edit is undone or redone. */
@@ -979,7 +981,7 @@ function replay(effects: readonly Effect[], backwards: boolean, applied?: (seque
                 if (!effect.info?.inverse) collectSessions(captures.at(-1)!.sessions, effect.change.source);
             }
             effect.redo();
-            if (journals && !effect.info?.inverse) captureJournal(effect.change);
+            if (journals && !effect.info?.inverse && !effect.journalOpposite) captureJournal(effect.change);
         }
         applied?.(sequence);
     } finally {

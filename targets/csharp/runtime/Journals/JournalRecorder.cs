@@ -9,15 +9,17 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
     private readonly T shadow;
     private readonly JournalBinding binding;
     private readonly SnapshotRegistry registry;
-    private readonly JournalWorkspace workingObjects;
-    private readonly JournalWorkspace shadowObjects;
+    private JournalWorkspace workingObjects;
+    private JournalWorkspace shadowObjects;
     private readonly ModelChanges stream;
     private readonly ModelChanges.CaptureBuffer changes;
     private readonly IDisposable publication;
     private readonly IDisposable capture;
     private readonly string root;
     private readonly string checkpoint;
-    private readonly long baseSequence;
+    private long baseSequence;
+    private readonly bool legacy;
+    private bool releasing;
     private readonly List<JournalFrame> frames = new();
     private readonly JournalEditCapture editCapture;
     private Exception? captureFailure;
@@ -38,6 +40,7 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
         this.checkpoint = ChangeJournal.CheckName(checkpoint);
         ArgumentOutOfRangeException.ThrowIfNegative(baseSequence);
         this.baseSequence = baseSequence;
+        legacy = exposeLegacyHistory;
         stream = ModelChanges.For(working);
         root = binding.Id(working);
 
@@ -47,7 +50,7 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
         shadowObjects.ValidateCheckpointCopy(workingObjects, shadow, root, verifyState: true);
         if (!exposeLegacyHistory) scalarCheck = workingObjects.CheckpointVerification(shadowObjects);
 
-        editCapture = new JournalEditCapture(registry, workingObjects.ContainsInstance, ToOperations);
+        editCapture = new JournalEditCapture(registry, item => workingObjects.ContainsInstance(item), ToOperations);
         changes = stream.BeginJournal(exposeLegacyHistory);
         stream.CaptureBeforeObservers = OnCommitted;
         capture = changes.History.Capture(OnHistory);
@@ -123,6 +126,51 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
         }
     }
 
+    /// <summary>Publish all frames since the previous segment, or null when empty.
+    /// Continue recording against the reachable model at the new sequence.</summary>
+    public ChangeJournal? PublishSegment()
+    {
+        if (legacy) throw new InvalidOperationException("Use Open for segments.");
+        PublishFrame();
+        if (frames.Count == 0) return null;
+        BeginPublication();
+        try
+        {
+            var result = new ChangeJournal(binding.Model, binding.Version, root, checkpoint, baseSequence, frames);
+            if (frames.Any(frame => !frame.Operations.All(ScalarWrite)))
+            {
+                // A reader starting here cannot resolve objects detached in the previous segment.
+                workingObjects.Dispose();
+                shadowObjects.Dispose();
+                workingObjects = new JournalWorkspace(working, binding, registry);
+                shadowObjects = new JournalWorkspace(shadow, binding, registry);
+                shadowObjects.ValidateCheckpointCopy(workingObjects, shadow, root, verifyState: true);
+                scalarCheck = workingObjects.CheckpointVerification(shadowObjects);
+            }
+            CheckOwnership();
+            if (changes.History.Count != consumed) throw new InvalidOperationException("Write during segment publication.");
+            releasing = true;
+            changes.Clear();
+            editCapture.Clear();
+            consumed = publications = verifiedPublications = 0;
+            baseSequence = frames[^1].Sequence;
+            frames.Clear();
+            return result;
+        }
+        catch
+        {
+            CloseRecording();
+            throw;
+        }
+        finally
+        {
+            releasing = publishingFrame = false;
+        }
+    }
+
+    private static bool ScalarWrite(JournalOperation op) =>
+        op is JournalSet set && set.Created.Count == 0 && !set.Before.IsReference && !set.After.IsReference;
+
     /// <summary>Publishes pending work, stops native recording, and returns the verified journal.</summary>
     public ChangeJournal Finish()
     {
@@ -186,6 +234,7 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
 
     private void OnTransaction(ModelHistoryChange<ModelTransaction> change)
     {
+        if (releasing && change.Removed.Count != 0) return;
         if (captureFailure is not null) return;
         try
         {
@@ -226,8 +275,7 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
     {
         var frame = editCapture.PrepareFrame(checked(baseSequence + frames.Count + entries.Count + 1), edits);
         shadowObjects.Apply(frame);
-        bool verified = publishing && scalarCheck != null && frame.Operations.All(op =>
-            op is JournalSet set && set.Created.Count == 0 && !set.Before.IsReference && !set.After.IsReference)
+        bool verified = publishing && scalarCheck != null && frame.Operations.All(ScalarWrite)
             && scalarCheck.Matches();
         if (!verified) shadowObjects.VerifyReachable(shadow);
         entries.Add(frame);
@@ -262,6 +310,7 @@ public sealed class JournalRecorder<T> : IDisposable where T : class
 
     private void OnHistory(ModelHistoryChange<ModelChange> change)
     {
+        if (releasing && change.Removed.Count != 0) return;
         if (captureFailure is not null) return;
         try
         {

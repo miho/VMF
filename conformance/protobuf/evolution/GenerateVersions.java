@@ -44,6 +44,12 @@ public final class GenerateVersions {
             Path panel = version.equals("v1") ? originalPanel : source.resolve("v2/Panel.java");
             VMF.updateWireLock(panelLock, WireLock.Change.UPDATE, panel.toFile());
             generate(dir, panel, panelLock);
+            // The journal itself uses the standard V1 schema, independent of snapshot wire tags.
+            for (var target : List.of(GenerationTarget.JAVA, GenerationTarget.CSHARP,
+                    GenerationTarget.TYPESCRIPT, GenerationTarget.PYTHON)) {
+                VMF.generate(target, dir.resolve(target.name().toLowerCase(java.util.Locale.ROOT)).toFile(),
+                        source.resolve("Board.java").toFile());
+            }
         }
     }
 

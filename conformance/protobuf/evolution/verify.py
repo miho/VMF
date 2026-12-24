@@ -67,10 +67,12 @@ def clients(work, version):
     js = work / version / "js"
     js.mkdir()
     shutil.copyfile(SRC / "editor.mjs", js / "editor.mjs")
+    shutil.copyfile(SRC / "segments.mjs", js / "segments.mjs")
     shutil.copytree(model / "typescript", js / "src")
     compiler = ROOT / "conformance/portable/typescript/node_modules/typescript/bin/tsc"
     run("node", compiler, "--strict", "--target", "ES2022", "--module", "NodeNext",
-        "--rootDir", "src", "--outDir", ".", "src/demo/stock/model.g.ts", "src/probe/plant/model.g.ts", cwd=js)
+        "--rootDir", "src", "--outDir", ".", "src/demo/stock/model.g.ts", "src/probe/plant/model.g.ts",
+        "src/probe/board/model.g.ts", cwd=js)
 
     peers = {
         "java": ([JAVA, "-cp", java_path, "Editor"], {}),
@@ -183,17 +185,13 @@ def journal_proto(mode, data):
 def reject_extended_records(work, writers, archive):
     """The extended JSON readers accept these records. A portable binary writer must fail without data loss."""
     first = archive["transactions"][0]
-    attach, edit = first["operations"]
-    created = dict(attach["created"][0], setProperties=[dict(name="labels", values=[])])
+    _, edit = first["operations"]
     external = dict(kind="EXTERNAL", codec="java.uuid/v1", text="d47fa7df-e99f-4f69-be09-80f02aec8b12")
 
     def frame(operation):
         return dict(archive, transactions=[dict(first, operations=[operation])])
 
     cases = {
-        "set": (frame(dict(kind="SET_EDIT", target="panel", property="labels",
-                           before=[], after=[dict(kind="STRING", text="test")])), b"unsupported portable edit"),
-        "creation": (frame(dict(attach, created=[created])), b"nonportable creation properties"),
         "external": (frame(dict(edit, before=[external], after=[dict(kind="NULL", text=None)])),
                      b"unsupported portable value"),
         "sequence": (dict(archive, base=dict(archive["base"], sequence=2**53), transactions=[]),
@@ -209,7 +207,7 @@ def reject_extended_records(work, writers, archive):
                                     timeout=30, capture_output=True)
             if result.returncode == 0 or output.exists() or reason not in result.stderr.lower():
                 raise AssertionError(f"{writer} did not reject {name} at binary encoding: {result.stderr[:500]!r}")
-    print("Java and C# rejected extended operations, creations, values and sequences at binary encoding.")
+    print("Java and C# rejected external values and sequences at binary encoding.")
 
 
 def reject_invalid(work, readers, start, good):
@@ -336,6 +334,59 @@ def replay_checkpoints(work, peers):
     print("All four targets replayed the 0.5.0 archive on both Panel revisions and resumed after a field rename.")
 
 
+def segments(work, clients):
+    peers = {name: peer for name, peer in clients.items() if name != "cpp"}
+    schema = ROOT / "resources/schema/journal-v1.schema.json"
+    for writer, (cmd, env) in peers.items():
+        folder = work / writer
+        folder.mkdir()
+        for mode in (["write"] if writer in ("java", "csharp") else ["json", "pb"]):
+            run(*cmd, "--segments", folder, mode, env=dict(os.environ, **env))
+        paths = [folder / f"{i}.json" for i in range(4)]
+        run(*peers["java"][0][:-1], "SchemaCheck", "--segments", schema, *paths)
+        for i, path in enumerate(paths):
+            doc = json.loads(path.read_bytes())
+            assert doc["base"] == {"checkpoint": "start", "sequence": i}
+            assert [t["sequence"] for t in doc["transactions"]] == [i + 1]
+            data = path.with_suffix(".pb").read_bytes()
+            check(path.with_suffix(".pb"), journal_proto("encode", journal_proto("decode", data)))
+        for command, options in peers.values():
+            run(*command, "--segments", folder, "read", env=dict(os.environ, **options))
+    print("All 16 pairs replayed JSON and binary segments including sets, maps, opposites and undo.")
+
+    bad = work / "invalid-segments"
+    bad.mkdir()
+    source = work / "java"
+    for case in ("duplicate-key", "duplicate-set", "wrong-type", "stale", "absent", "missing-set", "wrong-opposite"):
+        doc = json.loads((source / "0.json").read_bytes())
+        doc["transactions"].extend(json.loads((source / "1.json").read_bytes())["transactions"])
+        first = doc["transactions"][0]["operations"][0]["created"][0]
+        edits = {op["kind"]: op for op in doc["transactions"][1]["operations"]}
+        if case == "duplicate-key":
+            first["typedMapProperties"][0]["entries"] *= 2
+        elif case == "duplicate-set":
+            edits["SET_EDIT"]["after"] *= 2
+        elif case == "wrong-type":
+            edits["TYPED_MAP_EDIT"]["beforeEntries"][0]["typedKey"]["kind"] = "LONG"
+        elif case == "stale":
+            edits["MAP_EDIT"]["beforeEntries"][0]["value"] = dict(kind="INT", text="0")
+        elif case == "absent":
+            edits["MAP_EDIT"]["beforeEntries"].clear()
+        elif case == "missing-set":
+            del first["setProperties"]
+        else:
+            edits["SET"]["before"] = [dict(kind="NULL", text=None)]
+        (bad / f"{case}.json").write_text(json.dumps(doc), encoding="utf-8")
+    # Use protoc to produce a well-formed wire message with half a map entry.
+    text = journal_proto("decode", (source / "0.pb").read_bytes()).replace(b"\r", b"")
+    entry = b'values {\n          int_value: -1\n        }'
+    assert entry in text
+    (bad / "half-entry.pb").write_bytes(journal_proto("encode", text.replace(entry, b"", 1)))
+    for command, options in peers.values():
+        run(*command, "--segments", bad, "reject", env=dict(os.environ, **options))
+    print("All readers rejected invalid membership and stale values without changing the starting model.")
+
+
 def main():
     with tempfile.TemporaryDirectory(dir=BUILD) as temp:
         work = Path(temp)
@@ -345,6 +396,7 @@ def main():
         shutil.copyfile(ROOT / "targets/typescript/runtime/package.json", package / "package.json")
         peers = {version: clients(work, version) for version in CASES}
         print("Checking both model revisions with", ", ".join(peers["v1"]), flush=True)
+        segments(work, peers["v2"])
         exchange(work, peers, "v1", "v2")
         exchange(work, peers, "v2", "v1")
         replay_checkpoints(work, peers)

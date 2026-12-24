@@ -28,6 +28,11 @@ public final class SchemaCheck {
     }
 
     public static void main(String[] args) throws IOException {
+        if (args[0].equals("--segments")) {
+            var schema = DRAFT_07.getSchema(Files.readString(Path.of(args[1])));
+            for (int i = 2; i < args.length; i++) check(schema, args[i]);
+            return;
+        }
         var schema = VMFJsonSchemaGenerator.newInstance().withModelWireTypeAliases(Panel.class)
                 .withReferences(true).generateSchemaAsString(Panel.class);
         Files.writeString(Path.of(args[0]), schema);

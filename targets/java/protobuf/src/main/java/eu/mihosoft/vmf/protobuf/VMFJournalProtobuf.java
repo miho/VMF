@@ -32,11 +32,12 @@ import java.util.Map;
 
 import static eu.mihosoft.vmf.protobuf.Wire.*;
 
-/** Preview codec for the portable scalar, reference and list edits in journal-v1.proto. */
+/** Preview codec for the portable edits in journal-v1.proto. */
 public final class VMFJournalProtobuf {
     private static final int LIMIT = 16 * 1024 * 1024;
     private static final long MAX_SEQUENCE = (1L << 53) - 1;
-    private static final List<Kind> KINDS = List.of(Kind.SET, Kind.LIST_ADD, Kind.LIST_REMOVE, Kind.LIST_SET);
+    private static final List<Kind> KINDS = List.of(Kind.SET, Kind.LIST_ADD, Kind.LIST_REMOVE, Kind.LIST_SET,
+            Kind.MAP_EDIT, Kind.TYPED_MAP_EDIT, Kind.SET_EDIT, Kind.REF_SET_EDIT);
 
     private VMFJournalProtobuf() {}
 
@@ -75,23 +76,56 @@ public final class VMFJournalProtobuf {
             for (int index : op.indices()) indices.varint(index);
             edit.message(4, indices);
         }
-        values(edit, 5, op.before());
-        values(edit, 6, op.after());
+        if (op.kind() == Kind.MAP_EDIT) {
+            values(edit, 5, flatten(op.beforeEntries()));
+            values(edit, 6, flatten(op.afterEntries()));
+        } else if (op.kind() == Kind.TYPED_MAP_EDIT) {
+            values(edit, 5, flatten(op.beforeTypedEntries()));
+            values(edit, 6, flatten(op.afterTypedEntries()));
+        } else {
+            if (op.kind() == Kind.SET_EDIT) { members(op.before()); members(op.after()); }
+            values(edit, 5, op.before());
+            values(edit, 6, op.after());
+        }
         for (Creation c : op.created()) {
-            require(c.mapProperties().isEmpty() && c.typedMapProperties().isEmpty() && c.setProperties().isEmpty(),
-                    "Nonportable creation properties");
             Output creation = edit.child();
             creation.string(1, c.id());
             creation.string(2, c.type());
-            c.properties().forEach((key, initial) -> {
-                Output property = creation.child();
-                property.string(1, key);
-                values(property, 2, initial);
-                creation.message(3, property);
-            });
+            c.properties().forEach((key, initial) -> property(creation, 3, key, initial));
+            c.mapProperties().forEach((key, entries) -> property(creation, 4, key, flatten(entries)));
+            c.typedMapProperties().forEach((key, entries) -> property(creation, 5, key, flatten(entries)));
+            c.setProperties().forEach((key, members) -> property(creation, 6, key, members(members)));
             edit.message(7, creation);
         }
         frame.message(2, edit);
+    }
+
+    private static void property(Output creation, int field, String key, List<Value> initial) {
+        Output property = creation.child();
+        property.string(1, key);
+        values(property, 2, initial);
+        creation.message(field, property);
+    }
+
+    // Native map/set equality disagrees on the sign of zero. Values remain exact.
+    private static Value member(Value value) {
+        require(value.kind() != ValueKind.FLOAT && value.kind() != ValueKind.DOUBLE,
+                "Nonportable floating-point membership");
+        return value;
+    }
+
+    private static List<Value> members(List<Value> values) {
+        values.forEach(VMFJournalProtobuf::member);
+        return values;
+    }
+
+    private static List<Value> flatten(Map<?, Value> entries) {
+        List<Value> pairs = new ArrayList<>();
+        entries.forEach((key, value) -> {
+            pairs.add(key instanceof String ? new Value(ValueKind.STRING, (String) key) : member((Value) key));
+            pairs.add(value);
+        });
+        return pairs;
     }
 
     private static void values(Output parent, int field, List<Value> values) {
@@ -203,25 +237,54 @@ public final class VMFJournalProtobuf {
             }
         }
         require(kind > 0, "Missing journal edit kind");
+        if (KINDS.get(kind - 1) == Kind.MAP_EDIT || KINDS.get(kind - 1) == Kind.TYPED_MAP_EDIT) {
+            require(indices.isEmpty() && created.isEmpty(), "Unexpected map positions or creations");
+            return KINDS.get(kind - 1) == Kind.MAP_EDIT
+                    ? Operation.mapEdit(target, property, pairs(before, VMFJournalProtobuf::stringKey),
+                            pairs(after, VMFJournalProtobuf::stringKey))
+                    : Operation.typedMapEdit(target, property, pairs(before, VMFJournalProtobuf::member),
+                            pairs(after, VMFJournalProtobuf::member));
+        }
+        if (KINDS.get(kind - 1) == Kind.SET_EDIT) { members(before); members(after); }
         return new Operation(KINDS.get(kind - 1), target, property, indices, before, after, created);
+    }
+
+    private static String stringKey(Value key) {
+        require(key.kind() == ValueKind.STRING, "Expected a string map key");
+        return key.text();
+    }
+
+    private static <K> Map<K, Value> pairs(List<Value> values, java.util.function.Function<Value, K> key) {
+        require(values.size() % 2 == 0, "Incomplete map entry");
+        Map<K, Value> entries = new LinkedHashMap<>();
+        for (int i = 0; i < values.size(); i += 2) {
+            require(entries.putIfAbsent(key.apply(values.get(i)), values.get(i + 1)) == null, "Duplicate map key");
+        }
+        return entries;
     }
 
     private static Creation creation(Input in) {
         String id = "", type = "";
         Map<String, List<Value>> properties = new LinkedHashMap<>();
+        Map<String, List<Value>> sets = new LinkedHashMap<>();
+        Map<String, Map<String, Value>> maps = new LinkedHashMap<>();
+        Map<String, Map<Value, Value>> typed = new LinkedHashMap<>();
         Fields fields = new Fields();
         while (in.more()) {
             switch (fields.next(in, 2)) {
                 case 10: id = in.text(); break;
                 case 18: type = in.text(); break;
-                case 26: property(in.slice(true), properties); break;
+                case 26: property(in.slice(true), properties, v -> v); break;
+                case 34: property(in.slice(true), maps, v -> pairs(v, VMFJournalProtobuf::stringKey)); break;
+                case 42: property(in.slice(true), typed, v -> pairs(v, VMFJournalProtobuf::member)); break;
+                case 50: property(in.slice(true), sets, VMFJournalProtobuf::members); break;
                 default: throw unknown();
             }
         }
-        return new Creation(id, type, properties);
+        return new Creation(id, type, properties, maps, typed, sets);
     }
 
-    private static void property(Input in, Map<String, List<Value>> properties) {
+    private static <T> void property(Input in, Map<String, T> properties, java.util.function.Function<List<Value>, T> decode) {
         String key = "";
         List<Value> values = new ArrayList<>();
         Fields fields = new Fields();
@@ -232,7 +295,7 @@ public final class VMFJournalProtobuf {
                 default: throw unknown();
             }
         }
-        require(properties.putIfAbsent(key, values) == null, "Duplicate creation property");
+        require(properties.putIfAbsent(key, decode.apply(values)) == null, "Duplicate creation property");
     }
 
     private static Value value(Input in) {

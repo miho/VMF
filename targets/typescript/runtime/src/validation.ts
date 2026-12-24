@@ -17,6 +17,19 @@ export interface ValidationIssue {
     readonly severity: ValidationSeverity;
 }
 
+/** All diagnostics at the point where the model was rejected. */
+export class ModelValidationError extends Error {
+    constructor(readonly issues: readonly ValidationIssue[]) {
+        super(`VMF model validation failed (${issues.length} findings).`);
+        this.name = "ModelValidationError";
+    }
+}
+
+/** Enforce a validation result, optionally including application diagnostics. */
+export function requireValid(issues: readonly ValidationIssue[]): void {
+    if (issues.some(issue => issue.severity === "error")) throw new ModelValidationError(Object.freeze([...issues]));
+}
+
 /** @internal A model object whose generated code checks its declared multiplicities and value constraints. */
 export interface ValidatedModel {
     __vmfValidateInto(issues: ValidationIssue[], path: string, modelPath: string, pending: ValidationTask[]): void;

@@ -5,9 +5,11 @@ from __future__ import annotations
 import copy
 import inspect
 import json
+from dataclasses import replace
 from typing import Any, Callable, Generic, TypeVar
 
-from .changes import ModelChange, _journal_boundary, _require_atomic_idle, _watch_journal, changes_of
+from .changes import ModelChange, _journal_boundary, _require_atomic_idle, _watch_journal
+from .collections import _scalar_key
 from .content import deep_copy
 from .journal_protobuf import read_journal, write_journal
 from .journal_values import _hex
@@ -22,6 +24,8 @@ _KINDS = {"string": "STRING", "boolean": "BOOLEAN", "char": "CHAR", "int8": "BYT
           "int32": "INT", "int64": "LONG", "float32": "FLOAT", "float64": "DOUBLE"}
 _LISTS = {"scalarList", "containmentList", "referenceList"}
 _SINGLE = {"scalar", "containment", "reference"}
+_SETS = {"scalarSet", "referenceSet", "containmentSet"}
+_MANY = _LISTS | _SETS
 
 
 class JournalConflict(ValueError):
@@ -59,9 +63,16 @@ def _model_version(value: object) -> int:
 
 
 def _check_property(prop: SnapshotProperty) -> None:
-    _require(prop.kind in _SINGLE | _LISTS and not prop.opposite and
-             (prop.scalar_type is None or prop.scalar_type in _KINDS),
+    _require((prop.scalar_type is None or prop.scalar_type in _KINDS) and
+             (prop.kind != "scalarMap" or (prop.key_type in _KINDS and not str(prop.key_type).startswith("float"))) and
+             (prop.kind != "scalarSet" or not str(prop.scalar_type).startswith("float")),
              f"Unsupported journal property {prop.wire_name}")
+
+
+def _section(prop: SnapshotProperty) -> str:
+    if prop.kind == "scalarMap":
+        return "mapProperties" if prop.key_type == "string" else "typedMapProperties"
+    return "setProperties" if prop.kind == "scalarSet" else "properties"
 
 
 def _check_attachment(prop: SnapshotProperty, value: object, previous: object = None) -> None:
@@ -172,7 +183,7 @@ class Journal(Generic[T]):
                     targets = todo if prop.kind.startswith("containment") else references
                     value = prop.get(obj)
                     if value is not None:
-                        targets.extend(value if prop.kind in _LISTS else [value])
+                        targets.extend(value if prop.kind in _MANY else [value])
         for obj in references:
             _require(objects.get(self._id(obj)) is obj, "Reference outside checkpoint")
         return objects
@@ -213,12 +224,40 @@ class Journal(Generic[T]):
         _require(self._value(prop, value) == data, "Wrong kind or noncanonical value")
         return value
 
+    def _entry(self, prop: SnapshotProperty, key: Any, item: Any) -> dict[str, Any]:
+        encoded = _scalar(replace(prop, scalar_type=prop.key_type, nullable=False), key)
+        value = self._value(prop, item)
+        return dict(key=encoded["text"], value=value) if encoded["kind"] == "STRING" else dict(typedKey=encoded, value=value)
+
+    def _entries(self, prop: SnapshotProperty, entries: Any, objects: dict[str, object]) -> dict[Any, Any]:
+        key_prop = replace(prop, scalar_type=prop.key_type, nullable=False)
+        result = {}
+        for entry in _array(entries):
+            string = prop.key_type == "string"
+            _fields(entry, "key value" if string else "typedKey value")
+            encoded = dict(kind="STRING", text=entry["key"]) if string else entry["typedKey"]
+            key = self._decode(key_prop, encoded, objects)
+            _require(key not in result, "Duplicate map key")
+            result[key] = self._decode(prop, entry["value"], objects)
+        return result
+
     def _definition(self, obj: object) -> dict[str, Any]:
-        props = {}
+        props: dict[str, Any] = {}
+        result: dict[str, Any] = dict(id=self._id(obj), type=self.names[type(obj)], properties=props)
         for key, prop in self.properties[type(obj)].items():
             value = prop.get(obj)
-            props[key] = [self._value(prop, x) for x in (value if prop.kind in _LISTS else [value])]
-        return {"id": self._id(obj), "type": self.names[type(obj)], "properties": props}
+            if prop.kind == "scalarMap":
+                entries = [self._entry(prop, k, v) for k, v in value.items()]
+                result.setdefault(_section(prop), []).append(dict(name=key, entries=entries))
+                continue
+            values = [self._value(prop, x) for x in (value if prop.kind in _MANY else [value])]
+            if prop.kind in _SETS:
+                values.sort(key=lambda member: member["text"])
+            if prop.kind == "scalarSet":
+                result.setdefault("setProperties", []).append(dict(name=key, values=values))
+            else:
+                props[key] = values
+        return result
 
     def _state(self, root: T) -> dict[str, Any]:
         return self._definitions(self._graph(root))
@@ -266,24 +305,16 @@ class Journal(Generic[T]):
                  edit: Callable[[T], object]) -> tuple[dict[str, Any], T]:
         _number(sequence)
         working = deep_copy(checkpoint, self.registry)
-        known = self._graph(working)
-        operations: list[dict[str, Any]] = []
-
-        capture = self._encoder(known, operations)
-        unsubscribe = changes_of(working).add_listener(capture)
+        recorder = JournalRecorder.open(working, self, sequence)
         try:
             result = edit(working)
             if inspect.isawaitable(result):
                 if inspect.iscoroutine(result):
                     result.close()
                 raise TypeError("A journal edit must be synchronous")
+            return recorder._finish(), working
         finally:
-            unsubscribe()
-        frames = [dict(sequence=_number(sequence + 1), operations=operations)] if operations else []
-        data = dict(format="vmf-journal", version=1, model=dict(id=self.model, version=self.version),
-                    root=self._id(checkpoint), base=dict(checkpoint=self.checkpoint, sequence=sequence),
-                    transactions=frames)
-        return data, working
+            recorder.close()
 
     def _encoder(self, known: dict[str, object], operations: list[dict[str, Any]]) -> Callable[[ModelChange], None]:
         def capture(change: ModelChange) -> None:
@@ -311,11 +342,23 @@ class Journal(Generic[T]):
             new = () if change.kind == "remove" else change.values
             if change.kind == "set":
                 old, new = (change.old_value,), (change.new_value,)
-            operations.append(dict(kind={"set": "SET", "add": "LIST_ADD", "remove": "LIST_REMOVE",
-                                         "replace": "LIST_SET"}[change.kind],
-                                   target=target, property=name, indices=list(change.indices or ()),
-                                   before=[self._value(prop, v) for v in old or ()],
-                                   after=[encode(v) for v in new or ()], created=created))
+            subject = dict(target=target, property=name)
+            if prop.kind == "scalarMap":
+                def entries(items: Any) -> list[dict[str, Any]]:
+                    if not items:
+                        return []
+                    return [self._entry(prop, k, v) for k, v in zip(change.keys or (), items, strict=True)]
+                kind = "MAP_EDIT" if prop.key_type == "string" else "TYPED_MAP_EDIT"
+                operations.append(dict(**subject, kind=kind, beforeEntries=entries(old), afterEntries=entries(new)))
+                return
+            sides = dict(before=[self._value(prop, v) for v in old or ()], after=[encode(v) for v in new or ()])
+            if prop.kind == "scalarSet":
+                operations.append(dict(**subject, kind="SET_EDIT", **sides))
+            else:
+                kind = "REF_SET_EDIT" if prop.kind in _SETS else {
+                    "set": "SET", "add": "LIST_ADD", "remove": "LIST_REMOVE", "replace": "LIST_SET"}[change.kind]
+                indices = [] if prop.kind in _SETS else list(change.indices or ())
+                operations.append(dict(**subject, kind=kind, indices=indices, created=created, **sides))
 
         return capture
 
@@ -330,7 +373,7 @@ class Journal(Generic[T]):
             if prop.model_type:
                 value = prop.get(obj)
                 if value is not None:
-                    for child in value if prop.kind in _LISTS else [value]:
+                    for child in value if prop.kind in _MANY else [value]:
                         self._introduce(child, known, created)
 
     def replay(self, checkpoint: T, sequence: int, text: str) -> tuple[T, int]:
@@ -379,10 +422,55 @@ class Journal(Generic[T]):
             raise ValueError("Invalid journal record") from exc
 
     def _apply(self, objects: dict[str, object], op: Any) -> None:
-        _fields(op, "kind target property indices before after created")
+        kind = op["kind"]
+        mapping = kind in ("MAP_EDIT", "TYPED_MAP_EDIT")
+        _fields(op, "kind target property " + ("beforeEntries afterEntries" if mapping else
+                "before after" if kind == "SET_EDIT" else "indices before after created"))
         owner = objects[_name(op["target"])]
         prop = self.properties[type(owner)][_name(op["property"])]
-        kind = op["kind"]
+        if mapping:
+            _require(prop.kind == "scalarMap" and (prop.key_type == "string") == (kind == "MAP_EDIT"),
+                     "Wrong map edit kind")
+            previous = self._entries(prop, op["beforeEntries"], objects)
+            updates = self._entries(prop, op["afterEntries"], objects)
+            _require(bool(previous or updates), "Empty map edit")
+            target = prop.get(owner)
+            for key in previous.keys() | updates.keys():
+                _match("map membership", key in target, key in previous)
+                if key in previous:
+                    _match("old map value", self._value(prop, previous[key]), self._value(prop, target[key]))
+            for key in previous.keys() - updates.keys():
+                target.remove(key)
+            for key, value in updates.items():
+                target.put(key, value)
+            return
+        if kind in ("SET_EDIT", "REF_SET_EDIT"):
+            refs = kind == "REF_SET_EDIT"
+            _require((prop.kind in ("referenceSet", "containmentSet") and not _array(op["indices"]))
+                     if refs else prop.kind == "scalarSet", "Wrong membership edit kind")
+            removed = [self._decode(prop, v, objects) for v in _array(op["before"])]
+            records = _array(op["created"]) if refs else []
+            incoming = _array(op["after"])
+            complete = self._initialize(objects, records, incoming) if records else None
+            added = [self._decode(prop, v, objects) for v in incoming]
+            members = removed + added
+            keys = {id(v) for v in members} if refs else {_scalar_key(v) for v in members}
+            _require(bool(keys) and len(keys) == len(members) and all(v is not None for v in members),
+                     "Invalid membership edit")
+            target = prop.get(owner)
+            if any(not target.contains(v) for v in removed) or any(target.contains(v) for v in added):
+                raise JournalConflict("Membership differs at " + op["property"])
+            for v in removed:
+                _require(target.remove(v), "Membership removal failed")
+            for v in added:
+                _check_attachment(prop, v)
+                _require(target.add(v), "Membership insertion failed")
+            if complete:
+                expected_members = tuple(target)
+                complete()
+                _require(len(target) == len(expected_members) and all(target.contains(v) for v in expected_members),
+                         "Creation changed set membership")
+            return
         indices = [_number(i) for i in _array(op["indices"])]
         _require(all(a < b for a, b in zip(indices, indices[1:])), "Unordered journal indices")
         single = kind == "SET"
@@ -398,8 +486,7 @@ class Journal(Generic[T]):
         for expected in before:
             self._decode(prop, expected, objects)
         created = _array(op["created"])
-        if created:
-            self._initialize(objects, created, after)
+        finish = self._initialize(objects, created, after) if created else None
         values = [self._decode(prop, v, objects) for v in after]
         for i, expected in enumerate(before):
             value = current if single else current[indices[i]]
@@ -422,9 +509,16 @@ class Journal(Generic[T]):
                 _check_attachment(prop, value)
                 current.insert(index, value)
 
-    def _initialize(self, objects: dict[str, object], created: list[Any], after: list[Any]) -> None:
+        if finish:
+            expected_value = prop.get(owner) if single else tuple(current)
+            finish()
+            _require(prop.get(owner) is expected_value if single else _same_members(current, expected_value),
+                     "Creation changed the edited property")
+
+    def _initialize(self, objects: dict[str, object], created: list[Any], after: list[Any]) -> Callable[[], None]:
+        groups = ("mapProperties", "typedMapProperties", "setProperties")
         for entry in created:
-            _fields(entry, "id type properties")
+            _fields(entry, " ".join(["id", "type", "properties", *(g for g in groups if g in entry)]))
             key = _name(entry["id"])
             _require(key not in objects, "Duplicate object ID")
             descriptor = self.types[_name(entry["type"])]
@@ -436,25 +530,62 @@ class Journal(Generic[T]):
             obj = objects[entry["id"]]
             props = self.properties[type(obj)]
             fields = entry["properties"]
-            _require(isinstance(fields, dict) and props.keys() == fields.keys(), "Incomplete creation record")
+            _require(isinstance(fields, dict) and fields.keys() ==
+                     {k for k, p in props.items() if _section(p) == "properties"}, "Incomplete creation record")
+            extra = {}
+            for group in groups:
+                label = "values" if group == "setProperties" else "entries"
+                for record in _array(entry.get(group, [])):
+                    _fields(record, "name " + label)
+                    key = _name(record["name"])
+                    _require(key not in extra and _section(props[key]) == group, "Invalid creation property")
+                    extra[key] = record[label]
             for name, field in props.items():
                 _check_property(field)
-                values = [self._decode(field, v, objects) for v in _array(fields[name])]
+                if field.kind == "scalarMap":
+                    target = field.get(obj)
+                    pairs = self._entries(field, extra[name], objects)
+                    target.clear()
+                    for k, v in pairs.items():
+                        target.put(k, v)
+                    continue
+                source = extra[name] if field.kind == "scalarSet" else fields[name]
+                values = [self._decode(field, v, objects) for v in _array(source)]
+                if field.kind in _SETS:
+                    members = {_scalar_key(v) for v in values} if field.kind == "scalarSet" else {id(v) for v in values}
+                    _require(len(members) == len(values) and all(v is not None for v in values), "Invalid set creation")
                 phase = 0 if field.kind.startswith("scalar") else 1 if field.kind.startswith("reference") else 2
                 phases[phase].append((obj, field, values))
+        def apply(obj: object, field: SnapshotProperty, values: list[Any]) -> None:
+            if field.kind in _LISTS:
+                target = field.get(obj)
+                if _same_members(target, tuple(values)):
+                    return
+                target.clear()
+                for index, value in enumerate(values):
+                    _check_attachment(field, value)
+                    target.insert(index, value)
+            elif field.kind in _SETS:
+                target = field.get(obj)
+                if len(target) == len(values) and all(target.contains(v) for v in values):
+                    return
+                target.clear()
+                for value in values:
+                    _check_attachment(field, value)
+                    _require(target.add(value), "Duplicate set member")
+            else:
+                if field.kind not in _SINGLE or len(values) != 1 or field.set is None:
+                    raise ValueError("Invalid initial value")
+                _check_attachment(field, values[0])
+                field.set(obj, values[0])
+
+        opposites = []
         for writes in phases:
             for obj, field, values in writes:
-                if field.kind in _LISTS:
-                    target = field.get(obj)
-                    target.clear()
-                    for index, value in enumerate(values):
-                        _check_attachment(field, value)
-                        target.insert(index, value)
+                if field.opposite:
+                    opposites.append((obj, field, values))
                 else:
-                    if field.kind not in _SINGLE or len(values) != 1 or field.set is None:
-                        raise ValueError("Invalid initial value")
-                    _check_attachment(field, values[0])
-                    field.set(obj, values[0])
+                    apply(obj, field, values)
         for entry in created:
             _require(self._id(objects[entry["id"]]) == entry["id"], "Creation ID differs")
         # No unreferenced definitions or side channels for later edits.
@@ -468,6 +599,22 @@ class Journal(Generic[T]):
                 for members in entry["properties"].values():
                     pending.extend(members)
         _require(not unused, "Unreferenced creation record")
+
+        def complete() -> None:
+            for obj, field, values in opposites:
+                apply(obj, field, values)
+            # Another initializer may have overwritten an earlier reciprocal assignment.
+            for obj, field, values in opposites:
+                current = field.get(obj)
+                if field.kind in _SETS:
+                    valid = len(current) == len(values) and all(current.contains(v) for v in values)
+                elif field.kind in _LISTS:
+                    valid = _same_members(current, tuple(values))
+                else:
+                    valid = current is values[0]
+                _require(valid, "Inconsistent reciprocal creation")
+
+        return complete
 
 
 def _scalar_write(op: dict[str, Any]) -> bool:
@@ -500,7 +647,7 @@ def _scalar_check(journal: Journal[Any], left: dict[str, object],
             return None
         fields = []
         for prop in journal.properties[cls].values():
-            if prop.kind == "scalarList" or prop.literals is not None:
+            if prop.kind in _SETS or prop.kind in ("scalarList", "scalarMap") or prop.literals is not None:
                 return None
             x, y = prop.get(source), prop.get(copy_obj)
             if prop.kind in _LISTS:
@@ -634,6 +781,45 @@ class JournalRecorder(Generic[T]):
     def publish_frame(self) -> dict[str, Any] | None:
         """Verify the pending group. An empty group leaves the sequence unchanged."""
         return copy.deepcopy(self._publish())
+
+    def publish_segment(self) -> str | None:
+        """Return the journal since the last segment and continue from its final model and sequence."""
+        self._publish()
+        if not self._frames:
+            return None
+        text = json.dumps(self._document, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        self._advance()
+        return text
+
+    def publish_segment_protobuf(self) -> bytes | None:
+        """Publish the same segment as typed Protobuf."""
+        self._publish()
+        if not self._frames:
+            return None
+        data = write_journal(self._document)
+        self._advance()
+        return data
+
+    def _advance(self) -> None:
+        self._busy = True
+        try:
+            if any(not _scalar_write(op) for frame in self._frames for op in frame["operations"]):
+                for index, root in ((self._known, self._live), (self._objects, self._shadow)):
+                    reachable = self._journal._graph(root)
+                    _require(all(index.get(k) is v for k, v in reachable.items()), "Uncaptured journal object")
+                    for key in index.keys() - reachable.keys():
+                        del index[key]
+                if self._failure is not None:
+                    raise self._failure
+            self._base_sequence = self._frames[-1]["sequence"]
+            self._document["base"]["sequence"] = self._base_sequence
+            self._frames.clear()
+        except BaseException:
+            self._busy = False
+            self.close()
+            raise
+        finally:
+            self._busy = False
 
     def _finish(self) -> dict[str, Any]:
         self._publish(finish=True)

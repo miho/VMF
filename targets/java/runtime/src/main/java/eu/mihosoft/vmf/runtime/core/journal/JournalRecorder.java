@@ -74,13 +74,15 @@ import static eu.mihosoft.vmf.runtime.core.journal.ChangeJournal.*;
 public final class JournalRecorder implements AutoCloseable {
     private final VObject root;
     private final VObject replayRoot;
-    private final JournalReplayer verifier;
+    private JournalReplayer verifier;
     private final JournalBinding binding;
     private final JournalSupport.Workspace workspace = new JournalSupport.Workspace();
     private final String model;
     private final int modelVersion;
     private final String checkpoint;
-    private final long baseSequence;
+    private long baseSequence;
+    private final boolean legacy;
+    private boolean releasing;
     private final String rootId;
     private final ChangesImpl.Recording changes;
     private final List<Subscription> subscriptions = new ArrayList<>(3);
@@ -173,6 +175,7 @@ public final class JournalRecorder implements AutoCloseable {
         this.modelVersion = binding.modelVersion();
         this.checkpoint = JournalSupport.requireName(checkpoint, "checkpoint");
         this.baseSequence = baseSequence;
+        this.legacy = exposeLegacyHistory;
         if (modelVersion < 1 || baseSequence < 0) {
             throw new IllegalArgumentException("Invalid model version or base sequence");
         }
@@ -197,6 +200,7 @@ public final class JournalRecorder implements AutoCloseable {
             }, change -> failure != null || editCapture.preparedDelivery(change)));
             subscriptions.add(changes.all().addChangeListener(event -> {
                 if (failure != null) return;
+                if (releasing && event.wasRemoved()) return;
                 if (event.wasRemoved()) {
                     failure = new IllegalStateException("Native change history was cleared during recording");
                     return;
@@ -219,6 +223,7 @@ public final class JournalRecorder implements AutoCloseable {
             }));
             subscriptions.add(changes.transactions().addChangeListener(event -> {
                 if (failure != null) return;
+                if (releasing && event.wasRemoved()) return;
                 if (event.wasRemoved()) {
                     failure = new IllegalStateException("Native transaction history was cleared during recording");
                     return;
@@ -463,6 +468,54 @@ public final class JournalRecorder implements AutoCloseable {
         }
     }
 
+    /**
+     * Publish pending changes and return all frames since the previous segment.
+     * Replay the result against the model at its base sequence. The next segment
+     * only assumes objects reachable from the new checkpoint. The recorder stays open.
+     * @return an empty optional if there are no frames
+     */
+    public Optional<ChangeJournal> publishSegment() {
+        if (legacy) throw new IllegalStateException("Use JournalRecorder.open for segments");
+        publishFrame();
+        if (frames.isEmpty()) return Optional.empty();
+        publishingFrame = true;
+        try {
+            var result = new ChangeJournal(model, modelVersion, rootId, checkpoint, baseSequence, frames);
+            if (frames.stream().flatMap(frame -> frame.operations().stream()).anyMatch(op -> !scalarWrite(op))) {
+                // Earlier definitions of detached objects are unavailable to an independent reader.
+                var reachable = workspace.snapshot(root, binding);
+                var shadow = workspace.snapshot(replayRoot, binding);
+                verifier = new JournalReplayer(binding, reachable, shadow, workspace);
+                known.clear();
+                known.putAll(reachable);
+                identities.clear();
+                known.forEach((id, object) -> identities.put(object, id));
+                scalarCheck = ScalarVerification.fromVerified(known, shadow, binding);
+            }
+            requireHealthyRecording();
+            if (nextChange != captured.size()) throw new IllegalStateException("Write during segment publication");
+            releasing = true;
+            changes.releaseSegment();
+            editCapture.releaseSegment();
+            captured.clear();
+            published.clear();
+            nextChange = verifiedPublications = 0;
+            baseSequence = frames.get(frames.size() - 1).sequence();
+            frames.clear();
+            return Optional.of(result);
+        } catch (RuntimeException | Error failure) {
+            discardPendingFrame(failure);
+            throw failure;
+        } finally {
+            releasing = publishingFrame = false;
+        }
+    }
+
+    private static boolean scalarWrite(Operation op) {
+        return op.kind() == Kind.SET && op.created().isEmpty()
+                && !op.before().get(0).kind().isReference() && !op.after().get(0).kind().isReference();
+    }
+
     private void verifyFramePublication(int start, int end, int expectedPublications) {
         requireHealthyRecording();
         if (captured.size() != end || changes.all().size() != end) {
@@ -595,9 +648,7 @@ public final class JournalRecorder implements AutoCloseable {
         if (edits.isEmpty()) return false;
         Frame frame = new Frame(Math.addExact(baseSequence, frames.size() + 1L), edits);
         verifier.applyOperations(frame);
-        boolean verified = publishing && scalarCheck != null && edits.stream().allMatch(op ->
-                op.kind() == Kind.SET && op.created().isEmpty()
-                        && !op.before().get(0).kind().isReference() && !op.after().get(0).kind().isReference())
+        boolean verified = publishing && scalarCheck != null && edits.stream().allMatch(JournalRecorder::scalarWrite)
                 && scalarCheck.matches();
         if (!verified) verifier.verifyGraph(replayRoot);
         frames.add(frame);

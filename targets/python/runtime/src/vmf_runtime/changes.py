@@ -64,6 +64,7 @@ class _Effect:
     inverse: bool = False
     clear: bool = False
     insertion_size: int | None = None
+    journal_opposite: bool = False
 
 
 @dataclass(slots=True)
@@ -81,12 +82,13 @@ class _JournalSink(Protocol):
 class Frame:
     """Internal state changes of an edit in progress, in the order they were applied."""
 
-    __slots__ = ("origin", "effects", "mutation", "captures", "rollback", "paths")
+    __slots__ = ("origin", "effects", "mutation", "captures", "rollback", "paths", "journal_opposite")
 
     def __init__(self, origin: object, *, atomic: bool = False) -> None:
         self.origin = origin
         self.effects: list[_Effect] = []
         self.mutation = object()
+        self.journal_opposite = False
         self.captures: list[_Capture] | None = [] if atomic else None
         self.paths: list[list[object]] | None = None
         self.rollback: dict[_JournalSink, Callable[[], None]] | None = {} if atomic else None
@@ -280,7 +282,8 @@ def _vmf_effect(
 ) -> None:
     if _managed and frame.captures and not inverse:
         _collect_sessions(frame.captures[-1].sessions, change.source)
-    frame.effects.append(_Effect(change, undo, redo, frame.mutation, place, index, inverse, clear, insertion_size))
+    frame.effects.append(_Effect(change, undo, redo, frame.mutation, place, index, inverse, clear, insertion_size,
+                                 frame.journal_opposite))
     if _atomic_root is not None and _listening:
         # A later write may move the source. Retain the parents for delivery only.
         path: list[object] = []
@@ -291,7 +294,7 @@ def _vmf_effect(
         if frame.paths is None:
             frame.paths = []
         frame.paths.append(path)
-    if _journals and not inverse:
+    if _journals and not inverse and not frame.journal_opposite:
         _capture_journal(change)
 
 
@@ -1027,7 +1030,7 @@ def _replay(effects: tuple[_Effect, ...], backwards: bool,
                 if not eff.inverse:
                     _collect_sessions(captures[-1].sessions, eff.change.source)
             eff.redo()
-            if _journals and not eff.inverse:
+            if _journals and not eff.inverse and not eff.journal_opposite:
                 _capture_journal(eff.change)
         if applied is not None:
             applied(sequence)

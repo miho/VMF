@@ -1,9 +1,18 @@
 export type Value = { kind: string; text: string | null };
-export type Definition = { id: string; type: string; properties: Record<string, Value[]> };
-export type Edit = {
-    kind: string; target: string; property: string; indices: number[];
-    before: Value[]; after: Value[]; created: Definition[];
+export type Entry = ({ key: string } | { typedKey: Value }) & { value: Value };
+export type Definition = {
+    id: string; type: string; properties: Record<string, Value[]>;
+    mapProperties?: { name: string; entries: Entry[] }[];
+    typedMapProperties?: { name: string; entries: Entry[] }[];
+    setProperties?: { name: string; values: Value[] }[];
 };
+type Subject = { target: string; property: string };
+export type ValueEdit = Subject & {
+    kind: string; indices: number[]; before: Value[]; after: Value[]; created: Definition[];
+};
+export type Edit = ValueEdit
+    | Subject & { kind: "MAP_EDIT" | "TYPED_MAP_EDIT"; beforeEntries: Entry[]; afterEntries: Entry[] }
+    | Subject & { kind: "SET_EDIT"; before: Value[]; after: Value[] };
 export type Document = {
     format: string; version: number; model: { id: string; version: number };
     root: string; base: { checkpoint: string; sequence: number };

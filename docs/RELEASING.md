@@ -18,6 +18,8 @@ sets, keyed containment and same-root reciprocal references. Include the exact
 VCollections `0.3.8-SNAPSHOT` dependency in the downloadable Maven repository
 so consumers can regenerate after Central retires that build. Check U6–U10 on all four
 targets and run the JVM Native Image and .NET NativeAOT checks before publishing.
+Check `:vmf:verifyPortableJournals` for all 16 segment exchange pairs and the
+archived JSON and binary fixtures. Regenerate the tutorials before testing them.
 See the [migration guide](undo-history.md)
 for the legacy recording API and journal sessions.
 

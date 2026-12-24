@@ -824,14 +824,23 @@ function endOf(model: object, property: string): ReferenceEnd {
     throw new TypeError(`'${property}' is not a reference with an opposite.`);
 }
 
+// A normal setter recreates its opposite during replay. Keep the effect for listeners,
+// rollback and native history, but only journal the initiating write and any displacement.
+function updateOpposite(frame: Frame | undefined, write: () => void): void {
+    if (!frame) return write();
+    frame.journalOpposite = true;
+    try { write(); }
+    finally { frame.journalOpposite = false; }
+}
+
 function unlink(target: object, opposite: string, owner: object, frame: Frame | undefined): void {
     const end = endOf(target, opposite);
     if (end instanceof ReferenceSlot) {
         if (end.value === owner) {
-            end.__vmfAssign(null, frame);
+            updateOpposite(frame, () => end.__vmfAssign(null, frame));
         }
     } else {
-        end.__vmfLinkRemove(owner, frame);
+        updateOpposite(frame, () => end.__vmfLinkRemove(owner, frame));
     }
 }
 
@@ -864,9 +873,9 @@ function linkFrom(item: object, opposite: string, owner: object, property: strin
                 previousEnd.__vmfLinkRemove(item, frame);
             }
         }
-        end.__vmfAssign(owner, frame);
+        updateOpposite(frame, () => end.__vmfAssign(owner, frame));
     } else if (!end.contains(owner)) {
-        end.__vmfLinkAppend(owner, frame);
+        updateOpposite(frame, () => end.__vmfLinkAppend(owner, frame));
     }
 }
 
@@ -901,9 +910,9 @@ export function setReference(own: ReferenceSlot<object>, value: object | null, o
     }
     own.__vmfAssign(value, frame);
     if (target instanceof ReferenceSlot) {
-        target.__vmfAssign(owner, frame);
+        updateOpposite(frame, () => target.__vmfAssign(owner, frame));
     } else if (target !== undefined && !target.contains(owner)) {
-        target.__vmfLinkAppend(owner, frame);
+        updateOpposite(frame, () => target.__vmfLinkAppend(owner, frame));
     }
     end(frame);
 }

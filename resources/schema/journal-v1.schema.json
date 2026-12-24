@@ -41,11 +41,19 @@
       }
     },
     "edit": {
+      "oneOf": [
+        { "$ref": "#/definitions/indexedEdit" },
+        { "$ref": "#/definitions/mapEdit" },
+        { "$ref": "#/definitions/typedMapEdit" },
+        { "$ref": "#/definitions/setEdit" }
+      ]
+    },
+    "indexedEdit": {
       "type": "object",
       "additionalProperties": false,
       "required": ["kind", "target", "property", "indices", "before", "after", "created"],
       "properties": {
-        "kind": { "enum": ["SET", "LIST_ADD", "LIST_REMOVE", "LIST_SET"] },
+        "kind": { "enum": ["SET", "LIST_ADD", "LIST_REMOVE", "LIST_SET", "REF_SET_EDIT"] },
         "target": { "$ref": "#/definitions/name" },
         "property": { "$ref": "#/definitions/name" },
         "indices": {
@@ -57,6 +65,13 @@
         "created": { "type": "array", "items": { "$ref": "#/definitions/creation" } }
       },
       "oneOf": [
+        {
+          "properties": {
+            "kind": { "const": "REF_SET_EDIT" }, "indices": { "maxItems": 0 },
+            "before": { "items": { "properties": { "kind": { "const": "REFERENCE" } } }, "uniqueItems": true },
+            "after": { "items": { "properties": { "kind": { "const": "REFERENCE" } } }, "uniqueItems": true }
+          }
+        },
         {
           "properties": {
             "kind": { "const": "SET" }, "indices": { "maxItems": 0 },
@@ -83,6 +98,88 @@
         }
       ]
     },
+    "mapEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "value"],
+      "properties": {
+        "key": { "type": "string" },
+        "value": { "$ref": "#/definitions/value" }
+      }
+    },
+    "mapEdit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "target", "property", "beforeEntries", "afterEntries"],
+      "properties": {
+        "kind": { "const": "MAP_EDIT" },
+        "target": { "$ref": "#/definitions/name" },
+        "property": { "$ref": "#/definitions/name" },
+        "beforeEntries": { "type": "array", "items": { "$ref": "#/definitions/mapEntry" } },
+        "afterEntries": { "type": "array", "items": { "$ref": "#/definitions/mapEntry" } }
+      }
+    },
+    "mapProperty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "entries"],
+      "properties": {
+        "name": { "$ref": "#/definitions/name" },
+        "entries": { "type": "array", "items": { "$ref": "#/definitions/mapEntry" } }
+      }
+    },
+    "typedMapEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["typedKey", "value"],
+      "properties": {
+        "typedKey": { "allOf": [ { "$ref": "#/definitions/value" }, { "properties": { "kind": { "enum": ["BYTE", "SHORT", "INT", "LONG", "BOOLEAN", "CHAR"] } } } ] },
+        "value": { "$ref": "#/definitions/value" }
+      }
+    },
+    "typedMapEdit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "target", "property", "beforeEntries", "afterEntries"],
+      "properties": {
+        "kind": { "const": "TYPED_MAP_EDIT" },
+        "target": { "$ref": "#/definitions/name" },
+        "property": { "$ref": "#/definitions/name" },
+        "beforeEntries": { "type": "array", "items": { "$ref": "#/definitions/typedMapEntry" } },
+        "afterEntries": { "type": "array", "items": { "$ref": "#/definitions/typedMapEntry" } }
+      }
+    },
+    "typedMapProperty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "entries"],
+      "properties": {
+        "name": { "$ref": "#/definitions/name" },
+        "entries": { "type": "array", "items": { "$ref": "#/definitions/typedMapEntry" } }
+      }
+    },
+    "members": { "type": "array", "uniqueItems": true, "items": { "allOf": [ { "$ref": "#/definitions/value" }, { "properties": { "kind": { "not": { "enum": ["NULL", "REFERENCE", "FLOAT", "DOUBLE"] } } } } ] } },
+    "setEdit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "target", "property", "before", "after"],
+      "properties": {
+        "kind": { "const": "SET_EDIT" },
+        "target": { "$ref": "#/definitions/name" },
+        "property": { "$ref": "#/definitions/name" },
+        "before": { "$ref": "#/definitions/members" },
+        "after": { "$ref": "#/definitions/members" }
+      }
+    },
+    "setProperty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "values"],
+      "properties": {
+        "name": { "$ref": "#/definitions/name" },
+        "values": { "$ref": "#/definitions/members" }
+      }
+    },
     "creation": {
       "type": "object",
       "additionalProperties": false,
@@ -90,6 +187,9 @@
       "properties": {
         "id": { "$ref": "#/definitions/name" },
         "type": { "$ref": "#/definitions/name" },
+        "mapProperties": { "type": "array", "items": { "$ref": "#/definitions/mapProperty" } },
+        "typedMapProperties": { "type": "array", "items": { "$ref": "#/definitions/typedMapProperty" } },
+        "setProperties": { "type": "array", "items": { "$ref": "#/definitions/setProperty" } },
         "properties": {
           "type": "object",
           "propertyNames": { "$ref": "#/definitions/name" },

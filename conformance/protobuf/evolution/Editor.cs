@@ -2,6 +2,12 @@ using Demo.Stock;
 using Mihosoft.Vmf.Runtime;
 using Plant = Probe.Plant;
 
+if (args[0] == "--segments")
+{
+    Segments.Run(args[1], args[2]);
+    return;
+}
+
 if (args[0] == "--encode")
 {
     for (int i = 1; i < args.Length; i += 2)

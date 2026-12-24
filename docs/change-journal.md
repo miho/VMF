@@ -4,12 +4,12 @@
 
 | Profile | Targets | Edits | Formats |
 |---|---|---|---|
-| [Portable (JP1–JP6)](../conformance/portable/CONTRACT.md#portable-journal-profile) | Java, C#, TypeScript, Python | Scalars, mutable references, object creation and ordered list edits | JSON and typed Protobuf |
-| [Extended (D1–D12)](../conformance/portable/CONTRACT.md#extended-journal-profile) | Java, C# | Also maps, unordered membership, immutable values, reciprocal references and registered codecs | JSON, YAML and XML |
+| [Portable (JP1–JP6)](../conformance/portable/CONTRACT.md#portable-journal-profile) | Java, C#, TypeScript, Python | Scalars, mutable references, creation, lists, maps, sets and reciprocal links | JSON and typed Protobuf |
+| [Extended (D1–D12)](../conformance/portable/CONTRACT.md#extended-journal-profile) | Java, C# | Also immutable objects, platform-specific membership and registered codecs | JSON, YAML and XML |
 
-For example, a simulation can record changes to gauge readings in either
-portable format. Editing a map of calibration values requires the extended
-profile. Java and C# also use the portable profile for binary journals.
+A simulation can record a new gauge, its calibration map and a change to its
+reading in the same frame. Readers of the earlier preview can still exchange
+the original operations. Upgrade both ends before using collection operations.
 
 Both profiles use envelope version `1`. The format can change during preview,
 even between builds with the same version number. Readers reject other envelope
@@ -46,9 +46,11 @@ interface Gauge {
 
 Remove the ID from `Gauge` and the generator names the type that needs it.
 It checks concrete subtypes, inherited properties and reachable references,
-including cycles. Derived containers need no separate binding. Maps, unordered
-collections, reciprocal references, immutable objects and external values
-require a different model shape or the extended profile. Omit the annotation
+including cycles. Derived containers need no separate binding. Use built-in
+scalar keys and values for managed maps. Floating-point **keys** and unordered
+floating-point **set members** are outside the portable profile because targets
+disagree on signed zero. Floating-point **values** remain supported. Immutable
+objects and external values require the extended profile. Omit the annotation
 for custom identity bindings or to leave this choice to the application.
 
 The check cannot inspect instance data. A duplicate or missing ID, a reference
@@ -66,6 +68,7 @@ zero. Pass the current sequence when continuing a recording.
 |---|---|---|---|---|
 | Start | `JournalRecorder.open(live, binding, id)` | `JournalRecorder<T>.Open(live, registry, binding, id)` | `JournalRecorder.open(live, journal)` | `JournalRecorder.open(live, journal)` |
 | Publish a group | `publishFrame()` | `PublishFrame()` | `publishFrame()` | `publish_frame()` |
+| Return the next segment and continue | `publishSegment()` | `PublishSegment()` | `publishSegment()` | `publish_segment()` |
 | Publish pending writes and close | `finish()` | `Finish()` | `finish()` | `finish()` |
 | Discard pending writes and close | `close()` | `Dispose()` | `close()` | `close()` |
 
@@ -73,6 +76,20 @@ Use the existing model binding for your language. TypeScript and Python keep the
 model version, checkpoint ID and naming rules together in `Journal`. Their `finish` returns JSON
 ready for `journal.replay`. Use `finishProtobuf()` or `finish_protobuf()` for binary output.
 Java and C# return a `ChangeJournal` for their existing codecs and replayers.
+
+**A frame groups writes. A segment packages one or more verified frames for replay.**
+Publishing a segment includes earlier frames marked since the last segment and
+any pending writes. With no frames the result is empty and the sequence stays
+put. Otherwise the recorder continues at the last returned sequence. `finish`
+returns only the remaining frames. TypeScript and Python can also return bytes
+with `publishSegmentProtobuf()` and `publish_segment_protobuf()`.
+
+A segment needs the model **at its base sequence** and the same checkpoint ID.
+It contains no snapshot. For example, remove a step at position 7, publish,
+then undo and publish again. A reader starting with the diagram at 8 can
+restore the step from the second segment alone. The recorder includes fresh
+definitions for reintroduced objects. Keep the returned bytes or document
+until you have saved or sent them. Publication performs no I/O.
 
 For example, move a step and undo the move in the [Replay editor](https://miho.github.io/VMF-Tutorials/replay/).
 The outer `edit` groups the two coordinate writes for [UndoHistory](undo-history.md).
@@ -106,11 +123,10 @@ without returning the invalid journal. Start from a known checkpoint before retr
 On all four targets, a failed [atomic edit body](observing-models.md#edit-and-rollback)
 discards its pending journal writes. Publish only after the edit has returned.
 
-An atomic edit can change a managed map, a set or a reciprocal reference on
-all four targets. Journal support still depends on the chosen profile. Java
-and C# support additional membership and reciprocal operations in their
-extended journals. Keep using `@PortableJournal` to check declarations for
-four-language replay. An atomic commit does not publish or persist a frame.
+A managed map, a set or a reciprocal link can participate in the same atomic
+edit on all four targets. Call [`requireValid`](model-validation.md#check-an-edit)
+inside the body to check application data. Publish after the action succeeds.
+Use `@PortableJournal` to check declarations for four-language replay.
 
 ### What a publication verifies
 
@@ -203,7 +219,7 @@ of the model. For exchange across all four targets, use the
 [portable records](#portable-journal-formats). While the format is in
 preview, retain the matching reader and verify archived recordings before upgrading.
 
-For a sequence of ticks, keep one recorder and its shadow graph open. Call `publishFrame()` after each group to get a verified portable frame. An empty result means the group had no portable operations. `finish()` verifies the final state and returns the complete journal.
+For a sequence of ticks, keep one recorder and its shadow graph open. Call `publishFrame()` after each group to get a verified portable frame. An empty result means the group had no portable operations. `finish()` verifies the final state and returns the frames since the last segment.
 
 ```java
 try (JournalRecorder recorder = JournalRecorder.open(working, binding, checkpointId, baseSequence)) {
@@ -291,8 +307,12 @@ that an old edit is valid for a new model.
 
 ## Portable journal formats
 
-All four targets support `SET`, `LIST_ADD`, `LIST_REMOVE` and `LIST_SET`,
-including mutable object creation, scalar values and references. Use a
+All four targets support `SET`, `LIST_ADD`, `LIST_REMOVE`, `LIST_SET`,
+`MAP_EDIT`, `TYPED_MAP_EDIT`, `SET_EDIT` and `REF_SET_EDIT`. Maps carry the
+affected entries on each side so a missing key differs from a present null.
+Unordered sets carry removed and added members. Ordered sets use list positions.
+The generated setter maintains reciprocal links. Record only the initiating edit
+and any displacement needed to reproduce it. Use a
 [model schema](model-validation.md#share-a-model-schema-with-editors) to
 validate a JSON snapshot. Use these two shared files for edit records.
 
@@ -376,7 +396,7 @@ of both the checkpoint and the callback's working copy.
 - Use mutable objects with unique, stable string `@Id` values. Alternatively
   supply a deterministic `idOf` or `id_of` function that also works on copies.
   Every reference target must belong to the containment tree by frame end.
-- Both readers accept `SET`, `LIST_ADD`, `LIST_REMOVE` and `LIST_SET` with
+- Both readers accept the portable operations above with
   scalar values or references, including creation records and forward
   references. They use model property names by default. In wire mode
   the gauge's `levelMm` becomes `reading`. Its JSON snapshot key remains
@@ -390,8 +410,8 @@ of both the checkpoint and the callback's working copy.
   integers bounded by the [portable limits](#portable-journal-formats). A JSON `LONG` retains all 64 bits as decimal text.
   Finite values that overflow a `FLOAT` are rejected. Explicit positive
   and negative infinity remain valid.
-- Use Java or C# for the full D1–D12 preview. Maps, unordered sets, reciprocal
-  `@Refers` updates, immutable definitions, external codecs, XML and YAML journals
+- Use Java or C# for the full D1–D12 preview. Immutable definitions, external
+  codecs, platform-specific collection membership, XML and YAML journals
   are outside this subset. The JSON exchange has no automatic migration or
   persistent history store.
 

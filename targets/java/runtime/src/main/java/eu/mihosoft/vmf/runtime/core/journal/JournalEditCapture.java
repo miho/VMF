@@ -65,6 +65,11 @@ final class JournalEditCapture {
         return !preparedEdits.isEmpty();
     }
 
+    void releaseSegment() {
+        operations.clear();
+        captureOrder = 0;
+    }
+
     void discardReservations() {
         preparedEdits.clear();
     }

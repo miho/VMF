@@ -56,6 +56,14 @@ public interface Content {
     }
 
     /**
+     * Check declared constraints now, including contained objects.
+     * @throws ModelValidationException if the report contains an error
+     */
+    default void requireValid() {
+        ModelValidationException.check(validate());
+    }
+
+    /**
      * Returns an iterator that traverses the object graph (depth first)
      * using the {@link VIterator.IterationStrategy#UNIQUE_NODE} iteration strategy.
      * @return an iterator that traverses the object graph

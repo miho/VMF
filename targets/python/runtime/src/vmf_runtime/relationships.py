@@ -999,13 +999,25 @@ def _end_of(model: object, prop: str) -> Any:
     raise TypeError(f"'{prop}' is not a reference with an opposite.")
 
 
+def _update_opposite(frame: Frame | None, write: Callable[..., None], value: object | None) -> None:
+    # Preserve the effect for observers and undo. A normal setter already recreates it during replay.
+    if frame is None:
+        write(value, frame)
+        return
+    frame.journal_opposite = True
+    try:
+        write(value, frame)
+    finally:
+        frame.journal_opposite = False
+
+
 def _unlink(target: object, opposite: str, owner: object, frame: Frame | None) -> None:
     end = _end_of(target, opposite)
     if isinstance(end, ReferenceSlot):
         if end.value is owner:
-            end._vmf_assign(None, frame)
+            _update_opposite(frame, end._vmf_assign, None)
     else:
-        end._vmf_link_remove(owner, frame)
+        _update_opposite(frame, end._vmf_link_remove, owner)
 
 
 def _require_linkable(item: object, opposite: str, owner: object, prop: str) -> None:
@@ -1025,9 +1037,9 @@ def _link_from(item: object, opposite: str, owner: object, prop: str, frame: Fra
             previous_end = _end_of(previous, prop)
             if not isinstance(previous_end, ReferenceSlot):
                 previous_end._vmf_link_remove(item, frame)
-        end._vmf_assign(owner, frame)
+        _update_opposite(frame, end._vmf_assign, owner)
     elif not end.contains(owner):
-        end._vmf_link_append(owner, frame)
+        _update_opposite(frame, end._vmf_link_append, owner)
 
 
 def set_reference(own: ReferenceSlot[Any], value: object | None, opposite: str) -> None:
@@ -1058,9 +1070,9 @@ def set_reference(own: ReferenceSlot[Any], value: object | None, opposite: str) 
         _unlink(previous, opposite, owner, frame)
     own._vmf_assign(value, frame)
     if isinstance(target, ReferenceSlot):
-        target._vmf_assign(owner, frame)
+        _update_opposite(frame, target._vmf_assign, owner)
     elif target is not None and not target.contains(owner):
-        target._vmf_link_append(owner, frame)
+        _update_opposite(frame, target._vmf_link_append, owner)
     _vmf_end(frame)
 
 

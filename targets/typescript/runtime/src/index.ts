@@ -14,7 +14,7 @@ export { contentEquals, contentHashCode, deepCopy } from "./content.js";
 export { ModelGraphCursor, openContainmentCursor, openGraphCursor, traverse, visit } from "./traversal.js";
 export type { ModelTraversalStrategy } from "./traversal.js";
 export {
-    checkBoundPattern, checkFloatRange, checkLength, checkMultiplicity, checkPattern, checkRange, validateTree,
+    checkBoundPattern, checkFloatRange, checkLength, checkMultiplicity, checkPattern, checkRange, validateTree, ModelValidationError, requireValid,
 } from "./validation.js";
 export type { ValidatedModel, ValidationIssue, ValidationSeverity, ValidationTask } from "./validation.js";
 export { SnapshotRegistry } from "./snapshot-registry.js";

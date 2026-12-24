@@ -1176,6 +1176,14 @@ public class ChangesImpl implements Changes {
             }
         }
 
+        /** Release a completed private segment without changing native recording ownership. */
+        public void releaseSegment() {
+            if (this == legacy || !isActive() || start != entries.size()) {
+                throw new IllegalStateException("Only a fully published private recording can advance");
+            }
+            clear();
+        }
+
         private void clear() {
             historyGeneration++;
             releasePendingEvent();

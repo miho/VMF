@@ -43,7 +43,7 @@ final class PythonNames {
             "return", "try", "while", "with", "yield");
 
     static final Set<String> RESERVED_MEMBERS = Set.of(
-            "self", "cls", "vmf", "validate", "content_equals", "content_hash_code", "deep_copy",
+            "self", "cls", "vmf", "validate", "require_valid", "content_equals", "content_hash_code", "deep_copy",
             "vmf_changes", "as_read_only", "vmf_type", "replace_behavior");
 
     static final Set<String> RESERVED_TOP_LEVEL = Set.of(

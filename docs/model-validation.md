@@ -68,6 +68,38 @@ Optional libraries on all four targets keep one warning per affected object and 
 when the object moves. Continue to run full validation for document constraints and rules
 with dependencies across properties or objects.
 
+## Check an edit
+
+In 0.7.0-SNAPSHOT, drafts can stay incomplete. Use `validate` to display
+diagnostics. Call `requireValid` at the point where errors should stop an
+action. Both inspect the current object and its containment tree. Warnings
+alone pass. Catch the exception **outside** the atomic body to allow rollback.
+
+| Target | Check before returning | Read diagnostics after rejection |
+|---|---|---|
+| Java | `root.vmf().content().requireValid()` | `ModelValidationException.getReport().getIssues()` |
+| C# | `root.RequireValid()` | `ModelValidationException.Report.Issues` |
+| TypeScript | `root.requireValid()` | `ModelValidationError.issues` |
+| Python | `root.require_valid()` | `ModelValidationError.issues` |
+
+```java
+try {
+    window.vmf().atomicEdit(() -> {
+        window.setEnd(proposedEnd);
+        validator.requireValid(window);
+    });
+} catch (ModelValidationException ex) {
+    ex.getReport().getIssues().forEach(System.out::println);
+}
+```
+
+The configured Java validator above includes the application rule. C# has
+`validator.RequireValid(root)`. In TypeScript and Python you can pass the
+combined issue list or tuple to the runtime's `requireValid(issues)` or
+`require_valid(issues)`. Validation runs when called. A later write can
+invalidate the model again. An ordinary `edit` keeps successful writes when
+this check throws. See [edit and rollback](observing-models.md#edit-and-rollback).
+
 ## Validate on import and export a schema
 
 The standard Jackson read path keeps its existing behavior. For a validated import, configure the same validator you use for application validation.

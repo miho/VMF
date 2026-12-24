@@ -47,6 +47,8 @@ history.undo(); // Restores both coordinates.
 
 The editors use [VMF 0.7.0-SNAPSHOT](https://github.com/miho/VMF/releases/tag/v0.7.0-SNAPSHOT.c0a0b351).
 All four languages support [`UndoHistory` and `ChangeRecorder`](docs/undo-history.md) alongside [`JournalRecorder`](docs/change-journal.md#record-a-live-model).
+The snapshot adds `publishSegment()` for incremental replay, portable maps, sets and reciprocal links, and
+[explicit validation before an atomic edit commits](docs/model-validation.md#check-an-edit).
 Mark a recording root with [`@PortableJournal`](docs/change-journal.md#check-a-journal-root-during-generation)
 to check its declarations during generation. An ordinary `edit` keeps writes on failure.
 On supported trees, [`atomicEdit`](docs/observing-models.md#edit-and-rollback) also groups the action

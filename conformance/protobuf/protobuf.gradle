@@ -176,11 +176,12 @@ def generatorClasses = tasks.register('compileProtobufEvolutionGenerator', JavaC
     options.release = 11
 }
 def generateVersions = tasks.register('generateProtobufEvolution', JavaExec) {
-    classpath = files(generatorClasses.flatMap { it.destinationDirectory }) + sourceSets.main.runtimeClasspath
+    classpath = files(generatorClasses.flatMap { it.destinationDirectory }) + sourceSets.main.runtimeClasspath + runtime
     mainClass = 'GenerateVersions'
     def panel = rootProject.file('examples/journal-interop/src/main/vmf/probe/plant/vmfmodel/Panel.java')
     args revisions, models.get().asFile, panel
     inputs.file panel
+    inputs.file new File(revisions, 'Board.java')
     inputs.dir new File(revisions, 'v1')
     inputs.dir new File(revisions, 'v2')
     outputs.dir models
@@ -195,7 +196,8 @@ def schemaValidator = configurations.detachedConfiguration(
 def javaPeers = ['v1', 'v2'].collect { version ->
     tasks.register("compileProtobufEvolution${version.capitalize()}", JavaCompile) {
         dependsOn generateVersions
-        source new File(revisions, 'Editor.java'), new File(revisions, 'SchemaCheck.java'), new File(evolution, "models/$version/java")
+        source new File(revisions, 'Editor.java'), new File(revisions, 'Segments.java'),
+                new File(revisions, 'SchemaCheck.java'), new File(evolution, "models/$version/java")
         classpath = files(portableClasses.flatMap { it.destinationDirectory }) +
                 files({ portableClasses.get().classpath }) + schemaValidator
         destinationDirectory = new File(evolution, "classes/$version")

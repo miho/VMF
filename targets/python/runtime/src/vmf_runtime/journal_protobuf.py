@@ -7,7 +7,7 @@ from .journal_values import _hex
 from .wire_protobuf import BLOCK, VARINT, WIDE, WORD, Input, Output, require
 
 _LIMIT = 16 * 1024 * 1024
-_EDITS = ("", "SET", "LIST_ADD", "LIST_REMOVE", "LIST_SET")
+_EDITS = ("", "SET", "LIST_ADD", "LIST_REMOVE", "LIST_SET", "MAP_EDIT", "TYPED_MAP_EDIT", "SET_EDIT", "REF_SET_EDIT")
 _INTEGERS = ("BYTE", "SHORT", "INT", "LONG")
 
 
@@ -42,29 +42,56 @@ def _values(parent: Output, field: int, values: list[dict[str, Any]]) -> None:
         parent.message(field, out)
 
 
+def _pairs(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    result = []
+    for entry in entries:
+        key = entry["typedKey"] if "typedKey" in entry else dict(kind="STRING", text=entry["key"])
+        result.extend((key, entry["value"]))
+    return result
+
+
+def _entries(values: list[dict[str, Any]], typed: bool) -> list[dict[str, Any]]:
+    require(len(values) % 2 == 0, "Incomplete map entry")
+    result = []
+    for i in range(0, len(values), 2):
+        key, value = values[i:i + 2]
+        require(typed or key["kind"] == "STRING", "Expected string key")
+        result.append(dict(typedKey=key, value=value) if typed else dict(key=key["text"], value=value))
+    return result
+
+
 def _write_edit(frame: Output, op: dict[str, Any]) -> None:
     edit = frame.child()
     edit.tag(1, VARINT)
     edit.uint(_EDITS.index(op["kind"]))
     _text(edit, 2, op["target"])
     _text(edit, 3, op["property"])
-    if op["indices"]:
+    if op.get("indices"):
         packed = edit.child(False)
         for i in op["indices"]:
             require(i <= 0x7fffffff, "Journal index out of range")
             packed.uint(i)
         edit.message(4, packed)
-    _values(edit, 5, op["before"])
-    _values(edit, 6, op["after"])
-    for item in op["created"]:
+    for tag, side in ((5, "before"), (6, "after")):
+        _values(edit, tag, op[side] if side in op else _pairs(op[side + "Entries"]))
+    for item in op.get("created", ()):
         creation = edit.child()
         _text(creation, 1, item["id"])
         _text(creation, 2, item["type"])
-        for key, values in item["properties"].items():
+
+        def field(number: int, key: str, values: list[dict[str, Any]]) -> None:
             prop = creation.child()
             _text(prop, 1, key)
             _values(prop, 2, values)
-            creation.message(3, prop)
+            creation.message(number, prop)
+
+        for key, values in item["properties"].items():
+            field(3, key, values)
+        for tag, section in ((4, "mapProperties"), (5, "typedMapProperties")):
+            for mapping in item.get(section, ()):
+                field(tag, mapping["name"], _pairs(mapping["entries"]))
+        for members in item.get("setProperties", ()):
+            field(6, members["name"], members["values"])
         edit.message(7, creation)
     frame.message(2, edit)
 
@@ -137,12 +164,13 @@ def _value(src: Input) -> dict[str, Any]:
 def _creation(src: Input) -> dict[str, Any]:
     identity = name = ""
     properties: dict[str, list[dict[str, Any]]] = {}
+    sections: dict[str, list[Any]] = {}
     for tag in _fields(src, 2):
         if tag == (1, BLOCK):
             identity = src.text()
         elif tag == (2, BLOCK):
             name = src.text()
-        elif tag == (3, BLOCK):
+        elif tag[1] == BLOCK and 3 <= tag[0] <= 6:
             prop, key = src.child(), ""
             values = []
             for part in _fields(prop, 1):
@@ -153,17 +181,23 @@ def _creation(src: Input) -> dict[str, Any]:
                 else:
                     raise ValueError("Unknown creation property field")
             require(key not in properties, "Duplicate creation property")
-            properties[key] = values
+            if tag[0] == 3:
+                properties[key] = values
+            elif tag[0] == 6:
+                sections.setdefault("setProperties", []).append(dict(name=key, values=values))
+            else:
+                section = "mapProperties" if tag[0] == 4 else "typedMapProperties"
+                sections.setdefault(section, []).append(dict(name=key, entries=_entries(values, tag[0] == 5)))
         else:
             raise ValueError("Unknown creation field")
-    return dict(id=identity, type=name, properties=properties)
+    return dict(id=identity, type=name, properties=properties, **sections)
 
 
 def _edit(src: Input) -> dict[str, Any]:
     op: dict[str, Any] = dict(kind="", target="", property="", indices=[], before=[], after=[], created=[])
     for tag in _fields(src, 3):
         if tag == (1, VARINT):
-            op["kind"] = _EDITS[_number(src, 4)]
+            op["kind"] = _EDITS[_number(src, len(_EDITS) - 1)]
         elif tag == (2, BLOCK):
             op["target"] = src.text()
         elif tag == (3, BLOCK):
@@ -182,6 +216,11 @@ def _edit(src: Input) -> dict[str, Any]:
             op["created"].append(_creation(src.child()))
         else:
             raise ValueError("Unknown journal edit field")
+    if op["kind"] in ("MAP_EDIT", "TYPED_MAP_EDIT", "SET_EDIT"):
+        require(not op.pop("indices") and not op.pop("created"), "Unexpected positions or creation")
+        if op["kind"] != "SET_EDIT":
+            for side in ("before", "after"):
+                op[side + "Entries"] = _entries(op.pop(side), op["kind"] == "TYPED_MAP_EDIT")
     return op
 
 

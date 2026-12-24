@@ -121,6 +121,11 @@ ${type.declaration} {
     validate(): readonly vmf.ValidationIssue[] {
         return vmf.validateTree(this);
     }
+
+    /** Throw ModelValidationError if declared constraints fail on this tree. */
+    requireValid(): void {
+        vmf.requireValid(this.validate());
+    }
 #end
 #parse("eu/mihosoft/vmf/typescript/validation.vm")
 }
@@ -184,6 +189,11 @@ ${type.declaration} {
     /** Checks the declared multiplicities and value constraints of this object and of the objects it contains. */
     validate(): readonly vmf.ValidationIssue[] {
         return vmf.validateTree(this);
+    }
+
+    /** Throw ModelValidationError if declared constraints fail on this tree. */
+    requireValid(): void {
+        vmf.requireValid(this.validate());
     }
 
     /** True if the other object has the same type, scalar values and contained children. */

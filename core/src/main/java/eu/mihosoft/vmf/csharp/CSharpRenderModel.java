@@ -55,7 +55,7 @@ final class CSharpRenderModel {
     private static final Set<String> RESTRICTED_IDENTIFIERS = Set.of(
             "__arglist", "__makeref", "__reftype", "__refvalue");
     private static final Set<String> GENERATED_MEMBERS = Set.of(
-            "Validate", "ValidateInto", "ValidateLocal", "VmfChanges", "AsReadOnly", "__vmfContainerLink", "__vmfReadOnlyView",
+            "Validate", "RequireValid", "ValidateInto", "ValidateLocal", "VmfChanges", "AsReadOnly", "__vmfContainerLink", "__vmfReadOnlyView",
             "__vmfCreateReadOnlyView", "__VmfReadOnly", "ContentEquals", "ContentHashCode", "__vmfContentEquals",
             "Builder", "NewBuilder", "VmfContainmentLink");
     private static final Set<String> INHERITED_MEMBERS = Set.of(

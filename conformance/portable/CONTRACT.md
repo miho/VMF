@@ -990,18 +990,24 @@ Protobuf. The same operations have the same meaning in both encodings.
   for both edits and creations (D3). Frames are consecutive from base + 1.
   Sequences range from 0 to 2^53−1 and list indices from 0 to 2^31−1.
   Model versions range from 1 to 2^31−1.
-- **JP2 — Graph and edits.** Record `SET`, `LIST_ADD`, `LIST_REMOVE` and
-  `LIST_SET` with the positions and old and new values in D4. Values are the
-  built-in scalars or `REFERENCE` to a mutable object (D5). Introduce each new
-  object once with its ID, type and complete `properties` (D6). Resolve forward
-  references within the frame. Record the owning containment edit and derive
-  the container. Every reference target belongs to the containment graph by
-  frame end. General reciprocal `@Refers` updates require the extended profile.
+- **JP2 — Graph and edits.** Record `SET`, `LIST_ADD`, `LIST_REMOVE`, `LIST_SET`,
+  `MAP_EDIT`, `TYPED_MAP_EDIT`, `SET_EDIT` and `REF_SET_EDIT` as in D4.
+  Use built-in scalars or `REFERENCE` to a mutable object (D5). Exclude
+  floating-point map keys and unordered floating-point set members because
+  native equality differs on signed zero. Introduce objects with their ID,
+  type and complete properties including maps and sets (D6). Resolve forward
+  references within the operation. Record owning containment edits and derive
+  the container. Replay reciprocal `@Refers` writes through the generated ends
+  without duplicating inverse changes. Every reference target belongs to
+  the containment graph by frame end.
 - **JP3 — Recording.** A published, nonempty group produces one frame.
   Preserve edit order, including a change followed by its reversal. A group
   without operations leaves the sequence unchanged. Verify the captured
   operations by independent replay before returning them. Each runtime
-  chooses how to expose a working copy and delimit a group.
+  chooses how to expose a working copy and delimit a group. Publishing a segment
+  returns all frames since the last segment, including any pending group, then
+  advances the recorder base. No frames means no segment. Reintroduced objects
+  missing from the new base need fresh definitions, including on undo.
 - **JP4 — Replay.** Reject missing or unsupported versions and gapped frames.
   With an explicit position, check the model ID, model version, checkpoint ID
   and base sequence before resolving the root ID, even for an empty segment.
@@ -1014,7 +1020,8 @@ Protobuf. The same operations have the same meaning in both encodings.
   positions. Reject duplicate keys. Schema validation cannot establish
   binding compatibility, consecutive frames or replay preconditions.
 - **JP6 — Typed Protobuf.** Use [`vmf.journal.v1.Journal`](../../resources/schema/journal-v1.proto)
-  with one typed alternative per value. Preserve signed integer widths,
+  with one typed alternative per value. Map entries alternate key and value
+  on each side. Reject incomplete pairs and duplicate keys. Preserve signed integer widths,
   the sign of floating-point zero, UTF-16 character units and exact references.
   Limit a message to 16 MiB. Write packed indices and read either packed or
   unpacked indices. Reject unknown fields, duplicate singular fields and multiple
@@ -1036,8 +1043,8 @@ reader exchanges and pass the same checks to claim this profile.
 ### Extended journal profile
 
 Java and C# implement JP1–JP6 **and** D1–D12. Their JSON, YAML and XML
-codecs additionally support map edits, unordered membership, immutable
-objects, reciprocal references and registered external values. These records
+codecs additionally support platform-specific floating-point membership,
+immutable objects and registered external values. These records
 are outside the portable JSON schema and the typed Protobuf format. The full
 JSON codecs also accept nonnegative signed 64-bit sequence numbers beyond
 JP1's portable range. A valid extended document can therefore be unusable by

@@ -137,6 +137,10 @@ ${type.declaration}
 
     def validate(self) -> tuple[vmf.ValidationIssue, ...]:
         return vmf.validate_tree(self)
+
+    def require_valid(self) -> None:
+        """Raise ModelValidationError if declared constraints fail on this tree."""
+        vmf.require_valid(self.validate())
 #end
 #parse("eu/mihosoft/vmf/python/validation.vm")
 #else
@@ -198,6 +202,10 @@ ${type.declaration}
 
     def validate(self) -> tuple[vmf.ValidationIssue, ...]:
         return vmf.validate_tree(self)
+
+    def require_valid(self) -> None:
+        """Raise ModelValidationError if declared constraints fail on this tree."""
+        vmf.require_valid(self.validate())
 
     def content_equals(self, other: object) -> bool:
         return vmf.content_equals(self, other, ModelSnapshot.registry)

@@ -48,7 +48,7 @@ final class TypeScriptRenderModel {
     private static final Pattern RESERVED_PATH_COMPONENT = Pattern.compile(
             "(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])");
     private static final Set<String> RESERVED_MEMBERS = Set.of(
-            "constructor", "__proto__", "validate", "__vmfValidateInto", "__vmfContainerLink",
+            "constructor", "__proto__", "validate", "requireValid", "__vmfValidateInto", "__vmfContainerLink",
             "contentEquals", "contentHashCode", "deepCopy", "vmfChanges", "asReadOnly", "vmfType",
             "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString", "toString", "valueOf");
     private static final String BRAND_PREFIX = "__vmfBrand_";

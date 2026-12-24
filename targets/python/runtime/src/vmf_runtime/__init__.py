@@ -100,6 +100,8 @@ from .traversal import (
     visit,
 )
 from .validation import (
+    ModelValidationError,
+    require_valid,
     ValidationIssue,
     ValidationSeverity,
     ValidationTask,
@@ -184,6 +186,8 @@ __all__ = [
     "SnapshotType",
     "TYPE_FIELD",
     "UNSET",
+    "ModelValidationError",
+    "require_valid",
     "ValidationIssue",
     "ValidationSeverity",
     "ValidationTask",

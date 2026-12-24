@@ -4,6 +4,12 @@ import { basename, join } from "node:path";
 import { Journal, SnapshotProtobuf } from "@mihosoft/vmf-runtime";
 import { Inventory, ModelSnapshot } from "./demo/stock/model.g.js";
 
+if (process.argv[2] === "--segments") {
+    const { run } = await import("./segments.mjs");
+    run(...process.argv.slice(3));
+    process.exit(0);
+}
+
 if (process.argv[2] === "--record") {
     const { Panel, Gauge, ModelSnapshot: plant } = await import("./probe/plant/model.g.js");
     const checkpoint = SnapshotProtobuf.read(readFileSync(process.argv[3]), Panel, plant.registry);

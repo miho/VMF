@@ -3,7 +3,7 @@ package vmf.journal.v1;
 
 // VMF portable change journal, preview. The model binding determines the meaning
 // of each property. This message contains edits from a checkpoint, not a snapshot.
-// Only the scalar, reference and ordered list operations are portable in V1.
+// Models must use the portable scalar and mutable object profile.
 // Readers reject unknown fields and edit kinds to avoid dropping changes.
 message Journal {
   uint32 version = 1;
@@ -22,12 +22,15 @@ message Frame {
 }
 
 message Edit {
-  enum Kind { UNSPECIFIED = 0; SET = 1; LIST_ADD = 2; LIST_REMOVE = 3; LIST_SET = 4; }
+  enum Kind { UNSPECIFIED = 0; SET = 1; LIST_ADD = 2; LIST_REMOVE = 3; LIST_SET = 4;
+    MAP_EDIT = 5; TYPED_MAP_EDIT = 6; SET_EDIT = 7; REF_SET_EDIT = 8; }
   Kind kind = 1;
   string target = 2;
   string property = 3;
   // Strictly increasing, zero based, up to 2^31-1. Empty for SET.
   repeated uint32 indices = 4;
+  // Maps use alternating key and value pairs on each side. MAP_EDIT keys are text.
+  // An absent key has no pair, while a present null uses null_value.
   repeated Value before = 5;
   repeated Value after = 6;
   repeated Creation created = 7;
@@ -36,6 +39,10 @@ message Creation {
   string id = 1;
   string type = 2;
   repeated Property properties = 3;
+  // Each map property contains the same alternating pairs as a map edit.
+  repeated Property map_properties = 4;
+  repeated Property typed_map_properties = 5;
+  repeated Property set_properties = 6;
 }
 message Property {
   string key = 1;

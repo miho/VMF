@@ -4,6 +4,11 @@ import sys
 from demo.stock.model import Inventory, ModelSnapshot
 from vmf_runtime import Journal, SnapshotProtobuf
 
+if sys.argv[1] == "--segments":
+    from segments import run
+    run(Path(sys.argv[2]), sys.argv[3])
+    sys.exit(0)
+
 if sys.argv[1] == "--record":
     from probe.plant.model import Panel, Gauge, ModelSnapshot as Plant
 

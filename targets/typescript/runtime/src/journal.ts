@@ -1,11 +1,11 @@
-import { __vmfJournal, __vmfJournalBoundary, __vmfRequireAtomicIdle, changesOf, type ModelChange } from "./changes.js";
+import { __vmfJournal, __vmfJournalBoundary, __vmfRequireAtomicIdle, type ModelChange } from "./changes.js";
 import { deepCopy } from "./content.js";
 import { isInstance } from "./model-types.js";
 import { modelTypeOf } from "./reflection.js";
 import { containmentLinkOf } from "./relationships.js";
 import type { ModelConstructor, SnapshotProperty, SnapshotRegistry, SnapshotType } from "./snapshot-registry.js";
 import { JsonNumber, parseJson, requireValidText, type JsonValue } from "./wire-json.js";
-import { hex, unhex, type Value, type Definition, type Edit, type Document } from "./journal-values.js";
+import { hex, unhex, type Value, type Definition, type Edit, type Entry, type Document } from "./journal-values.js";
 import { readJournal, writeJournal } from "./journal-protobuf.js";
 
 type List = Iterable<unknown> & {
@@ -104,11 +104,28 @@ function list(prop: SnapshotProperty): boolean {
     return prop.kind.endsWith("List");
 }
 
+type MapProperty = Extract<SnapshotProperty, { kind: "scalarMap" }>;
+type Members = Iterable<unknown> & {
+    add(value: unknown): boolean; remove(value: unknown): boolean;
+    contains(value: unknown): boolean; clear(): void;
+};
+type Mapping = Iterable<[unknown, unknown]> & {
+    has(key: unknown): boolean; get(key: unknown): unknown; remove(key: unknown): boolean; clear(): void;
+};
+
+function keyProperty(prop: MapProperty): MapProperty {
+    return { ...prop, scalarType: prop.keyType, nullable: false };
+}
+
 function checkProperty(prop: SnapshotProperty): void {
-    check((list(prop) || ["scalar", "containment", "reference"].includes(prop.kind))
-        && !("opposite" in prop && prop.opposite)
-        && (!("scalarType" in prop) || kinds.has(prop.scalarType)),
-        "Unsupported journal property " + prop.wireName);
+    check((!("scalarType" in prop) || kinds.has(prop.scalarType)) &&
+        (prop.kind !== "scalarMap" || (kinds.has(prop.keyType) && !prop.keyType.startsWith("float"))) &&
+        (prop.kind !== "scalarSet" || !prop.scalarType.startsWith("float")), "Unsupported journal property " + prop.wireName);
+}
+
+function section(prop: SnapshotProperty) {
+    if (prop.kind === "scalarMap") return prop.keyType === "string" ? "mapProperties" : "typedMapProperties";
+    return prop.kind === "scalarSet" ? "setProperties" : "properties";
 }
 
 // Native containment setters can detach an object implicitly. A journal must record that removal.
@@ -178,7 +195,7 @@ export class Journal<T extends object> {
                     const value = prop.get(obj);
                     const targets = prop.kind.startsWith("containment") ? todo : refs;
                     if (value != null) {
-                        if (list(prop)) for (const child of value as Iterable<object>) targets.push(child);
+                        if (list(prop) || prop.kind.endsWith("Set")) for (const child of value as Iterable<object>) targets.push(child);
                         else targets.push(value);
                     }
                 }
@@ -225,14 +242,42 @@ export class Journal<T extends object> {
         return value;
     }
 
+    #entry(prop: MapProperty, key: unknown, item: unknown): Entry {
+        const typedKey = scalar(keyProperty(prop), key);
+        const value = this.#value(prop, item);
+        return typedKey.kind === "STRING" ? { key: typedKey.text!, value } : { typedKey, value };
+    }
+
+    #entries(prop: MapProperty, data: unknown, objects: Map<string, object>) {
+        const result = new Map<unknown, unknown>();
+        for (const entry of array(data)) {
+            const string = prop.keyType === "string";
+            fields(entry, [string ? "key" : "typedKey", "value"]);
+            const key = this.#decode(keyProperty(prop),
+                string ? { kind: "STRING", text: entry.key } : entry.typedKey, objects);
+            check(!result.has(key), "Duplicate map key");
+            result.set(key, this.#decode(prop, entry.value, objects));
+        }
+        return result;
+    }
+
     #definition(obj: object): Definition {
-        const properties = Object.create(null) as Record<string, Value[]>;
+        const result: Definition = { id: this.#id(obj), type: this.#names.get(obj.constructor)!,
+            properties: Object.create(null) };
         for (const [key, prop] of this.#properties.get(obj.constructor)!) {
             const value = prop.get(obj);
-            properties[key] = (list(prop) ? Array.from(value as Iterable<unknown>) : [value])
-                .map(item => this.#value(prop, item));
+            if (prop.kind === "scalarMap") {
+                const entries = Array.from(value as Mapping, ([k, v]) => this.#entry(prop, k, v));
+                const field = prop.keyType === "string" ? "mapProperties" : "typedMapProperties";
+                (result[field] ??= []).push({ name: key, entries });
+            } else {
+                const items = list(prop) || prop.kind.endsWith("Set") ? Array.from(value as Iterable<unknown>) : [value];
+                const values = items.map(item => this.#value(prop, item));
+                if (prop.kind === "scalarSet") (result.setProperties ??= []).push({ name: key, values });
+                else result.properties[key] = values;
+            }
         }
-        return { id: this.#id(obj), type: this.#names.get(obj.constructor)!, properties };
+        return result;
     }
 
     #state(root: T): string {
@@ -240,7 +285,16 @@ export class Journal<T extends object> {
     }
 
     #definitions(graph: Map<string, object>): string {
-        return JSON.stringify([...graph.values()].map(obj => this.#definition(obj)));
+        // Set iteration order is not state. Preserve the order of every indexed list.
+        return JSON.stringify([...graph.keys()].sort().map(id => {
+            const obj = graph.get(id)!, definition = this.#definition(obj);
+            const compare = (a: Value, b: Value) => a.text! < b.text! ? -1 : a.text! > b.text! ? 1 : 0;
+            for (const set of definition.setProperties ?? []) set.values.sort(compare);
+            for (const [key, field] of this.#properties.get(obj.constructor)!) {
+                if (field.kind === "referenceSet" || field.kind === "containmentSet") definition.properties[key].sort(compare);
+            }
+            return definition;
+        }));
     }
 
     /** Stable root identity and exact graph comparison for journal checkpoint recovery. */
@@ -281,10 +335,9 @@ export class Journal<T extends object> {
 
     #capture(checkpoint: T, sequence: number, edit: (working: T) => void): { document: Document; working: T } {
         integer(sequence);
-        const working = deepCopy(checkpoint, this.registry), known = this.#graph(working);
-        const operations: Edit[] = [];
-        const capture = this.#encoder(known, operations);
-        const unsubscribe = changesOf(working).addListener(capture);
+        const working = deepCopy(checkpoint, this.registry);
+        // Use the same owning-side capture and atomic rollback as live recording.
+        const session = this[begin](working, sequence);
         try {
             const outcome: unknown = edit(working);
             if (outcome instanceof Promise) {
@@ -292,15 +345,11 @@ export class Journal<T extends object> {
                 void outcome.catch(() => {});
                 throw new TypeError("A journal edit must be synchronous");
             }
+            session.publish(true);
+            return { document: session.document, working };
         } finally {
-            unsubscribe();
+            session.close();
         }
-        const document = {
-            format: "vmf-journal", version: 1, model: { id: this.model, version: this.version },
-            root: this.#id(checkpoint), base: { checkpoint: this.checkpoint, sequence },
-            transactions: operations.length ? [{ sequence: integer(sequence + 1), operations }] : [],
-        };
-        return { document, working };
     }
 
     #encoder(known: Map<string, object>, operations: Edit[]) {
@@ -320,16 +369,27 @@ export class Journal<T extends object> {
                 : change.kind === "remove" ? change.values : change.replaced;
             const after = change.kind === "set" ? [change.newValue]
                 : change.kind === "remove" ? [] : change.values;
-            operations.push({
-                kind: { set: "SET", add: "LIST_ADD", remove: "LIST_REMOVE", replace: "LIST_SET" }[change.kind],
-                target, property: key, indices: [...(change.indices ?? [])],
+            const subject = { target, property: key };
+            if (prop.kind === "scalarMap") {
+                const entries = (items: readonly unknown[] = []) =>
+                    items.map((item, i) => this.#entry(prop, change.keys![i], item));
+                operations.push({ ...subject, kind: prop.keyType === "string" ? "MAP_EDIT" : "TYPED_MAP_EDIT",
+                    beforeEntries: entries(before), afterEntries: entries(after) });
+                return;
+            }
+            const sides = {
                 before: (before ?? []).map(v => this.#value(prop, v)),
                 after: (after ?? []).map(v => {
                     const value = this.#value(prop, v);
                     if (value.kind === "REFERENCE") this.#introduce(v as object, known, created);
                     return value;
-                }), created,
-            });
+                }),
+            };
+            if (prop.kind === "scalarSet") operations.push({ ...subject, kind: "SET_EDIT", ...sides });
+            else operations.push({ ...subject, ...sides, created,
+                kind: prop.kind.endsWith("Set") ? "REF_SET_EDIT"
+                    : { set: "SET", add: "LIST_ADD", remove: "LIST_REMOVE", replace: "LIST_SET" }[change.kind],
+                indices: prop.kind.endsWith("Set") ? [] : [...(change.indices ?? [])] });
         };
     }
 
@@ -344,7 +404,8 @@ export class Journal<T extends object> {
             if (copy.constructor !== type) return;
             const fields = [];
             for (const prop of this.#properties.get(type)!.values()) {
-                if (prop.kind === "scalarList" || ("literals" in prop && prop.literals)) return;
+                if (prop.kind === "scalarList" || prop.kind === "scalarMap" || prop.kind.endsWith("Set")
+                        || ("literals" in prop && prop.literals)) return;
                 const read = (owner: object) => list(prop) ? Array.from(prop.get(owner) as Iterable<unknown>) : prop.get(owner);
                 fields.push({ prop, a: read(source), b: read(copy) });
             }
@@ -425,13 +486,30 @@ export class Journal<T extends object> {
                 checkCapture();
                 if (!pending.length) return undefined;
                 const frame = {
-                    sequence: integer(sequence + document.transactions.length + 1), operations: pending.splice(0)
+                    sequence: integer(document.base.sequence + document.transactions.length + 1), operations: pending.splice(0)
                 };
                 document.transactions.push(frame);
                 return frame;
             } finally { busy = false; }
         };
-        return { document, publish, close, get busy() { return busy; } };
+        function retainReachable(index: Map<string, object>, reachable: Map<string, object>) {
+            for (const [id, value] of reachable) check(index.get(id) === value, "Uncaptured journal object");
+            for (const id of index.keys()) if (!reachable.has(id)) index.delete(id);
+        }
+        const advance = () => {
+            busy = true;
+            try {
+                const frames = document.transactions;
+                if (frames.some(frame => !frame.operations.every(scalarWrite))) {
+                    retainReachable(known, this.#graph(live));
+                    retainReachable(objects, this.#graph(shadow));
+                    checkCapture();
+                }
+                document.base.sequence = frames[frames.length - 1].sequence;
+                frames.length = 0;
+            } finally { busy = false; }
+        };
+        return { document, publish, advance, close, get busy() { return busy; } };
     }
 
     #introduce(obj: object, known: Map<string, object>, created: Definition[]): void {
@@ -446,7 +524,7 @@ export class Journal<T extends object> {
             if (!("modelType" in prop)) continue;
             const value = prop.get(obj);
             if (value != null) {
-                if (list(prop)) for (const child of value as Iterable<object>) this.#introduce(child, known, created);
+                if (list(prop) || prop.kind.endsWith("Set")) for (const child of value as Iterable<object>) this.#introduce(child, known, created);
                 else this.#introduce(value, known, created);
             }
         }
@@ -491,12 +569,58 @@ export class Journal<T extends object> {
     }
 
     #apply(objects: Map<string, object>, op: unknown): void {
-        fields(op, ["kind", "target", "property", "indices", "before", "after", "created"]);
+        const kind = name((op as { kind?: unknown } | null)?.kind);
+        const map = kind === "MAP_EDIT" || kind === "TYPED_MAP_EDIT";
+        fields(op, ["kind", "target", "property", ...(map ? ["beforeEntries", "afterEntries"]
+            : kind === "SET_EDIT" ? ["before", "after"] : ["indices", "before", "after", "created"])]);
         const owner = objects.get(name(op.target));
         check(owner, "Unknown target");
         const prop = this.#properties.get(owner.constructor)!.get(name(op.property));
         check(prop, "Unknown property");
-        const kind = name(op.kind), single = kind === "SET", indices = array(op.indices).map(integer);
+        if (map) {
+            check(prop.kind === "scalarMap" && (prop.keyType === "string") === (kind === "MAP_EDIT"),
+                "Wrong map edit kind");
+            const before = this.#entries(prop, op.beforeEntries, objects);
+            const after = this.#entries(prop, op.afterEntries, objects);
+            check(before.size || after.size, "Empty map edit");
+            const target = prop.get(owner) as Mapping;
+            for (const key of new Set([...before.keys(), ...after.keys()])) {
+                if (before.has(key) !== target.has(key) || before.has(key) &&
+                        !sameValue(this.#value(prop, target.get(key)), this.#value(prop, before.get(key)))) {
+                    throw new JournalConflict("Map precondition differs at " + op.property);
+                }
+            }
+            for (const key of before.keys()) if (!after.has(key)) target.remove(key);
+            for (const [key, value] of after) prop.put(owner, key, value);
+            return;
+        }
+        if (kind === "SET_EDIT" || kind === "REF_SET_EDIT") {
+            const refs = kind === "REF_SET_EDIT";
+            check(refs ? (prop.kind === "referenceSet" || prop.kind === "containmentSet") && !array(op.indices).length
+                : prop.kind === "scalarSet", "Wrong membership edit kind");
+            const removed = array(op.before).map(v => this.#decode(prop, v, objects));
+            const records = refs ? array(op.created) : [], after = array(op.after);
+            const finish = records.length ? this.#initialize(objects, records, after) : undefined;
+            const added = after.map(v => this.#decode(prop, v, objects));
+            const all = [...removed, ...added], target = prop.get(owner) as Members;
+            check(all.length && new Set(all).size === all.length && !all.includes(null), "Invalid membership edit");
+            if (removed.some(v => !target.contains(v)) || added.some(v => target.contains(v))) {
+                throw new JournalConflict("Membership differs at " + op.property);
+            }
+            for (const item of removed) check(target.remove(item), "Membership removal failed");
+            for (const item of added) {
+                checkAttachment(prop, item);
+                check(target.add(item), "Membership insertion failed");
+            }
+            if (finish) {
+                const expected = [...target];
+                finish();
+                check([...target].length === expected.length && expected.every(item => target.contains(item)),
+                    "Creation changed set membership");
+            }
+            return;
+        }
+        const single = kind === "SET", indices = array(op.indices).map(integer);
         check(indices.every((i, j) => !j || indices[j - 1] < i), "Unordered journal indices");
         check(single ? "set" in prop && !(prop.kind === "scalar" && prop.idProperty) && !indices.length
             : ["LIST_ADD", "LIST_REMOVE", "LIST_SET"].includes(kind) && list(prop) && indices.length,
@@ -508,7 +632,7 @@ export class Journal<T extends object> {
         // Validate both sides of this operation before reporting an old-value conflict.
         for (const v of before) this.#decode(prop, v, objects);
         const records = array(op.created);
-        if (records.length) this.#initialize(objects, records, after);
+        const finish = records.length ? this.#initialize(objects, records, after) : undefined;
         const values = after.map(v => this.#decode(prop, v, objects));
         before.forEach((v, i) => {
             const old = this.#value(prop, single ? current : current.at(indices[i]));
@@ -533,43 +657,87 @@ export class Journal<T extends object> {
                 current.insert(indices[i], value);
             });
         }
+        if (finish) {
+            const expected = single ? prop.get(owner) : [...current];
+            finish();
+            check(single ? prop.get(owner) === expected : sameMembers(current, expected),
+                "Creation changed the edited property");
+        }
     }
 
-    #initialize(objects: Map<string, object>, records: unknown[], after: unknown[]): void {
+    #initialize(objects: Map<string, object>, records: unknown[], after: unknown[]) {
         const created = records.map(entry => {
-            fields(entry, ["id", "type", "properties"]);
+            const extra = ["mapProperties", "typedMapProperties", "setProperties"];
+            check(entry && typeof entry === "object", "Expected creation record");
+            fields(entry, ["id", "type", "properties", ...extra.filter(k => Object.hasOwn(entry, k))]);
             const id = name(entry.id), type = this.#types.get(name(entry.type));
             check(type && !type.immutable && !objects.has(id), "Unknown type or duplicate ID");
             const obj = type.create();
             objects.set(id, obj);
-            return { id, obj, data: entry.properties };
+            return { id, obj, data: entry.properties, entry };
         });
         // Keyed lists may need a scalar or a reference on an entry declared later in the document.
         const phases: { obj: object; field: SnapshotProperty; values: unknown[] }[][] = [[], [], []];
-        for (const { obj, data } of created) {
+        const opposites: (() => void)[] = [];
+        for (const { obj, data, entry } of created) {
             const props = this.#properties.get(obj.constructor)!;
-            fields(data, [...props.keys()]);
+            fields(data, [...props].filter(([, p]) => section(p) === "properties").map(([key]) => key));
+            const extra = new Map<string, unknown>();
+            for (const group of ["mapProperties", "typedMapProperties", "setProperties"]) {
+                if (!Object.hasOwn(entry, group)) continue;
+                const member = group === "setProperties" ? "values" : "entries";
+                for (const record of array(entry[group])) {
+                    fields(record, ["name", member]);
+                    const key = name(record.name), prop = props.get(key);
+                    check(prop && section(prop) === group && !extra.has(key), "Invalid creation property " + key);
+                    extra.set(key, record[member]);
+                }
+            }
             for (const [key, field] of props) {
                 checkProperty(field);
-                const values = array(data[key]).map(v => this.#decode(field, v, objects));
+                if (field.kind === "scalarMap") {
+                    const target = field.get(obj) as Mapping;
+                    const entries = this.#entries(field, extra.get(key), objects);
+                    target.clear();
+                    for (const [k, item] of entries) field.put(obj, k, item);
+                    continue;
+                }
+                const source = field.kind === "scalarSet" ? extra.get(key) : data[key];
+                const values = array(source).map(v => this.#decode(field, v, objects));
+                if (field.kind.endsWith("Set")) {
+                    check(!values.includes(null) && values.length === new Set(values).size, "Invalid set creation");
+                }
                 const phase = field.kind.startsWith("scalar") ? 0 : field.kind.startsWith("reference") ? 1 : 2;
                 phases[phase].push({ obj, field, values });
             }
         }
         for (const phase of phases) {
             for (const { obj, field, values } of phase) {
-                if (list(field)) {
-                    const target = field.get(obj) as List;
-                    target.clear();
-                    values.forEach((v, i) => {
-                        checkAttachment(field, v);
-                        target.insert(i, v);
-                    });
-                } else {
-                    check("set" in field && values.length === 1, "Invalid initial value");
-                    checkAttachment(field, values[0]);
-                    field.set(obj, values[0]);
-                }
+                const apply = () => {
+                    if (list(field)) {
+                        const target = field.get(obj) as List;
+                        if (sameMembers(target, values)) return;
+                        target.clear();
+                        values.forEach((v, i) => {
+                            checkAttachment(field, v);
+                            target.insert(i, v);
+                        });
+                    } else if (field.kind.endsWith("Set")) {
+                        const target = field.get(obj) as Members;
+                        if ([...target].length === values.length && values.every(v => target.contains(v))) return;
+                        target.clear();
+                        for (const v of values) {
+                            checkAttachment(field, v);
+                            check(target.add(v), "Duplicate set member");
+                        }
+                    } else {
+                        check("set" in field && values.length === 1, "Invalid initial value");
+                        checkAttachment(field, values[0]);
+                        field.set(obj, values[0]);
+                    }
+                };
+                if ("opposite" in field && field.opposite) opposites.push(apply);
+                else apply();
             }
         }
         for (const { id, obj } of created) check(this.#id(obj) === id, "Creation ID differs");
@@ -587,6 +755,19 @@ export class Journal<T extends object> {
             }
         }
         check(!unused.size, "Unreferenced creation record");
+        // Apply the owning edit first. Its inverse can already supply a created endpoint.
+        return () => {
+            for (const write of opposites) write();
+            // A later initializer must not silently overwrite an earlier reciprocal assignment.
+            for (const { obj, field, values } of phases[1]) {
+                if (!("opposite" in field && field.opposite)) continue;
+                const current = field.get(obj) as Members;
+                check(field.kind === "referenceSet"
+                    ? [...current].length === values.length && values.every(value => current.contains(value))
+                    : list(field) ? sameMembers(current, values) : current === values[0],
+                    "Inconsistent reciprocal creation");
+            }
+        };
     }
 }
 
@@ -618,6 +799,20 @@ export class JournalRecorder<T extends object> {
         return frame && JSON.parse(JSON.stringify(frame));
     }
 
+    /** Return the journal since the last segment, then continue from its final model and sequence. */
+    publishSegment(): string | undefined { return this.#segment(doc => JSON.stringify(doc)); }
+    publishSegmentProtobuf(): Uint8Array | undefined { return this.#segment(writeJournal); }
+
+    #segment<R>(encode: (doc: Document) => R): R | undefined {
+        this.#publish();
+        const session = this.#session!;
+        if (!session.document.transactions.length) return undefined;
+        const result = encode(session.document);
+        try { session.advance(); }
+        catch (cause) { this.close(); throw cause; }
+        return result;
+    }
+
     #finish(): Document {
         this.#publish(true);
         const document = this.#session!.document;
@@ -639,7 +834,7 @@ export class JournalRecorder<T extends object> {
 }
 
 function scalarWrite(op: Edit): boolean {
-    return op.kind === "SET" && !op.created.length
+    return "created" in op && op.kind === "SET" && !op.created.length
         && op.before[0].kind !== "REFERENCE" && op.after[0].kind !== "REFERENCE";
 }
 

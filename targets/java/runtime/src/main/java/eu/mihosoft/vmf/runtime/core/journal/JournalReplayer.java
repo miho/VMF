@@ -462,6 +462,19 @@ public final class JournalReplayer {
         // The edit can already wire an opposite on a new object. Initialization
         // keeps that relation if it matches the recorded initial value.
         operation.created().forEach(creation -> initialize(creation, true));
+        // A later reciprocal initializer can have changed an earlier definition.
+        for (Creation creation : operation.created()) {
+            var instance = object(creation.id());
+            if (instance instanceof Immutable) continue;
+            creation.properties().forEach((key, initial) -> {
+                Property field = JournalSupport.property(instance, key, binding);
+                if (!field.getType().isModelType()) return;
+                var decoded = decode(field, propertyClass(instance, field), initial);
+                boolean collection = field.getType().isListType() || field.getType().isReferenceSetType();
+                require(collection ? matchesCollection(field, list(instance, field), decoded)
+                        : sameValue(field.get(), decoded.get(0)), "Inconsistent creation for " + key);
+            });
+        }
         if (many) {
             require(matchesCollection(property, list(target, property), (List<?>) expected), "Collection result differs for " + operation.property());
         } else {

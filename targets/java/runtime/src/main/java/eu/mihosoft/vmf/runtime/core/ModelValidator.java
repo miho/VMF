@@ -54,6 +54,17 @@ public final class ModelValidator {
         return new Builder();
     }
 
+    /** Check declared and configured rules and return the supplied model on success.
+     * @param root model to validate
+     * @param <T> model type
+     * @return the supplied model
+     * @throws ModelValidationException if the report contains an error
+     */
+    public <T extends VObject> T requireValid(T root) {
+        ModelValidationException.check(validate(root));
+        return root;
+    }
+
     /**
      * Checks the root and its descendants in depth-first containment order.
      * If reference following is enabled, targets outside that tree are checked

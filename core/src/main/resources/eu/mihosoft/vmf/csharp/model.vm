@@ -350,6 +350,10 @@ ${type.declaration}
 
 #end
 #if(!$type.hasBase)
+    /// <summary>Throw ModelValidationException if declared constraints fail on this tree.</summary>
+    public void RequireValid() => global::Mihosoft.Vmf.Runtime.ModelValidator
+        .NewBuilder(global::${namespace}.ModelSnapshot.Reflection).Build().RequireValid(this);
+
     public global::System.Collections.Generic.IReadOnlyList<global::Mihosoft.Vmf.Runtime.ValidationIssue> Validate()
     {
         var issues = new global::System.Collections.Generic.List<global::Mihosoft.Vmf.Runtime.ValidationIssue>();

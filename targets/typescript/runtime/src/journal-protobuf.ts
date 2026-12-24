@@ -1,9 +1,9 @@
 // The portable V1 profile in resources/schema/journal-v1.proto. Capture and replay own model validation.
 import { BLOCK, Input, Output, VARINT, WIDE, WORD, requireWire as check } from "./wire-protobuf.js";
-import { hex, unhex, type Definition, type Document, type Edit, type Value } from "./journal-values.js";
+import { hex, unhex, type Definition, type Document, type Edit, type ValueEdit, type Entry, type Value } from "./journal-values.js";
 
 const limit = 16 * 1024 * 1024;
-const edits = ["", "SET", "LIST_ADD", "LIST_REMOVE", "LIST_SET"];
+const edits = ["", "SET", "LIST_ADD", "LIST_REMOVE", "LIST_SET", "MAP_EDIT", "TYPED_MAP_EDIT", "SET_EDIT", "REF_SET_EDIT"];
 const integers = ["BYTE", "SHORT", "INT", "LONG"];
 
 function text(out: Output, field: number, value: string): void {
@@ -31,13 +31,28 @@ function writeValue(parent: Output, field: number, value: Value): void {
     parent.message(field, out);
 }
 
+function pairs(entries: Entry[]): Value[] {
+    return entries.flatMap(entry => ["typedKey" in entry ? entry.typedKey : { kind: "STRING", text: entry.key }, entry.value]);
+}
+
+function entries(values: Value[], typed: boolean): Entry[] {
+    check(!(values.length % 2), "Incomplete map entry");
+    const result: Entry[] = [];
+    for (let i = 0; i < values.length; i += 2) {
+        const key = values[i], value = values[i + 1];
+        check(typed || key.kind === "STRING", "Expected string key");
+        result.push(typed ? { typedKey: key, value } : { key: key.text!, value });
+    }
+    return result;
+}
+
 function writeEdit(frame: Output, op: Edit): void {
     const edit = frame.child(), kind = edits.indexOf(op.kind);
     check(kind > 0, "Unsupported portable edit");
     edit.tag(1, VARINT); edit.uint(kind);
     text(edit, 2, op.target);
     text(edit, 3, op.property);
-    if (op.indices.length) {
+    if ("indices" in op && op.indices.length) {
         const packed = edit.child(false);
         for (const index of op.indices) {
             check(index <= 0x7fffffff, "Journal index out of range");
@@ -45,18 +60,22 @@ function writeEdit(frame: Output, op: Edit): void {
         }
         edit.message(4, packed);
     }
-    for (const value of op.before) writeValue(edit, 5, value);
-    for (const value of op.after) writeValue(edit, 6, value);
-    for (const entry of op.created) {
+    for (const value of "beforeEntries" in op ? pairs(op.beforeEntries) : op.before) writeValue(edit, 5, value);
+    for (const value of "afterEntries" in op ? pairs(op.afterEntries) : op.after) writeValue(edit, 6, value);
+    for (const entry of "created" in op ? op.created : []) {
         const creation = edit.child();
         text(creation, 1, entry.id);
         text(creation, 2, entry.type);
-        for (const [key, values] of Object.entries(entry.properties)) {
+        const field = (tag: number, key: string, values: Value[]) => {
             const property = creation.child();
             text(property, 1, key);
             for (const value of values) writeValue(property, 2, value);
-            creation.message(3, property);
-        }
+            creation.message(tag, property);
+        };
+        for (const [key, values] of Object.entries(entry.properties)) field(3, key, values);
+        for (const map of entry.mapProperties ?? []) field(4, map.name, pairs(map.entries));
+        for (const map of entry.typedMapProperties ?? []) field(5, map.name, pairs(map.entries));
+        for (const set of entry.setProperties ?? []) field(6, set.name, set.values);
         edit.message(7, creation);
     }
     frame.message(2, edit);
@@ -135,7 +154,7 @@ function creation(input: Input): Definition {
         switch (key) {
             case 10: result.id = input.text(); break;
             case 18: result.type = input.text(); break;
-            case 26: {
+            case 26: case 34: case 42: case 50: {
                 const prop = input.child(), values: Value[] = [];
                 let name = "";
                 for (const tag of fields(prop, 1)) {
@@ -144,7 +163,12 @@ function creation(input: Input): Definition {
                     else invalid();
                 }
                 check(!Object.hasOwn(result.properties, name), "Duplicate creation property");
-                result.properties[name] = values;
+                if (key === 26) result.properties[name] = values;
+                else if (key === 50) (result.setProperties ??= []).push({ name, values });
+                else {
+                    const section = key === 34 ? "mapProperties" : "typedMapProperties";
+                    (result[section] ??= []).push({ name, entries: entries(values, key === 42) });
+                }
                 break;
             }
             default: invalid();
@@ -154,10 +178,10 @@ function creation(input: Input): Definition {
 }
 
 function edit(input: Input): Edit {
-    const op: Edit = { kind: "", target: "", property: "", indices: [], before: [], after: [], created: [] };
+    const op: ValueEdit = { kind: "", target: "", property: "", indices: [], before: [], after: [], created: [] };
     for (const key of fields(input, 3)) {
         switch (key) {
-            case 8: op.kind = edits[number(input, 4)]; break;
+            case 8: op.kind = edits[number(input, edits.length - 1)]; break;
             case 18: op.target = input.text(); break;
             case 26: op.property = input.text(); break;
             case 32: op.indices.push(number(input)); break;
@@ -171,6 +195,13 @@ function edit(input: Input): Edit {
             case 58: op.created.push(creation(input.child())); break;
             default: invalid();
         }
+    }
+    const { kind, target, property, before, after } = op;
+    if (kind === "MAP_EDIT" || kind === "TYPED_MAP_EDIT" || kind === "SET_EDIT") {
+        check(!op.indices.length && !op.created.length, "Unexpected positions or creation");
+        if (kind === "SET_EDIT") return { kind, target, property, before, after };
+        return { kind, target, property, beforeEntries: entries(before, kind === "TYPED_MAP_EDIT"),
+            afterEntries: entries(after, kind === "TYPED_MAP_EDIT") };
     }
     return op;
 }
