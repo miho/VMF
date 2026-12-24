@@ -127,7 +127,7 @@ export interface WatchedLink {
 }
 
 let active: AtomicFrame | undefined;
-// Set only for the portable instance method. Retain the guard through deferred delivery.
+// Keep the root guarded through deferred delivery, after the rollback frame has closed.
 let atomicRoot: object | undefined;
 
 /** @internal */
@@ -177,36 +177,15 @@ export function __vmfUseContainers(lookup: (model: object) => WatchedLink | unde
     linkOf = lookup;
 }
 
-/**
- * Runs one model edit. Every change the body makes becomes part of the edit: listeners are notified after the
- * body finished, recordings receive the edit as one undoable unit, and a body that throws leaves the model as it
- * was. Edits started inside the body join the outer edit.
- */
-export function atomicEdit<T>(origin: object, body: () => T): T {
-    if (active !== undefined) {
-        return body();
+// Reject declared async functions before calling them. Also check for returned promises.
+function runSynchronous<T>(body: () => T): T {
+    if (body.constructor?.name === "AsyncFunction") throw new TypeError("Model edits must be synchronous.");
+    const result = body();
+    if (result != null && typeof (result as { then?: unknown }).then === "function") {
+        throw new TypeError("Model edits must be synchronous.");
     }
-    __vmfRequireEditable();
-    const frame: AtomicFrame = { origin, effects: [], captures: [] };
-    active = frame;
-    let result: T;
-    try {
-        result = body();
-    } catch (error) {
-        active = undefined;
-        for (let index = frame.effects.length - 1; index >= 0; index--) {
-            frame.effects[index].undo();
-        }
-        if (frame.rollback) for (const restore of frame.rollback.values()) restore();
-        throw error;
-    }
-    active = undefined;
-    complete(frame);
     return result;
 }
-
-/** @deprecated Use atomicEdit for rollback. ModelChanges.edit groups live writes. */
-export const edit = atomicEdit;
 
 /** @internal True while an atomic edit defers notifications and may roll back silently. */
 export function __vmfInAtomicEdit(): boolean {
@@ -651,24 +630,30 @@ export class ModelChanges {
         if ((this.model as { __vmfAtomicEdits?: boolean }).__vmfAtomicEdits !== true) {
             throw new Error("Atomic edits require a supported generated mutable root.");
         }
-        if (body.constructor.name === "AsyncFunction") throw new TypeError("Atomic edits must be synchronous.");
-        const run = () => {
-            const result = body();
-            if (result != null && typeof (result as { then?: unknown }).then === "function") {
-                throw new TypeError("Atomic edits must be synchronous.");
-            }
-            return result;
-        };
-        if (atomicRoot || active) {
+        if (atomicRoot) {
             if (atomicRoot !== this.model || !active) throw new Error("Cannot start a different atomic edit.");
-            return run();
+            return runSynchronous(body);
         }
-        return this.edit(() => {
+        __vmfRequireEditable();
+        return this.#editScope(() => {
+            const frame: AtomicFrame = { origin: this.model, effects: [], captures: [] };
+            atomicRoot = this.model;
+            active = frame;
             try {
-                return atomicEdit(this.model, () => {
-                    atomicRoot = this.model;
-                    return run();
-                });
+                let result: T;
+                try {
+                    result = runSynchronous(body);
+                } catch (error) {
+                    active = undefined;
+                    for (let index = frame.effects.length - 1; index >= 0; index--) {
+                        frame.effects[index].undo();
+                    }
+                    if (frame.rollback) for (const restore of frame.rollback.values()) restore();
+                    throw error;
+                }
+                active = undefined;
+                complete(frame);
+                return result;
             } finally {
                 atomicRoot = undefined;
             }
@@ -680,6 +665,10 @@ export class ModelChanges {
      * and manual recording keep their own timing. Use this.atomicEdit for rollback.
      */
     edit<T>(body: () => T): T {
+        return this.#editScope(() => runSynchronous(body));
+    }
+
+    #editScope<T>(body: () => T): T {
         const watch = this.#watch;
         if (watch.pending !== undefined) return body();
         watch.primitiveFailure = undefined;

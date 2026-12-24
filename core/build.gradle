@@ -31,11 +31,7 @@ configurations {
 
 repositories {
     mavenCentral()
-    mavenLocal {
-        content { includeModule 'eu.mihosoft.vcollections', 'vcollections' }
-    }
 }
-apply from: rootProject.file('gradle/vcollections-snapshots.gradle')
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'

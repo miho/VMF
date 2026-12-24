@@ -1,4 +1,4 @@
-import { edit, findUsages, ReferenceIndex, SnapshotRegistry, type ReferenceUsage } from "@mihosoft/vmf-runtime";
+import { findUsages, ReferenceIndex, SnapshotRegistry, type ReferenceUsage } from "@mihosoft/vmf-runtime";
 import {
     ListChild, ListChildProperties, ListModel, ModelProperties, ModelSnapshot as Graph,
     ReadOnlyListChildProperties, Reference,
@@ -148,20 +148,23 @@ function graph(): void {
     } catch (error) { check(error === failure, "propagate failure"); }
     check(completed === 1, "completion observes current index");
     stop();
-    // Atomic edits delay all notifications. A rollback sends none, even to an index opened inside it.
-    let pending: ReferenceIndex | undefined;
+    // A live index reads tentative changes without caching them. Register it before the edit.
+    const pending = Graph.indexReferences(root);
     try {
-        edit(root, () => {
+        root.vmfChanges.atomicEdit(() => {
             a.reference = target;
-            pending = Graph.indexReferences(root);
+            same(pending.findUsages(target), Graph.findUsages(root, target));
             compare();
+            let rejected = false;
+            try { Graph.indexReferences(root); } catch { rejected = true; }
+            check(rejected, "opening a subscription during an atomic edit must fail");
             throw failure;
         });
     } catch (error) { check(error === failure, "rollback"); }
     compare();
-    same(pending!.findUsages(target), Graph.findUsages(root, target));
-    same(pending!.findUsages(other), Graph.findUsages(root, other));
-    pending!.close();
+    same(pending.findUsages(target), Graph.findUsages(root, target));
+    same(pending.findUsages(other), Graph.findUsages(root, other));
+    pending.close();
     const off = a.vmfChanges.addListener(event => {
         if (event.newValue === target) a.reference = other;
     });

@@ -1,4 +1,3 @@
-import { edit } from "@mihosoft/vmf-runtime";
 import { ModelQuery, type LiveQuery, type QueryDelta } from "@mihosoft/vmf-query";
 import { Gauge, GaugeProperties, ModelSnapshot as Plant, Panel } from "./probe/plant/model.g.js";
 import {
@@ -93,7 +92,7 @@ function gauges(): void {
     step("unrelated", () => { a.id = "g1"; });
     const failure = new Error("partial");
     step("partial", () => expectFailure(() => stream.edit(() => { a.levelMm = 80; throw failure; }), failure));
-    step("rollback", () => expectFailure(() => edit(panel, () => { a.levelMm = 85; throw failure; }), failure));
+    step("rollback", () => expectFailure(() => panel.vmfChanges.atomicEdit(() => { a.levelMm = 85; throw failure; }), failure));
     step("ordinary", () => { a.levelMm = 81; });
     step("equal replacement", () => panel.gauges.set(2, gauge(90)));
     step("detached", () => { twin.levelMm = 60; });
@@ -112,7 +111,7 @@ function gauges(): void {
     unsubscribe();
     step("one observer left", () => { a.levelMm = 99; });
     expectFailure(() => stream.edit(() => definition.observe()));
-    expectFailure(() => edit(panel, () => definition.observe()));
+    expectFailure(() => panel.vmfChanges.atomicEdit(() => definition.observe()));
     expectFailure(() => ModelQuery.from(panel.asReadOnly(), Gauge, Plant.registry).observe());
     high.close();
     high.close();

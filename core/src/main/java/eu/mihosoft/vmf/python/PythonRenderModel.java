@@ -1266,11 +1266,9 @@ final class PythonRenderModel {
                     .append("(self, value: ").append(target).append(" | None) -> None:\n")
                     .append("        if value is not None:\n")
                     .append("            vmf.check_model(").append(ownerClass).append(", value, False)\n")
-                    .append("        with vmf.edit(self):\n")
-                    .append("            if value is not None:\n")
-                    .append("                ").append(attach).append("\n")
-                    .append("            elif self.").append(member).append(" is not None:\n")
-                    .append("                self._vmf_container_link.detach(self)");
+                    .append("            ").append(attach).append("\n")
+                    .append("        elif self.").append(member).append(" is not None:\n")
+                    .append("            self._vmf_container_link.detach(self)");
         }
         return memberBlock(decl.toString());
     }

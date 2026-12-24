@@ -58,6 +58,10 @@ Two-way references roll back together when all affected objects belong to the sa
 [Try the same failed publish with both calls](https://miho.github.io/VMF-Tutorials/#java-04d).
 [VMF 0.6.0](https://github.com/miho/VMF/releases/tag/v0.6.0) remains the stable release.
 
+**Upgrading to the 0.7 development build** · Regenerate models with matching packages.
+Python and TypeScript now expose editing on the model's changes object.
+[Choose grouping or rollback when migrating](docs/undo-history.md#migration).
+
 VMF is a lightweight modeling framework. It conveniently translates annotated Java interfaces into powerful implementations. It writes all the inevitable but boring boilerplate code for you and provides a modern and stable API. It is designed to work with the newest versions of Java as soon as they are released. It works well with Java 11-24.
 It generates/supports:
 

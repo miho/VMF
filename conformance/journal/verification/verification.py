@@ -3,7 +3,7 @@ import sys
 from unittest import TestCase
 
 from probe.plant.model import Panel, Gauge, ModelSnapshot
-from vmf_runtime import atomic_edit, ChangeRecorder, Journal, JournalRecorder, UndoHistory
+from vmf_runtime import ChangeRecorder, Journal, JournalRecorder, UndoHistory
 
 
 def panel():
@@ -160,7 +160,7 @@ with JournalRecorder.open(root, journal) as recorder, UndoHistory.open(root) as 
             gauge.level_mm = -value
             gauge.level_mm = value
         assert recorder.publish_frame()
-        with check.assertRaisesRegex(ValueError, "rollback"), atomic_edit(root):
+        with check.assertRaisesRegex(ValueError, "rollback"), root.vmf_changes.atomic_edit():
             gauge.level_mm = 1000
             raise ValueError("rollback")
         assert recorder.publish_frame() is None

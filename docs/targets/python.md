@@ -178,10 +178,12 @@ rejected edit raises an exception (`TypeError` or `ValueError`) and leaves the m
 Use `with root.vmf_changes.atomic_edit():` to group writes and roll back silently if an exception
 escapes the body. See [supported trees and structural edits](../observing-models.md#edit-and-rollback).
 
-For [edit completion (U1–U5, preview)](../observing-models.md#explicit-edit-completion), register
+For [edit completion (U1–U10, preview)](../observing-models.md#explicit-edit-completion), register
 `site.vmf_changes.after_edit(refresh)` and group writes with `with site.vmf_changes.edit():` or
 `site.vmf_changes.edit(action)`. The callback receives an `EditBatch` containing `changes` and
 `failure`. Applied writes remain visible on failure. Call the returned unsubscribe function when done.
+
+Upgrading to 0.7 requires regenerating models and [replacing module-level edit functions](../undo-history.md#migration).
 
 For [incoming references (I1–I3, preview)](../reference-usages.md), call
 `ModelSnapshot.find_usages(site, station)` once or use `with ModelSnapshot.index_references(site) as index:`.

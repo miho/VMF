@@ -1,4 +1,4 @@
-"""Change observation, atomic blocks, edit completion and undo/redo (E1-E9, U1-U5, H1-H7)."""
+"""Change observation, atomic blocks, edit completion and undo/redo (E1-E9, U1-U10, H1-H7)."""
 
 from __future__ import annotations
 
@@ -180,60 +180,15 @@ def _vmf_use_containers(lookup: Callable[[object], Any]) -> None:
     _link_of = lookup
 
 
-class _EditContext:
-    """Context manager for `with vmf.atomic_edit(origin): ...` atomic rollback blocks."""
-
-    __slots__ = ("_origin", "_frame")
-
-    def __init__(self, origin: object) -> None:
-        self._origin = origin
-        self._frame: Frame | None = None
-
-    def __enter__(self) -> None:
-        global _active
-        if _active is not None:
-            self._frame = None
-            return
-        _vmf_require_editable()
-        self._frame = Frame(self._origin, atomic=True)
-        _active = self._frame
-
-    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> Literal[False]:
-        global _active
-        frame = self._frame
-        if frame is None:
-            return False
-        _active = None
-        self._frame = None
-        if exc_type is not None:
-            for index in range(len(frame.effects) - 1, -1, -1):
-                frame.effects[index].undo()
-            if frame.rollback:
-                for restore in frame.rollback.values():
-                    restore()
-            return False
-        _complete(frame)
-        return False
-
-
-@overload
-def atomic_edit(origin: object, body: Callable[[], T]) -> T: ...
-
-
-@overload
-def atomic_edit(origin: object, body: None = None) -> _EditContext: ...
-
-
-def atomic_edit(origin: object, body: Callable[[], T] | None = None) -> T | _EditContext:
-    """Runs one atomic model edit as a callable or `with vmf.atomic_edit(origin):` context manager."""
-    if body is None:
-        return _EditContext(origin)
-    with _EditContext(origin):
-        return body()
-
-
-# Deprecated. Use atomic_edit for rollback and ModelChanges.edit for grouping.
-edit = atomic_edit
+def _run_synchronous(body: Callable[[], T]) -> T:
+    if inspect.iscoroutinefunction(body):
+        raise TypeError("Model edits must be synchronous.")
+    result = body()
+    if inspect.isawaitable(result):
+        if inspect.iscoroutine(result):
+            result.close()
+        raise TypeError("Model edits must be synchronous.")
+    return result
 
 
 def _require_atomic_idle() -> None:
@@ -721,30 +676,36 @@ class ModelChanges:
         if body is None:
             return self._atomic_scope()
         with self._atomic_scope():
-            if inspect.iscoroutinefunction(body):
-                raise TypeError("Atomic edits must be synchronous.")
-            result = body()
-            if inspect.isawaitable(result):
-                if inspect.iscoroutine(result):
-                    result.close()
-                raise TypeError("Atomic edits must be synchronous.")
-            return result
+            return _run_synchronous(body)
 
     @contextmanager
     def _atomic_scope(self) -> Iterator[None]:
-        global _atomic_root
+        global _active, _atomic_root
         if getattr(type(self.model), "_vmf_atomic_edits", False) is not True:
             raise RuntimeError("Atomic edits require a supported generated mutable root.")
-        if _atomic_root is not None or _active is not None:
+        if _atomic_root is not None:
             if _atomic_root is not self.model or _active is None:
                 raise RuntimeError("Cannot start a different atomic edit.")
             yield
             return
+        _vmf_require_editable()
         with self._edit_scope():
+            frame = Frame(self.model, atomic=True)
+            _active = frame
+            _atomic_root = self.model
             try:
-                with _EditContext(self.model):
-                    _atomic_root = self.model
+                try:
                     yield
+                except BaseException:
+                    _active = None
+                    for effect in reversed(frame.effects):
+                        effect.undo()
+                    if frame.rollback:
+                        for restore in frame.rollback.values():
+                            restore()
+                    raise
+                _active = None
+                _complete(frame)
             finally:
                 _atomic_root = None
 
@@ -763,7 +724,7 @@ class ModelChanges:
         if body is None:
             return self._edit_scope()
         with self._edit_scope():
-            return body()
+            return _run_synchronous(body)
 
     @contextmanager
     def _edit_scope(self) -> Iterator[None]:

@@ -3,7 +3,7 @@ import json
 import sys
 
 from probe.plant.model import Panel, Gauge, ModelSnapshot
-from vmf_runtime import atomic_edit, ChangeRecorder, Journal, JournalConflict, JournalRecorder, UndoHistory
+from vmf_runtime import ChangeRecorder, Journal, JournalConflict, JournalRecorder, UndoHistory
 
 action, mode, *args = sys.argv[1:]
 journal = Journal[Panel](ModelSnapshot.registry, "Panel", 1, "base", wire_names=mode == "wire")
@@ -118,12 +118,12 @@ elif action == "live":
             with check.assertRaises(RuntimeError):
                 JournalRecorder.open(live, journal)
             assert recorder.publish_frame() is None
-            with check.assertRaisesRegex(ValueError, "rollback"), atomic_edit(live):
+            with check.assertRaisesRegex(ValueError, "rollback"), live.vmf_changes.atomic_edit():
                 live.gauges.add(Gauge(id="second", level_mm=10))
                 raise ValueError("rollback")
             assert recorder.publish_frame() is None
             with live.vmf_changes.edit():
-                with atomic_edit(live):
+                with live.vmf_changes.atomic_edit():
                     live.gauges.add(child)
                     child.level_mm = 4
                 first.level_mm = 2

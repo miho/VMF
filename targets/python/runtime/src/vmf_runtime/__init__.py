@@ -20,10 +20,8 @@ from .changes import (
     ModelEdit,
     UndoHistory,
     ChangeRecorder,
-    atomic_edit,
     UndoResult,
     changes_of,
-    edit,
 )
 from .collections import ScalarList, ScalarMap, ScalarSet
 from .content import content_equals, content_hash_code, deep_copy, model_equals, model_hash_code
@@ -152,7 +150,6 @@ __all__ = [
     "ModelEdit",
     "UndoHistory",
     "ChangeRecorder",
-    "atomic_edit",
     "UndoResult",
     "ModelGraphCursor",
     "ModelProperty",
@@ -224,7 +221,6 @@ __all__ = [
     "deep_copy",
     "default_behavior_of",
     "did_set",
-    "edit",
     "find_model_type",
     "find_usages",
     "is_instance",

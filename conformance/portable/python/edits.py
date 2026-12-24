@@ -19,6 +19,39 @@ def values(batch: vmf.EditBatch) -> list[str]:
     return [change.new_value for change in batch.changes]
 
 
+def edit_api() -> None:
+    assert not hasattr(vmf, "edit") and not hasattr(vmf, "atomic_edit")
+    root = Node()
+    changes = root.vmf_changes
+    entered = False
+
+    async def async_action() -> None:
+        nonlocal entered
+        entered = True
+
+    def deferred():
+        root.name = "Applied"
+        return async_action()
+
+    with vmf.UndoHistory.open(root) as history:
+        for run in (changes.edit, changes.atomic_edit):
+            try:
+                run(async_action)
+            except TypeError as error:
+                assert "synchronous" in str(error)
+            else:
+                raise AssertionError("accepted an async edit")
+            assert not entered and not changes.is_editing and not history.can_undo
+        for run, applied in ((changes.atomic_edit, False), (changes.edit, True)):
+            try:
+                run(deferred)
+            except TypeError as error:
+                assert "synchronous" in str(error)
+            else:
+                raise AssertionError("accepted a returned coroutine")
+            assert not entered and history.can_undo == applied and (root.name == "Applied") == applied
+
+
 def move() -> None:
     left, right, child, external = ListModel(), ListModel(), ListChild(), Reference()
     child.parent = left
@@ -134,7 +167,7 @@ def atomic() -> None:
     changes.start()
     changes.after_edit(batches.append)
     with changes.edit():
-        with vmf.atomic_edit(root):
+        with root.vmf_changes.atomic_edit():
             root.name = "A"
             root.name = "B"
         try:
@@ -182,7 +215,7 @@ def failures() -> None:
     assert not batches[1].failed and not changes.is_editing
     first()
     try:
-        with changes.edit(), vmf.atomic_edit(root):
+        with changes.edit(), root.vmf_changes.atomic_edit():
             root.name = "Rolled back"
             raise RuntimeError("atomic")
     except RuntimeError as error:
@@ -239,7 +272,7 @@ def live_history() -> None:
         child.name = "Inspect"
     assert history.undo() == "applied" and child.parent is None
     try:
-        with vmf.atomic_edit(root):
+        with root.vmf_changes.atomic_edit():
             root.name = "discard"
             raise RuntimeError("rollback")
     except RuntimeError:
@@ -625,13 +658,13 @@ def deferred_capture() -> None:
     with vmf.UndoHistory.open(root) as history, vmf.ChangeRecorder.open(root) as recorder, \
             vmf.ChangeRecorder.open(other) as unrelated:
         try:
-            with vmf.atomic_edit(other):
+            with other.vmf_changes.atomic_edit():
                 detach()
                 raise RuntimeError("rollback")
         except RuntimeError as error:
             assert str(error) == "rollback"
         assert not history.can_undo and not recorder.changes and child.parent is root
-        vmf.atomic_edit(other, detach)
+        other.vmf_changes.atomic_edit(detach)
         assert not unrelated.changes
         assert sum(c.property == "name" for c in recorder.changes) == 1
         recorder.clear()
@@ -682,7 +715,7 @@ def sessions() -> None:
             pass
         else:
             raise AssertionError("Only one undo owner per root")
-        with vmf.atomic_edit(root):
+        with root.vmf_changes.atomic_edit():
             try:
                 vmf.ChangeRecorder.capture(root, modify)
             except RuntimeError:
@@ -709,6 +742,7 @@ def sessions() -> None:
     assert ref() is None
 
 
+edit_api()
 atomic_membership()
 atomic_keys()
 atomic_opposites()

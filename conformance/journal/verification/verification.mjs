@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { atomicEdit, ChangeRecorder, Journal, JournalRecorder, UndoHistory } from "@mihosoft/vmf-runtime";
+import { ChangeRecorder, Journal, JournalRecorder, UndoHistory } from "@mihosoft/vmf-runtime";
 import { Panel, Gauge, ModelSnapshot } from "./js/probe/plant/model.g.js";
 
 function panel() {
@@ -138,7 +138,7 @@ for (let i = 1; i <= targets.length; i++) {
     if (i % 2 === 0) root.vmfChanges.atomicEdit(edit);
     else root.vmfChanges.edit(edit);
     assert.ok(recorder.publishFrame());
-    assert.throws(() => atomicEdit(root, () => { gauge.levelMm = 1000; throw Error("rollback"); }), /rollback/);
+    assert.throws(() => root.vmfChanges.atomicEdit(() => { gauge.levelMm = 1000; throw Error("rollback"); }), /rollback/);
     assert.equal(recorder.publishFrame(), undefined);
     if (i % 17 === 0) {
         history.undo();

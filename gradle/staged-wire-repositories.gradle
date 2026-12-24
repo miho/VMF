@@ -1,7 +1,6 @@
 // Use only this version's staged POMs and jars. An older local publication,
 // Gradle metadata or a developer's Maven local repository must not mask a broken POM.
 def checkout = file(project.ext.vmfCheckout)
-apply from: new File(vmfCheckout, 'gradle/vcollections-snapshots.gradle')
 repositories {
     ['core': 'vmf', 'targets/java/runtime': 'vmf-runtime', 'targets/java/protobuf': 'vmf-protobuf',
      'advanced/grpc/java': 'vmf-grpc', 'targets/java/jackson': 'vmf-jackson', 'targets/java/sync': 'vmf-sync'].each { module, artifact ->

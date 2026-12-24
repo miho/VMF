@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { atomicEdit, ChangeRecorder, Journal, JournalConflict, JournalRecorder, UndoHistory } from "@mihosoft/vmf-runtime";
+import { ChangeRecorder, Journal, JournalConflict, JournalRecorder, UndoHistory } from "@mihosoft/vmf-runtime";
 import { Panel, Gauge, ModelSnapshot } from "./js/probe/plant/model.g.js";
 
 const [action, mode, ...args] = process.argv.slice(2);
@@ -107,13 +107,13 @@ if (action === "scalars") {
     const recorder = JournalRecorder.open(live, journal, 40);
     assert.throws(() => JournalRecorder.open(live, journal));
     assert.equal(recorder.publishFrame(), undefined);
-    assert.throws(() => atomicEdit(live, () => {
+    assert.throws(() => live.vmfChanges.atomicEdit(() => {
         live.gauges.add(gauge("second", 10));
         throw Error("rollback");
     }), /rollback/);
     assert.equal(recorder.publishFrame(), undefined);
     live.vmfChanges.edit(() => {
-        atomicEdit(live, () => { live.gauges.add(child); child.levelMm = 4; });
+        live.vmfChanges.atomicEdit(() => { live.gauges.add(child); child.levelMm = 4; });
         first.levelMm = 2;
     });
     const frame = recorder.publishFrame();

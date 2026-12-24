@@ -155,13 +155,11 @@ ${type.declaration} {
 #if($property.settable)
 
     ${property.modifier}set ${property.name}(value: ${property.type} | null) {
-        vmf.edit(this, () => {
-            if (value !== null) {
-                ${property.attach};
-            } else if (this.${property.name} !== null) {
-                this.__vmfContainerLink.detach(this);
-            }
-        });
+        if (value !== null) {
+            ${property.attach};
+        } else if (this.${property.name} !== null) {
+            this.__vmfContainerLink.detach(this);
+        }
     }
 #end
 #else

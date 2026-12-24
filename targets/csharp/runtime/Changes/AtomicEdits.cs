@@ -87,9 +87,6 @@ internal sealed class AtomicEdits(object root)
 
     internal static void Run(object root, Action action)
     {
-        foreach (var callback in Delegate.EnumerateInvocationList(action))
-            if (callback.Method.IsDefined(typeof(System.Runtime.CompilerServices.AsyncStateMachineAttribute), false))
-                throw new ArgumentException("Atomic edits must be synchronous.", nameof(action));
         if (current is { } outer)
         {
             if (!ReferenceEquals(outer.Root, root) || outer.committed)

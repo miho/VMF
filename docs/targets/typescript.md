@@ -191,10 +191,12 @@ or collection checks everything before it changes anything. Use `root.vmfChanges
 writes and roll back silently when the body throws. See
 [supported trees and structural edits](../observing-models.md#edit-and-rollback).
 
-For [edit completion (U1–U5, preview)](../observing-models.md#explicit-edit-completion), register
+For [edit completion (U1–U10, preview)](../observing-models.md#explicit-edit-completion), register
 `site.vmfChanges.afterEdit(batch => refresh(batch.changes))` and wrap synchronous writes in
 `site.vmfChanges.edit(() => { /* writes */ })`. Read `batch.failed` and `batch.failure` for partial
 edits. Live listeners still run as writes occur. Call the returned unsubscribe function when done.
+
+Upgrading to 0.7 requires regenerating models and [replacing module-level edit functions](../undo-history.md#migration).
 
 For [incoming references (I1–I3, preview)](../reference-usages.md), call
 `ModelSnapshot.findUsages(site, station)` once or open `const index = ModelSnapshot.indexReferences(site)`.
@@ -339,8 +341,7 @@ the call stack.
 ## Target-specific features and limitations
 
 TypeScript implements all 12 applicable modules of the [portable contract](../../conformance/portable/CONTRACT.md)
-(including JSON snapshots and traversal/cursors) plus TypeScript-idiomatic helpers (`vmf.atomicEdit(origin, body)` atomic
-rollback, `installModelBindings(...)`, `vmfType`, and `FinalizationRegistry`-backed cleanup of listener/recording
+(including JSON snapshots and traversal/cursors) plus TypeScript-idiomatic helpers (`installModelBindings(...)`, `vmfType`, and `FinalizationRegistry`-backed cleanup of listener/recording
 counters when observed models are garbage-collected).
 
 The TypeScript generator rejects models that use generic immutable types, collection defaults that are

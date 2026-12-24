@@ -122,7 +122,7 @@ def gauges() -> None:
         with probe.step("partial"), expect_failure(failure), stream.edit():
             a.level_mm = 80
             raise failure
-        with probe.step("rollback"), expect_failure(failure), vmf.edit(panel):
+        with probe.step("rollback"), expect_failure(failure), panel.vmf_changes.atomic_edit():
             a.level_mm = 85
             raise failure
         with probe.step("ordinary"):
@@ -158,7 +158,7 @@ def gauges() -> None:
             a.level_mm = 99
         with expect_failure(), stream.edit():
             definition.observe()
-        with expect_failure(), vmf.edit(panel):
+        with expect_failure(), panel.vmf_changes.atomic_edit():
             definition.observe()
         with expect_failure():
             ModelQuery(panel.as_read_only(), Gauge, Plant.registry).observe()

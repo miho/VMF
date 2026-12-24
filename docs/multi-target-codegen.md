@@ -66,8 +66,9 @@ between workshops while another workshop still lists it as a favorite.
    to the binding layer. VMF still exposes the full delta.
 2. A consumer that needs the settled graph can use [edit completion](observing-models.md#explicit-edit-completion)
    on all four targets. TypeScript `site.vmfChanges.edit(body)` and Python `with site.vmf_changes.edit()`
-   preserve immediate delivery and report partial writes (U4). The separate `vmf.edit` API in those
-   runtimes groups writes atomically and rolls them back if its body fails.
+   preserve immediate delivery and report partial writes (U4). On the same changes object,
+   [`atomicEdit` or `atomic_edit`](observing-models.md#edit-and-rollback) defers delivery and rolls back
+   if its body fails (U6–U10).
 3. [Incoming references](reference-usages.md) use the original target identity, including through
    a read-only view. All four targets combine reflection and containment traversal for a one-off
    scan. The optional index listens for recursive changes on the root. TypeScript uses identity

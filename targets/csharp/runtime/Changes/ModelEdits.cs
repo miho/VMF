@@ -54,8 +54,8 @@ public sealed partial class ModelChanges
     /// </summary>
     public void AtomicEdit(Action action)
     {
-        ArgumentNullException.ThrowIfNull(action);
-        Edit(() => AtomicEdits.Run(local.Owner, action));
+        RequireSynchronous(action);
+        EditScope(() => AtomicEdits.Run(local.Owner, action));
     }
 
     /// <summary>
@@ -93,7 +93,20 @@ public sealed partial class ModelChanges
     /// </summary>
     public void Edit(Action action)
     {
+        RequireSynchronous(action);
+        EditScope(action);
+    }
+
+    private static void RequireSynchronous(Action action)
+    {
         ArgumentNullException.ThrowIfNull(action);
+        foreach (var callback in Delegate.EnumerateInvocationList(action))
+            if (callback.Method.IsDefined(typeof(System.Runtime.CompilerServices.AsyncStateMachineAttribute), false))
+                throw new ArgumentException("Model edits must be synchronous.", nameof(action));
+    }
+
+    private void EditScope(Action action)
+    {
         if (editing)
         {
             action();

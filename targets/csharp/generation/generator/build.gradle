@@ -5,7 +5,7 @@ def vmfVersion = manifest.first()
 def sources = manifest.tail()
 
 repositories {
-    // The pinned snapshot bundle also carries the runtime's VCollections dependency.
+    // A local VMF snapshot can include its pinned VCollections release for offline builds.
     mavenLocal {
         content {
             includeGroup 'eu.mihosoft.vmf'

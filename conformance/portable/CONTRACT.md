@@ -713,6 +713,11 @@ Their [sync scenarios](../sync/) also exercise local and recursive subscriptions
 The `edits` module builds on `events` for a single writer. See [observing models](../../docs/observing-models.md)
 for the native APIs.
 
+Use the same changes object for `edit` and `atomicEdit` (Python `atomic_edit`).
+The TypeScript and Python packages expose no free edit functions. Both scopes
+accept synchronous actions only. If a promise or awaitable is returned, apply
+the failure rules below to writes already made.
+
 - **U1** An explicit synchronous edit on a mutable root delivers one completion batch after its action and
   synchronous effects finish, provided it produced recursive events on that root. Empty scopes and unscoped
   writes deliver no batch. Nested edits on the same root share the outer scope. Overlapping roots have
@@ -1205,8 +1210,7 @@ Target-specific features may exist and are tested by each target's own suite:
   `sort`/`removeIf` are recorded as candidates for future contract extension.
 - **Host-language & platform integrations:** executable/bound defaults (`vmf:csharp:bind-default`,
   `vmf:typescript:bind-default`), C# `INotifyPropertyChanged`, JavaBeans `PropertyChangeListener` and raw VCollections
-  listeners, Java `vmfedit`/Gradle/Maven/IntelliJ tooling, TypeScript `installModelBindings(...)`,
-  and the older module-level TypeScript `vmf.atomicEdit(...)` and Python `vmf.atomic_edit(...)` helpers.
+  listeners, Java `vmfedit`/Gradle/Maven/IntelliJ tooling and TypeScript `installModelBindings(...)`.
 
 The Workshop example additionally exchanges files between Java, C#, TypeScript and Python
 (`:vmf:verifyTypeScriptWorkshop`, `:vmf:verifyPythonWorkshop`); the JSON module states and checks the format those

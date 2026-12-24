@@ -220,8 +220,29 @@ internal static class AtomicChecks
         Require(copy.Members[0]!.Teams[0] == copy.Teams[0] && copy.Teams[0]!.Members.Contains(copy.Members[0]!));
     }
 
+    private static void SynchronousCallbacks()
+    {
+        var node = new Node();
+        using var history = UndoHistory.Open(node);
+        bool entered = false;
+        Action asyncAction = async () => { entered = true; await Task.CompletedTask; };
+        Action mixed = () => node.Name = "Unexpected";
+        mixed += asyncAction;
+        foreach (Action<Action> run in new Action<Action>[] { node.Edit, node.AtomicEdit })
+        {
+            try
+            {
+                run(mixed);
+                throw new Exception("Accepted an asynchronous edit");
+            }
+            catch (ArgumentException error) when (error.ParamName == "action") { }
+            Require(!entered && node.Name != "Unexpected" && !node.VmfChanges.IsEditing && !history.CanUndo);
+        }
+    }
+
     internal static void Check()
     {
+        SynchronousCallbacks();
         Membership();
         KeyedEdits.Check();
         Opposites();

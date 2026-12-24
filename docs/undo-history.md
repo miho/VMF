@@ -193,11 +193,27 @@ a manual transaction.
 
 ## Migration
 
-The older recording methods on the change stream are deprecated for one migration
-release. Replace `start`, `stop` and the history lists with a recorder for custom
-tooling or an undo history for editor commands. The old top-level `edit` in
-TypeScript and Python remains an alias for the rollback operation. Use
-`changes.edit` for live grouping on all targets.
+Regenerate models with the same 0.7 generator and runtime. In particular,
+earlier Python and TypeScript container setters call a module-level function
+that 0.7 has removed. Replace imports of `edit`, `atomicEdit` and `atomic_edit`
+with calls on the model's changes object.
+
+| Intent | Java | C# | TypeScript | Python |
+|---|---|---|---|---|
+| Group live writes | `root.vmf().edit(action)` | `root.Edit(action)` | `root.vmfChanges.edit(action)` | `root.vmf_changes.edit(action)` |
+| Roll back on body failure | `root.vmf().atomicEdit(action)` | `root.AtomicEdit(action)` | `root.vmfChanges.atomicEdit(action)` | `root.vmf_changes.atomic_edit(action)` |
+
+The old free function `edit(root, action)` performed rollback. To retain that
+intent, choose the second row. Python also supports `with root.vmf_changes.atomic_edit():`.
+Check the [supported trees and root restrictions](observing-models.md#edit-and-rollback)
+before migrating. In particular, keep the setup of listeners and recorders outside
+an atomic edit. An unsupported root rejects the call before running the action.
+
+Use `UndoHistory` for editor commands and `ChangeRecorder` for explicit
+transactions. They replace the deprecated `start`, `stop` and history
+lists on the change stream. A journal has its own publication boundaries.
+A successful edit can be one undo step even when its changes share a
+journal segment with several other steps.
 
 ## Replaying a saved change directly
 

@@ -7,25 +7,28 @@ npm and PyPI packages can use Trusted Publishing from
 local `scripts/publish-runtimes.sh` and `scripts/publish-runtimes.ps1` scripts.
 
 <a id="next-release-scope"></a>
-## VMF 0.7.0 snapshot
+## VMF 0.7.0 stabilization
 
-The [live history preview](undo-history.md) adds one undo step per outer edit,
-independent change recording and checked replay on all four targets. Rebuild
-generated models using the same snapshot as the runtime. On supported trees use
-[atomic edits](observing-models.md#edit-and-rollback) for silent rollback on body failure.
-This includes managed maps, scalar and reference sets, ordered and containment
-sets, keyed containment and same-root reciprocal references. Include the exact
-VCollections `0.3.8-SNAPSHOT` dependency in the downloadable Maven repository
-so consumers can regenerate after Central retires that build. Check U6–U10 on all four
-targets and run the JVM Native Image and .NET NativeAOT checks before publishing.
-Check `:vmf:verifyPortableJournals` for all 16 segment exchange pairs and the
-archived JSON and binary fixtures. Regenerate the tutorials before testing them.
-See the [migration guide](undo-history.md)
-for the legacy recording API and journal sessions.
+The feature set is frozen. Keep `publication.version=0.7.0-SNAPSHOT` during
+qualification. Build packages locally and use isolated consumers. A stable
+release needs a separate publication decision and verification with final
+coordinates. Keep the registry versions and npm default tag unchanged.
 
-Use the [snapshot repository](#snapshots) for Maven artifacts. Distribute the
-matching NuGet, npm and Python development packages as downloadable snapshot
-assets. Keep the stable registry versions and npm default tag unchanged.
+- Match generator, plugin and runtime. Regenerate models on all four targets.
+  [Migrate Python and TypeScript callers](undo-history.md#migration) to the
+  instance methods. Check that the packages expose no module-level edit functions.
+- Resolve released VCollections `0.3.8` from Maven Central. Check the runtime POM
+  and Gradle metadata for snapshot dependencies, including the sources classifier.
+- Verify [grouping and rollback](observing-models.md#edit-and-rollback) U1–U10,
+  including structural edits, keyed collections, same-root reciprocal references,
+  explicit validation and notification failures after commit.
+- Run the [candidate checks](#verifying-a-release-candidate), including both native
+  builds and all 16 JSON and Protobuf journal pairs. Replay archived recordings.
+  Check VMF-Text, the simulation kernel and the tutorials using the candidate
+  packages. Exercise Flow, Sync and Replay including structural undo.
+- The history, journal and Sync previews keep their documented scope. A journal
+  segment requires its base model, sequence and checkpoint ID. The stable
+  Protobuf v1 snapshot contract remains independent of the journal preview.
 
 ## VMF 0.6.0 release scope
 

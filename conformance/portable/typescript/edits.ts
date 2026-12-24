@@ -1,4 +1,5 @@
-import { atomicEdit, UndoHistory, ChangeRecorder, type EditBatch, type ModelChange } from "@mihosoft/vmf-runtime";
+import * as vmf from "@mihosoft/vmf-runtime";
+import { UndoHistory, ChangeRecorder, type EditBatch, type ModelChange } from "@mihosoft/vmf-runtime";
 import { ListChild, ListChildProperties, ListModel, Reference } from "./build/generated/eu/mihosoft/vmf/portable/equality/model.g.js";
 import { Bin, Binding, Catalog, Inventory, Item, Member, Part, Product, Rate, Roster, Stock, Team } from "./build/generated/eu/mihosoft/vmf/portable/collections/model.g.js";
 import { Directory, EntityOneB, EntityOneC, EntityTwoB, EntityTwoC, Partner } from "./build/generated/eu/mihosoft/vmf/portable/references/model.g.js";
@@ -20,6 +21,28 @@ function expectFailure(action: () => void, expected: unknown): void {
 
 function values(batch: EditBatch): string {
     return batch.changes.map(change => change.newValue).join(",");
+}
+
+// Only model changes expose a public edit boundary. A free function used to
+// bypass root checks, completion and history, even when named "edit".
+function editApi(): void {
+    check(!("edit" in vmf) && !("atomicEdit" in vmf), "ambiguous module-level edit export");
+    const root = new Node(), changes = root.vmfChanges;
+    const history = UndoHistory.open(root);
+    let entered = false;
+    const asyncAction = async () => { entered = true; };
+    for (const invoke of [() => changes.edit(asyncAction), () => changes.atomicEdit(asyncAction)]) {
+        let rejected = false;
+        try { invoke(); } catch (error) { rejected = error instanceof TypeError; }
+        check(rejected && !entered && !changes.isEditing && !history.canUndo, "async callback entered an edit");
+    }
+    const deferred = () => { root.name = "Applied"; return Promise.resolve(); };
+    let failures = 0;
+    try { changes.atomicEdit(deferred); } catch (error) { if (error instanceof TypeError) failures++; }
+    check(!root.name && !history.canUndo, "promise must roll back an atomic edit");
+    try { changes.edit(deferred); } catch (error) { if (error instanceof TypeError) failures++; }
+    check(failures === 2 && root.name === "Applied" && history.canUndo, "ordinary edit keeps the synchronous prefix");
+    history.close();
 }
 
 // U1-U2. A move can expose different inverse events to each recursive observer.
@@ -122,7 +145,7 @@ function atomic(): void {
     changes.start();
     changes.afterEdit(batch => batches.push(batch));
     changes.edit(() => {
-        atomicEdit(root, () => {
+        root.vmfChanges.atomicEdit(() => {
             root.name = "A";
             root.name = "B";
         });
@@ -151,7 +174,7 @@ function failures(): void {
     expectFailure(() => changes.edit(() => { root.name = "Success"; }), completion);
     check(!batches[1].failed && !changes.isEditing, "completion failure does not revise status");
     first();
-    expectFailure(() => changes.edit(() => atomicEdit(root, () => {
+    expectFailure(() => changes.edit(() => root.vmfChanges.atomicEdit(() => {
         root.name = "Rolled back";
         throw live;
     })), live);
@@ -186,7 +209,7 @@ function liveHistory(): void {
     changes.edit(() => { child.parent = root; child.name = "Inspect"; });
     check(history.undo() === "applied" && !child.parent, "undo");
     const error = new Error("failed");
-    expectFailure(() => atomicEdit(root, () => { root.name = "discard"; throw error; }), error);
+    expectFailure(() => root.vmfChanges.atomicEdit(() => { root.name = "discard"; throw error; }), error);
     check(history.canRedo && !history.canUndo && !root.name, "rollback preserves redo");
     check(history.redo() === "applied" && child.parent === root, "redo");
     check(cursors.join() === "true,false,true", "move before completion");
@@ -506,9 +529,9 @@ function deferredCapture(): void {
         root.children.removeAt(0);
     };
     const error = new Error("rollback");
-    expectFailure(() => atomicEdit(other, () => { detach(); throw error; }), error);
+    expectFailure(() => other.vmfChanges.atomicEdit(() => { detach(); throw error; }), error);
     check(!history.canUndo && !recorder.changes.length && child.parent === root, "rollback drops pending captures");
-    atomicEdit(other, detach);
+    other.vmfChanges.atomicEdit(detach);
     check(!unrelated.changes.length, "atomic origin does not own edits to another tree");
     check(recorder.changes.filter(c => c.property === "name").length === 1, "record before detachment once");
     recorder.clear();
@@ -555,7 +578,7 @@ function sessions(): void {
     let rejected = false;
     try { UndoHistory.open(root); } catch { rejected = true; }
     check(rejected, "one undo owner");
-    atomicEdit(root, () => {
+    root.vmfChanges.atomicEdit(() => {
         let blocked = false;
         try { ChangeRecorder.capture(root, () => { root.name = "missed"; }); }
         catch { blocked = true; }
@@ -582,6 +605,7 @@ function sessions(): void {
     check(root.name === "two", "checked redo");
 }
 
+editApi();
 atomicMembership();
 atomicKeys();
 atomicOpposites();

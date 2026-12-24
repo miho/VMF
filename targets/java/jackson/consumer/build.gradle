@@ -26,7 +26,6 @@ repositories {
     }
     mavenCentral()
 }
-apply from: file('../../../../gradle/vcollections-snapshots.gradle')
 
 sourceSets {
     main.java.srcDir('src/shared/java')

@@ -166,17 +166,23 @@ def graph() -> None:
             assert error is failure
         assert len(completed) == 1
         stop()
-        # Atomic edits delay all notifications. A rollback sends none, even to an index opened inside it.
-        try:
-            with vmf.edit(root):
-                a.reference = target
-                pending = Graph.index_references(root)
-                compare()
-                raise failure
-        except RuntimeError as error:
-            assert error is failure
-        compare()
-        with pending:
+        # A live index reads tentative changes without caching them. Register it before the edit.
+        with Graph.index_references(root) as pending:
+            try:
+                with root.vmf_changes.atomic_edit():
+                    a.reference = target
+                    same(pending.find_usages(target), Graph.find_usages(root, target))
+                    compare()
+                    try:
+                        Graph.index_references(root)
+                    except RuntimeError as error:
+                        assert "atomic edit" in str(error)
+                    else:
+                        raise AssertionError("opening a subscription during an atomic edit must fail")
+                    raise failure
+            except RuntimeError as error:
+                assert error is failure
+            compare()
             same(pending.find_usages(target), Graph.find_usages(root, target))
             same(pending.find_usages(other), Graph.find_usages(root, other))
 

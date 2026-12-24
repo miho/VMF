@@ -366,12 +366,15 @@ history one action to undo.
   Live notification callbacks during atomic delivery must be read-only.
   Use an outer `afterEdit` callback to start a new action.
 - Java and C# also expose these calls on the changes object. Python accepts a
-  callable as well. The older module-level TypeScript `atomicEdit(root, body)`
-  and Python `atomic_edit(root)` helpers remain available for existing code.
-  Use the instance methods above for the shared completion and history contract.
+  callable or a synchronous `with` block. Both scopes require synchronous
+  work. Await external work before entering the scope and apply its result
+  inside. Returning a promise or awaitable from a TypeScript or Python action
+  raises an error. Ordinary edits retain writes made before that error.
+  An atomic body rolls back those writes. VMF cannot cancel scheduled work.
 
-Regenerate models with the matching snapshot. Java uses the public set event
-API from VCollections `0.3.8-SNAPSHOT`, included in the VMF snapshot bundle.
+Regenerate models with the matching generator and runtime. Java uses the public
+set event API from VCollections `0.3.8`. When upgrading Python or TypeScript,
+[replace module-level edit functions](undo-history.md#migration).
 
 Try the same failing publish in [Java](https://miho.github.io/VMF-Tutorials/#java-04d),
 [C#](https://miho.github.io/VMF-Tutorials/#cs-04d),
