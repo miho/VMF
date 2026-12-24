@@ -58,6 +58,10 @@ Two-way references roll back together when all affected objects belong to the sa
 [Try the same failed publish with both calls](https://miho.github.io/VMF-Tutorials/#java-04d).
 [VMF 0.6.0](https://github.com/miho/VMF/releases/tag/v0.6.0) remains the stable release.
 
+**[0.7 release notes and four-language API guide](docs/0.7.md)** · Development snapshot only.
+The [candidate tutorials](https://github.com/miho/VMF-Tutorials/tree/stabilize-0.7#topics) cover approval rules,
+delegated queries and explicit validation. The public editors above use an earlier snapshot.
+
 **[Upgrading from 0.6 to the 0.7 development build](docs/undo-history.md#migration)** ·
 Match the generator, build plugin and runtime, then regenerate your models.
 The old TypeScript and Python `edit(root, action)` helper rolled back on failure.
@@ -172,7 +176,7 @@ Regenerate your models when upgrading and use the matching 0.6.0 runtime from
 [npm](https://www.npmjs.com/package/@mihosoft/vmf-runtime/v/0.6.0) or
 [PyPI](https://pypi.org/project/mihosoft-vmf-runtime/0.6.0/).
 
-VMF comes with excellent Gradle support. Just add the plugin like so (get the latest version [here](https://plugins.gradle.org/plugin/eu.mihosoft.vmf)):
+For the stable release, apply the [Gradle plugin](gradle-plugin/README.md) with the matching version.
 
 ```gradle
 plugins {

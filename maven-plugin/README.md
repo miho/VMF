@@ -3,6 +3,10 @@
 The VMF Maven plugin generates Java model classes during a normal Maven build, and on request C#, TypeScript, and Python
 from the same model. The example uses Maven 3.9, JDK 21, and VMF 0.6.0 from Maven Central.
 
+For the [0.7 development build](../docs/0.7.md), install the plugin and
+libraries from the same local build, set `vmf.version` to `0.7.0-SNAPSHOT`
+and regenerate all targets. Keep the stable coordinates below together.
+
 ## Generate your model
 
 Put model definitions under `src/main/vmf` in packages ending in `.vmfmodel`. Add the runtime dependency and bind
@@ -48,7 +52,7 @@ For an executable example, see [VMF Tutorial 16](https://github.com/miho/VMF-Tut
 
 ## Generate C#, TypeScript, and Python
 
-VMF 0.6.0 can also generate C#, TypeScript, and Python from the same model interfaces:
+The Maven plugin can also generate C#, TypeScript, and Python from the same model interfaces:
 
 ```xml
 <plugin>

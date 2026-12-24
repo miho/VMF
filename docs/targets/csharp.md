@@ -1,5 +1,9 @@
 # C# language mapping
 
+This guide describes the [0.7 development build](../0.7.md).
+Use the matching generator and runtime for all examples. Commands explicitly
+marked 0.6.0 install the current stable release.
+
 How the rules of the [portable contract](../../conformance/portable/CONTRACT.md) appear in the generated C#
 API. Rule ids (T1, C2, ...) refer to the contract.
 
@@ -213,6 +217,9 @@ properties, created through the constructor: `new ImmutableType(name: "a")`.
 | a change | `ModelChange` with `Source`, `PropertyName`, `Kind`, `OldValue`, `NewValue`; collection changes list the added and removed elements with their indices |
 | [group live changes](../undo-history.md#migration) | `x.Edit(action)` keeps applied writes if the action throws |
 | [group with rollback](../observing-models.md#edit-and-rollback) | `x.AtomicEdit(action)` silently restores a supported tree if the action throws |
+| [validate before commit](../model-validation.md#check-an-edit) | Call `x.RequireValid()` last in the atomic body and catch failures outside it |
+| [maintain a dependent value](../observing-models.md#maintain-dependent-properties) | `x.VmfChanges.Maintain("name", rule)` registers one synchronous rule on this instance |
+| [read a delegated query](../observing-models.md#read-a-delegated-query) | `x.HasApproval()` reads the tentative state when the model declares `hasApproval` with `query = true` |
 | save a transaction | `ChangeRecorder.Capture(x, action)` captures the writes for inspection or checked replay |
 | undo, redo | `change.Undo()`, `change.Redo()` |
 | [live history](../undo-history.md#c) | `UndoHistory.Open(x, 100)` retains up to 100 steps. Close the session when the editor closes. |

@@ -19,6 +19,12 @@ use `root.vmf_changes.atomic_edit(action)` to keep that behavior. Use
 A listener failure after commit leaves the writes in place. Both calls group a
 successful action into one step with `UndoHistory` open.
 
+For a valid result, call `root.require_valid()` at the end of the atomic
+body and catch the validation error outside it. A validation-only minimum
+allows a list to be empty while you refill it.
+`root.vmf_changes.maintain("name", rule)` registers a synchronous rule on one instance.
+[Read about dependent writes, query delegates and replay](https://github.com/miho/VMF/blob/main/docs/observing-models.md#maintain-dependent-properties).
+
 ## What's included
 
 - Pure Python 3.10+ package (`vmf_runtime`) with full PEP 561 type annotations (`py.typed`) and zero external dependencies.

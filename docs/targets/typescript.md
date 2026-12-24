@@ -1,5 +1,9 @@
 # TypeScript language mapping
 
+This guide describes the [0.7 development build](../0.7.md).
+Use the matching generator and runtime for all examples. Commands explicitly
+marked 0.6.0 install the current stable release.
+
 How the rules of the [portable contract](../../conformance/portable/CONTRACT.md) appear in the generated
 TypeScript API. Rule ids (T1, C2, ...) refer to the contract.
 
@@ -272,6 +276,9 @@ maps a reference to an arrow using generator methods and a connection writer.
 | a change | `{ source, property, kind, oldValue, newValue, values, replaced, indices }` with `kind` `"set"`, `"add"`, `"remove"` or `"replace"` |
 | [group live changes](../undo-history.md#migration) | `x.vmfChanges.edit(action)` keeps applied writes if the action throws |
 | [group with rollback](../observing-models.md#edit-and-rollback) | `x.vmfChanges.atomicEdit(action)` silently restores a supported tree if the action throws |
+| [validate before commit](../model-validation.md#check-an-edit) | Call `x.requireValid()` last in the atomic body and catch failures outside it |
+| [maintain a dependent value](../observing-models.md#maintain-dependent-properties) | `x.vmfChanges.maintain("name", rule)` registers one synchronous rule on this instance |
+| [read a delegated query](../observing-models.md#read-a-delegated-query) | `x.hasApproval()` reads the tentative state when the model declares `hasApproval` with `query = true` |
 | save a transaction | `vmf.ChangeRecorder.capture(x, action)` captures the writes for inspection or checked replay |
 | undo, redo | `entry.undo()`, `entry.redo()` |
 | [live history](../undo-history.md#typescript) | `vmf.UndoHistory.open(x, 100)` retains up to 100 steps. Close the session when the editor closes. |

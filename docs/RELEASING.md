@@ -9,6 +9,8 @@ local `scripts/publish-runtimes.sh` and `scripts/publish-runtimes.ps1` scripts.
 <a id="next-release-scope"></a>
 ## VMF 0.7.0 stabilization
 
+See the [draft 0.7 release notes](0.7.md) for user-visible changes and migration steps.
+
 The feature set is frozen. Keep `publication.version=0.7.0-SNAPSHOT` during
 qualification. Build packages locally and use isolated consumers. A stable
 release needs a separate publication decision and verification with final

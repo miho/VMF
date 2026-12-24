@@ -87,7 +87,7 @@ the Python keyword arguments of the generated constructor.
   of the object through which you found the type.
 - Interface-only declarations cannot be built. Scalar and collection property types
   are not model factories. Use a concrete generated type for model elements.
-- Use matching 0.6.0 runtimes and regenerate Java and C# models. Older Java
+- Use runtimes matching the generator and regenerate Java and C# models. Older Java
   builders lack named initialization, and older .NET catalogs lack factories.
 
 ## Verification

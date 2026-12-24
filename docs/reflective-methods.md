@@ -2,8 +2,14 @@
 
 An editor can list operations on a selected model object, inspect their arguments and
 invoke one by its logical name. The examples below use the same [Counter declaration](../conformance/portable/models/eu/mihosoft/vmf/portable/delegation/vmfmodel/Delegation.java)
-and its default behavior. Regenerate models with the matching 0.6.0 generator
-and runtime. Older generated classes lack the operation metadata.
+and its default behavior. Use the same generator and runtime version and regenerate the
+models. Operation metadata is available from 0.6.0.
+
+In 0.7, a [delegated query](observing-models.md#read-a-delegated-query) can
+read tentative values in an atomic edit. Declare `query = true` only for
+synchronous, side-effect-free methods. Reflective invocation uses the
+same guards as a direct call. A mutating method such as a counter increment
+still makes that model ineligible for atomic editing.
 
 ## Java
 

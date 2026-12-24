@@ -1,5 +1,9 @@
 # Java language mapping
 
+This guide describes the [0.7 development build](../0.7.md).
+Use the matching generator and runtime for all examples. Commands explicitly
+marked 0.6.0 install the current stable release.
+
 Java hosts the generator and serves as a reference implementation. The
 [portable contract](../../conformance/portable/CONTRACT.md) applies to Java
 and its peers. Rule IDs such as T1 and C2 refer to that contract.
@@ -89,6 +93,9 @@ and an object of such a type must not change while it is a key in one.
 | a change | `change.object()`, `change.propertyName()`; `propertyChange()` (old and new value) or `listChange()` (added, removed or replaced elements with indices) |
 | [group live changes](../undo-history.md#migration) | `x.vmf().edit(action)` keeps applied writes if the action throws |
 | [group with rollback](../observing-models.md#edit-and-rollback) | `x.vmf().atomicEdit(action)` silently restores a supported tree if the action throws |
+| [validate before commit](../model-validation.md#check-an-edit) | Call `x.vmf().content().requireValid()` last in the atomic body and catch failures outside it |
+| [maintain a dependent value](../observing-models.md#maintain-dependent-properties) | `x.vmf().changes().maintain("name", rule)` registers one synchronous rule on this instance |
+| [read a delegated query](../observing-models.md#read-a-delegated-query) | `x.hasApproval()` reads the tentative state when the model declares `hasApproval` with `query = true` |
 | save a transaction | `ChangeRecorder.capture(x, action)` captures the writes for inspection or checked replay |
 | checked replay | `change.isUndoable()`, `change.undo()`, `change.isRedoable()`, `change.redo()` on native changes and transactions |
 | [live undo and redo](../undo-history.md#java) | `UndoHistory.open(x, 100)` retains up to 100 steps. Close the session when the editor closes. |

@@ -11,6 +11,13 @@ vertices. Renaming a step should update the selected vertex without moving it. D
 two outgoing arrows should ask the user to resolve the ambiguity before either editor
 receives any changes.
 
+## Choose a matching build
+
+This checkout tests the 0.7 snapshot. Use the runtime and Sync packages
+from the same build and regenerate the models. Keep the 0.6.0 commands
+below with the [0.6.0 example sources](https://github.com/miho/VMF/tree/v0.6.0/examples/sync).
+See [0.7 migration](../../docs/0.7.md) for changes to edit calls.
+
 ## Install VMF Sync 0.6.0
 
 The table is for the published 0.6 release. For a 0.7 development build,

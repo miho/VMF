@@ -75,6 +75,12 @@ diagnostics. Call `requireValid` at the point where errors should stop an
 action. Both inspect the current object and its containment tree. Warnings
 alone pass. Catch the exception **outside** the atomic body to allow rollback.
 
+An ordinary list with `@Multiplicity(lower = 1)` can be cleared and refilled in
+one atomic edit. Checking while it is empty rejects the intermediate state.
+Check after refilling it instead. A declared minimum alone does not force
+validation at commit. A unique key or an enforced upper bound is a separate
+constraint. See the [supported edit shapes](observing-models.md#edit-and-rollback).
+
 | Target | Check before returning | Read diagnostics after rejection |
 |---|---|---|
 | Java | `root.vmf().content().requireValid()` | `ModelValidationException.getReport().getIssues()` |

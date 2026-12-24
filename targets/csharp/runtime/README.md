@@ -28,6 +28,12 @@ use `root.AtomicEdit(action)` for silent rollback. A listener failure after comm
 leaves the writes in place. Both calls group a successful action into one step
 with `UndoHistory` open.
 
+For a valid result, call `root.RequireValid()` at the end of the atomic
+body and catch the validation error outside it. A validation-only minimum
+allows a list to be empty while you refill it.
+`root.VmfChanges.Maintain("name", rule)` registers a synchronous rule on one instance.
+[Read about dependent writes, query delegates and replay](https://github.com/miho/VMF/blob/main/docs/observing-models.md#maintain-dependent-properties).
+
 ## What's included
 
 VMF includes [Protobuf data exchange](https://github.com/miho/VMF/blob/main/docs/protobuf-and-grpc.md)
