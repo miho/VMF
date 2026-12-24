@@ -26,6 +26,15 @@ coordinates. Keep the registry versions and npm default tag unchanged.
   builds and all 16 JSON and Protobuf journal pairs. Replay archived recordings.
   Check VMF-Text, the simulation kernel and the tutorials using the candidate
   packages. Exercise Flow, Sync and Replay including structural undo.
+- Run the manual [VMF CI workflow](../.github/workflows/gradle.yml) for
+  C++ exchange and packaged queries. The Linux JDK 17 job also tests Jackson
+  2.22.1. Repeat `test verifyPackagedJackson verifyJacksonCompatibility` in
+  `targets/java/jackson` with `-PvmfJacksonTestVersion=2.22.1` on JDK 21 and 24.
+- For a local rehearsal with final coordinates, isolate both the checkout and
+  package caches. Check the install commands inside the NuGet packages, npm
+  tarballs and wheel descriptions against the versions they ship. Confirm
+  that Sync resolves the matching runtime. Use temporary signing keys only
+  for rehearsal and keep those artifacts separate from any release upload.
 - The history, journal and Sync previews keep their documented scope. A journal
   segment requires its base model, sequence and checkpoint ID. The stable
   Protobuf v1 snapshot contract remains independent of the journal preview.

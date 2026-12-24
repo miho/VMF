@@ -193,27 +193,51 @@ a manual transaction.
 
 ## Migration
 
-Regenerate models with the same 0.7 generator and runtime. In particular,
-earlier Python and TypeScript container setters call a module-level function
-that 0.7 has removed. Replace imports of `edit`, `atomicEdit` and `atomic_edit`
-with calls on the model's changes object.
+**Moving from 0.6 to 0.7** starts with a clean build. Use the same version
+of the generator, build plugin, runtime and any Sync package. Regenerate the
+models for each target you use, including generated code checked into source
+control. Earlier Python and TypeScript container setters can import a function
+that no longer exists.
+
+**Check what a failed command should do.** Suppose Publish has added an
+appendix when the approval check fails. Choose the first row if the appendix
+should stay and the user can undo the command. Choose the second if nobody
+should see the attempted change. Both calls group a successful command into
+one undo step when history is open.
 
 | Intent | Java | C# | TypeScript | Python |
 |---|---|---|---|---|
 | Group live writes | `root.vmf().edit(action)` | `root.Edit(action)` | `root.vmfChanges.edit(action)` | `root.vmf_changes.edit(action)` |
 | Roll back on body failure | `root.vmf().atomicEdit(action)` | `root.AtomicEdit(action)` | `root.vmfChanges.atomicEdit(action)` | `root.vmf_changes.atomic_edit(action)` |
 
-The old free function `edit(root, action)` performed rollback. To retain that
-intent, choose the second row. Python also supports `with root.vmf_changes.atomic_edit():`.
-Check the [supported trees and root restrictions](observing-models.md#edit-and-rollback)
-before migrating. In particular, keep the setup of listeners and recorders outside
-an atomic edit. An unsupported root rejects the call before running the action.
+- **Java and C#** keep the 0.6 grouping behavior. Keep the existing call for
+  live edits. Choose `atomicEdit` or `AtomicEdit` if an exception escaping
+  the action must restore the model.
+- **TypeScript and Python** exposed a free `edit(root, action)` in 0.6 that
+  performed rollback. To retain rollback on a supported tree, replace it
+  with the **second** row and remove the import. For Python's
+  `with edit(root):` use `with root.vmf_changes.atomic_edit():`.
+  Remove free `atomicEdit` or `atomic_edit` imports from earlier 0.7 snapshots too.
 
-Use `UndoHistory` for editor commands and `ChangeRecorder` for explicit
-transactions. They replace the deprecated `start`, `stop` and history
-lists on the change stream. A journal has its own publication boundaries.
-A successful edit can be one undo step even when its changes share a
-journal segment with several other steps.
+[Check which trees support rollback](observing-models.md#edit-and-rollback).
+An unsupported root rejects the call before running the action. Open history,
+recorders and subscriptions beforehand. Keep the body synchronous. To reject
+invalid data, [check validity inside the action](model-validation.md#check-an-edit).
+A listener failure during delivery after commit leaves the model committed.
+
+Open `UndoHistory` once per editor document. If you previously used
+`start`, `stop` and the history lists to inspect changes or publish your
+own transactions, use [`ChangeRecorder`](#save-a-transaction).
+[`JournalRecorder`](change-journal.md#record-a-live-model) sets separate
+publication boundaries for replay. A segment can span several undo steps.
+
+**Check your migration** by making Publish fail after adding the appendix.
+A live edit keeps the child and reports a failed completion batch. An atomic
+edit restores the original children, emits no batch and preserves any pending
+redo. Run the same case in [Java](https://miho.github.io/VMF-Tutorials/#java-04d),
+[C#](https://miho.github.io/VMF-Tutorials/#cs-04d),
+[TypeScript](https://miho.github.io/VMF-Tutorials/#ts-04d)
+or [Python](https://miho.github.io/VMF-Tutorials/#py-04d).
 
 ## Replaying a saved change directly
 

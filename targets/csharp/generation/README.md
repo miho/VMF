@@ -14,6 +14,8 @@ integration accepts Java declarations from **one** `.vmfmodel` package under
 `Mihosoft.Vmf.Generation` and `Mihosoft.Vmf.Runtime` from NuGet.org. The
 Gradle wrapper resolves the matching generator and runtime from Maven Central.
 
+In the project file, replace `X.Y.Z` with the package's version. This pins both NuGet packages and the generator to the same build.
+
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -21,7 +23,7 @@ Gradle wrapper resolves the matching generator and runtime from Maven Central.
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <VmfModelProject>../Model</VmfModelProject>
-    <VmfGeneratorVersion>0.6.0</VmfGeneratorVersion>
+    <VmfGeneratorVersion>X.Y.Z</VmfGeneratorVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Mihosoft.Vmf.Generation" Version="[$(VmfGeneratorVersion)]" PrivateAssets="all" />

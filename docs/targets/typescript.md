@@ -185,9 +185,9 @@ JSON objects (`String` keys) or arrays of `{"key": k, "value": v}`.
 ## Containment and references (C, R)
 
 Setting a containment property or adding to a containment list moves the child: it leaves its previous owner,
-and its container property changes with it. Opposite references are kept consistent on both sides. An edit
-the contract rejects throws (`TypeError`, `RangeError` or `Error`) and leaves the model unchanged: a property
-or collection checks everything before it changes anything. Use `root.vmfChanges.atomicEdit(body)` to group
+and its container property changes with it. Opposite references are kept consistent on both sides. If a property
+or collection rejects a write during validation, that write leaves the model unchanged.
+Earlier writes in the same live edit stay in place. Use `root.vmfChanges.atomicEdit(body)` to group
 writes and roll back silently when the body throws. See
 [supported trees and structural edits](../observing-models.md#edit-and-rollback).
 
@@ -196,6 +196,7 @@ For [edit completion (U1–U10, preview)](../observing-models.md#explicit-edit-c
 `site.vmfChanges.edit(() => { /* writes */ })`. Read `batch.failed` and `batch.failure` for partial
 edits. Live listeners still run as writes occur. Call the returned unsubscribe function when done.
 
+A listener failure after commit leaves the writes in place.
 Upgrading to 0.7 requires regenerating models and [replacing module-level edit functions](../undo-history.md#migration).
 
 For [incoming references (I1–I3, preview)](../reference-usages.md), call
@@ -265,6 +266,8 @@ maps a reference to an arrow using generator methods and a connection writer.
 |---|---|
 | listen | `x.vmfChanges.addListener(change => ..., "local")` (or `"recursive"`, the default) returns a function that removes the listener |
 | a change | `{ source, property, kind, oldValue, newValue, values, replaced, indices }` with `kind` `"set"`, `"add"`, `"remove"` or `"replace"` |
+| [group live changes](../undo-history.md#migration) | `x.vmfChanges.edit(action)` keeps applied writes if the action throws |
+| [group with rollback](../observing-models.md#edit-and-rollback) | `x.vmfChanges.atomicEdit(action)` silently restores a supported tree if the action throws |
 | save a transaction | `vmf.ChangeRecorder.capture(x, action)` captures the writes for inspection or checked replay |
 | undo, redo | `entry.undo()`, `entry.redo()` |
 | [live history](../undo-history.md#typescript) | `vmf.UndoHistory.open(x, 100)` retains up to 100 steps. Close the session when the editor closes. |

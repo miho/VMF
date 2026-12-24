@@ -38,6 +38,10 @@ the library project. Applications consuming its NuGet package need only .NET.
 
 ### Install the published runtime
 
+These commands target the published 0.6 release. For the 0.7 candidate,
+use the matching local NuGet package, [regenerate the model](../undo-history.md#migration)
+and keep the generator and runtime versions identical.
+
 Use the .NET 10 SDK with the [VMF 0.6.0 generator](https://github.com/miho/VMF/tree/v0.6.0)
 and [Mihosoft.Vmf.Runtime 0.6.0](https://www.nuget.org/packages/Mihosoft.Vmf.Runtime/0.6.0).
 
@@ -207,10 +211,17 @@ properties, created through the constructor: `new ImmutableType(name: "a")`.
 |---|---|
 | listen | `x.VmfChanges.AddListener(change => ..., ModelChangeScope.Local)` (or `Recursive`, the default) returns an `IDisposable` that removes the listener |
 | a change | `ModelChange` with `Source`, `PropertyName`, `Kind`, `OldValue`, `NewValue`; collection changes list the added and removed elements with their indices |
+| [group live changes](../undo-history.md#migration) | `x.Edit(action)` keeps applied writes if the action throws |
+| [group with rollback](../observing-models.md#edit-and-rollback) | `x.AtomicEdit(action)` silently restores a supported tree if the action throws |
 | save a transaction | `ChangeRecorder.Capture(x, action)` captures the writes for inspection or checked replay |
 | undo, redo | `change.Undo()`, `change.Redo()` |
 | [live history](../undo-history.md#c) | `UndoHistory.Open(x, 100)` retains up to 100 steps. Close the session when the editor closes. |
 | replay flag | `change.IsReplay` includes inverse notifications caused by native replay |
+
+For [edit completion (U1–U10, preview)](../observing-models.md#explicit-edit-completion),
+use `x.VmfChanges.AfterEdit(listener)`. Both edit methods take a synchronous action.
+One nonempty outer edit gives one completion batch and one step with history open.
+An atomic rollback gives neither. A listener failure after commit leaves the writes in place.
 
 `Local` and `Recursive` listeners of one object run in the order they were added (E7). A change reaches the
 changed object's listeners first, then the recursive listeners of its container, nearest first, whatever the

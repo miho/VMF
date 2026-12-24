@@ -1,7 +1,7 @@
 # Synchronize a workflow and a diagram
 
 **API status: Preview.** This applies to the entire Sync API, including
-`SyncMapping`, `SyncSession` and `JournalSession`. The 0.6.0 package version
+`SyncMapping`, `SyncSession` and `JournalSession`. The Sync package version
 matches the VMF runtime. Sync APIs and saved session formats may change
 in later releases. Pin matching versions, regenerate models and test your
 mappings and saved sessions before upgrading.
@@ -12,6 +12,10 @@ two outgoing arrows should ask the user to resolve the ambiguity before either e
 receives any changes.
 
 ## Install VMF Sync 0.6.0
+
+The table is for the published 0.6 release. For a 0.7 development build,
+use the runtime and Sync packages from the same local build. Regenerate
+both models and [check how failed edits should behave](../../docs/undo-history.md#migration).
 
 | Target | Dependency |
 |---|---|

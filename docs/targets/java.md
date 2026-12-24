@@ -87,9 +87,16 @@ and an object of such a type must not change while it is a key in one.
 |---|---|
 | listen | `x.vmf().changes().addListener(change -> ..., recursive)` returns a `Subscription`; `unsubscribe()` removes it |
 | a change | `change.object()`, `change.propertyName()`; `propertyChange()` (old and new value) or `listChange()` (added, removed or replaced elements with indices) |
+| [group live changes](../undo-history.md#migration) | `x.vmf().edit(action)` keeps applied writes if the action throws |
+| [group with rollback](../observing-models.md#edit-and-rollback) | `x.vmf().atomicEdit(action)` silently restores a supported tree if the action throws |
 | save a transaction | `ChangeRecorder.capture(x, action)` captures the writes for inspection or checked replay |
 | checked replay | `change.isUndoable()`, `change.undo()`, `change.isRedoable()`, `change.redo()` on native changes and transactions |
 | [live undo and redo](../undo-history.md#java) | `UndoHistory.open(x, 100)` retains up to 100 steps. Close the session when the editor closes. |
+
+For [edit completion (U1–U10, preview)](../observing-models.md#explicit-edit-completion),
+use `x.vmf().changes().afterEdit(listener)`. Both edit methods take a synchronous action.
+One nonempty outer edit gives one completion batch and one step with history open.
+An atomic rollback gives neither. A listener failure after commit leaves the writes in place.
 
 Checked redo refuses stale edits before writing. The general-purpose
 `change.apply(target)` preserves its existing unchecked behavior.

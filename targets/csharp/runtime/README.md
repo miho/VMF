@@ -4,15 +4,15 @@ Official runtime library from [VMF (`github.com/miho/VMF`)](https://github.com/m
 
 ## Installation
 
-Use the .NET 10 SDK and the [VMF 0.6.0 generator](https://github.com/miho/VMF/tree/v0.6.0).
+Use the .NET 10 SDK. Replace `X.Y.Z` with the exact version of the VMF generator used for your models.
 
 ```sh
 dotnet new console -n PanelDemo --no-restore --framework net10.0
 cd PanelDemo
-dotnet add package Mihosoft.Vmf.Runtime --version 0.6.0
+dotnet add package Mihosoft.Vmf.Runtime --version "[X.Y.Z]"
 ```
 
-Copy your generated `Model.g.cs` into the project. The [C# quickstart](https://github.com/miho/VMF/blob/v0.6.0/docs/targets/csharp.md#install-the-published-runtime)
+Copy your generated `Model.g.cs` into the project. The [C# quickstart](https://github.com/miho/VMF/blob/main/docs/targets/csharp.md#install-the-published-runtime)
 includes a runnable example. Regenerate the model when declarations or the generator change and match the
 runtime to the generator revision.
 
@@ -20,17 +20,25 @@ For unreleased changes, run `./gradlew :vmf:packCSharpRuntime` in the matching V
 `core/build/target-runtimes/` as a local NuGet source alongside nuget.org. The
 [release instructions](https://github.com/miho/VMF/blob/main/docs/RELEASING.md) explain how to test the package in isolation.
 
+## Upgrading from 0.6
+
+Regenerate your models. `root.Edit(action)` keeps live writes when the action throws.
+On a [supported tree](https://github.com/miho/VMF/blob/main/docs/observing-models.md#edit-and-rollback),
+use `root.AtomicEdit(action)` for silent rollback. A listener failure after commit
+leaves the writes in place. Both calls group a successful action into one step
+with `UndoHistory` open.
+
 ## What's included
 
-VMF 0.6.0 includes [Protobuf data exchange](https://github.com/miho/VMF/blob/main/docs/protobuf-and-grpc.md)
+VMF includes [Protobuf data exchange](https://github.com/miho/VMF/blob/main/docs/protobuf-and-grpc.md)
 for models with a wire lock. Use `SnapshotProtobuf.Read<T>(bytes, ModelSnapshot.Registry)` and
 `SnapshotProtobuf.Write(model, ModelSnapshot.Registry)` with a matching generator.
 
 - Managed containment, bidirectional opposite references, cycle checks, builders (`NewBuilder`), and `INotifyPropertyChanged`.
 - Managed collections (`ScalarList`, `ScalarSet`, `ScalarMap`, `ContainmentList`, `ContainmentSet`, `ReferenceList`, `ReferenceSet`, `OrderedReferenceSet`) and keyed lookups.
-- VMF 0.6.0 adds [native .NET collection binding](https://github.com/miho/VMF/blob/main/docs/targets/csharp.md#native-collection-binding) on live ordered collections and their read-only views.
+- [Native .NET collection binding](https://github.com/miho/VMF/blob/main/docs/targets/csharp.md#native-collection-binding) on live ordered collections and their read-only views.
 - Live read-only views (`AsReadOnly()`) and `@Immutable` value objects.
-- Local and recursive change listeners, recording, and undo/redo history (`VmfChanges`).
+- Local and recursive change listeners (`VmfChanges`), explicit recording (`ChangeRecorder`) and editor history (`UndoHistory`).
 - Reflection (`ModelSnapshot.Reflection`), including uniform `vmf:*` annotations.
 - Constraint validation (`Validate()`, `ModelValidator`) and Draft-07 JSON Schema generation (`SnapshotSchema`).
 - Reference-aware and plain snapshots in JSON, XML, and YAML (`ModelSnapshot.Write` / `Read` / `WritePlain` / `ReadPlain`), including `@Id` stable references and `@WireName` default/per-format overrides.

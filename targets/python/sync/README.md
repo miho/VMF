@@ -1,15 +1,16 @@
 # Local VMF synchronization for Python
 
-**API status: Preview.** This applies to the entire Sync API, including
-`SyncMapping`, `SyncSession` and `JournalSession`. The 0.6.0 package version
-matches the VMF runtime. Sync APIs and saved session formats may change
-in later releases. Pin matching versions, regenerate models and test your
-mappings and saved sessions before upgrading.
+**Preview** · All Sync APIs and saved session formats can change, including
+`SyncMapping`, `SyncSession` and `JournalSession`. Regenerate models and test
+your mappings and saved sessions before upgrading.
 
-This optional library maps two independent generated Python models.
+## Installation
+
+Replace `X.Y.Z` with the version matching your generator. Pin Sync and the
+runtime to the same version.
 
 ```sh
-python -m pip install mihosoft-vmf-sync==0.6.0
+python -m pip install mihosoft-vmf-runtime==X.Y.Z mihosoft-vmf-sync==X.Y.Z
 ```
 
 ```python
