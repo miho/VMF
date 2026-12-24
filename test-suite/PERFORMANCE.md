@@ -13,6 +13,13 @@ The gate compiles the checkout's runtime and generates the model with the checko
 
 Cases cover typed and reflective scalar access, containment reparenting with and without recursive observation, swaps and sorts, opposite references, scalar and list notifications, recursive listener registration, native transaction recording and undo/redo, object graph cloning, verified journal capture on different graph sizes, and replay in memory and through JSON, YAML, and XML.
 
+For Java, [`native-undo-redo`](src/performance/java/perf/ModelScenarios.java) keeps the workload used to calibrate the baseline.
+It records one scalar assignment and a swap of two children. Each iteration calls `Transaction.undo()`,
+checks the result and reapplies the three changes with `Change.apply()`. Undo checks the whole
+step and rechecks each write because a listener can change a later slot. The forward pass applies
+the changes directly. For the cost of checked undo **and** redo through `UndoHistory`, use the
+[`undo-redo` editor workload](#live-editor-workloads-on-all-four-targets).
+
 Each operation is the unit in its case name. For example, a listener lifecycle operation includes registering, editing, and unsubscribing. A sealed session counts all eight frames as one operation. In-memory replay starts from a model checkpoint. The codec cases include loading the serialized checkpoint and journal into a fresh graph with bytes already in memory.
 
 The ordered journal cases vary node count and retained tags independently and exercise one, eight, and 32 frames per sealed session on the large graph. Every frame includes a write followed by restoration of the old value. The report includes median and p99 for the sealed session and for ticks from opening a transaction through verified publication. Tick samples exclude opening and finishing the recorder.

@@ -36,7 +36,7 @@ abstract class NativeChange implements Change {
 
     @Override public final boolean isReplay() { return replay; }
 
-    @Override public final boolean isRedoable() { return ReplayPlan.accepts(java.util.List.of(this), false); }
+    @Override public final boolean isRedoable() { return ReplayPlan.accepts(this, false); }
 
     @Override public final boolean redo() {
         if (!isRedoable()) return false;

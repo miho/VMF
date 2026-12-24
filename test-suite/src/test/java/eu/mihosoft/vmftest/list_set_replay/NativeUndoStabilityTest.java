@@ -87,6 +87,57 @@ public class NativeUndoStabilityTest {
     }
 
     @Test
+    public void undoRechecksTheNextSlotAfterAReplayListenerReplacesIt() {
+        var root = BinaryExpression.newInstance();
+        var original = NumberExpression.newBuilder().withValue(1).build();
+        var recorded = NumberExpression.newBuilder().withValue(2).build();
+        var substitute = NumberExpression.newBuilder().withValue(2).build();
+        root.getArguments().add(original);
+        root.setOperator("before");
+        var changes = root.vmf().changes();
+        changes.start();
+        root.getArguments().set(0, recorded);
+        root.setOperator("after");
+        changes.stop();
+        var step = changes.transactions().get(0);
+        assertTrue(step.isUndoable());
+        changes.addLocalListener(event -> {
+            if (event.isReplay() && event.propertyName().equals("operator")) {
+                root.getArguments().set(0, substitute);
+            }
+        });
+
+        step.undo();
+        assertEquals("before", root.getOperator());
+        assertSame(substitute, root.getArguments().get(0));
+        assertFalse(step.changes().get(0).isUndoable());
+    }
+
+    @Test
+    public void singleReplacementRechecksBothEndpointsBeforeRedo() {
+        var root = BinaryExpression.newInstance();
+        var original = NumberExpression.newBuilder().withValue(1).build();
+        var replacement = NumberExpression.newBuilder().withValue(2).build();
+        root.getArguments().add(original);
+        var changes = root.vmf().changes();
+        changes.start();
+        root.getArguments().set(0, replacement);
+        changes.stop();
+        var entry = changes.transactions().get(0).changes().get(0);
+        entry.undo();
+        assertTrue(entry.isRedoable());
+
+        root.setLeft(replacement);
+        assertFalse(entry.redo());
+        assertSame(replacement, root.getLeft());
+        assertSame(original, root.getArguments().get(0));
+
+        root.setLeft(null);
+        assertTrue(entry.redo());
+        assertSame(replacement, root.getArguments().get(0));
+    }
+
+    @Test
     public void repeatedScalarChangesCanBeUndoneInSequence() {
         var model = BinaryExpression.newInstance();
         model.setOperator("initial");

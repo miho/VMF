@@ -210,7 +210,7 @@ class ListChangeImpl extends NativeChange implements ChangeInternal {
 
     @Override
     public boolean isUndoable() {
-        return matchesUndo() && ReplayPlan.accepts(List.of(this), true);
+        return matchesUndo() && ReplayPlan.accepts(this, true);
     }
 
     private boolean matchesUndo() {

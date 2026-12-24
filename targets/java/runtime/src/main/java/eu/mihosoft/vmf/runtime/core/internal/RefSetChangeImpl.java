@@ -77,7 +77,7 @@ final class RefSetChangeImpl extends ListChangeImpl implements RefSetChange {
     @Override public boolean isUndoable() {
         if (source.isReadOnly()) return false;
         if (source instanceof OrderedRefSet) return super.isUndoable();
-        return matches(added, removed) && ReplayPlan.accepts(List.of(this), true);
+        return matches(added, removed) && ReplayPlan.accepts(this, true);
     }
 
     private boolean matches(List<VObject> present, List<VObject> absent) {

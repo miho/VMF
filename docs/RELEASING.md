@@ -26,6 +26,10 @@ coordinates. Keep the registry versions and npm default tag unchanged.
   builds and all 16 JSON and Protobuf journal pairs. Replay archived recordings.
   Check VMF-Text, the simulation kernel and the tutorials using the candidate
   packages. Exercise Flow, Sync and Replay including structural undo.
+- The [README](../README.md) snapshot link identifies the build used by the
+  public editors. When the tutorials move to a new snapshot, check its revision
+  and SHA-256 against [the published tutorial pin](https://github.com/miho/VMF-Tutorials/blob/master/config/prepare-vmf.py)
+  before updating that link. Local rehearsals leave the public link unchanged.
 - Run the manual [VMF CI workflow](../.github/workflows/gradle.yml) for
   C++ exchange and packaged queries. The Linux JDK 17 job also tests Jackson
   2.22.1. Repeat `test verifyPackagedJackson verifyJacksonCompatibility` in

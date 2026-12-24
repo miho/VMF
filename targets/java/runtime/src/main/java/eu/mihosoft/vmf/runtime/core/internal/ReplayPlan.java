@@ -46,6 +46,22 @@ final class ReplayPlan {
         return true;
     }
 
+    // Each write must still be checked against the live model after earlier callbacks.
+    // A single change needs neither a singleton list nor a search for overlapping slots.
+    static boolean accepts(NativeChange change, boolean undo) {
+        VObject root = change.object();
+        if (isRoot(root)) {
+            if (change instanceof PropChangeImpl && matchesScalar((PropChangeImpl) change, undo)) return true;
+            if (change.getClass() == ListChangeImpl.class
+                    && replacementIndex((ListChangeImpl) change, undo) >= 0) return true;
+        }
+        return new ReplayPlan().accept(change, undo);
+    }
+
+    private static boolean isRoot(VObject object) {
+        return object instanceof VObjectInternalModifiable && ((VObjectInternal) object)._vmf_getContainer() == null;
+    }
+
     // Distinct slots on one root can be checked in place. A replacement in an
     // unkeyed containment list can only detach a member or attach it to the
     // same list. No slot shift, key change or transfer between owners is possible.
@@ -53,47 +69,58 @@ final class ReplayPlan {
     private static boolean independent(List<Change> changes, boolean undo) {
         if (changes.isEmpty() || changes.size() > 8 || !(changes.get(0) instanceof NativeChange)) return false;
         var root = changes.get(0).object();
-        if (!(root instanceof VObjectInternalModifiable)
-                || ((VObjectInternal) root)._vmf_getContainer() != null) return false;
-        ContainmentList<?> list = null;
+        if (!isRoot(root)) return false;
+        List<?> list = null;
         for (int i = 0; i < changes.size(); i++) {
             var change = changes.get(i);
             if (!(change instanceof NativeChange) || change.object() != root) return false;
             if (change instanceof PropChangeImpl) {
-                var scalar = (PropChangeImpl) change;
-                if (scalar.oldValue() instanceof VObject || scalar.newValue() instanceof VObject) return false;
-                String name = scalar.propertyName();
+                String name = change.propertyName();
                 for (int j = 0; j < i; j++) if (name.equals(changes.get(j).propertyName())) return false;
-                var source = (VObjectInternal) root;
-                int id = source._vmf_getPropertyIdByName(name);
-                if (id < 0 || !same(source._vmf_getPropertyValueById(id),
-                        undo ? scalar.newValue() : scalar.oldValue())) return false;
+                if (!matchesScalar((PropChangeImpl) change, undo)) return false;
             } else if (change.getClass() == ListChangeImpl.class) {
                 var delta = (ListChangeImpl) change;
-                if (!(delta.list instanceof ContainmentList) || (list != null && list != delta.list)) return false;
-                list = (ContainmentList<?>) delta.list;
-                if (list.containingModel() != root || list.keys != null || !delta.evt.wasSet()
-                        || delta.evt instanceof ContainmentList.RangeChange) return false;
-                var from = undo ? delta.evt.added() : delta.evt.removed();
-                var to = undo ? delta.evt.removed() : delta.evt.added();
-                if (from.indices().length != 1 || to.indices().length != 1
-                        || from.elements().size() != 1 || to.elements().size() != 1) return false;
-                int at = from.indices()[0];
-                if (at != to.indices()[0] || at < 0 || at >= list.size()) return false;
+                if (list != null && list != delta.list) return false;
+                int at = replacementIndex(delta, undo);
+                if (at < 0) return false;
+                list = delta.list;
                 for (int j = 0; j < i; j++) {
                     var earlier = changes.get(j);
                     if (earlier instanceof ListChangeImpl && ((ListChangeImpl) earlier).evt.added().indices()[0] == at)
                         return false;
                 }
-                Object current = list.get(at), next = to.elements().get(0);
-                if (current != from.elements().get(0) || !(current instanceof VObjectInternalModifiable)
-                        || ((VObjectInternal) current)._vmf_getContainer() != root
-                        || !(next instanceof VObjectInternalModifiable) || next == root) return false;
-                var owner = ((VObjectInternal) next)._vmf_getContainer();
-                if (owner != null && (owner != root || !list.containsIdentity(next))) return false;
             } else return false;
         }
         return true;
+    }
+
+    private static boolean matchesScalar(PropChangeImpl scalar, boolean undo) {
+        if (scalar.oldValue() instanceof VObject || scalar.newValue() instanceof VObject) return false;
+        var source = (VObjectInternal) scalar.object();
+        int id = source._vmf_getPropertyIdByName(scalar.propertyName());
+        return id >= 0 && same(source._vmf_getPropertyValueById(id), undo ? scalar.newValue() : scalar.oldValue());
+    }
+
+    // Return the checked slot, or -1 if replay must project the list and its ownership.
+    private static int replacementIndex(ListChangeImpl delta, boolean undo) {
+        if (!(delta.list instanceof ContainmentList)) return -1;
+        var list = (ContainmentList<?>) delta.list;
+        var root = delta.object();
+        if (list.containingModel() != root || list.keys != null || !delta.evt.wasSet()
+                || delta.evt instanceof ContainmentList.RangeChange) return -1;
+        var from = undo ? delta.evt.added() : delta.evt.removed();
+        var to = undo ? delta.evt.removed() : delta.evt.added();
+        if (from.indices().length != 1 || to.indices().length != 1
+                || from.elements().size() != 1 || to.elements().size() != 1) return -1;
+        int at = from.indices()[0];
+        if (at != to.indices()[0] || at < 0 || at >= list.size()) return -1;
+        Object current = list.get(at), next = to.elements().get(0);
+        if (current != from.elements().get(0) || !(current instanceof VObjectInternalModifiable)
+                || ((VObjectInternal) current)._vmf_getContainer() != root
+                || !(next instanceof VObjectInternalModifiable) || next == root) return -1;
+        var owner = ((VObjectInternal) next)._vmf_getContainer();
+        if (owner != null && (owner != root || !list.containsIdentity(next))) return -1;
+        return at;
     }
 
     private static boolean same(Object a, Object b) {

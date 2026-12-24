@@ -131,7 +131,7 @@ class PropChangeImpl extends NativeChange implements ChangeInternal, PropertyCha
     @Override
     @SuppressWarnings({"deprecation", "unchecked"})
     public boolean isUndoable() {
-        return ReplayPlan.accepts(java.util.List.of(this), true);
+        return ReplayPlan.accepts(this, true);
     }
 
     @Override

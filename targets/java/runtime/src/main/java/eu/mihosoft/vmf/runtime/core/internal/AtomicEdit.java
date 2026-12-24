@@ -54,10 +54,12 @@ public final class AtomicEdit {
 
     private AtomicEdit(VObject root) { this.root = root; }
 
-    public static boolean active() { return OPEN.get() != 0 && CURRENT.get() != null; }
+    private static AtomicEdit current() { return OPEN.get() == 0 ? null : CURRENT.get(); }
+
+    public static boolean active() { return current() != null; }
 
     public static boolean recording() {
-        var scope = CURRENT.get();
+        var scope = current();
         return scope != null && !scope.committed;
     }
 
