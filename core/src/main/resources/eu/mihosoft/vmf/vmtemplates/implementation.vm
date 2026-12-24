@@ -79,6 +79,9 @@ class $type.implementation.typeName implements ${type.typeName}, __VMF_TYPE_$typ
   private boolean __vmf_reference_pending_${prop.name};
   @Override public boolean __vmf_is_reference_pending_${prop.name}() { return __vmf_reference_pending_${prop.name}; }
   @Override public void __vmf_set_reference_pending_${prop.name}(boolean pending) { __vmf_reference_pending_${prop.name} = pending; }
+#if(${prop.referenceInfo.opposite.propType} != "COLLECTION")
+  @Override public void __vmf_set_unobserved_${prop.name}(${prop.typeName} value) { this.__vmf_prop_${prop.name} = value; }
+#end
 #end
 #end
 

@@ -90,6 +90,66 @@ public class OneToOneReassignmentTest {
     }
 
     @Test
+    public void unobservedTakeoverStillRollsBackEveryEndpoint() {
+        var graph = CrossRefGraph.newInstance();
+        var owner = EntityOneA.newInstance();
+        var displaced = SpecializedEntityOneA.newInstance();
+        var old = EntityTwoA.newInstance();
+        var next = EntityTwoA.newInstance();
+        graph.getLefts().addAll(List.of(owner, displaced));
+        graph.getRights().addAll(List.of(old, next));
+        owner.setRef(old);
+        displaced.setRef(next);
+
+        // A recorder, history or listener would itself select the observed path.
+        var cancel = new IllegalStateException("cancel");
+        assertSame(cancel, assertThrows(IllegalStateException.class, () -> graph.vmf().atomicEdit(() -> {
+            owner.setRef(next);
+            assertNull(displaced.getRef());
+            assertNull(old.getRef());
+            assertSame(owner, next.getRef());
+            throw cancel;
+        })));
+        assertSame(old, owner.getRef());
+        assertSame(owner, old.getRef());
+        assertSame(next, displaced.getRef());
+        assertSame(displaced, next.getRef());
+
+        graph.vmf().atomicEdit(() -> owner.setRef(next));
+        assertNull(displaced.getRef());
+        assertNull(old.getRef());
+        assertSame(next, owner.getRef());
+        assertSame(owner, next.getRef());
+    }
+
+    @Test
+    public void aListenerOnAnySingleEndpointSeesTheTakeover() {
+        for (int watched = 0; watched < 4; watched++) {
+            var owner = EntityOneA.newInstance();
+            var displaced = EntityOneA.newInstance();
+            var old = EntityTwoA.newInstance();
+            var next = EntityTwoA.newInstance();
+            owner.setRef(old);
+            displaced.setRef(next);
+
+            var endpoint = List.of(owner, displaced, old, next).get(watched);
+            var events = new ArrayList<Change>();
+            var listener = endpoint.vmf().changes().addPropertyListener("ref", events::add);
+            try {
+                owner.setRef(next);
+                assertEquals(1, events.size());
+                assertSame(endpoint, events.get(0).object());
+                assertNull(displaced.getRef());
+                assertNull(old.getRef());
+                assertSame(next, owner.getRef());
+                assertSame(owner, next.getRef());
+            } finally {
+                listener.unsubscribe();
+            }
+        }
+    }
+
+    @Test
     public void throwingObserversCannotLeaveAReferenceTakeoverIncomplete() {
         var previousOwner = EntityOneA.newInstance();
         var destination = EntityOneA.newInstance();

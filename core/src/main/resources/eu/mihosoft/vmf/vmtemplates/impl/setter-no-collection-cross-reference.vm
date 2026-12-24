@@ -107,14 +107,16 @@
     __vmf_set_reference_with_observers_${prop.name}(${prop.javaVariableName}, target, oldTarget, previousOwner);
     return;
   }
+  // The entire pair is unobserved and outside atomicEdit. No callback runs
+  // between this check and the last store, so the inverse writes can share it.
   if (previousOwner != null && previousOwner != this) {
-    previousOwner.__vmf_set_prop_${prop.name}(null);
+    previousOwner.__vmf_set_unobserved_${prop.name}(null);
   }
   this.__vmf_prop_${prop.name} = ${prop.javaVariableName};
   if (oldTarget != null && oldTarget.__vmf_get_prop_${prop.referenceInfo.opposite.name}() == this) {
-    oldTarget.__vmf_set_prop_${prop.referenceInfo.opposite.name}(null);
+    oldTarget.__vmf_set_unobserved_${prop.referenceInfo.opposite.name}(null);
   }
-  if (target != null) target.__vmf_set_prop_${prop.referenceInfo.opposite.name}(this);
+  if (target != null) target.__vmf_set_unobserved_${prop.referenceInfo.opposite.name}(this);
 #end##                                                         collection opposite 
 
 #end##

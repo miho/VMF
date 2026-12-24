@@ -1,4 +1,8 @@
 #if(${prop.propType} != "COLLECTION" && !${prop.container} && !${prop.contained} && ${prop.crossRefProperty})
   boolean __vmf_is_reference_pending_${prop.name}();
   void __vmf_set_reference_pending_${prop.name}(boolean pending);
+#if(${prop.referenceInfo.opposite.propType} != "COLLECTION")
+  // A narrowed inherited property can still be addressed through its base type.
+  default void __vmf_set_unobserved_${prop.name}(${prop.typeName} value) { __vmf_set_prop_${prop.name}(value); }
+#end
 #end
