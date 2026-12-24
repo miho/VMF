@@ -100,9 +100,7 @@
   var oldTarget = (__VMF_TYPE_${prop.type.implementation.typeName})this.__vmf_prop_${prop.name};
   var previousOwner = target == null ? null : (__VMF_TYPE_${prop.referenceInfo.opposite.relationshipTarget.implementation.typeName})
           target.__vmf_get_prop_${prop.referenceInfo.opposite.name}();
-  if (${VMFPKG_INT}.AtomicEdit.active())
-    ${VMFPKG_INT}.AtomicEdit.requireEndpoints(this, oldTarget, target, previousOwner);
-  if (${VMFPKG_INT}.AtomicEdit.recording() || propertyChanges != null
+  if (${VMFPKG_INT}.AtomicEdit.active() || propertyChanges != null
       || (oldTarget != null && oldTarget._vmf_hasPropertyChangeListeners())
       || (target != null && target._vmf_hasPropertyChangeListeners())
       || (previousOwner != null && previousOwner != this && previousOwner._vmf_hasPropertyChangeListeners())) {

@@ -5,6 +5,9 @@ def central = URI.create(ArtifactRepositoryContainer.MAVEN_CENTRAL_URL)
 def mirror = URI.create('https://maven-central.storage-download.googleapis.com/maven2/')
 
 gradle.beforeSettings { settings ->
+    settings.pluginManagement.repositories.mavenLocal {
+        content { includeModule 'eu.mihosoft.vcollections', 'vcollections' }
+    }
     // Plugin markers can live on the Portal while their dependencies live on Central.
     settings.pluginManagement.repositories {
         maven {
@@ -17,6 +20,9 @@ gradle.beforeSettings { settings ->
 
 gradle.beforeProject { project ->
     [project.buildscript.repositories, project.repositories].each { repositories ->
+        repositories.mavenLocal {
+            content { includeModule 'eu.mihosoft.vcollections', 'vcollections' }
+        }
         repositories.withType(MavenArtifactRepository).all { repository ->
             if (repository.url == central) {
                 repository.url = mirror

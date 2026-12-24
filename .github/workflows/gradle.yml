@@ -41,8 +41,7 @@ jobs:
         with:
           cache-provider: basic
 
-      # VMF and VCollections live under eu/. Rebuild VMF from this checkout
-      # and resolve its snapshot dependency from the configured repository.
+      # Keep local VMF builds and the pinned VCollections files out of the shared cache.
       - name: Cache Maven dependencies
         uses: actions/cache@v6
         with:
@@ -51,6 +50,10 @@ jobs:
             !~/.m2/repository/eu
           key: maven-releases-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('maven-plugin/pom.xml') }}
           restore-keys: maven-releases-v1-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Verify the VCollections release before enabling the Central mirror
+        shell: bash
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/ci/vcollections.py
 
       - name: Configure build toolchains and Central release mirror
         shell: bash

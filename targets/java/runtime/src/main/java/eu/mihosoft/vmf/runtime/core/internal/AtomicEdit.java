@@ -41,6 +41,9 @@ import java.util.List;
 @SuppressWarnings("deprecation")
 public final class AtomicEdit {
     private static final ThreadLocal<AtomicEdit> CURRENT = new ThreadLocal<>();
+    // Ordinary setters need no thread-local lookup when nobody is editing atomically.
+    // The count is only a negative shortcut. The actual scope is always thread-local.
+    private static final java.util.concurrent.atomic.AtomicInteger OPEN = new java.util.concurrent.atomic.AtomicInteger();
     private final VObject root;
     private java.util.IdentityHashMap<Object, Boolean> touched;
     private final List<Runnable> restore = new ArrayList<>();
@@ -51,7 +54,7 @@ public final class AtomicEdit {
 
     private AtomicEdit(VObject root) { this.root = root; }
 
-    public static boolean active() { return CURRENT.get() != null; }
+    public static boolean active() { return OPEN.get() != 0 && CURRENT.get() != null; }
 
     public static boolean recording() {
         var scope = CURRENT.get();
@@ -127,6 +130,7 @@ public final class AtomicEdit {
             throw new UnsupportedOperationException("Regenerate the model or use a supported atomic root");
         scope = new AtomicEdit(root);
         CURRENT.set(scope);
+        OPEN.incrementAndGet();
         try {
             try {
                 action.run();
@@ -139,6 +143,7 @@ public final class AtomicEdit {
             ObserverFailures.rethrow(dispatch(scope.observers, failure));
         } finally {
             CURRENT.remove();
+            OPEN.decrementAndGet();
         }
     }
 

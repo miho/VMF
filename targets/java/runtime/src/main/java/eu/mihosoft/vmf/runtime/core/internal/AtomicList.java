@@ -48,6 +48,23 @@ public final class AtomicList<E> extends AbstractList<E> implements RandomAccess
     }
     @Override public E get(int index) { return items.get(index); }
     @Override public int size() { return items.size(); }
+    @Override public Object[] toArray() { return items.toArray(); }
+    @Override public <T> T[] toArray(T[] target) { return items.toArray(target); }
+
+    @Override public void sort(java.util.Comparator<? super E> comparator) {
+        if (AtomicEdit.active()) {
+            // Every changed slot must participate in rollback and endpoint checks.
+            super.sort(comparator);
+            return;
+        }
+        // Sort a copy, as List.sort does. A comparator failure must not partially
+        // reorder the live list. No user code runs during the writeback.
+        int version = modCount;
+        var sorted = new ArrayList<>(items);
+        sorted.sort(comparator);
+        if (modCount != version) throw new java.util.ConcurrentModificationException();
+        for (int n = 0; n < sorted.size(); n++) items.set(n, sorted.get(n));
+    }
 
     @Override public E set(int index, E value) {
         if (AtomicEdit.active()) {

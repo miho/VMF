@@ -351,7 +351,50 @@ final class AtomicEdits {
         }
     }
 
+    private static void sortAndRollback() {
+        var root = Node.newInstance();
+        var children = root.getChildren();
+        var b = Node.newBuilder().withName("b").build();
+        var a = Node.newBuilder().withName("a").build();
+        var c = Node.newBuilder().withName("c").build();
+        children.addAll(List.of(b, a, c));
+        var order = java.util.Comparator.comparing(Node::getName);
+        var cancel = new IllegalArgumentException("cancel");
+        try (var history = UndoHistory.open(root)) {
+            try {
+                children.sort((x, y) -> {
+                    if (x == c || y == c) throw cancel;
+                    return order.compare(x, y);
+                });
+                throw new AssertionError("Comparator failure was lost");
+            } catch (IllegalArgumentException ex) { require(ex == cancel); }
+            require(children.get(0) == b && children.get(1) == a && !history.canUndo());
+            try {
+                root.vmf().atomicEdit(() -> {
+                    // Another writer may start and finish an edit on an independent graph.
+                    java.util.concurrent.CompletableFuture.runAsync(() -> {
+                        var other = Node.newInstance();
+                        other.setName("before");
+                        other.vmf().atomicEdit(() -> other.setName("after"));
+                        require("after".equals(other.getName()));
+                    }).join();
+                    children.sort(order);
+                    require(children.get(0) == a && children.get(1) == b);
+                    throw cancel;
+                });
+                throw new AssertionError("Sort did not roll back");
+            } catch (IllegalArgumentException ex) { require(ex == cancel); }
+            require(children.get(0) == b && children.get(1) == a && !history.canUndo());
+            root.vmf().atomicEdit(() -> children.sort(order));
+            require(children.get(0) == a && children.get(1) == b);
+            require(history.undo() == UndoHistory.Result.APPLIED && children.get(0) == b);
+            require(history.redo() == UndoHistory.Result.APPLIED && children.get(0) == a);
+            require(a.getParent() == root && b.getParent() == root && c.getParent() == root);
+        }
+    }
+
     static void check() {
+        sortAndRollback();
         membership();
         keyed();
         opposites();
