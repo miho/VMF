@@ -349,7 +349,17 @@ class Journal(Generic[T]):
                         return []
                     return [self._entry(prop, k, v) for k, v in zip(change.keys or (), items, strict=True)]
                 kind = "MAP_EDIT" if prop.key_type == "string" else "TYPED_MAP_EDIT"
-                operations.append(dict(**subject, kind=kind, beforeEntries=entries(old), afterEntries=entries(new)))
+                added = entries(new)
+                # Undo can insert at the old position. Portable map additions append.
+                # Move the following entries as well, keeping both edits in the same frame.
+                if change.is_replay and change.kind == "add" and len(added) == 1:
+                    current = list(prop.get(change.source).items())
+                    position = next(i for i, (key, _) in enumerate(current) if key == change.keys[0])
+                    tail = [self._entry(prop, k, v) for k, v in current[position + 1:]]
+                    if tail:
+                        operations.append(dict(**subject, kind=kind, beforeEntries=tail, afterEntries=[]))
+                        added.extend(tail)
+                operations.append(dict(**subject, kind=kind, beforeEntries=entries(old), afterEntries=added))
                 return
             sides = dict(before=[self._value(prop, v) for v in old or ()], after=[encode(v) for v in new or ()])
             if prop.kind == "scalarSet":

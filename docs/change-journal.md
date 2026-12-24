@@ -310,6 +310,9 @@ that an old edit is valid for a new model.
 All four targets support `SET`, `LIST_ADD`, `LIST_REMOVE`, `LIST_SET`,
 `MAP_EDIT`, `TYPED_MAP_EDIT`, `SET_EDIT` and `REF_SET_EDIT`. Maps carry the
 affected entries on each side so a missing key differs from a present null.
+Map additions append. When native undo restores a key in the middle, the
+writer can remove and reinsert the following entries within the same frame
+to preserve iteration order.
 Unordered sets carry removed and added members. Ordered sets use list positions.
 The generated setter maintains reciprocal links. Record only the initiating edit
 and any displacement needed to reproduce it. Use a

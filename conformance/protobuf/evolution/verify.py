@@ -361,7 +361,9 @@ def segments(work, clients):
         doc = json.loads((source / "0.json").read_bytes())
         doc["transactions"].extend(json.loads((source / "1.json").read_bytes())["transactions"])
         first = doc["transactions"][0]["operations"][0]["created"][0]
-        edits = {op["kind"]: op for op in doc["transactions"][1]["operations"]}
+        edits = {}
+        for op in doc["transactions"][1]["operations"]:
+            edits.setdefault(op["kind"], op)
         if case == "duplicate-key":
             first["typedMapProperties"][0]["entries"] *= 2
         elif case == "duplicate-set":

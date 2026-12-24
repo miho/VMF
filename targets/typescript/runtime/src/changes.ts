@@ -981,7 +981,7 @@ function replay(effects: readonly Effect[], backwards: boolean, applied?: (seque
                 if (!effect.info?.inverse) collectSessions(captures.at(-1)!.sessions, effect.change.source);
             }
             effect.redo();
-            if (journals && !effect.info?.inverse && !effect.journalOpposite) captureJournal(effect.change);
+            if (journals && !effect.info?.inverse && !effect.journalOpposite) captureJournal({ ...effect.change, isReplay: true });
         }
         applied?.(sequence);
     } finally {

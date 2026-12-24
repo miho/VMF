@@ -373,8 +373,21 @@ export class Journal<T extends object> {
             if (prop.kind === "scalarMap") {
                 const entries = (items: readonly unknown[] = []) =>
                     items.map((item, i) => this.#entry(prop, change.keys![i], item));
-                operations.push({ ...subject, kind: prop.keyType === "string" ? "MAP_EDIT" : "TYPED_MAP_EDIT",
-                    beforeEntries: entries(before), afterEntries: entries(after) });
+                const kind = prop.keyType === "string" ? "MAP_EDIT" : "TYPED_MAP_EDIT";
+                const added = entries(after);
+                // Undo can insert at the old position. Portable map additions append.
+                // Move the following entries as well, keeping both edits in the same frame.
+                if (change.isReplay && change.kind === "add" && added.length === 1) {
+                    const current = [...prop.get(change.source) as Mapping];
+                    const position = current.findIndex(([key]) => key === change.keys![0]);
+                    check(position >= 0, "Restored map key missing");
+                    if (position + 1 < current.length) {
+                        const tail = current.slice(position + 1).map(([k, v]) => this.#entry(prop, k, v));
+                        operations.push({ ...subject, kind, beforeEntries: tail, afterEntries: [] });
+                        added.push(...tail);
+                    }
+                }
+                operations.push({ ...subject, kind, beforeEntries: entries(before), afterEntries: added });
                 return;
             }
             const sides = {

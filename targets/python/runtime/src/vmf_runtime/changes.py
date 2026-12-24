@@ -1031,7 +1031,7 @@ def _replay(effects: tuple[_Effect, ...], backwards: bool,
                     _collect_sessions(captures[-1].sessions, eff.change.source)
             eff.redo()
             if _journals and not eff.inverse and not eff.journal_opposite:
-                _capture_journal(eff.change)
+                _capture_journal(replace(eff.change, is_replay=True))
         if applied is not None:
             applied(sequence)
     finally:

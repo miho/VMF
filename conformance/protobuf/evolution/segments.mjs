@@ -38,6 +38,7 @@ export function run(dir, mode) {
         mode === "pb" ? rec.publishSegmentProtobuf() : rec.publishSegment());
     const a = Object.assign(new Card(), { id: "a" }), b = Object.assign(new Card(), { id: "b" });
     a.votes.put("", null);
+    a.votes.put("tail", 7);
     a.labels.put(-1, "old");
     a.tags.add("draft");
     assert.throws(() => root.vmfChanges.atomicEdit(() => {
@@ -60,6 +61,9 @@ export function run(dir, mode) {
         a.tags.add("ready");
         a.next = null;
     });
+    a.votes.remove("");
+    assert.equal(history.undo(), "applied");
+    assert.deepEqual([...a.votes], [["", 3], ["tail", 7]]);
     save(1);
     root.cards.remove(b);
     save(2);

@@ -48,6 +48,7 @@ final class Segments {
             var a = Card.newBuilder().withId("a").build();
             var b = Card.newBuilder().withId("b").build();
             a.getVotes().put("", null);
+            a.getVotes().put("tail", 7);
             a.getLabels().put(-1, "old");
             a.getTags().add("draft");
             try {
@@ -75,6 +76,8 @@ final class Segments {
                 a.getTags().add("ready");
                 a.setNext(null);
             });
+            a.getVotes().remove("");
+            if (history.undo() != UndoHistory.Result.APPLIED) throw new AssertionError("map undo");
             save(rec, dir, 1);
             root.getCards().remove(b);
             save(rec, dir, 2);

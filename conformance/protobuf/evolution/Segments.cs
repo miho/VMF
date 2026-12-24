@@ -56,6 +56,7 @@ static class Segments
         var first = new Card { Id = "a" };
         var second = new Card { Id = "b" };
         first.Votes.Put("", null);
+        first.Votes.Put("tail", 7);
         first.Labels.Put(-1, "old");
         first.Tags.Add("draft");
         try
@@ -84,6 +85,8 @@ static class Segments
             first.Tags.Add("ready");
             first.Next = null;
         });
+        first.Votes.Remove("");
+        if (history.Undo() != UndoResult.Applied) throw new Exception("map undo");
         Save(1);
         root.Cards.Remove(second);
         Save(2);

@@ -43,6 +43,7 @@ def run(directory, mode):
 
         a, b = Card(id="a"), Card(id="b")
         a.votes[""] = None
+        a.votes["tail"] = 7
         a.labels[-1] = "old"
         a.tags.add("draft")
         with TestCase().assertRaises(ModelValidationError) as error, root.vmf_changes.atomic_edit():
@@ -63,6 +64,9 @@ def run(directory, mode):
             a.labels[-1] = "new"
             a.tags.add("ready")
             a.next = None
+        a.votes.remove("")
+        assert history.undo() == "applied"
+        assert list(a.votes.items()) == [("", 3), ("tail", 7)]
         save(1)
         root.cards.remove(b)
         save(2)
