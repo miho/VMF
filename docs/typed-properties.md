@@ -1,8 +1,8 @@
 # Typed properties in Java, C#, TypeScript and Python
 
-The 0.5.1 snapshot generates a property descriptor for each effective model property.
+VMF generates a property descriptor for each effective model property.
 Use one descriptor to read a value, write it where allowed, observe changes and inspect
-metadata. Generate the models and use the runtime from the same VMF snapshot.
+metadata. Use the same VMF version for generation and the runtime.
 
 ## Observe a gauge
 
