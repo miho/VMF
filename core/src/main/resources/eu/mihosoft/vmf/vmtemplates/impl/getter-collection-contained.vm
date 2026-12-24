@@ -76,7 +76,9 @@
                 for (Object child : removed) {
                     if (child == null) continue;
                     if (remainingChildren == null) {
-                        for (Object remaining : this.__vmf_prop_${prop.name}) {
+                        // Read the same backing list as the containment view. An identity
+                        // scan needs no mutation-aware iterator or equality comparison.
+                        for (Object remaining : __vmf_get_prop_${prop.name}__vmf_RawList()) {
                             if (remaining == child) continue removedChildren;
                         }
                     } else if (remainingChildren.contains(child)) {
