@@ -139,7 +139,9 @@ changes. Undoing that step on the parent restores the same child and its name.
 Undo and redo open an edit scope. Call them outside an active edit or live delivery.
 A completion callback sees the updated stack and may start another command. Use
 `change.isReplay()`, `change.IsReplay`, `change.isReplay` or `change.is_replay` in
-a model listener to skip recomputing derived writes already in the step.
+an ordinary listener to recognize history navigation.
+For dependent model writes, [register a rule](observing-models.md#maintain-dependent-properties)
+instead. It works during atomic editing and automatically skips replay.
 The flag covers inverse links too. Writes initiated by a listener are fresh events.
 The moving stack ignores writes during its own replay. A listener that changes the
 model during replay can invalidate the next write.
@@ -185,7 +187,11 @@ Rolling back the block discards those pending changes.
 
 For several groups, open a `ChangeRecorder` and call `publishTransaction()`
 (`PublishTransaction()` or `publish_transaction()`) after each group. `changes`
-includes every captured write. `transactions` contains the nonempty groups you
+lists the captured operations. A [maintenance rule](observing-models.md#maintain-dependent-properties)
+can add dependent writes to an operation. The recorder exposes one item for
+the source and replays its dependent writes with it. For example, undoing
+a rename can also restore the previous approval. Listeners still see both
+changes. `transactions` contains the nonempty groups you
 published. Closing releases both collections. A saved transaction survives close.
 Trying to publish another transaction on a closed recorder throws an exception.
 Several recorders can run independently on one root. An `edit` never publishes

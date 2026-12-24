@@ -112,6 +112,7 @@ public final class ResolvedModel {
         private final boolean interfaceOnly;
         private final boolean getterOnlyTrait;
         private final boolean atomicEditSupported;
+        private final List<String> maintenanceSources;
         private final boolean immutable;
         private final Equality equality;
         private final List<Feature> features;
@@ -121,7 +122,8 @@ public final class ResolvedModel {
         Type(String name, String qualifiedName, String wireTypeName, Map<String, String> formatWireTypeNames,
              List<ValueType> superTypeApplications,
              List<TypeParameter> typeParameters, List<Property> properties, List<Property> effectiveProperties,
-             boolean interfaceOnly, boolean getterOnlyTrait, boolean atomicEditSupported, boolean immutable, Equality equality, List<Feature> features,
+             boolean interfaceOnly, boolean getterOnlyTrait, boolean atomicEditSupported, List<String> maintenanceSources,
+             boolean immutable, Equality equality, List<Feature> features,
              Callables callables, List<MetadataAnnotation> annotations) {
             this.name = name;
             this.qualifiedName = qualifiedName;
@@ -135,6 +137,7 @@ public final class ResolvedModel {
             this.interfaceOnly = interfaceOnly;
             this.getterOnlyTrait = getterOnlyTrait;
             this.atomicEditSupported = atomicEditSupported;
+            this.maintenanceSources = List.copyOf(maintenanceSources);
             this.immutable = immutable;
             this.equality = equality;
             this.features = List.copyOf(features);
@@ -223,6 +226,12 @@ public final class ResolvedModel {
             return getterOnlyTrait;
         }
 
+        public List<String> getMaintenanceSources() { return maintenanceSources; }
+
+        public boolean hasQueryMethods() {
+            return getEffectiveMethods().stream().anyMatch(CallableMethod::isQuery);
+        }
+
         public boolean isAtomicEditSupported() {
             return atomicEditSupported;
         }
@@ -280,9 +289,10 @@ public final class ResolvedModel {
         private final String javaBinding;
         private final boolean staticMethod;
         private final boolean checkedExceptions;
+        private final boolean query;
 
         CallableMethod(String name, String declaringType, CallableType returnType, List<CallableParameter> parameters,
-                       String sourceSignature, String javaBinding, boolean staticMethod, boolean checkedExceptions) {
+                       String sourceSignature, String javaBinding, boolean staticMethod, boolean checkedExceptions, boolean query) {
             this.name = name;
             this.declaringType = declaringType;
             this.returnType = returnType;
@@ -291,6 +301,7 @@ public final class ResolvedModel {
             this.javaBinding = javaBinding;
             this.staticMethod = staticMethod;
             this.checkedExceptions = checkedExceptions;
+            this.query = query;
         }
 
         public String getName() { return name; }
@@ -302,6 +313,7 @@ public final class ResolvedModel {
         public String getJavaBinding() { return javaBinding; }
         public boolean isStatic() { return staticMethod; }
         public boolean hasCheckedExceptions() { return checkedExceptions; }
+        public boolean isQuery() { return query; }
     }
 
     public static final class CallableParameter {

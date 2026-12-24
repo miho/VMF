@@ -102,6 +102,9 @@ public final class Verification {
         var list = root.getGauges();
         var first = list.get(0);
         var inserted = Gauge.newBuilder().withId("added").build();
+        root.vmf().changes().maintain("gauges", event -> {
+            if (list.get(1) == inserted) inserted.setLevelMm(7);
+        });
         try (var history = UndoHistory.open(root); var recorder = JournalRecorder.open(root, binding, "base")) {
             int[] notifications = {0};
             list.addChangeListener(evt -> notifications[0]++);
@@ -110,7 +113,7 @@ public final class Verification {
                 root.vmf().atomicEdit(() -> {
                     list.remove(0);
                     list.add(1, inserted);
-                    inserted.setLevelMm(9);
+                    if (inserted.getLevelMm() != 7) throw new AssertionError("late maintenance");
                     throw stop;
                 });
             } catch (IllegalStateException ex) { if (ex != stop) throw ex; }
@@ -119,7 +122,7 @@ public final class Verification {
             root.vmf().atomicEdit(() -> {
                 list.remove(0);
                 list.add(1, inserted);
-                inserted.setLevelMm(7);
+                if (inserted.getLevelMm() != 7) throw new AssertionError("late maintenance");
                 if (notifications[0] != 0) throw new AssertionError("early listener");
             });
             if (notifications[0] != 2 || recorder.publishFrame().orElseThrow().operations().size() != 3)

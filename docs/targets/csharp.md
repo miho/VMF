@@ -218,7 +218,11 @@ properties, created through the constructor: `new ImmutableType(name: "a")`.
 | [live history](../undo-history.md#c) | `UndoHistory.Open(x, 100)` retains up to 100 steps. Close the session when the editor closes. |
 | replay flag | `change.IsReplay` includes inverse notifications caused by native replay |
 
-For [edit completion (U1–U10, preview)](../observing-models.md#explicit-edit-completion),
+[Delegated queries](../observing-models.md#read-a-delegated-query) can read tentative values.
+Register [maintenance rules](../observing-models.md#maintain-dependent-properties) before editing
+to update dependent properties in the same operation.
+
+For [edit completion (U1–U11, preview)](../observing-models.md#explicit-edit-completion),
 use `x.VmfChanges.AfterEdit(listener)`. Both edit methods take a synchronous action.
 One nonempty outer edit gives one completion batch and one step with history open.
 An atomic rollback gives neither. A listener failure after commit leaves the writes in place.

@@ -131,7 +131,8 @@ final class ResolvedModelProjection {
         return new Type(type.getTypeName(), type.getFullTypeName(), wireType, type.getFormatWireTypeNames(),
                 superTypes, parameters,
                 properties, effectiveProperties, type.isInterfaceOnly(), projectsGetterOnlyTrait(type, !effectiveProperties.isEmpty()),
-                type.isAtomicEditSupported(), type.isImmutable(), equality(type), features, projectCallables(type), typeAnnotations(type));
+                type.isAtomicEditSupported(), type.getMaintenanceSources(), type.isImmutable(), equality(type), features,
+                projectCallables(type), typeAnnotations(type));
     }
 
     private static List<MetadataAnnotation> typeAnnotations(ModelType type) {
@@ -167,7 +168,7 @@ final class ResolvedModelProjection {
                     return new CallableMethod(method.getName(), method.getDeclaringClass().getSimpleName(),
                             projectCallableType(model, method.getGenericReturnType()), arguments, delegation.getMethodSignature(),
                             delegation.getFullTypeName(),
-                            Modifier.isStatic(method.getModifiers()), checkedExceptions);
+                            Modifier.isStatic(method.getModifiers()), checkedExceptions, delegation.isQuery());
                 }).collect(Collectors.toList());
     }
 

@@ -65,6 +65,7 @@ class _Effect:
     clear: bool = False
     insertion_size: int | None = None
     journal_opposite: bool = False
+    group: object | None = None
 
 
 @dataclass(slots=True)
@@ -79,14 +80,24 @@ class _JournalSink(Protocol):
     def _savepoint(self) -> Callable[[], None]: ...
 
 
+@dataclass(slots=True)
+class _Rule:
+    run: ModelChangeListener
+    running: bool = False
+
+
 class Frame:
     """Internal state changes of an edit in progress, in the order they were applied."""
 
-    __slots__ = ("origin", "effects", "mutation", "captures", "rollback", "paths", "journal_opposite")
+    __slots__ = ("origin", "effects", "mutation", "captures", "rollback", "paths", "journal_opposite",
+                 "pending_rules", "rule_failure", "group")
 
     def __init__(self, origin: object, *, atomic: bool = False) -> None:
         self.origin = origin
         self.effects: list[_Effect] = []
+        self.pending_rules: list[tuple[_Rule, ModelChange]] | None = None
+        self.rule_failure: BaseException | None = None
+        self.group: object | None = None
         self.mutation = object()
         self.journal_opposite = False
         self.captures: list[_Capture] | None = [] if atomic else None
@@ -117,10 +128,11 @@ class _WatchCounts:
 class Watch:
     """Internal listener and recording state attached to a model object's containment link."""
 
-    __slots__ = ("listeners", "recorder", "handle", "undo_history", "captures", "journal", "counts", "completions", "editing", "pending", "ready")
+    __slots__ = ("rules", "listeners", "recorder", "handle", "undo_history", "captures", "journal", "counts", "completions", "editing", "pending", "ready")
 
     def __init__(self) -> None:
         self.listeners: tuple[_Registration, ...] = ()
+        self.rules: dict[str, _Rule] | None = None
         self.completions: tuple[_Completion, ...] = ()
         self.editing = False
         self.ready: tuple[Callable[[], None], ...] | None = None
@@ -135,6 +147,9 @@ class Watch:
 
 _active: Frame | None = None
 _atomic_root: object | None = None
+_query_depth = 0
+_maintenance: tuple[Frame, object] | None = None
+_created: set[object] = set()
 _replaying = False
 # Only observed scopes need a clock. Overlapping roots share the delivery order.
 _delivery_order: int | None = None
@@ -191,42 +206,107 @@ def _run_synchronous(body: Callable[[], T]) -> T:
     return result
 
 
+def delegated_query(body: Callable[[], T]) -> T:
+    """Internal guard for lazy binding and execution, including nested queries."""
+    global _query_depth
+    _query_depth += 1
+    try:
+        return _run_synchronous(body)
+    finally:
+        _query_depth -= 1
+
+
 def _require_atomic_idle() -> None:
+    if _maintenance:
+        raise RuntimeError("Cannot change a binding or recording session during maintenance.")
+    if _query_depth:
+        raise RuntimeError("Cannot change a binding or recording session from a query.")
     if _atomic_root is not None:
         raise RuntimeError("Cannot change a recording session during an atomic edit.")
 
 
 def _vmf_require_endpoints(*ends: object | None) -> None:
     """A reciprocal edit also owns the old targets and any displaced partner."""
-    if _atomic_root is None:
+    root = _maintenance[1] if _maintenance else _atomic_root
+    if root is None:
         return
     for endpoint in ends:
         if endpoint is None:
             continue
         node: object | None = endpoint
-        while node is not None and node is not _atomic_root:
+        while node is not None and node is not root:
             link = _link_of(node)
             node = link.owner if link is not None else None
         if node is None or getattr(type(endpoint), "_vmf_atomic_edits", False) is not True:
             raise ValueError("All reciprocal endpoints must be contained in the atomic root.")
 
 
+def _vmf_created(link: object) -> None:
+    if _maintenance:
+        _created.add(link)
+
+
 def _vmf_begin(origin: object, watched: bool) -> Frame | None:
-    if _atomic_root is not None and getattr(type(origin), "_vmf_atomic_edits", False) is not True:
-        raise RuntimeError("Unsupported model declaration in atomic edit.")
-    if _active is not None:
-        _active.mutation = object()
-        if _managed and _active.captures is not None:
-            capture = _Capture(len(_active.effects), set())
+    _vmf_require_editable(origin)
+    frame = _active if _active is not None else (_maintenance[0] if _maintenance else None)
+    if frame is not None:
+        frame.mutation = object()
+        if _managed and frame.captures is not None:
+            capture = _Capture(len(frame.effects), set())
             _collect_sessions(capture.sessions, origin)
-            _active.captures.append(capture)
-        return _active
-    _vmf_require_editable()
+            frame.captures.append(capture)
+        return frame
     return Frame(origin) if watched else None
 
 
+def _parents(source: object) -> list[object]:
+    path: list[object] = []
+    link = _link_of(source)
+    while link is not None and link.owner is not None:
+        path.append(link.owner)
+        link = _link_of(link.owner)
+    return path
+
+
 def _vmf_end(frame: Frame | None) -> None:
-    if frame is not None and frame is not _active:
+    global _maintenance
+    if frame is None:
+        return
+    if frame.pending_rules:
+        pending, frame.pending_rules = frame.pending_rules, None
+        previous = _maintenance
+        # A rule extends an ordinary mutation. Keep recipients at each write, as in an atomic edit.
+        if previous is None and frame is not _active:
+            if _managed:
+                capture = _Capture(0, set())
+                _collect_sessions(capture.sessions, frame.origin)
+                for effect in frame.effects:
+                    if not effect.inverse:
+                        _collect_sessions(capture.sessions, effect.change.source)
+                frame.captures = [capture]
+            frame.paths = [_parents(e.change.source) for e in frame.effects]
+        try:
+            for rule, change in pending:
+                if rule.running:
+                    raise RuntimeError(f"Cyclic maintenance of {change.property}")
+                _maintenance = (frame, change.source)
+                rule.running = True
+                try:
+                    _run_synchronous(lambda: rule.run(change))
+                finally:
+                    rule.running = False
+        except BaseException as error:
+            if frame.rule_failure is None:
+                frame.rule_failure = error
+            raise
+        finally:
+            _maintenance = previous
+            if previous is None:
+                _created.clear()
+                frame.group = None
+            if previous is None and frame is not _active:
+                _complete(frame)
+    elif frame is not _active and _maintenance is None:
         _complete(frame)
 
 
@@ -237,18 +317,21 @@ def _vmf_effect(
 ) -> None:
     if _managed and frame.captures and not inverse:
         _collect_sessions(frame.captures[-1].sessions, change.source)
+    if _listening:
+        watch = _watch_at(change.source, _link_of(change.source))
+        if watch and watch.rules and (rule := watch.rules.get(change.property)):
+            if frame.group is None:
+                frame.group = object()
+            if frame.pending_rules is None:
+                frame.pending_rules = []
+            frame.pending_rules.append((rule, change))
     frame.effects.append(_Effect(change, undo, redo, frame.mutation, place, index, inverse, clear, insertion_size,
-                                 frame.journal_opposite))
-    if _atomic_root is not None and _listening:
+                                 frame.journal_opposite, frame.group))
+    if (_atomic_root is not None or _maintenance) and _listening:
         # A later write may move the source. Retain the parents for delivery only.
-        path: list[object] = []
-        link = _link_of(change.source)
-        while link is not None and link.owner is not None:
-            path.append(link.owner)
-            link = _link_of(link.owner)
         if frame.paths is None:
             frame.paths = []
-        frame.paths.append(path)
+        frame.paths.append(_parents(change.source))
     if _journals and not inverse and not frame.journal_opposite:
         _capture_journal(change)
 
@@ -258,7 +341,19 @@ def _vmf_in_atomic_edit() -> bool:
     return _active is not None
 
 
-def _vmf_require_editable() -> None:
+def _vmf_require_editable(origin: object | None = None) -> None:
+    if origin is not None and (_atomic_root is not None or _maintenance is not None):
+        if getattr(type(origin), "_vmf_atomic_edits", False) is not True:
+            raise RuntimeError("Unsupported model declaration in atomic edit.")
+        if _maintenance:
+            node: object | None = origin
+            while node is not None and node is not _maintenance[1]:
+                link = _link_of(node)
+                node = link.owner if link is not None else None
+            if node is None and _link_of(origin) not in _created:
+                raise RuntimeError("Maintenance may only write the local subtree.")
+    if _query_depth:
+        raise RuntimeError("Cannot write from a delegated query.")
     if _atomic_root is not None and _active is None:
         raise RuntimeError("Cannot write during atomic delivery.")
     if _replaying and _active is None:
@@ -274,7 +369,7 @@ def _vmf_watched(model: object) -> bool:
     while current is not None:
         link = _link_of(current)
         watch = _watch_at(current, link)
-        if watch is not None and (watch.listeners or watch.recorder is not None or watch.pending is not None
+        if watch is not None and (watch.rules or watch.listeners or watch.recorder is not None or watch.pending is not None
                                   or watch.undo_history is not None or watch.captures or watch.journal is not None):
             return True
         current = link.owner if link is not None else None
@@ -316,7 +411,7 @@ def _detach(stream: ModelChanges) -> None:
 
 
 def _journal_boundary() -> None:
-    if _active is not None or _replaying or _deliveries:
+    if _active is not None or _replaying or _deliveries or _query_depth or _maintenance:
         raise RuntimeError("Wait for the edit or notification to complete.")
 
 
@@ -358,6 +453,12 @@ def _capture_journal(change: ModelChange) -> None:
         current = link.owner if link is not None else None
 
 
+def _recorded_changes(effects: list[_Effect] | tuple[_Effect, ...]) -> tuple[ModelChange, ...]:
+    """One recorder item per maintained operation. Replay retains every write."""
+    return tuple(e.change for i, e in enumerate(effects)
+                 if e.group is None or i == 0 or e.group is not effects[i - 1].group)
+
+
 class ChangeRecorder:
     """Capture native changes. Keep a published ModelEdit to replay it after close."""
 
@@ -394,7 +495,7 @@ class ChangeRecorder:
 
     @property
     def changes(self) -> tuple[ModelChange, ...]:
-        return tuple(effect.change for effect in self._effects)
+        return _recorded_changes(self._effects)
 
     @property
     def transactions(self) -> tuple[ModelEdit, ...]:
@@ -603,7 +704,7 @@ class ModelEdit:
 
     @property
     def changes(self) -> tuple[ModelChange, ...]:
-        return tuple(effect.change for effect in self._effects)
+        return _recorded_changes(self._effects)
 
     @property
     def can_undo(self) -> bool:
@@ -631,6 +732,40 @@ class ModelChanges:
         self.model = model
         self._history: list[ModelEdit] | None = None
         self._watch = _watch_of(model)
+
+    def maintain(self, property: str, rule: ModelChangeListener) -> Callable[[], None]:
+        """Maintain dependent state after each local scalar or ordinary positional list write."""
+        global _listening
+        _require_atomic_idle()
+        owner = type(self.model)
+        if not getattr(owner, "_vmf_atomic_edits", False) or property not in getattr(owner, "_vmf_maintenance_sources", ()):
+            raise ValueError("Expected a writable scalar or ordinary positional list.")
+        if not callable(rule) or inspect.iscoroutinefunction(rule):
+            raise TypeError("Maintenance rules must be synchronous.")
+        watch = self._watch
+        if watch.rules is None:
+            watch.rules = {}
+        rules = watch.rules
+        if property in rules:
+            raise RuntimeError("Duplicate maintenance rule.")
+        item = _Rule(rule)
+        rules[property] = item
+        _listening += 1
+        watch.counts.listeners += 1
+        _track_watch(self.model, watch.counts)
+
+        def _unsubscribe() -> None:
+            global _listening
+            _require_atomic_idle()
+            if rules.get(property) is not item:
+                return
+            del rules[property]
+            if not watch.counts.collected:
+                _listening -= 1
+                watch.counts.listeners -= 1
+                _untrack_watch_if_idle(watch.counts)
+
+        return _unsubscribe
 
     def after_edit(self, listener: Callable[[EditBatch], None]) -> Callable[[], None]:
         """Observe nonempty explicit scopes on this root. Call the result to unsubscribe."""
@@ -681,6 +816,8 @@ class ModelChanges:
     @contextmanager
     def _atomic_scope(self) -> Iterator[None]:
         global _active, _atomic_root
+        if _maintenance or _query_depth:
+            raise RuntimeError("Cannot start an atomic edit inside a rule or query.")
         if getattr(type(self.model), "_vmf_atomic_edits", False) is not True:
             raise RuntimeError("Atomic edits require a supported generated mutable root.")
         if _atomic_root is not None:
@@ -696,6 +833,8 @@ class ModelChanges:
             try:
                 try:
                     yield
+                    if frame.rule_failure is not None:
+                        raise frame.rule_failure
                 except BaseException:
                     _active = None
                     for effect in reversed(frame.effects):
@@ -975,10 +1114,15 @@ def _notify(effects: tuple[_Effect, ...], replayed: bool, paths: list[list[objec
 def _replay(effects: tuple[_Effect, ...], backwards: bool,
             applied: Callable[[tuple[_Effect, ...]], None] | None = None) -> None:
     global _replaying
-    if _atomic_root is not None or _active is not None or _replaying:
+    if _query_depth or _maintenance or _atomic_root is not None or _active is not None or _replaying:
         raise RuntimeError("Cannot replay inside another edit.")
     sequence = tuple(replace(e, undo=e.redo, redo=e.undo, change=_invert(e.change))
                      for e in reversed(effects)) if backwards else effects
+    # Undo and redo of the same step count as distinct operations in another recorder.
+    if any(e.group is not None for e in sequence):
+        groups: dict[object, object] = {}
+        sequence = tuple(replace(e, group=groups.setdefault(e.group, object())) if e.group is not None else e
+                         for e in sequence)
     if applied is None and not _valid(sequence, False):
         raise ValueError("Stale model edit.")
     captures: list[_Capture] | None = [] if _managed else None

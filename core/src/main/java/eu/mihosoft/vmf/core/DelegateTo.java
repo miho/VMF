@@ -84,4 +84,12 @@ import java.lang.annotation.Target;
 @Target({ElementType.METHOD, ElementType.TYPE})
 public @interface DelegateTo {
     String className();
+
+    /**
+     * A synchronous, side-effect-free instance method. This promise includes
+     * creating and binding its implementation. VMF guards model writes during
+     * the call and fixes the binding on types with queries. Host state and I/O
+     * cannot be rolled back. Construction hooks cannot opt in.
+     */
+    boolean query() default false;
 }

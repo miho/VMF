@@ -17,6 +17,7 @@ public interface IModelLinkAccess
 {
     ContainmentLink VmfContainmentLink { get; }
     bool VmfSupportsAtomicEdit => false;
+    bool VmfMaintenanceSource(string property) => false;
 }
 
 /// <summary>Provides graph bookkeeping for generated model interfaces.</summary>

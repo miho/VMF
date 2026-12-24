@@ -179,7 +179,11 @@ Earlier writes in the same live edit stay in place.
 Use `with root.vmf_changes.atomic_edit():` to group writes and roll back silently if an exception
 escapes the body. See [supported trees and structural edits](../observing-models.md#edit-and-rollback).
 
-For [edit completion (U1–U10, preview)](../observing-models.md#explicit-edit-completion), register
+[Delegated queries](../observing-models.md#read-a-delegated-query) can read tentative values.
+Register [maintenance rules](../observing-models.md#maintain-dependent-properties) before editing
+to update dependent properties in the same operation.
+
+For [edit completion (U1–U11, preview)](../observing-models.md#explicit-edit-completion), register
 `site.vmf_changes.after_edit(refresh)` and group writes with `with site.vmf_changes.edit():` or
 `site.vmf_changes.edit(action)`. The callback receives an `EditBatch` containing `changes` and
 `failure`. Applied writes remain visible on failure. Call the returned unsubscribe function when done.

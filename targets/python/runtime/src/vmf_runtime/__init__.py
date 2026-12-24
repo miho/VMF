@@ -22,6 +22,7 @@ from .changes import (
     ChangeRecorder,
     UndoResult,
     changes_of,
+    delegated_query,
 )
 from .collections import ScalarList, ScalarMap, ScalarSet
 from .content import content_equals, content_hash_code, deep_copy, model_equals, model_hash_code
@@ -192,6 +193,7 @@ __all__ = [
     "behavior_of",
     "canonical_uuid",
     "changes_of",
+    "delegated_query",
     "check_bool",
     "check_bound_pattern",
     "check_char",

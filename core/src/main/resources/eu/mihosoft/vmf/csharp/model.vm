@@ -89,6 +89,13 @@ ${type.declaration}
 #end
 #[[#if !VMF_LEGACY_RUNTIME]]#
     ${type.propertyChangedVisibility}bool __vmfAtomicEdits => ${type.atomicEdits};
+    ${type.propertyChangedVisibility}bool __vmfMaintenanceSource(string property) => property switch
+    {
+#foreach($name in $type.maintenanceSources)
+        "$name" => true,
+#end
+        _ => false
+    };
 #[[#endif]]#
 
     ${type.propertyChangedVisibility}string? __vmfPropertyChangedName(string modelName) => modelName switch
@@ -105,6 +112,8 @@ ${type.declaration}
     global::Mihosoft.Vmf.Runtime.ContainmentLink global::Mihosoft.Vmf.Runtime.IModelLinkAccess.VmfContainmentLink => __vmfContainerLink;
 #[[#if !VMF_LEGACY_RUNTIME]]#
     bool global::Mihosoft.Vmf.Runtime.IModelLinkAccess.VmfSupportsAtomicEdit => __vmfAtomicEdits;
+    bool global::Mihosoft.Vmf.Runtime.IModelLinkAccess.VmfMaintenanceSource(string property) =>
+        __vmfAtomicEdits && __vmfMaintenanceSource(property);
 #[[#endif]]#
 
     public global::Mihosoft.Vmf.Runtime.ModelChanges VmfChanges => global::Mihosoft.Vmf.Runtime.ModelChanges.For(this);

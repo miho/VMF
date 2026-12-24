@@ -57,6 +57,17 @@ class $type.implementation.typeName implements ${type.typeName}, __VMF_TYPE_$typ
 #parse("${VMF_TEMPLATE_PATH}impl/declare-delegates.vm")
 
   @Override public boolean _vmf_supportsAtomicEdit() { return ${type.atomicEditSupported}; }
+#if($type.atomicEditSupported && !$type.maintenanceSources.isEmpty())
+  @Override public boolean _vmf_supportsMaintenance(String property) {
+    switch (property) {
+#foreach($name in $type.maintenanceSources)
+      case "$name":
+#end
+        return true;
+      default: return false;
+    }
+  }
+#end
 
 #set($opposites = $type.reciprocalProperties)
 #if(!$opposites.isEmpty())
@@ -107,6 +118,9 @@ class $type.implementation.typeName implements ${type.typeName}, __VMF_TYPE_$typ
 #end
   private ${type.implementation.typeName}(boolean metadataOnly, boolean initializeReferenceDefaults) {
     if (metadataOnly) return;
+#if($type.atomicEditSupported)
+    ${VMFPKG_INT}.AtomicEdit.created(this);
+#end
 #parse("${VMF_TEMPLATE_PATH}impl/constructor-delegates.vm")
 
 // --------------------------------------------------------------------
@@ -221,6 +235,11 @@ class $type.implementation.typeName implements ${type.typeName}, __VMF_TYPE_$typ
   @Override
   public void _vmf_firePropertyChangeIfListenersArePresent(
     String propertyName, Object oldValue, Object newValue, String evtInfo) {
+      if (__vmf_changes != null && __vmf_changes.maintains(propertyName)) {
+          __vmf_changes.maintainProperty(propertyName, oldValue, newValue, evtInfo,
+                  () -> _vmf_firePropertyChangeIfListenersArePresent(propertyName, oldValue, newValue, evtInfo));
+          return;
+      }
       if (${VMFPKG_INT}.AtomicEdit.recording()) {
           ${VMFPKG_INT}.AtomicEdit.signal(() -> _vmf_firePropertyChangeIfListenersArePresent(
                   propertyName, oldValue, newValue, evtInfo));
@@ -240,6 +259,7 @@ class $type.implementation.typeName implements ${type.typeName}, __VMF_TYPE_$typ
   // --- Public VMF API
   // --------------------------------------------------------------------
 
+ private ${VMFPKG_INT}.ChangesImpl __vmf_changes;
  private ${VMFPKG}.VMF vmf;
 
   @Override
@@ -259,12 +279,17 @@ class $type.implementation.typeName implements ${type.typeName}, __VMF_TYPE_$typ
 #if(${type.immutable})## if immutable
                 throw new RuntimeException("This type is immutable and cannot change its behavior at runtime.");
 #else##                  if immutable  
+#if($type.hasQueryMethods())
+                throw new UnsupportedOperationException("The behavior of a type with delegated queries is fixed.");
+#else
+                ${VMFPKG_INT}.AtomicEdit.requireIdle();
                 if(delegate instanceof ${type.typeName}.Behavior) {
                   ${type.implementation.typeName}.this.__vmf_dynamicBehavior = (${type.typeName}.Behavior)delegate;
                   ${type.implementation.typeName}.this.__vmf_dynamicBehavior.setCaller(${type.implementation.typeName}.this);
                 } else {
                   throw new RuntimeException("The specified behavior instance does not implement the required behavior interface '${type.typeName}.Behavior'");
                 }
+#end
 #end##                   if immutable                 
               }
           };    
@@ -324,15 +349,12 @@ class $type.implementation.typeName implements ${type.typeName}, __VMF_TYPE_$typ
           }; // end of Content class
           } // end of content()
 
-          private ${VMFPKG_INT}.ChangesImpl changes;
-
           public ${VMFPKG}.Changes changes() {
-            if (changes==null) {
-              changes = new ${VMFPKG_INT}.ChangesImpl();
-              changes.setModel(${type.implementation.typeName}.this);
+            if (__vmf_changes == null) {
+              __vmf_changes = new ${VMFPKG_INT}.ChangesImpl();
+              __vmf_changes.setModel(${type.implementation.typeName}.this);
             }
-
-            return changes;
+            return __vmf_changes;
           }
 
           private ${VMFPKG_INT}.ReflectImpl reflect;

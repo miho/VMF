@@ -2,7 +2,7 @@ import { containmentKey } from "./collections.js";
 import { insertAt, memberAdded, memberRemoved, removeAt } from "./effects.js";
 import {
     __vmfBegin as begin, __vmfRequireEndpoints as requireEndpoints, __vmfEffect as effect, __vmfEnd as end, __vmfRequireEditable as requireEditable,
-    __vmfUseContainers, __vmfWatched as watched, __vmfWatching as watching, type Frame, type Watch,
+    __vmfCreated, __vmfUseContainers, __vmfWatched as watched, __vmfWatching as watching, type Frame, type Watch,
 } from "./changes.js";
 
 type ModelClass<T> = abstract new (...args: never[]) => T;
@@ -23,6 +23,8 @@ interface Attachment {
 
 /** Tracks a child's single containing relationship across owner and child model types. */
 export class ContainmentLink {
+    constructor() { __vmfCreated(this); }
+
     /** @internal Where the child is contained; undefined while it has no container. */
     __vmfAttachment: Attachment | undefined = undefined;
     /** @internal The listeners and the recording of the child, which the change machinery keeps here. */
@@ -315,6 +317,7 @@ export class ContainmentList<TParent extends object, TChild extends object> impl
 
     /** @internal Removes the child as part of the change in progress. */
     __vmfLeave(child: object, frame: Frame | undefined): void {
+        requireEditable(this.owner);
         this.#removeAt(this.#items.indexOf(child as TChild), frame);
     }
 
@@ -568,6 +571,7 @@ export class ContainmentSlot<TParent extends object, TChild extends object> {
 
     /** @internal Releases the child as part of the change in progress. */
     __vmfLeave(child: object, frame: Frame | undefined): void {
+        requireEditable(this.owner);
         if (child === this.#value) {
             this.#assign(null, frame);
         }
@@ -892,7 +896,7 @@ export function setReference(own: ReferenceSlot<object>, value: object | null, o
         requireObject(value);
     }
     const owner = own.owner;
-    requireEditable();
+    requireEditable(owner);
     const target = value === null ? undefined : endOf(value, opposite);
     const partner = target instanceof ReferenceSlot ? target.value : null;
     requireEndpoints(owner, previous, value, partner);
@@ -939,7 +943,7 @@ export function willSet(link: ContainmentLink, owner: object, property: string, 
     if (attachment !== undefined) {
         attachment.__vmfRequireKey?.(owner, property, value);
     }
-    requireEditable();
+    requireEditable(owner);
 }
 
 /** The setter calls this after it stored the value: it reports the change. */

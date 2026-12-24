@@ -50,6 +50,10 @@ static void Structural(JournalBinding binding)
     var items = model.Gauges;
     var first = items[0]!;
     var child = new Gauge { Id = "added" };
+    using var rule = model.VmfChanges.Maintain("gauges", _ =>
+    {
+        if (ReferenceEquals(items[1], child)) child.LevelMm = 7;
+    });
     using var history = UndoHistory.Open(model);
     using var recorder = JournalRecorder<Panel>.Open(model, ModelSnapshot.Registry, binding, "base");
     int seen = 0;
@@ -58,7 +62,7 @@ static void Structural(JournalBinding binding)
     {
         items.RemoveAt(0);
         items.Insert(1, child);
-        child.LevelMm = 7;
+        if (child.LevelMm != 7) throw new Exception("late maintenance");
         if (seen != 0) throw new Exception("early listener");
     }
     var stop = new InvalidOperationException("cancel");

@@ -23,10 +23,16 @@ def structural():
     items, first = root.gauges, root.gauges[0]
     child = Gauge(id="added")
 
+    def maintain(_):
+        if items[1] is child:
+            child.level_mm = 7
+
+    root.vmf_changes.maintain("gauges", maintain)
+
     def action():
         items.remove_at(0)
         items.insert(1, child)
-        child.level_mm = 7
+        assert child.level_mm == 7
 
     with UndoHistory.open(root) as history, JournalRecorder.open(root, journal) as rec:
         with check.assertRaisesRegex(ValueError, "cancel"), root.vmf_changes.atomic_edit():

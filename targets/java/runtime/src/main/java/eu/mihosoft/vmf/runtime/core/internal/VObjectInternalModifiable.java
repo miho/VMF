@@ -42,6 +42,7 @@ public interface VObjectInternalModifiable extends VObjectInternal {
 
     /** Older generated classes do not intercept writes and must fail closed. */
     default boolean _vmf_supportsAtomicEdit() { return false; }
+    default boolean _vmf_supportsMaintenance(String property) { return false; }
 
 
     /**

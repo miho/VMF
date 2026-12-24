@@ -25,6 +25,7 @@ import eu.mihosoft.vmf.portable.documents.Tool;
 import eu.mihosoft.vmf.portable.validation.Row;
 import eu.mihosoft.vmf.portable.validation.Sheet;
 import eu.mihosoft.vmf.portable.validation.Workbook;
+import eu.mihosoft.vmf.portable.delegation.*;
 import eu.mihosoft.vmf.runtime.core.VMFReferences;
 import eu.mihosoft.vmf.runtime.core.ChangeRecorder;
 import eu.mihosoft.vmf.runtime.core.ModelValidationException;
@@ -455,7 +456,194 @@ final class AtomicEdits {
         }
     }
 
+    private static void queries() {
+        var panel = Panel.newInstance();
+        var reading = Reading.newInstance();
+        panel.getReadings().add(reading);
+        var calls = new ArrayList<String>();
+        panel.vmf().changes().addListener(e -> calls.add(e.propertyName()));
+        var query = reading.vmf().reflect().methodByName("doubled").orElseThrow();
+        try (var h = UndoHistory.open(panel)) {
+            for (int count : new int[]{-3, -1, -2, 3}) {
+                try {
+                    panel.vmf().atomicEdit(() -> {
+                        reading.setCount(count);
+                        require(reading.doubled() == 6 && query.invoke().equals(6));
+                        throw new IllegalArgumentException("abort");
+                    });
+                    throw new AssertionError("query did not abort");
+                } catch (IllegalStateException expected) { require(count < 0); }
+                  catch (IllegalArgumentException expected) { require(count == 3); }
+                require(reading.getCount() == 0 && reading.getNotes().isEmpty() && calls.isEmpty() && !h.canUndo());
+            }
+            panel.vmf().atomicEdit(() -> reading.setCount(3));
+            require(reading.doubled() == 6 && calls.equals(List.of("count")));
+            require(h.undo() == UndoHistory.Result.APPLIED && reading.doubled() == 0);
+            require(h.redo() == UndoHistory.Result.APPLIED && reading.doubled() == 6);
+            require(reading.clone().doubled() == 6);
+            try {
+                reading.vmf().behavior().set(new Reading.Behavior() {
+                    public void setCaller(VObject caller) { throw new AssertionError(); }
+                    public int doubled() { return -1; }
+                });
+                throw new AssertionError("replaced a query");
+            } catch (UnsupportedOperationException expected) { require(reading.doubled() == 6); }
+            var other = Counter.newInstance();
+            try {
+                panel.vmf().atomicEdit(() -> other.vmf().behavior().set(new AlternativeCounter()));
+                throw new AssertionError("replaced a behavior during an edit");
+            } catch (IllegalStateException expected) { require(other.vmf().behavior().get() == null); }
+        }
+        var square = Square.newInstance();
+        square.vmf().atomicEdit(() -> {
+            square.setName("A");
+            require(square.describe().equals("shape A"));
+        });
+        for (VObject invalid : List.of(Gallery.newInstance(), Tile.newInstance(), Counter.newInstance())) {
+            try {
+                invalid.vmf().atomicEdit(() -> { throw new AssertionError("unmarked delegate admitted"); });
+                throw new AssertionError("unsupported root accepted");
+            } catch (UnsupportedOperationException expected) { }
+        }
+    }
+
+    private static void maintenance() {
+        var doc = Reading.newInstance();
+        var changes = doc.vmf().changes();
+        var events = new ArrayList<String>();
+        var calls = new ArrayList<String>();
+        var batches = new ArrayList<Boolean>();
+        var abort = new IllegalArgumentException("cancel");
+        doc.getNotes().addAll(List.of("a", "b", "c", "d"));
+        doc.getSpellings().addAll(List.of("A", "B", "C", "D"));
+        changes.addListener(e -> {
+            require(doc.getNotes().size() == doc.getSpellings().size());
+            require(java.util.Objects.equals(doc.getKey(), doc.getName() == null ? null : doc.getName().trim()));
+            events.add(e.propertyName());
+        });
+        changes.afterEdit(e -> batches.add(e.failure().isPresent()));
+        changes.maintain("name", e -> {
+            doc.setKey(doc.getName().trim());
+            if ("bad".equals(doc.getKey())) throw abort;
+        });
+        var rule = changes.maintain("notes", e -> {
+            var removed = e.listChange().orElseThrow().removed();
+            calls.add((String) removed.elements().get(0));
+            doc.getSpellings().remove(removed.indices()[0]);
+        });
+        try (var h = UndoHistory.open(doc); var r = ChangeRecorder.open(doc)) {
+            doc.setName(" First ");
+            require(doc.getKey().equals("First") && events.equals(List.of("name", "key")));
+            require(h.undo() == UndoHistory.Result.APPLIED && !h.canUndo() && doc.getKey() == null);
+            events.clear(); batches.clear(); r.clear();
+            for (boolean fromRule : new boolean[]{true, false}) {
+                try {
+                    doc.vmf().atomicEdit(() -> {
+                        doc.getNotes().remove(1);
+                        doc.setName(fromRule ? "bad" : " ok ");
+                        if (!fromRule) throw abort;
+                    });
+                    throw new AssertionError("Missing rollback");
+                } catch (IllegalArgumentException ex) { require(ex == abort); }
+                require(events.isEmpty() && batches.isEmpty() && r.changes().isEmpty() && !h.canUndo() && h.canRedo());
+                require(doc.getName() == null && doc.getKey() == null && doc.getNotes().size() == 4);
+                require(doc.getSpellings().equals(List.of("A", "B", "C", "D")));
+            }
+            calls.clear();
+            doc.vmf().atomicEdit(() -> {
+                doc.getNotes().remove(1);
+                require(doc.getSpellings().get(1).equals("C"));
+                doc.vmf().atomicEdit(() -> doc.getNotes().remove(1));
+                require(events.isEmpty() && doc.getSpellings().equals(List.of("A", "D")));
+            });
+            require(events.equals(List.of("notes", "spellings", "notes", "spellings")) && batches.equals(List.of(false)));
+            require(h.undo() == UndoHistory.Result.APPLIED && !h.canUndo() && doc.getSpellings().size() == 4);
+            require(h.redo() == UndoHistory.Result.APPLIED && doc.getSpellings().equals(List.of("A", "D")));
+            require(r.changes().size() == 6);
+            var saved = r.changes().get(1);
+            saved.undo();
+            require(doc.getSpellings().equals(List.of("A", "C", "D")) && doc.getNotes().size() == 3);
+            saved.apply(doc);
+            require(doc.getSpellings().equals(List.of("A", "D")) && calls.equals(List.of("b", "c")));
+            rule.unsubscribe();
+        }
+        var root = Panel.newInstance();
+        var child = Reading.newInstance();
+        child.vmf().changes().maintain("name", e -> child.setKey(child.getName().trim()));
+        var before = Reading.newInstance();
+        root.getReadings().add(before);
+        try (var history = UndoHistory.open(root)) {
+            root.vmf().atomicEdit(() -> { root.getReadings().add(child); child.setName(" next "); });
+            require(child.getKey().equals("next") && history.undo() == UndoHistory.Result.APPLIED);
+            require(root.getReadings().equals(List.of(before)) && child.getKey() == null);
+            require(history.redo() == UndoHistory.Result.APPLIED && root.getReadings().get(1) == child);
+        }
+        try {
+            doc.vmf().atomicEdit(() -> {
+                try { doc.setName("bad"); } catch (IllegalArgumentException ex) { require(ex == abort); }
+            });
+            throw new AssertionError("Swallowed rule failure committed");
+        } catch (IllegalArgumentException ex) { require(ex == abort && doc.getKey() == null); }
+        doc.vmf().changes().maintain("key", e -> doc.setName("cycle"));
+        try {
+            doc.vmf().atomicEdit(() -> doc.setName(" new "));
+            throw new AssertionError("Cycle not detected");
+        } catch (IllegalStateException expected) { require(doc.getName() == null && doc.getKey() == null); }
+    }
+
+    private static void maintainedChildren() {
+        var root = Panel.newInstance();
+        var child = Reading.newInstance();
+        var abort = new IllegalArgumentException("cancel");
+        child.vmf().changes().maintain("name", e -> child.setKey(child.getName().trim()));
+        root.vmf().changes().maintain("readings", e -> {
+            if (root.getReadings().isEmpty()) root.getMetadata().remove(0);
+            else {
+                var spelling = Reading.newInstance();
+                spelling.setName("literal");
+                root.getMetadata().add(spelling);
+            }
+        });
+        try (var h = UndoHistory.open(root)) {
+            var listener = root.vmf().changes().addListener(e -> { throw abort; });
+            try {
+                root.vmf().atomicEdit(() -> { root.getReadings().add(child); child.setName(" next "); });
+                throw new AssertionError("Missing listener failure");
+            } catch (IllegalArgumentException ex) { require(ex == abort); }
+            listener.unsubscribe();
+            var original = root.getMetadata().get(0);
+            require(child.getKey().equals("next") && original.getName().equals("literal"));
+            try {
+                root.vmf().atomicEdit(() -> { root.getReadings().remove(0); throw abort; });
+                throw new AssertionError("Missing rollback");
+            } catch (IllegalArgumentException ex) { require(ex == abort); }
+            require(root.getReadings().get(0) == child && root.getMetadata().get(0) == original);
+            require(h.undo() == UndoHistory.Result.APPLIED && !h.canUndo() && child.getKey() == null);
+            require(root.getReadings().isEmpty() && root.getMetadata().isEmpty());
+            require(h.redo() == UndoHistory.Result.APPLIED && root.getMetadata().get(0) == original);
+            require(child.getKey().equals("next") && original.getName().equals("literal"));
+        }
+    }
+
+    private static void outsideOwner() {
+        var root = Panel.newInstance();
+        var other = Panel.newInstance();
+        var foreign = Reading.newInstance();
+        other.getReadings().add(foreign);
+        root.vmf().changes().maintain("readings", e -> root.getMetadata().add(foreign));
+        try {
+            root.vmf().atomicEdit(() -> root.getReadings().add(Reading.newInstance()));
+            throw new AssertionError("Rule changed a different owner");
+        } catch (IllegalStateException expected) {
+            require(root.getReadings().isEmpty() && root.getMetadata().isEmpty() && other.getReadings().get(0) == foreign);
+        }
+    }
+
     static void check() {
+        queries();
+        maintenance();
+        maintainedChildren();
+        outsideOwner();
         listMinima();
         sortAndRollback();
         membership();

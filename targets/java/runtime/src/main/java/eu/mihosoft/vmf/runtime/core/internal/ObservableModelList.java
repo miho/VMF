@@ -56,6 +56,7 @@ public class ObservableModelList<T> extends AbstractList<T> implements VList<T> 
     // The order in which the observers' relays are called, kept for DeliveryOrder.
     Object deliveryOrder;
     private Subscription relay;
+    Maintenance maintenance;
     private boolean permanent;
     private Consumer<VListChangeEvent<T>> inverse;
     private VList<T> unmodifiable;
@@ -232,6 +233,11 @@ public class ObservableModelList<T> extends AbstractList<T> implements VList<T> 
         // Consume the synthetic tag before observers can make a nested public edit.
         boolean crossReference = crossReferencePending;
         if (crossReference) crossReferencePending = false;
+        if (maintenance != null && Maintenance.fresh()) {
+            var change = new ModelListEvent<>(this, (VListChangeEvent<T>) event, crossReference);
+            maintenance.list(change, () -> dispatch(change));
+            return;
+        }
         if (permanent && AtomicEdit.recording()) {
             var change = new ModelListEvent<>(this, (VListChangeEvent<T>) event, crossReference);
             if (inverse != null) inverse.accept(change);

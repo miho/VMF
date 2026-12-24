@@ -443,6 +443,8 @@ public class ModelType {
                     && !m.getName().startsWith("is")
                     &&  !m.getName().startsWith("vmf")) {
                 list.add(m);
+            } else if (m.isAnnotationPresent(DelegateTo.class) && m.getAnnotation(DelegateTo.class).query()) {
+                throw new IllegalArgumentException("Only a delegated method can declare a query: " + m);
             }
         }
 
@@ -943,9 +945,26 @@ public class ModelType {
                 .collect(java.util.stream.Collectors.toList());
     }
 
+    /** Local maintenance consumes scalar assignments and ordinary positional
+     * list deltas. Relationship inverses are generated separately. */
+    public List<String> getMaintenanceSources() {
+        return getImplementation().getProperties().stream()
+                .filter(prop -> !prop.isReadOnly() && !prop.isContainer() && !prop.isCrossRefProperty()
+                        && !prop.isManagedValues() && !prop.isMapType() && !prop.isReferenceSet()
+                        && (prop.isCollectionType() ? prop.isOrdered() && !prop.isUnique() && prop.getUpperBound() == -1
+                            : !prop.isContainmentProperty() && prop.getType() == null))
+                .map(Prop::getName).collect(java.util.stream.Collectors.toList());
+    }
+
+    public boolean hasQueryMethods() {
+        return getImplementation().getMethodDelegations().stream().anyMatch(DelegationInfo::isQuery);
+    }
+
     private boolean supportsAtomicEdit(Set<ModelType> visited) {
         if (!visited.add(this)) return true;
-        if (isImmutable() || !getTypeParameters().isEmpty() || !getImplementation().getDelegations().isEmpty()) return false;
+        if (isImmutable() || !getTypeParameters().isEmpty()
+                || !getImplementation().getConstructorDelegations().isEmpty()
+                || !getImplementation().getMethodDelegations().stream().allMatch(DelegationInfo::isQuery)) return false;
         for (var property : getImplementation().getProperties()) {
             if (!property.supportsAtomicEdits()) return false;
             if (!property.isContained()) continue;

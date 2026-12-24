@@ -4,6 +4,8 @@ import { ListChild, ListChildProperties, ListModel, Reference } from "./build/ge
 import { Bin, Binding, Catalog, Inventory, Item, Member, Part, Product, Rate, Roster, Stock, Team } from "./build/generated/eu/mihosoft/vmf/portable/collections/model.g.js";
 import { Directory, EntityOneB, EntityOneC, EntityTwoB, EntityTwoC, Partner } from "./build/generated/eu/mihosoft/vmf/portable/references/model.g.js";
 import { Box, Node } from "./build/generated/eu/mihosoft/vmf/portable/tree/model.g.js";
+import * as q from "./build/generated/eu/mihosoft/vmf/portable/delegation/model.g.js";
+import { bindings, replacements } from "./hosts/delegation.js";
 import { Row, Sheet, Workbook } from "./build/generated/eu/mihosoft/vmf/portable/validation/model.g.js";
 
 function check(ok: boolean, message: string): void {
@@ -657,6 +659,156 @@ function sessions(): void {
     tx.redo();
     check(root.name === "two", "checked redo");
 }
+
+function queries(): void {
+    q.installModelBindings(bindings);
+    const panel = new q.Panel(), reading = new q.Reading();
+    panel.readings.add(reading);
+    const method = vmf.modelTypeOf(reading).method("doubled")!;
+    let events = 0;
+    panel.vmfChanges.addListener(() => events++);
+    const history = UndoHistory.open(panel);
+    const abort = new Error("abort");
+    for (const count of [-1, -2, 3]) {
+        let rejected = false;
+        try {
+            panel.vmfChanges.atomicEdit(() => {
+                reading.count = count;
+                check(reading.doubled() === 6 && method.invoke(reading) === 6, "tentative query");
+                throw abort;
+            });
+        } catch (error) {
+            rejected = count === 3 ? error === abort : String(error).includes("delegated query");
+        }
+        check(rejected && !history.canUndo && !events && reading.count === 0 && ![...reading.notes].length, "query rollback");
+    }
+    panel.vmfChanges.atomicEdit(() => reading.count = 3);
+    check(events === 1 && reading.doubled() === 6, "committed query");
+    check(history.undo() === "applied" && reading.doubled() === 0, "query after undo");
+    check(history.redo() === "applied" && reading.doubled() === 6, "query after redo");
+    history.close();
+    const square = new q.Square(), other = new q.Counter();
+    square.vmfChanges.atomicEdit(() => { square.name = "A"; check(square.describe() === "shape A", "inherited"); });
+    let entered = false;
+    const body = () => { entered = true; };
+    for (const action of [
+        () => reading.replaceBehavior({ doubled: () => -1 }),
+        () => panel.vmfChanges.atomicEdit(() => vmf.replaceBehavior(other, replacements.AlternativeCounter())),
+        () => new q.Gallery().vmfChanges.atomicEdit(body),
+        () => new q.Tile().vmfChanges.atomicEdit(body),
+        () => other.vmfChanges.atomicEdit(body),
+    ]) {
+        let rejected = false;
+        try { action(); } catch { rejected = true; }
+        check(rejected && !entered && reading.doubled() === 6 && other.add(1) === 6, "unsafe binding");
+    }
+}
+
+function maintenance(): void {
+    const doc = new q.Reading(), changes = doc.vmfChanges;
+    doc.notes.addAll(["a", "b", "c", "d"]);
+    doc.spellings.addAll(["A", "B", "C", "D"]);
+    const events: string[] = [], calls: unknown[] = [], batches: EditBatch[] = [];
+    const abort = new Error("cancel");
+    changes.addListener(c => {
+        check(doc.notes.count === doc.spellings.count && doc.key === (doc.name?.trim() ?? null), "partial maintenance");
+        events.push(c.property);
+    });
+    changes.afterEdit(batch => batches.push(batch));
+    changes.maintain("name", () => {
+        doc.key = doc.name!.trim();
+        if (doc.key === "bad") throw abort;
+    });
+    const off = changes.maintain("notes", c => {
+        calls.push(c.values![0]);
+        doc.spellings.removeAt(c.indices![0]);
+    });
+    const h = UndoHistory.open(doc), r = ChangeRecorder.open(doc);
+    doc.name = " First ";
+    check(doc.key === "First" && events.join() === "name,key", "ordinary maintenance");
+    check(h.undo() === "applied" && !h.canUndo && doc.key === null, "one ordinary step");
+    events.length = batches.length = 0;
+    r.clear();
+    for (const fromRule of [true, false]) {
+        expectFailure(() => changes.atomicEdit(() => {
+            doc.notes.removeAt(1);
+            doc.name = fromRule ? "bad" : " ok ";
+            if (!fromRule) throw abort;
+        }), abort);
+        check(!events.length && !batches.length && !r.changes.length && !h.canUndo && h.canRedo, "rollback leaked");
+        check(doc.name === null && doc.key === null && doc.notes.count === 4 && doc.spellings.count === 4, "restored");
+    }
+    calls.length = 0;
+    changes.atomicEdit(() => {
+        doc.notes.removeAt(1);
+        check(doc.spellings.at(1) === "C", "first splice");
+        changes.atomicEdit(() => doc.notes.removeAt(1));
+        check(!events.length && [...doc.spellings].join() === "A,D", "second splice");
+    });
+    check(events.join() === "notes,spellings,notes,spellings" && Number(batches.length) === 1, "operation order");
+    const saved = r.publishTransaction();
+    check(h.undo() === "applied" && !h.canUndo && doc.spellings.count === 4, "undo spellings");
+    check(h.redo() === "applied" && [...doc.spellings].join() === "A,D", "redo spellings");
+    check(r.changes.length === 6 && saved.changes.length === 2, "one recorder item per maintained change");
+    saved.undo();
+    check(doc.spellings.count === 4 && doc.notes.count === 4, "direct undo");
+    saved.redo();
+    check([...doc.spellings].join() === "A,D" && calls.join() === "b,c", "direct replay");
+    off(); r.close(); h.close();
+    expectFailure(() => changes.atomicEdit(() => {
+        try { doc.name = "bad"; } catch (error) { check(error === abort, "rule error"); }
+    }), abort);
+    check(doc.key === null, "swallowed rule failure committed");
+    changes.maintain("key", () => { doc.name = "cycle"; });
+    let cycle = false;
+    try { changes.atomicEdit(() => { doc.name = " new "; }); }
+    catch (error) { cycle = String(error).includes("Cyclic"); }
+    check(cycle && doc.name === null && doc.key === null, "feedback cycle");
+}
+
+function maintainedChildren(): void {
+    const root = new q.Panel(), child = new q.Reading(), abort = new Error("cancel");
+    child.vmfChanges.maintain("name", () => { child.key = child.name!.trim(); });
+    root.vmfChanges.maintain("readings", () => {
+        if (!root.readings.count) root.metadata.removeAt(0);
+        else {
+            const spelling = new q.Reading();
+            spelling.name = "literal";
+            root.metadata.add(spelling);
+        }
+    });
+    const h = UndoHistory.open(root);
+    const off = root.vmfChanges.addListener(() => { throw abort; });
+    expectFailure(() => root.vmfChanges.atomicEdit(() => { root.readings.add(child); child.name = " next "; }), abort);
+    off();
+    const original = root.metadata.at(0);
+    check(child.key === "next" && original.name === "literal", "observer failed after maintenance");
+    expectFailure(() => root.vmfChanges.atomicEdit(() => { root.readings.removeAt(0); throw abort; }), abort);
+    check(root.readings.at(0) === child && root.metadata.at(0) === original, "rollback restored children");
+    check(h.undo() === "applied" && !h.canUndo && child.key === null, "undo child");
+    check(!root.readings.count && !root.metadata.count, "undo metadata");
+    check(h.redo() === "applied" && root.metadata.at(0) === original, "restore original metadata");
+    check(child.key === "next" && original.name === "literal", "restored maintained values");
+    h.close();
+}
+
+function outsideOwner(): void {
+    const root = new q.Panel(), other = new q.Panel(), foreign = new q.Reading();
+    other.readings.add(foreign);
+    root.vmfChanges.maintain("readings", () => root.metadata.add(foreign));
+    let rejected = false;
+    try { root.vmfChanges.atomicEdit(() => root.readings.add(new q.Reading())); }
+    catch (error) { rejected = String(error).includes("subtree"); }
+    check(rejected && !root.readings.count && !root.metadata.count && other.readings.at(0) === foreign, "foreign owner");
+}
+
+outsideOwner();
+
+maintainedChildren();
+
+maintenance();
+
+queries();
 
 editApi();
 atomicMembership();

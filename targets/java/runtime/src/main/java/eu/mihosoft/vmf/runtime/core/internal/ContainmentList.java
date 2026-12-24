@@ -62,6 +62,7 @@ public final class ContainmentList<T> extends CheckedContainmentView<T> implemen
     // The order in which the observers' relays are called, kept for DeliveryOrder.
     Object deliveryOrder;
     private VList<T> unmodifiable;
+    Maintenance maintenance;
     private boolean syntheticRemovalPending;
     private VListChangeEvent<T> restoredLinksPending;
     private Runnable iteratorCommit;
@@ -104,10 +105,11 @@ public final class ContainmentList<T> extends CheckedContainmentView<T> implemen
         var restoredLinks = restoredLinksPending;
         restoredLinksPending = null;
         int count = listenerCount();
-        if (AtomicEdit.recording()) {
+        if (AtomicEdit.recording() || (maintenance != null && Maintenance.fresh())) {
             var change = new Change<>(this, (VListChangeEvent<T>) event, internalRemoval, restoredLinks != null);
             if (!internalRemoval) updateParentLinks(restoredLinks == null ? change : restoredLinks);
-            AtomicEdit.signal(() -> publish(change));
+            if (maintenance != null && Maintenance.fresh()) maintenance.list(change, () -> publish(change));
+            else AtomicEdit.signal(() -> publish(change));
             return;
         }
         if (internalRemoval && count == 0) return;
@@ -175,7 +177,7 @@ public final class ContainmentList<T> extends CheckedContainmentView<T> implemen
         }
     }
 
-    boolean hasNoListObservers() { return listenerCount() == 0; }
+    boolean hasNoListObservers() { return maintenance == null && listenerCount() == 0; }
 
     private int listenerCount() {
         return listeners == null ? 0 : listeners.size();
@@ -764,10 +766,11 @@ public final class ContainmentList<T> extends CheckedContainmentView<T> implemen
             commitIteratorPosition();
             var linkEvent = new RangeChange<>(this, index, outgoing, incoming, getEventInfo());
             int observers = listenerCount();
-            if (AtomicEdit.recording()) {
+            if (AtomicEdit.recording() || (maintenance != null && Maintenance.fresh())) {
                 var event = new RangeChange<>(this, index, range(index, removed), range(index, added), getEventInfo());
                 updateParentLinks(linkEvent, attachment);
-                AtomicEdit.signal(() -> publish(event));
+                if (maintenance != null && Maintenance.fresh()) maintenance.list(event, () -> publish(event));
+                else AtomicEdit.signal(() -> publish(event));
             } else if (observers == 0) {
                 updateParentLinks(linkEvent, attachment);
             } else {

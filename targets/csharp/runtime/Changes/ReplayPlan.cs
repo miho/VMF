@@ -17,7 +17,7 @@ internal sealed class ReplayPlan
     private readonly Dictionary<object, IContainment?> parents = new(ReferenceEqualityComparer.Instance);
 
     internal static bool Accepts(ModelChange change, bool undo) =>
-        !change.IsContainment && change.Kind != ModelChangeKind.Property
+        change.Parts is null && !change.IsContainment && change.Kind != ModelChangeKind.Property
             ? change.IsCurrent(undo) : new ReplayPlan().Accept(change, undo, null);
 
     private static IContainment? Place(ModelChange change)
@@ -68,6 +68,12 @@ internal sealed class ReplayPlan
 
     internal bool Accept(ModelChange change, bool undo, IReadOnlyList<ModelChange>? group)
     {
+        if (change.Parts is { } parts)
+        {
+            for (int i = 0; i < parts.Count; i++)
+                if (!Accept(parts[undo ? parts.Count - i - 1 : i], undo, parts)) return false;
+            return true;
+        }
         var fields = Fields(change.Source);
         bool first = !fields.TryGetValue(change.PropertyName, out var previous);
         bool matches = first ? change.IsCurrent(undo)

@@ -189,6 +189,12 @@ final class ReplayPlan {
     }
 
     private boolean accept(Change change, boolean undo) {
+        if (change instanceof MaintainedChange) {
+            var parts = ((MaintainedChange) change).parts;
+            for (int n = 0; n < parts.size(); n++)
+                if (!accept(parts.get(undo ? parts.size() - 1 - n : n), undo)) return false;
+            return true;
+        }
         if (!(change instanceof NativeChange)) return undo ? change.isUndoable() : change.isRedoable();
         if (!(change.object() instanceof VObjectInternalModifiable)) return false;
         var source = (VObjectInternal) change.object();

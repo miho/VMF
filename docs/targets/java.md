@@ -93,17 +93,22 @@ and an object of such a type must not change while it is a key in one.
 | checked replay | `change.isUndoable()`, `change.undo()`, `change.isRedoable()`, `change.redo()` on native changes and transactions |
 | [live undo and redo](../undo-history.md#java) | `UndoHistory.open(x, 100)` retains up to 100 steps. Close the session when the editor closes. |
 
-For [edit completion (U1–U10, preview)](../observing-models.md#explicit-edit-completion),
+[Delegated queries](../observing-models.md#read-a-delegated-query) can read tentative values.
+Register [maintenance rules](../observing-models.md#maintain-dependent-properties) before editing
+to update dependent properties in the same operation.
+
+For [edit completion (U1–U11, preview)](../observing-models.md#explicit-edit-completion),
 use `x.vmf().changes().afterEdit(listener)`. Both edit methods take a synchronous action.
 One nonempty outer edit gives one completion batch and one step with history open.
 An atomic rollback gives neither. A listener failure after commit leaves the writes in place.
 
-Checked redo refuses stale edits before writing. The general-purpose
-`change.apply(target)` preserves its existing unchecked behavior.
+Checked redo refuses stale edits before writing. Ordinary
+`change.apply(target)` remains unchecked. An item recorded with dependent
+writes requires its original source and checks all the writes before applying them.
 
-When a listener maintains derived model data, record both the original edit and
-the derived edits in the same transaction. The listener can use
-`if (change.isReplay()) return;` to avoid applying its updates twice. VMF sets
+Use `maintain` for derived writes that must work in both edit forms. An
+existing listener that writes during ordinary edits can use
+`change.isReplay()` to avoid applying its updates twice. VMF sets
 this flag on modeled notifications caused by native undo and redo on the
 original object, including inverse links. Other observers still receive those notifications.
 Edits made by a model listener during replay are fresh edits. Applying a value

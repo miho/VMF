@@ -31,7 +31,7 @@
   @Override public void _vmf_setContainer(${VMFPKG}.VObject container) {
     if (${VMFPKG_INT}.AtomicEdit.active()) {
       var previous = this.__vmf_internal_container;
-      ${VMFPKG_INT}.AtomicEdit.store(this, () -> this.__vmf_internal_container = previous,
+      ${VMFPKG_INT}.AtomicEdit.storeLink(this, () -> this.__vmf_internal_container = previous,
           () -> this.__vmf_internal_container = container);
     }
     this.__vmf_internal_container = container;
@@ -40,7 +40,7 @@
   @Override public void _vmf_setContainerPropertyId(int id) {
     if (${VMFPKG_INT}.AtomicEdit.active()) {
       int previous = __vmf_internal_container_prop_id;
-      ${VMFPKG_INT}.AtomicEdit.store(this, () -> __vmf_internal_container_prop_id = previous,
+      ${VMFPKG_INT}.AtomicEdit.storeLink(this, () -> __vmf_internal_container_prop_id = previous,
           () -> __vmf_internal_container_prop_id = id);
     }
     __vmf_internal_container_prop_id = id;

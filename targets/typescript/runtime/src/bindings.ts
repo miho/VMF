@@ -1,3 +1,5 @@
+import { __vmfRequireAtomicIdle } from "./changes.js";
+
 // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
 type AnyClass = Function;
 
@@ -14,6 +16,7 @@ export class ModelBindingSlot<B extends object> {
 
     /** Checks that every required binding is present and installs the bindings, replacing earlier ones. */
     install(bindings: B): void {
+        __vmfRequireAtomicIdle();
         if (typeof bindings !== "object" || bindings === null) {
             throw new TypeError(`installModelBindings() of ${this.model} expects a bindings object.`);
         }
@@ -51,16 +54,16 @@ function isBinding(path: string, value: unknown): boolean {
         return typeof codec === "object" && codec !== null && typeof codec.write === "function"
             && typeof codec.read === "function";
     }
-    return typeof value === "function";
+    return typeof value === "function" && (!path.startsWith("behaviors.") || value.constructor?.name !== "AsyncFunction");
 }
 
 const replacements = new WeakMap<object, object>();
 const defaults = new WeakMap<object, Map<string, object>>();
-const behaviorMethods = new WeakMap<AnyClass, readonly string[]>();
+const behaviorMethods = new WeakMap<AnyClass, readonly string[] | null>();
 
 /** @internal Records the delegated methods of a model class, which a replacement behavior must implement. */
-export function declareBehavior(type: AnyClass, methods: readonly string[]): void {
-    behaviorMethods.set(type, Object.freeze([...methods]));
+export function declareBehavior(type: AnyClass, methods: readonly string[], fixed = false): void {
+    behaviorMethods.set(type, fixed ? null : Object.freeze([...methods]));
 }
 
 /**
@@ -98,6 +101,7 @@ export function defaultBehaviorOf<T extends object>(model: object, declaringType
  * replacement must implement every delegated method of the object's class; it never receives construction hooks.
  */
 export function replaceBehavior(model: object, behavior: object): void {
+    __vmfRequireAtomicIdle();
     if (typeof behavior !== "object" || behavior === null) {
         throw new TypeError("A replacement behavior must be an object.");
     }
@@ -121,6 +125,7 @@ export function unboundBehavior(method: string): () => never {
 function methodsOf(model: object): readonly string[] {
     for (let prototype = Object.getPrototypeOf(model); prototype !== null; prototype = Object.getPrototypeOf(prototype)) {
         const methods = behaviorMethods.get(prototype.constructor);
+        if (methods === null) throw new Error("The behavior of a type with delegated queries is fixed.");
         if (methods !== undefined) {
             return methods;
         }

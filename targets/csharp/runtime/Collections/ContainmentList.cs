@@ -6,6 +6,8 @@ namespace Mihosoft.Vmf.Runtime;
 /// <summary>Tracks the single containing relationship for a generated child.</summary>
 public class ContainmentLink
 {
+    public ContainmentLink() => AtomicEdits.Created(this);
+
     private IContainment? currentCollection;
     // The current collection if it checks entry keys. Every setter of a child asks; few collections are keyed.
     private IKeyedContainment? keyedCollection;
@@ -401,7 +403,7 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
 
         RequireSettledSlots(first, length);
         var delivery = CaptureListDelivery();
-        TChild[]? before = delivery.NeedsValues || !changeSource.IsTracked ? CopyRange(first, length) : null;
+        TChild[]? before = delivery.NeedsValues || changeSource.Maintenance != null || !changeSource.IsTracked ? CopyRange(first, length) : null;
         TChild item = items[oldIndex];
         items.RemoveAt(oldIndex);
         items.Insert(newIndex, item);
@@ -472,7 +474,7 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
         items.RemoveAt(index);
         if (AtomicEdits.Recording) TrackRange(index, [item], [], null);
         cursorVersion++;
-        if (!delivery.NeedsValues && changeSource.IsTracked && !AtomicEdits.Recording) return;
+        if (!delivery.NeedsValues && changeSource.IsTracked && !AtomicEdits.Recording && changeSource.Maintenance == null) return;
         Report(delivery, index, [item], [], countBefore, ref failure, transferRemoval: true);
     }
 
@@ -743,14 +745,18 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
     private void Report(ListDelivery delivery, int index, TChild[] removed, TChild[] added, int countBefore,
         ref Exception? failure, int[]? positions = null, bool transferRemoval = false, bool? moveForward = null)
     {
-        if (AtomicEdits.Recording)
+        var rule = changeSource.Maintenance;
+        if (AtomicEdits.Recording || rule != null)
         {
-            AtomicEdits.Signal(() =>
+            void Deliver()
             {
                 Exception? error = null;
                 Report(CaptureListDelivery(), index, removed, added, countBefore, ref error, positions, transferRemoval, moveForward);
                 ModelObserverFailures.Rethrow(error);
-            });
+            }
+            if (rule == null) AtomicEdits.Signal(Deliver);
+            else AtomicEdits.Maintain(rule, positions is not null ? SlotsChange(positions, removed, added, countBefore)
+                : RangeChange(index, removed, added, countBefore, transferRemoval, moveForward), Deliver);
             return;
         }
         if (!delivery.NeedsValues && changeSource.IsTracked) return;

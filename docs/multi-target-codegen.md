@@ -68,7 +68,7 @@ between workshops while another workshop still lists it as a favorite.
    on all four targets. TypeScript `site.vmfChanges.edit(body)` and Python `with site.vmf_changes.edit()`
    preserve immediate delivery and report partial writes (U4). On the same changes object,
    [`atomicEdit` or `atomic_edit`](observing-models.md#edit-and-rollback) defers delivery and rolls back
-   if its body fails (U6–U10).
+   if its body fails (U6–U11).
 3. [Incoming references](reference-usages.md) use the original target identity, including through
    a read-only view. All four targets combine reflection and containment traversal for a one-off
    scan. The optional index listens for recursive changes on the root. TypeScript uses identity

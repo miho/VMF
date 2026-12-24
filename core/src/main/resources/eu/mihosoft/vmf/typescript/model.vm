@@ -146,6 +146,8 @@ ${type.declaration} {
 #end
     /** @internal */
     ${type.staticOverride}get __vmfAtomicEdits(): boolean { return ${type.atomicEdits}; }
+    /** @internal */
+    ${type.staticOverride}get __vmfMaintenanceSources(): readonly string[] { return [${type.maintenanceSources}]; }
 #foreach($property in $type.properties)
 
 #if($property.container)

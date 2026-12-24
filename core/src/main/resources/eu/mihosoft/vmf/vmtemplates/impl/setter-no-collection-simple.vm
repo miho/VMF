@@ -91,9 +91,10 @@
   // ----------------------------------------
   // without listeners there is nothing to report: skip the call and the boxing of primitive values
 #if($prop.propType == "PRIMITIVE")
-  if (this.propertyChanges != null && ${VMFPKG_INT}.ChangesImpl.needsPrimitiveChange(this.propertyChanges, "${prop.name}")) {
+  if ((this.propertyChanges != null && ${VMFPKG_INT}.ChangesImpl.needsPrimitiveChange(this.propertyChanges, "${prop.name}"))
+      || (__vmf_changes != null && __vmf_changes.maintains("${prop.name}"))) {
 #else
-  if (this.propertyChanges != null) {
+  if (this.propertyChanges != null || (__vmf_changes != null && __vmf_changes.maintains("${prop.name}"))) {
 #end
     this._vmf_firePropertyChangeIfListenersArePresent("${prop.name}", oldValue, this.__vmf_prop_${prop.name},
         ${VMFPKG_INT}.ChangeInternal.CHANGE_TYPE_ORDINARY_PROPERTY);

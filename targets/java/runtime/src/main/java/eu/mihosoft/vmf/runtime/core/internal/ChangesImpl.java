@@ -604,6 +604,39 @@ public class ChangesImpl implements Changes {
         return failure;
     }
 
+    private Map<String, Maintenance> rules;
+
+    @Override public Subscription maintain(String property, ChangeListener rule) {
+        AtomicEdit.requireIdle();
+        Objects.requireNonNull(property, "property");
+        Objects.requireNonNull(rule, "rule");
+        if (!(model instanceof VObjectInternalModifiable)
+                || !((VObjectInternalModifiable) model)._vmf_supportsMaintenance(property))
+            throw new IllegalArgumentException("Expected a writable scalar or ordinary positional list: " + property);
+        var owner = (VObjectInternalModifiable) model;
+        var source = owner._vmf_getPropertyValueById(owner._vmf_getPropertyIdByName(property));
+        var entry = new Maintenance(model, property, rule);
+        if (rules == null) rules = new HashMap<>();
+        if (rules.putIfAbsent(property, entry) != null)
+            throw new IllegalStateException("A maintenance rule already exists for " + property);
+        if (source instanceof ObservableModelList) ((ObservableModelList<?>) source).maintenance = entry;
+        if (source instanceof ContainmentList) ((ContainmentList<?>) source).maintenance = entry;
+        return () -> {
+            AtomicEdit.requireIdle();
+            if (!rules.remove(property, entry)) return;
+            if (source instanceof ObservableModelList) ((ObservableModelList<?>) source).maintenance = null;
+            if (source instanceof ContainmentList) ((ContainmentList<?>) source).maintenance = null;
+        };
+    }
+
+    public boolean maintains(String property) {
+        return rules != null && rules.containsKey(property) && Maintenance.fresh();
+    }
+
+    public void maintainProperty(String property, Object oldValue, Object value, String info, Runnable publish) {
+        rules.get(property).run(new PropChangeImpl(model, property, oldValue, value, info), publish);
+    }
+
     public void setModel(VObject model) {
         this.model = model;
     }

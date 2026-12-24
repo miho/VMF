@@ -4,6 +4,8 @@ import gc
 import weakref
 
 import vmf_runtime as vmf
+from eu.mihosoft.vmf.portable.delegation import model as q
+from hosts.delegation import bindings, replacements
 from eu.mihosoft.vmf.portable.equality.model import ListChild, ListChildProperties, ListModel, Reference
 from eu.mihosoft.vmf.portable.collections.model import (
     Bin, Binding, Catalog, Inventory, Item, Member, Part, Product, Rate, Roster, Stock, Team,
@@ -790,6 +792,203 @@ def sessions() -> None:
     gc.collect()
     assert ref() is None
 
+
+def queries() -> None:
+    q.install_model_bindings(bindings)
+    panel, reading = q.Panel(), q.Reading()
+    panel.readings.add(reading)
+    method = vmf.model_type_of(reading).method("doubled")
+    events = []
+    panel.vmf_changes.add_listener(events.append)
+    with vmf.UndoHistory.open(panel) as history:
+        for count in (-1, -2, 3):
+            try:
+                with panel.vmf_changes.atomic_edit():
+                    reading.count = count
+                    assert reading.doubled() == method.invoke(reading) == 6
+                    raise ValueError("abort")
+            except RuntimeError as error:
+                assert count < 0 and "delegated query" in str(error)
+            except ValueError as error:
+                assert count == 3 and str(error) == "abort"
+            assert reading.count == 0 and not list(reading.notes) and not events and not history.can_undo
+        with panel.vmf_changes.atomic_edit():
+            reading.count = 3
+        assert len(events) == 1 and reading.doubled() == 6
+        assert history.undo() == "applied" and reading.doubled() == 0
+        assert history.redo() == "applied" and reading.doubled() == 6
+    square, other = q.Square(), q.Counter()
+    with square.vmf_changes.atomic_edit():
+        square.name = "A"
+        assert square.describe() == "shape A"
+
+    def body():
+        raise AssertionError("entered an ineligible body")
+
+    for action in (
+        lambda: reading.replace_behavior(reading),
+        lambda: panel.vmf_changes.atomic_edit(lambda: vmf.replace_behavior(other, replacements["AlternativeCounter"]())),
+        lambda: q.Gallery().vmf_changes.atomic_edit(body),
+        lambda: q.Tile().vmf_changes.atomic_edit(body),
+        lambda: other.vmf_changes.atomic_edit(body),
+    ):
+        try:
+            action()
+        except RuntimeError:
+            pass
+        else:
+            raise AssertionError("unsafe binding")
+        assert reading.doubled() == 6 and other.add(1) == 6
+
+
+def maintenance() -> None:
+    doc = q.Reading()
+    changes = doc.vmf_changes
+    doc.notes.add_all(["a", "b", "c", "d"])
+    doc.spellings.add_all(["A", "B", "C", "D"])
+    events, calls, batches = [], [], []
+    abort = ValueError("cancel")
+
+    def observe(change):
+        assert len(doc.notes) == len(doc.spellings) and doc.key == (doc.name.strip() if doc.name else None)
+        events.append(change.property)
+
+    changes.add_listener(observe)
+    changes.after_edit(batches.append)
+
+    def update(_):
+        doc.key = doc.name.strip()
+        if doc.key == "bad":
+            raise abort
+
+    def splice(change):
+        calls.append(change.values[0])
+        doc.spellings.remove_at(change.indices[0])
+
+    changes.maintain("name", update)
+    off = changes.maintain("notes", splice)
+    with vmf.UndoHistory.open(doc) as h, vmf.ChangeRecorder.open(doc) as r:
+        doc.name = " First "
+        assert doc.key == "First" and events == ["name", "key"]
+        assert h.undo() == "applied" and not h.can_undo and doc.key is None
+        events.clear()
+        batches.clear()
+        r.clear()
+        for from_rule in (True, False):
+            try:
+                with changes.atomic_edit():
+                    doc.notes.remove_at(1)
+                    doc.name = "bad" if from_rule else " ok "
+                    if not from_rule:
+                        raise abort
+            except ValueError as error:
+                assert error is abort
+            else:
+                raise AssertionError("Missing rollback")
+            assert not events and not batches and not r.changes and not h.can_undo and h.can_redo
+            assert doc.name is None and doc.key is None and len(doc.notes) == len(doc.spellings) == 4
+        calls.clear()
+        with changes.atomic_edit():
+            doc.notes.remove_at(1)
+            assert list(doc.spellings)[1] == "C"
+            with changes.atomic_edit():
+                doc.notes.remove_at(1)
+            assert not events and list(doc.spellings) == ["A", "D"]
+        assert events == ["notes", "spellings", "notes", "spellings"] and len(batches) == 1
+        saved = r.publish_transaction()
+        assert h.undo() == "applied" and not h.can_undo and len(doc.spellings) == 4
+        assert h.redo() == "applied" and list(doc.spellings) == ["A", "D"]
+        assert len(r.changes) == 6 and len(saved.changes) == 2
+        saved.undo()
+        assert len(doc.spellings) == len(doc.notes) == 4
+        saved.redo()
+        assert list(doc.spellings) == ["A", "D"] and calls == ["b", "c"]
+        off()
+    try:
+        with changes.atomic_edit():
+            try:
+                doc.name = "bad"
+            except ValueError as error:
+                assert error is abort
+    except ValueError as error:
+        assert error is abort and doc.key is None
+    else:
+        raise AssertionError("swallowed rule failure committed")
+    changes.maintain("key", lambda _: setattr(doc, "name", "cycle"))
+    try:
+        with changes.atomic_edit():
+            doc.name = " new "
+    except RuntimeError as error:
+        assert "Cyclic" in str(error) and doc.name is None and doc.key is None
+    else:
+        raise AssertionError("cycle")
+
+
+def maintained_children() -> None:
+    root, child, abort = q.Panel(), q.Reading(), ValueError("cancel")
+    child.vmf_changes.maintain("name", lambda _: setattr(child, "key", child.name.strip()))
+
+    def maintain(_):
+        if not len(root.readings):
+            root.metadata.remove_at(0)
+        else:
+            spelling = q.Reading()
+            spelling.name = "literal"
+            root.metadata.add(spelling)
+
+    def fail(_):
+        raise abort
+
+    root.vmf_changes.maintain("readings", maintain)
+    with vmf.UndoHistory.open(root) as h:
+        off = root.vmf_changes.add_listener(fail)
+        try:
+            with root.vmf_changes.atomic_edit():
+                root.readings.add(child)
+                child.name = " next "
+        except ValueError as error:
+            assert error is abort
+        else:
+            raise AssertionError("Missing listener failure")
+        off()
+        original = list(root.metadata)[0]
+        assert child.key == "next" and original.name == "literal"
+        try:
+            with root.vmf_changes.atomic_edit():
+                root.readings.remove_at(0)
+                raise abort
+        except ValueError as error:
+            assert error is abort
+        else:
+            raise AssertionError("Missing rollback")
+        assert list(root.readings)[0] is child and list(root.metadata)[0] is original
+        assert h.undo() == "applied" and not h.can_undo and child.key is None
+        assert not len(root.readings) and not len(root.metadata)
+        assert h.redo() == "applied" and list(root.metadata)[0] is original
+        assert child.key == "next" and original.name == "literal"
+
+
+def outside_owner() -> None:
+    root, other, foreign = q.Panel(), q.Panel(), q.Reading()
+    other.readings.add(foreign)
+    root.vmf_changes.maintain("readings", lambda _: root.metadata.add(foreign))
+    try:
+        with root.vmf_changes.atomic_edit():
+            root.readings.add(q.Reading())
+    except RuntimeError as error:
+        assert "subtree" in str(error)
+        assert not len(root.readings) and not len(root.metadata) and other.readings[0] is foreign
+    else:
+        raise AssertionError("Rule changed a different owner")
+
+
+outside_owner()
+
+maintained_children()
+
+maintenance()
+
+queries()
 
 edit_api()
 atomic_membership()

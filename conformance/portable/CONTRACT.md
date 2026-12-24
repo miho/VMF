@@ -490,12 +490,21 @@ construction hook `on<Type>Instantiated`.
   what it set on properties that declare one. An object runs one hook: the one its type binds, or, when its type
   binds none, the one of the first supertype that binds one (depth first, in the order in which the type extends
   its supertypes).
-- **B4** Replacing the behavior of one object (Java `vmf().behavior().set`, C# `ReplaceBehavior`, TypeScript
-  `replaceBehavior`) routes that object's delegated calls to the replacement, with the object as caller; other
+- **B4** Except for B6, replacing the behavior of one object (Java `vmf().behavior().set`, C# `ReplaceBehavior`, TypeScript
+  `replaceBehavior`, Python `replace_behavior`) routes that object's delegated calls to the replacement, with the object as caller; other
   objects keep theirs. Deep copies and objects read from documents start with the default behavior. A
   replacement never receives the construction hook.
 - **B5** A subtype that does not bind a delegated method again uses the binding of the type that declares it;
   a subtype that binds the method again uses its own binding.
+- **B6** `@DelegateTo(className = "example.Approval", query = true)` declares a synchronous, side-effect-free
+  instance method returning a value. Include initialization and binding in that promise. Direct
+  and reflective calls read the current tentative or committed model. Reject generated model
+  writes during the call, including initialization. Host effects are outside VMF rollback.
+  A type with any effective query rejects per-instance replacement. During an atomic edit
+  reject behavior changes before installing them. B4 still governs copies and loading.
+  Apply B5 independently to every possible concrete type in the containment tree, including
+  interface-only declarations. U6 requires all effective methods to opt in and no construction
+  hooks. Preserve every other eligibility check. Reject unsupported roots before the body runs.
 
 ## Traversal (optional)
 
@@ -761,11 +770,22 @@ the failure rules below to writes already made.
   A key error escaping an atomic body restores the original keys, objects, owners and list positions under U7.
   A successful body gives history one step. Preflight projected keys in replay order and reject a stale step
   before writing if a later entry has claimed a required key.
+- **U11** `maintain(property, rule)` registers one synchronous rule on a writable, atomic-eligible
+  instance for a scalar value or an ordinary ordered, non-unique list without an upper bound,
+  including containment. Use the model name. Reject duplicate rules, unsupported sources and
+  registration changes during an atomic edit or rule. Copying and loading omit registrations.
+  Run the rule on each fresh local operation with its source, property and ordered change details
+  before returning or publishing to observers. Its guarded writes to the local subtree, including
+  newly created metadata, participate in the originating action. An active rule cannot re-enter.
+  Ordinary failure follows U4. Rule failure invalidates the outer atomic edit under U7 even when
+  caught. Observer failure after commit follows U6. Preserve each visible write in events and
+  journal operations. Record the source and its dependent writes as one reversible item per
+  session. History and direct replay restore the recorded values once without invoking rules.
 
 | Rules | Java | C# | TypeScript | Python |
 |---|---|---|---|---|
 | U1–U5 | [`EditConformance`](../java/EditConformance.java) | [`EditTests`](../csharp/EditTests.cs) | [edits.ts](typescript/edits.ts) | [edits.py](python/edits.py) |
-| U6–U10 | [AtomicEdits](java/AtomicEdits.java) | [AtomicChecks](csharp/AtomicChecks.cs), [KeyedEdits](csharp/KeyedEdits.cs) | [edits.ts](typescript/edits.ts) | [edits.py](python/edits.py) |
+| U6–U11 | [AtomicEdits](java/AtomicEdits.java) | [AtomicChecks](csharp/AtomicChecks.cs), [KeyedEdits](csharp/KeyedEdits.cs) | [edits.ts](typescript/edits.ts) | [edits.py](python/edits.py) |
 
 The U4 tests move a child and fail after the move. An ordinary edit retains
 the new parent. One undo restores the same instance at its original index and

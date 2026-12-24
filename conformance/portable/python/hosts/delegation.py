@@ -104,9 +104,18 @@ def _own_hook(caller: Any) -> None:
     caller.origin = _append_origin(caller.origin, "own")
 
 
+def _doubled(caller):
+    if caller.count == -1:
+        caller.count = 42
+    if caller.count == -2:
+        caller.notes.add("invalid")
+    return 2 * caller.count
+
+
 bindings = {
     "behaviors": {
         "Counter": lambda: DefaultCounter(),
+        "Reading": lambda: SimpleNamespace(doubled=_doubled),
         "Shape": lambda: SimpleNamespace(describe=lambda caller: f"shape {caller.name}"),
         "Tile": lambda: SimpleNamespace(describe=lambda caller: f"tile {caller.name}"),
         "FirstHooked": lambda: SimpleNamespace(

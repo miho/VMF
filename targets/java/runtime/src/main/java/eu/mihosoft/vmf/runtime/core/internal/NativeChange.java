@@ -32,6 +32,8 @@ abstract class NativeChange implements Change {
     private boolean recorded;
     private boolean replay;
 
+    static boolean replaying() { return ACTIVE.get() != null; }
+
     final void markRecorded() { recorded = true; }
 
     @Override public final boolean isReplay() { return replay; }

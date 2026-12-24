@@ -8,7 +8,18 @@ field.Counter 2 start single/int32
 
 field.FirstHooked 1 origin single/string
 
+field.Gallery 1 shapes list/var:Shape
+
 field.OwnHooked 1 origin single/string
+
+field.Panel 1 readings list/msg:Reading
+field.Panel 2 metadata list/msg:Reading
+
+field.Reading 1 count single/int32
+field.Reading 2 notes list/string
+field.Reading 3 key single/string
+field.Reading 4 name single/string
+field.Reading 5 spellings list/string
 
 field.SecondHooked 1 origin single/string
 
@@ -25,3 +36,6 @@ type 4 OwnHooked direct
 type 5 SecondHooked variant
 type 6 Square variant
 type 7 Tile direct
+type 8 Gallery direct
+type 9 Panel direct
+type 10 Reading direct

@@ -19,9 +19,12 @@ coordinates. Keep the registry versions and npm default tag unchanged.
   instance methods. Check that the packages expose no module-level edit functions.
 - Resolve released VCollections `0.3.8` from Maven Central. Check the runtime POM
   and Gradle metadata for snapshot dependencies, including the sources classifier.
-- Verify [grouping and rollback](observing-models.md#edit-and-rollback) U1–U10,
+- Verify [grouping and rollback](observing-models.md#edit-and-rollback) U1–U11,
   including structural edits, keyed collections, same-root reciprocal references,
-  explicit validation and notification failures after commit.
+  explicit validation and notification failures after commit. Check delegated
+  queries (B6), including lazy initialization and unmarked overrides. Check
+  maintenance (U11) on repeated list positions, rollback and replay on all
+  four targets and on a generated parser with spelling metadata.
 - Run the [candidate checks](#verifying-a-release-candidate), including both native
   builds and all 16 JSON and Protobuf journal pairs. Replay archived recordings.
   Check VMF-Text, the simulation kernel and the tutorials using the candidate

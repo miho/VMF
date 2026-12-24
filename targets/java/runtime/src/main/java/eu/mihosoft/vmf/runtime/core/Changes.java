@@ -95,6 +95,17 @@ public interface Changes {
     Subscription addListener(ChangeListener l, boolean recursive);
 
     /**
+     * Installs one synchronous rule on a local scalar or ordinary positional list.
+     * Each new write runs the rule before delivery. Record the dependent model
+     * writes alongside the source, so replay can restore them without rerunning
+     * the rule. Use atomicEdit for rollback. Registrations belong to one instance.
+     * @return the subscription that removes the rule
+     */
+    default Subscription maintain(String property, ChangeListener rule) {
+        throw new UnsupportedOperationException("Maintenance requires a writable generated object");
+    }
+
+    /**
      * Observes changes to this object, including edits to its list properties.
      *
      * @param listener the listener to add

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from inspect import iscoroutinefunction
 from typing import Any, Callable, Generic, Sequence, TypeVar
 
 from ._identity import WeakIdentityDict
+from .changes import _require_atomic_idle
 
 B = TypeVar("B")
 T = TypeVar("T")
@@ -22,6 +24,7 @@ class ModelBindingSlot(Generic[B]):
 
     def install(self, bindings: B) -> None:
         """Checks that every required binding is present and installs the bindings."""
+        _require_atomic_idle()
         if bindings is None or isinstance(bindings, (bool, int, float, str, bytes)):
             raise TypeError(f"install_model_bindings() of {self.model} expects a bindings object or dict.")
         missing = [path for path in self.required if not _is_binding(path, _member(bindings, path))]
@@ -67,17 +70,17 @@ def _is_binding(path: str, value: Any) -> bool:
         write = value.get("write") if isinstance(value, dict) else getattr(value, "write", None)
         read = value.get("read") if isinstance(value, dict) else getattr(value, "read", None)
         return callable(write) and callable(read)
-    return callable(value)
+    return callable(value) and (not path.startswith("behaviors.") or not iscoroutinefunction(value))
 
 
 _replacements: WeakIdentityDict[object, object] = WeakIdentityDict()
 _defaults: WeakIdentityDict[object, dict[str, object]] = WeakIdentityDict()
-_behavior_methods: dict[type, tuple[str, ...]] = {}
+_behavior_methods: dict[type, tuple[str, ...] | None] = {}
 
 
-def declare_behavior(cls: type, methods: Sequence[str]) -> None:
+def declare_behavior(cls: type, methods: Sequence[str], fixed: bool = False) -> None:
     """Internal: records the delegated method names of a model class."""
-    _behavior_methods[cls] = tuple(methods)
+    _behavior_methods[cls] = None if fixed else tuple(methods)
 
 
 def behavior_of(model: object, declaring_type: str, create: Callable[[], T]) -> T:
@@ -105,6 +108,7 @@ def default_behavior_of(model: object, declaring_type: str, create: Callable[[],
 
 def replace_behavior(model: object, behavior: object) -> None:
     """Replaces the behavior of one object. The replacement must implement all delegated methods."""
+    _require_atomic_idle()
     if behavior is None or isinstance(behavior, (bool, int, float, str, bytes)):
         raise TypeError("A replacement behavior must be an object.")
     missing = [name for name in _methods_of(model) if not callable(getattr(behavior, name, None))]
@@ -123,6 +127,8 @@ def unbound_behavior(method: str) -> Callable[[], Any]:
 
 def _methods_of(model: object) -> tuple[str, ...]:
     for base in type(model).__mro__:
+        if base in _behavior_methods and _behavior_methods[base] is None:
+            raise RuntimeError("The behavior of a type with delegated queries is fixed.")
         methods = _behavior_methods.get(base)
         if methods is not None:
             return methods

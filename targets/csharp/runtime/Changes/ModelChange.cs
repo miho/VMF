@@ -63,6 +63,29 @@ public abstract class ModelChange
 
     internal void CopyDeliveryStamp(ModelChange delivered) => deliveryStamp = delivered.EnsureDeliveryStamp();
 
+    // Keep the concrete change and payload. Each recorder or history
+    // replays the subset of the maintained mutation it actually observed.
+    internal List<ModelChange>? Parts { get; private set; }
+
+    internal object? Group { get; private set; }
+
+    internal ModelChange BeginGroup(object group)
+    {
+        var item = (ModelChange)MemberwiseClone();
+        item.Group = group;
+        item.Parts = [this];
+        return item;
+    }
+
+    internal bool ApplyGroup(object target)
+    {
+        if (Parts is null) return false;
+        if (!ReferenceEquals(Source, target))
+            throw new ArgumentException("Dependent writes require the original graph.", nameof(target));
+        if (!Redo()) throw new InvalidOperationException("Stale maintenance operation.");
+        return true;
+    }
+
     public bool CanUndo => ReplayPlan.Accepts(this, undo: true);
     public bool CanRedo => ReplayPlan.Accepts(this, undo: false);
 
@@ -88,6 +111,25 @@ public abstract class ModelChange
 
     private bool Replay(bool undo)
     {
+        if (Parts is not null)
+        {
+            AtomicEdits.RequireIdle();
+            if (!ReplayPlan.Accepts(this, undo)) return false;
+            using var operation = UndoHistory.BeginOperation();
+            var step = new ModelTransaction(Parts);
+            bool before = InReplay;
+            InReplay = true;
+            try
+            {
+                AtomicEdits.Run(Source, () =>
+                {
+                    if (!(undo ? step.Undo() : step.Redo()))
+                        throw new InvalidOperationException("Stale maintenance operation.");
+                });
+            }
+            finally { InReplay = before; }
+            return true;
+        }
         if (!ReplayPlan.Accepts(this, undo)) return false;
         bool previous = InReplay;
         InReplay = true;
@@ -115,6 +157,7 @@ internal sealed class ModelContainmentPropertyChange(object source, string prope
 {
     public override void Apply(object target)
     {
+        if (ApplyGroup(target)) return;
         if (!ReferenceEquals(target, Source))
         {
             throw new ArgumentException("Containment changes require their original source.", nameof(target));
@@ -134,6 +177,7 @@ internal sealed class ModelPropertyChange<TOwner, TValue>(
     public override void Apply(object target)
     {
         ArgumentNullException.ThrowIfNull(target);
+        if (ApplyGroup(target)) return;
         if (IsModelReference && !ReferenceEquals(target, owner))
         {
             throw new ArgumentException("Model reference edits require their original source.", nameof(target));

@@ -213,6 +213,8 @@ public sealed partial class ModelChanges
         link.RequireKeyChange(owner, modelName, value);
         if (preserveSignedZero ? ModelPropertyValues<TValue>.AreEqual(oldValue, value, isModelReference)
             : ModelPropertyValues<TValue>.AreEqualForAssignment(oldValue, value, isModelReference)) return false;
+        if (Volatile.Read(ref hasStreams) != 0 && link.ObservationOf(owner)?.Stream?.Rule(modelName) is { } rule)
+            return MaintainProperty(rule, owner, link, modelName, ref field, oldValue, value, get, set, restore, isModelReference);
         if (AtomicEdits.Active)
         {
             DeferProperty(owner, link, modelName, oldValue, value, get, set, restore, isModelReference);
@@ -224,6 +226,22 @@ public sealed partial class ModelChanges
     }
 
     // Keep the closures out of the ordinary setter.
+    private static bool MaintainProperty<TOwner, TValue>(MaintenanceRule rule, TOwner owner, ContainmentLink link,
+        string modelName, ref TValue field, TValue oldValue, TValue value, Func<TOwner, TValue> get, Action<TOwner, TValue> set,
+        Action<TOwner, TValue>? restore, bool isModelReference) where TOwner : class
+    {
+        if (AtomicEdits.Active)
+        {
+            AtomicEdits.CheckWrite(owner);
+            if (restore == null) throw new NotSupportedException("Regenerate the model for atomic edits.");
+            AtomicEdits.Store(() => restore(owner, oldValue), () => restore(owner, value));
+        }
+        field = value;
+        AtomicEdits.Maintain(rule, new ModelPropertyChange<TOwner, TValue>(owner, modelName, oldValue, value,
+            get, set, isModelReference), () => PublishProperty(owner, link, modelName, oldValue, value, get, set, isModelReference));
+        return true;
+    }
+
     private static void DeferProperty<TOwner, TValue>(TOwner owner, ContainmentLink link, string modelName,
         TValue oldValue, TValue value, Func<TOwner, TValue> get, Action<TOwner, TValue> set,
         Action<TOwner, TValue>? restore, bool isModelReference) where TOwner : class

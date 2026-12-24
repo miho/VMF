@@ -97,7 +97,7 @@ public sealed partial class ModelChanges
         EditScope(action);
     }
 
-    private static void RequireSynchronous(Action action)
+    private static void RequireSynchronous<T>(T action) where T : Delegate
     {
         ArgumentNullException.ThrowIfNull(action);
         foreach (var callback in Delegate.EnumerateInvocationList(action))

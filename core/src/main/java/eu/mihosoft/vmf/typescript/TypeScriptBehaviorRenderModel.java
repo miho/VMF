@@ -166,7 +166,8 @@ final class TypeScriptBehaviorRenderModel {
             if (type.isImmutable() || type.isGetterOnlyTrait() || type.getEffectiveMethods().isEmpty()) continue;
             String names = type.getEffectiveMethods().stream().map(CallableMethod::getName).distinct()
                     .map(TypeScriptRenderModel::quoted).collect(Collectors.joining(", "));
-            result.add("vmf.declareBehavior(" + source.typeName(type) + ", [" + names + "]);");
+            result.add("vmf.declareBehavior(" + source.typeName(type) + ", [" + names + "]"
+                    + (type.hasQueryMethods() ? ", true" : "") + ");");
         }
         return result;
     }
@@ -241,6 +242,13 @@ final class TypeScriptBehaviorRenderModel {
         return result;
     }
 
+    private String call(CallableMethod method, String name, List<String> arguments) {
+        String invoke = "." + name + "(" + String.join(", ", arguments) + ")";
+        if (!method.isQuery()) return behavior(method) + invoke;
+        return "vmf.delegatedQuery(() => " + behavior(method) + ", " + TypeScriptRenderModel.quoted(name)
+                + ", __vmfBinding => __vmfBinding" + invoke + ")";
+    }
+
     private String single(String name, CallableMethod method, boolean override) {
         var parameters = new ArrayList<String>();
         var arguments = new ArrayList<String>();
@@ -251,7 +259,7 @@ final class TypeScriptBehaviorRenderModel {
                     : local + ": " + parameterType(parameter));
             arguments.add(local);
         }
-        String call = behavior(method) + "." + name + "(" + String.join(", ", arguments) + ")";
+        String call = call(method, name, arguments);
         boolean result = method.getReturnType().getKind() != CallableType.Kind.VOID;
         return documentation(method)
                 + "    " + (override ? "override " : "") + name + "(" + String.join(", ", parameters) + "): "
@@ -279,7 +287,7 @@ final class TypeScriptBehaviorRenderModel {
             text.append("    ").append(modifier).append(name).append("(").append(String.join(", ", parameters))
                     .append("): ").append(resultType(method.getReturnType())).append(";\n");
             counts.add(String.valueOf(method.getParameters().size()));
-            String call = behavior(method) + "." + name + "(" + String.join(", ", arguments) + ")";
+            String call = call(method, name, arguments);
             cases.append("            case ").append(method.getParameters().size()).append(":\n")
                     .append(method.getReturnType().getKind() == CallableType.Kind.VOID
                             ? "                " + call + ";\n                return undefined;\n"

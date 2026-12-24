@@ -1,5 +1,6 @@
 package eu.mihosoft.vmf.portable.delegation.vmfmodel;
 
+import eu.mihosoft.vmf.core.Contains;
 import eu.mihosoft.vmf.core.DefaultValue;
 import eu.mihosoft.vmf.core.DelegateTo;
 import eu.mihosoft.vmf.core.InterfaceOnly;
@@ -60,7 +61,7 @@ interface Shape {
     String getName();
 
     /** "shape " + name */
-    @DelegateTo(className = "eu.mihosoft.vmf.portable.delegation.ShapeBehavior")
+    @DelegateTo(className = "eu.mihosoft.vmf.portable.delegation.ShapeBehavior", query = true)
     String describe();
 }
 
@@ -103,4 +104,25 @@ interface BothHooked extends FirstHooked, SecondHooked {
 /** Binds a hook of its own, which runs instead of the one of FirstHooked (B3). */
 @DelegateTo(className = "eu.mihosoft.vmf.portable.delegation.OwnHook")
 interface OwnHooked extends FirstHooked {
+}
+
+interface Reading {
+    int getCount();
+    String[] getNotes();
+    String[] getSpellings();
+    String getName();
+    String getKey();
+
+    @DelegateTo(className = "eu.mihosoft.vmf.portable.delegation.ReadingBehavior", query = true)
+    int doubled();
+}
+
+interface Panel {
+    @Contains Reading[] getReadings();
+    @Contains Reading[] getMetadata();
+}
+
+// Tile overrides Shape.describe without the query promise.
+interface Gallery {
+    @Contains Shape[] getShapes();
 }

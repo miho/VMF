@@ -18,8 +18,9 @@ const journal = mode === "auto" ? new Journal(ModelSnapshot.registry, "Panel", 1
 {
     const root = panel(), list = root.gauges, first = list.at(0);
     const child = Object.assign(new Gauge(), { id: "added" });
+    root.vmfChanges.maintain("gauges", () => { if (list.at(1) === child) child.levelMm = 7; });
     const history = UndoHistory.open(root), rec = JournalRecorder.open(root, journal);
-    const action = () => { list.removeAt(0); list.insert(1, child); child.levelMm = 7; };
+    const action = () => { list.removeAt(0); list.insert(1, child); assert.equal(child.levelMm, 7); };
     assert.throws(() => root.vmfChanges.atomicEdit(() => { action(); throw Error("cancel"); }), /cancel/);
     assert.equal(list.at(0), first);
     assert.equal(child.levelMm, 0);

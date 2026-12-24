@@ -548,6 +548,8 @@ final class TypeScriptRenderModel {
         // needs the override modifier under noImplicitOverride.
         result.put("staticOverride", base != null ? "override " : "");
         result.put("atomicEdits", type.isAtomicEditSupported());
+        result.put("maintenanceSources", type.getMaintenanceSources().stream()
+                .map(TypeScriptRenderModel::quoted).collect(Collectors.joining(", ")));
         result.put("hasBase", hasBase);
         result.put("readOnlyType", readOnlyType);
         List<String> methods = behaviors.methods(type, base, members);

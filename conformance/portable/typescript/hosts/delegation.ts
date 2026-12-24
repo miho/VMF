@@ -109,6 +109,11 @@ function appendOrigin(origin: string | null, word: string): string {
 export const bindings: ModelBindings = {
     behaviors: {
         Counter: () => new DefaultCounter(),
+        Reading: () => ({ doubled: caller => {
+            if (caller.count === -1) caller.count = 42;
+            if (caller.count === -2) caller.notes.add("invalid");
+            return 2 * caller.count;
+        } }),
         Shape: () => ({ describe: caller => `shape ${caller.name}` }),
         Tile: () => ({ describe: caller => `tile ${caller.name}` }),
         FirstHooked: () => ({

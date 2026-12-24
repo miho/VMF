@@ -15,6 +15,7 @@ from .changes import (
     _vmf_require_endpoints,
     _vmf_effect,
     _vmf_end,
+    _vmf_created,
     _vmf_require_editable,
     _vmf_use_containers,
     _vmf_watched,
@@ -72,6 +73,7 @@ class ContainmentLink:
     def __init__(self) -> None:
         self._vmf_attachment: Any = None
         self._vmf_watch: Watch | None = None
+        _vmf_created(self)
 
     @property
     def owner(self) -> object | None:
@@ -376,6 +378,7 @@ class ContainmentList(Generic[TParent, TChild]):
         self._indexed = False
 
     def _vmf_leave(self, child: object, frame: Frame | None) -> None:
+        _vmf_require_editable(self.owner)
         self._remove_at(_identity_index(self._items, child), frame)
 
     def _vmf_require_key(self, child: object, prop: str, value: Any) -> None:
@@ -728,6 +731,7 @@ class ContainmentSlot(Generic[TParent, TChild]):
         _vmf_end(frame)
 
     def _vmf_leave(self, child: object, frame: Frame | None) -> None:
+        _vmf_require_editable(self.owner)
         if child is self._value:
             self._assign(None, frame)
 
@@ -1051,7 +1055,7 @@ def set_reference(own: ReferenceSlot[Any], value: object | None, opposite: str) 
         _require_object(value)
         _require_type(value, own._target_type)
     owner = own.owner
-    _vmf_require_editable()
+    _vmf_require_editable(owner)
     target = None if value is None else _end_of(value, opposite)
     partner = target.value if isinstance(target, ReferenceSlot) else None
     _vmf_require_endpoints(owner, previous, value, partner)
@@ -1083,7 +1087,7 @@ def will_set(link: ContainmentLink, owner: object, prop: str, value: Any) -> Non
         req = getattr(att, "_vmf_require_key", None)
         if req is not None:
             req(owner, prop, value)
-    _vmf_require_editable()
+    _vmf_require_editable(owner)
 
 
 def did_set(owner: object, prop: str, field_name: str, previous: Any, value: Any) -> None:

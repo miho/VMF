@@ -200,6 +200,15 @@ public sealed partial class ModelChanges
         int at = entries.Count;
         long stamp = change.EnsureDeliveryStamp();
         while (at > start && entries[at - 1].EnsureDeliveryStamp() > stamp) at--;
+        if (AtomicEdits.PublishingGroup is { } group)
+        {
+            if (at > start && ReferenceEquals(entries[at - 1].Group, group))
+            {
+                entries[at - 1].Parts!.Add(change);
+                return;
+            }
+            change = change.BeginGroup(group);
+        }
         entries.Insert(at, change);
     }
 }

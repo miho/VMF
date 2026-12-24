@@ -103,14 +103,14 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
         {
             return new(null, null, listObservers, ordered);
         }
-        return new(source.CaptureDelivery(), null, listObservers);
+        return new(source.CaptureDelivery(), null, listObservers, Maintained: source.Maintenance != null);
     }
 
     private readonly record struct SequenceDelivery(Action<ModelChange>? Single,
         ModelChanges.SharedSequenceDelivery? Shared, ModelListListeners<T>.Delivery ListObservers,
-        ModelChanges.CollectionRelayDelivery? Ordered = null)
+        ModelChanges.CollectionRelayDelivery? Ordered = null, bool Maintained = false)
     {
-        internal bool HasObservers => AtomicEdits.Recording || Single is not null || Shared is { HasModelGroups: true }
+        internal bool HasObservers => Maintained || AtomicEdits.Recording || Single is not null || Shared is { HasModelGroups: true }
             || Ordered is { HasModelGroups: true } || ListObservers.HasObservers;
     }
 
@@ -206,6 +206,13 @@ internal sealed partial class ModelSequence<T>(ModelChangeSource source, IEquali
     private void Publish(SequenceDelivery delivery, int index, T[] removed, T[] added, int countBefore,
         ReciprocalEdit reciprocal = default, Exception? failure = null, ModelChange? prepared = null, bool? moveForward = null)
     {
+        if (source.Maintenance is { } rule)
+        {
+            if (AtomicEdits.Recording) AtomicEdits.Range(Items, index, removed, added);
+            AtomicEdits.Maintain(rule, CreateRangeChange(source, index, removed, added, countBefore, reciprocal, moveForward),
+                () => Publish(SnapshotDelivery(), index, removed, added, countBefore, reciprocal, moveForward: moveForward));
+            return;
+        }
         if (AtomicEdits.Recording)
         {
             // Reciprocal stores are logged before updating the other end.

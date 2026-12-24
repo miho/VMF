@@ -1,5 +1,6 @@
 using Eu.Mihosoft.Vmf.Portable.Tree;
 using Eu.Mihosoft.Vmf.Portable.Documents;
+using Queries = Eu.Mihosoft.Vmf.Portable.Delegation;
 using Members = Eu.Mihosoft.Vmf.Portable.Collections;
 using Links = Eu.Mihosoft.Vmf.Portable.References;
 using Sheets = Eu.Mihosoft.Vmf.Portable.Validation;
@@ -300,8 +301,189 @@ internal static class AtomicChecks
         Require(columns.Count == 0 && book.Validate().Count == 1);
     }
 
+    private static void DelegatedQueries()
+    {
+        var panel = new Queries.Panel();
+        var reading = new Queries.Reading();
+        panel.Readings.Add(reading);
+        var method = Queries.ModelSnapshot.TypeCatalog.TypeOf(reading)!.FindMethod("doubled")!;
+        using var history = UndoHistory.Open(panel);
+        int events = 0;
+        using var listener = panel.VmfChanges.AddListener(_ => events++);
+        foreach (int count in new[] { -1, -2, 3 })
+        {
+            try
+            {
+                panel.AtomicEdit(() =>
+                {
+                    reading.Count = count;
+                    Require(reading.Doubled() == 6 && (int)method.Invoke(reading)! == 6);
+                    throw new ArgumentException("abort");
+                });
+                throw new Exception("query did not abort");
+            }
+            catch (InvalidOperationException) when (count < 0) { }
+            catch (ArgumentException) when (count == 3) { }
+            Require(reading.Count == 0 && reading.Notes.Count == 0 && events == 0 && !history.CanUndo);
+        }
+        panel.AtomicEdit(() => reading.Count = 3);
+        Require(events == 1 && reading.Doubled() == 6);
+        Require(history.Undo() == UndoResult.Applied && reading.Doubled() == 0);
+        Require(history.Redo() == UndoResult.Applied && reading.Doubled() == 6);
+        try
+        {
+            reading.ReplaceBehavior(new Queries.Reading.DefaultReading());
+            throw new Exception("query replaced");
+        }
+        catch (InvalidOperationException) { Require(reading.BehaviorOverride == null); }
+        var other = new Queries.Counter();
+        try
+        {
+            panel.AtomicEdit(() => other.ReplaceBehavior(new Hosts.CounterDefault()));
+            throw new Exception("replacement inside atomic edit");
+        }
+        catch (InvalidOperationException) { Require(other.BehaviorOverride == null); }
+        var square = new Queries.Square();
+        square.AtomicEdit(() => { square.Name = "A"; Require(square.Describe() == "shape A"); });
+        foreach (Action<Action> edit in new Action<Action>[] {
+            body => new Queries.Gallery().AtomicEdit(body), body => new Queries.Tile().AtomicEdit(body),
+            body => other.AtomicEdit(body) })
+        {
+            try { edit(() => throw new Exception("entered an ineligible body")); throw new Exception("accepted"); }
+            catch (NotSupportedException) { }
+        }
+    }
+
+    private static void Maintenance()
+    {
+        var doc = new Queries.Reading();
+        doc.Notes.AddRange(["a", "b", "c", "d"]);
+        doc.Spellings.AddRange(["A", "B", "C", "D"]);
+        List<string> events = [], calls = [];
+        int batches = 0;
+        var abort = new ArgumentException("cancel");
+        using var watch = doc.VmfChanges.AddListener(c =>
+        {
+            Require(doc.Notes.Count == doc.Spellings.Count && doc.Key == doc.Name?.Trim());
+            events.Add(c.PropertyName);
+        });
+        using var completion = doc.VmfChanges.AfterEdit(_ => batches++);
+        using var names = doc.VmfChanges.Maintain("name", _ =>
+        {
+            doc.Key = doc.Name!.Trim();
+            if (doc.Key == "bad") throw abort;
+        });
+        using var notes = doc.VmfChanges.Maintain("notes", c =>
+        {
+            var removed = ((ModelCollectionChange)c).Removed.Single();
+            calls.Add((string)removed.Value!);
+            doc.Spellings.RemoveAt(removed.Index!.Value);
+        });
+        using var h = UndoHistory.Open(doc);
+        using var r = ChangeRecorder.Open(doc);
+        doc.Name = " First ";
+        Require(doc.Key == "First" && events.SequenceEqual(["name", "key"]));
+        Require(h.Undo() == UndoResult.Applied && !h.CanUndo && doc.Key == null);
+        events.Clear(); batches = 0; r.Clear();
+        foreach (bool fromRule in new[] { true, false })
+        {
+            try
+            {
+                doc.AtomicEdit(() =>
+                {
+                    doc.Notes.RemoveAt(1);
+                    doc.Name = fromRule ? "bad" : " ok ";
+                    if (!fromRule) throw abort;
+                });
+                throw new Exception("Missing rollback");
+            }
+            catch (ArgumentException error) when (error == abort) { }
+            Require(events.Count == 0 && batches == 0 && r.Changes.Count == 0 && !h.CanUndo && h.CanRedo);
+            Require(doc.Name == null && doc.Key == null && doc.Notes.Count == 4 && doc.Spellings.Count == 4);
+        }
+        calls.Clear();
+        doc.AtomicEdit(() =>
+        {
+            doc.Notes.RemoveAt(1);
+            Require(doc.Spellings[1] == "C");
+            doc.AtomicEdit(() => doc.Notes.RemoveAt(1));
+            Require(events.Count == 0 && doc.Spellings.SequenceEqual(["A", "D"]));
+        });
+        Require(events.SequenceEqual(["notes", "spellings", "notes", "spellings"]) && batches == 1);
+        Require(h.Undo() == UndoResult.Applied && !h.CanUndo && doc.Spellings.Count == 4);
+        Require(h.Redo() == UndoResult.Applied && doc.Spellings.SequenceEqual(["A", "D"]));
+        Require(r.Changes.Count == 6);
+        var saved = r.Changes[1];
+        Require(saved.Undo() && doc.Spellings.SequenceEqual(["A", "C", "D"]) && doc.Notes.Count == 3);
+        saved.Apply(doc);
+        Require(doc.Spellings.SequenceEqual(["A", "D"]) && calls.SequenceEqual(["b", "c"]));
+        try
+        {
+            doc.AtomicEdit(() => { try { doc.Name = "bad"; } catch (ArgumentException error) when (error == abort) { } });
+            throw new Exception("Swallowed rule failure committed");
+        }
+        catch (ArgumentException error) when (error == abort) { Require(doc.Key == null); }
+        using var cycle = doc.VmfChanges.Maintain("key", _ => doc.Name = "cycle");
+        try { doc.AtomicEdit(() => doc.Name = " new "); throw new Exception("Cycle not detected"); }
+        catch (InvalidOperationException) { Require(doc.Name == null && doc.Key == null); }
+    }
+
+    private static void MaintainedChildren()
+    {
+        var root = new Queries.Panel();
+        var child = new Queries.Reading();
+        var abort = new ArgumentException("cancel");
+        using var names = child.VmfChanges.Maintain("name", _ => child.Key = child.Name!.Trim());
+        using var items = root.VmfChanges.Maintain("readings", _ =>
+        {
+            if (root.Readings.Count == 0) root.Metadata.RemoveAt(0);
+            else root.Metadata.Add(new Queries.Reading { Name = "literal" });
+        });
+        using var history = UndoHistory.Open(root);
+        using (root.VmfChanges.AddListener(_ => throw abort))
+        {
+            try
+            {
+                root.AtomicEdit(() => { root.Readings.Add(child); child.Name = " next "; });
+                throw new Exception("Missing listener failure");
+            }
+            catch (ArgumentException error) when (error == abort) { }
+        }
+        var original = root.Metadata[0];
+        Require(child.Key == "next" && original.Name == "literal");
+        try { root.AtomicEdit(() => { root.Readings.RemoveAt(0); throw abort; }); throw new Exception("Missing rollback"); }
+        catch (ArgumentException error) when (error == abort) { }
+        Require(ReferenceEquals(root.Readings[0], child) && ReferenceEquals(root.Metadata[0], original));
+        Require(history.Undo() == UndoResult.Applied && !history.CanUndo && child.Key == null);
+        Require(root.Readings.Count == 0 && root.Metadata.Count == 0);
+        Require(history.Redo() == UndoResult.Applied && ReferenceEquals(root.Metadata[0], original));
+        Require(child.Key == "next" && original.Name == "literal");
+    }
+
+    private static void OutsideOwner()
+    {
+        var root = new Queries.Panel();
+        var other = new Queries.Panel();
+        var foreign = new Queries.Reading();
+        other.Readings.Add(foreign);
+        using var rule = root.VmfChanges.Maintain("readings", _ => root.Metadata.Add(foreign));
+        try
+        {
+            root.AtomicEdit(() => root.Readings.Add(new Queries.Reading()));
+            throw new Exception("Rule changed a different owner");
+        }
+        catch (InvalidOperationException)
+        {
+            Require(root.Readings.Count == 0 && root.Metadata.Count == 0 && ReferenceEquals(other.Readings[0], foreign));
+        }
+    }
+
     internal static void Check()
     {
+        Maintenance();
+        MaintainedChildren();
+        OutsideOwner();
+        DelegatedQueries();
         ListMinima();
         SynchronousCallbacks();
         Membership();

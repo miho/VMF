@@ -48,6 +48,18 @@ final class OrderedChanges {
 
     void add(NativeChange change, long stamp, int start) {
         int at = insertionPoint(stamps, start, stamp);
+        // Each session groups only the writes visible to that session.
+        Object group = AtomicEdit.publishingGroup();
+        if (group != null && !(change instanceof MaintainedChange)) {
+            if (at > start && changes.get(at - 1) instanceof MaintainedChange) {
+                var previous = (MaintainedChange) changes.get(at - 1);
+                if (previous.group == group) {
+                    previous.parts.add(change);
+                    return;
+                }
+            }
+            change = new MaintainedChange(change, group);
+        }
         stamps.add(at, stamp);
         changes.add(at, change);
     }

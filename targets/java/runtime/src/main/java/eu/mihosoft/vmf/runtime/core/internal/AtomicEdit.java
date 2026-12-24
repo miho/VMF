@@ -51,12 +51,40 @@ public final class AtomicEdit {
     private final List<Runnable> observers = new ArrayList<>();
     private boolean committed;
     private boolean delivering;
+    private int queryDepth;
+    private VObject ruleOwner;
+    private java.util.IdentityHashMap<VObject, Boolean> created;
+    private Throwable ruleFailure;
+    private Object publishingGroup;
 
     private AtomicEdit(VObject root) { this.root = root; }
 
     private static AtomicEdit current() { return OPEN.get() == 0 ? null : CURRENT.get(); }
 
     public static boolean active() { return current() != null; }
+
+    /** Reuse the pre-write guards even for a query outside an edit. No stores,
+     * captures or delivery are allowed in the standalone scope. */
+    public static <T> T query(java.util.function.Supplier<T> action) {
+        var scope = current();
+        boolean standalone = scope == null;
+        if (standalone) {
+            scope = new AtomicEdit(null);
+            scope.committed = scope.delivering = true;
+            CURRENT.set(scope);
+            OPEN.incrementAndGet();
+        }
+        scope.queryDepth++;
+        try {
+            return action.get();
+        } finally {
+            scope.queryDepth--;
+            if (standalone) {
+                CURRENT.remove();
+                OPEN.decrementAndGet();
+            }
+        }
+    }
 
     public static boolean recording() {
         var scope = current();
@@ -67,10 +95,30 @@ public final class AtomicEdit {
         if (active()) throw new IllegalStateException("Cannot change a recording session during an atomic edit");
     }
 
+    /** Allow a rule to initialize a new metadata child before attaching it. */
+    public static void created(VObject child) {
+        var scope = current();
+        if (scope == null || scope.ruleOwner == null) return;
+        if (scope.created == null) scope.created = new java.util.IdentityHashMap<>();
+        scope.created.put(child, Boolean.TRUE);
+    }
+
     public static void checkWrite(VObjectInternalModifiable owner) {
+        checkWrite(owner, false);
+    }
+
+    private static void checkWrite(VObjectInternalModifiable owner, boolean link) {
         var scope = CURRENT.get();
         if (scope == null) return;
+        if (scope.queryDepth != 0) throw new IllegalStateException("Cannot write from a delegated query");
         if (scope.committed) throw new IllegalStateException("Cannot write during atomic delivery");
+        if (!link && scope.ruleOwner != null) {
+            VObject node = owner;
+            while (node != null && node != scope.ruleOwner)
+                node = ((VObjectInternalModifiable) node)._vmf_getContainer();
+            if (node == null && (scope.created == null || !scope.created.containsKey(owner)))
+                throw new IllegalStateException("Maintenance may only write the local subtree");
+        }
         if (!owner._vmf_supportsAtomicEdit())
             throw new UnsupportedOperationException("Unsupported model declaration in atomic edit");
     }
@@ -99,6 +147,15 @@ public final class AtomicEdit {
         if (scope.touched.put(collection, Boolean.TRUE) == null) scope.restore.add(restore.get());
     }
 
+    /** The owning collection has already checked the write. A child can be
+     * between parents when its generated back pointer and slot are updated. */
+    public static void storeLink(VObjectInternalModifiable child, Runnable restore, Runnable install) {
+        checkWrite(child, true);
+        var scope = CURRENT.get();
+        scope.restore.add(restore);
+        scope.commit.add(install);
+    }
+
     /** Register a direct, non-notifying store, including the inverse link of a move. */
     public static void store(VObjectInternalModifiable owner, Runnable restore, Runnable install) {
         checkWrite(owner);
@@ -119,10 +176,69 @@ public final class AtomicEdit {
         return true;
     }
 
+    static Object publishingGroup() {
+        var scope = current();
+        return scope == null ? null : scope.publishingGroup;
+    }
+
+    /** The source store already ran. Queue its publication before dependent
+     * stores, then compute the latter exactly once against the tentative state.
+     * An ordinary write retains applied stores even when the rule fails (U4).
+     * Its listeners can start fresh edits as soon as the operation is complete. */
+    static void maintain(VObject owner, Runnable publish, Runnable action) {
+        var scope = current();
+        if (scope != null) {
+            scope.rule(owner, publish, action);
+            return;
+        }
+        try (var operation = ContainmentMutation.open()) {
+            scope = new AtomicEdit(owner);
+            CURRENT.set(scope);
+            OPEN.incrementAndGet();
+            Throwable failure;
+            try {
+                try { scope.rule(owner, publish, action); }
+                catch (RuntimeException | Error error) { scope.ruleFailure = error; }
+                scope.rewind();
+                failure = dispatch(scope.commit, scope.ruleFailure);
+            } finally {
+                CURRENT.remove();
+                OPEN.decrementAndGet();
+            }
+            ObserverFailures.rethrow(dispatch(scope.observers, failure));
+        }
+    }
+
+    private void rule(VObject owner, Runnable publish, Runnable action) {
+        var previous = ruleOwner;
+        if (previous == null) {
+            var group = new Object();
+            commit.add(() -> publishingGroup = group);
+        }
+        commit.add(publish);
+        ruleOwner = owner;
+        try { action.run(); }
+        catch (RuntimeException | Error error) {
+            ruleFailure = ObserverFailures.add(ruleFailure, error);
+            throw error;
+        } finally {
+            ruleOwner = previous;
+            if (previous == null) {
+                created = null;
+                commit.add(() -> publishingGroup = null);
+            }
+        }
+    }
+
+    private void rewind() {
+        for (int n = restore.size() - 1; n >= 0; --n) restore.get(n).run();
+        committed = true;
+    }
+
     static void run(VObject root, Runnable action) {
         var scope = CURRENT.get();
         if (scope != null) {
-            if (scope.root != root || scope.committed)
+            if (scope.root != root || scope.committed || scope.ruleOwner != null || scope.queryDepth != 0)
                 throw new IllegalStateException("Cannot start a different atomic edit during an atomic edit");
             action.run();
             return;
@@ -131,15 +247,16 @@ public final class AtomicEdit {
                 || !((VObjectInternalModifiable) root)._vmf_supportsAtomicEdit())
             throw new UnsupportedOperationException("Regenerate the model or use a supported atomic root");
         scope = new AtomicEdit(root);
+        if (NativeChange.replaying()) scope.publishingGroup = new Object();
         CURRENT.set(scope);
         OPEN.incrementAndGet();
         try {
             try {
                 action.run();
+                ObserverFailures.rethrow(scope.ruleFailure);
             } finally {
-                for (int n = scope.restore.size() - 1; n >= 0; --n) scope.restore.get(n).run();
+                scope.rewind();
             }
-            scope.committed = true;
             Throwable failure = dispatch(scope.commit, null);
             scope.delivering = true;
             ObserverFailures.rethrow(dispatch(scope.observers, failure));

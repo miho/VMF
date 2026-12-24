@@ -191,7 +191,11 @@ Earlier writes in the same live edit stay in place. Use `root.vmfChanges.atomicE
 writes and roll back silently when the body throws. See
 [supported trees and structural edits](../observing-models.md#edit-and-rollback).
 
-For [edit completion (U1–U10, preview)](../observing-models.md#explicit-edit-completion), register
+[Delegated queries](../observing-models.md#read-a-delegated-query) can read tentative values.
+Register [maintenance rules](../observing-models.md#maintain-dependent-properties) before editing
+to update dependent properties in the same operation.
+
+For [edit completion (U1–U11, preview)](../observing-models.md#explicit-edit-completion), register
 `site.vmfChanges.afterEdit(batch => refresh(batch.changes))` and wrap synchronous writes in
 `site.vmfChanges.edit(() => { /* writes */ })`. Read `batch.failed` and `batch.failure` for partial
 edits. Live listeners still run as writes occur. Call the returned unsubscribe function when done.

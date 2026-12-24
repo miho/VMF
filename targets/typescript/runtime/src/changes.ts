@@ -50,6 +50,7 @@ interface EditEntry {
 export type ListenerScope = "local" | "recursive";
 
 interface Effect {
+    readonly group?: object;
     readonly journalOpposite?: boolean;
     /** One mutator and its automatic side effects stay together when a step spans several roots. */
     readonly mutation: object;
@@ -69,11 +70,14 @@ interface Capture {
 
 /** @internal The state changes of an edit in progress, in the order they were applied. */
 export interface Frame {
+    group?: object;
+    pendingRules?: [Rule, ModelChange][];
+    ruleFailure?: { error: unknown };
     journalOpposite?: boolean;
     readonly origin: object;
     readonly effects: Effect[];
     mutation?: object;
-    readonly captures?: Capture[];
+    captures?: Capture[];
     /** Delivery only. Never retain the former parents in the undo stack. */
     paths?: object[][];
 }
@@ -84,6 +88,11 @@ type AtomicFrame = Frame & { readonly captures: Capture[]; rollback?: Map<Journa
 interface JournalSink {
     capture(change: ModelChange): void;
     savepoint(): () => void;
+}
+
+interface Rule {
+    run: ModelChangeListener;
+    running: boolean;
 }
 
 interface Registration {
@@ -102,6 +111,7 @@ interface WatchCounts {
 
 /** @internal The listeners and the recording of one model object. Every {@link ModelChanges} of the object uses them. */
 export interface Watch {
+    rules?: Map<string, Rule>;
     journal?: JournalSink;
     undoHistory?: UndoHistory;
     captures?: Set<ChangeRecorder>;
@@ -129,9 +139,31 @@ export interface WatchedLink {
 let active: AtomicFrame | undefined;
 // Keep the root guarded through deferred delivery, after the rollback frame has closed.
 let atomicRoot: object | undefined;
+let queryDepth = 0;
+let maintenance: { frame: Frame; owner: object } | undefined;
+let created: Set<object> | undefined;
+
+/** @internal A rule may prepare a new child before it joins the tree. */
+export function __vmfCreated(link: object): void {
+    if (maintenance) (created ??= new Set()).add(link);
+}
+
+/** @internal Protect lazy binding and execution, including nested queries. */
+export function delegatedQuery<B extends object, T>(resolve: () => B, name: keyof B, invoke: (binding: B) => T): T {
+    queryDepth++;
+    try {
+        const binding = resolve();
+        const method = binding[name];
+        if (typeof method !== "function" || method.constructor?.name === "AsyncFunction")
+            throw new TypeError("Delegated queries must be synchronous.");
+        return runSynchronous(() => invoke(binding));
+    } finally { queryDepth--; }
+}
 
 /** @internal */
 export function __vmfRequireAtomicIdle(): void {
+    if (maintenance) throw new Error("Cannot change a binding or recording session during maintenance.");
+    if (queryDepth) throw new Error("Cannot change a binding or recording session from a query.");
     if (atomicRoot) throw new Error("Cannot change a recording session during an atomic edit.");
 }
 let replaying = false;
@@ -194,11 +226,12 @@ export function __vmfInAtomicEdit(): boolean {
 
 /** @internal The editor boundary covers both ends and any displaced partner. */
 export function __vmfRequireEndpoints(...ends: (object | null)[]): void {
-    if (!atomicRoot) return;
+    const root = maintenance?.owner ?? atomicRoot;
+    if (!root) return;
     for (const endpoint of ends) {
         if (endpoint === null) continue;
         let node: object | undefined = endpoint;
-        while (node && node !== atomicRoot) node = linkOf(node)?.owner;
+        while (node && node !== root) node = linkOf(node)?.owner;
         if (!node || (endpoint as { __vmfAtomicEdits?: boolean }).__vmfAtomicEdits !== true)
             throw new Error("All reciprocal endpoints must be contained in the atomic root.");
     }
@@ -211,44 +244,94 @@ export function __vmfRequireEndpoints(...ends: (object | null)[]): void {
  * everything before it changes anything: a change without a record cannot be taken back.
  */
 export function __vmfBegin(origin: object, watched: boolean): Frame | undefined {
-    if (atomicRoot && (origin as { __vmfAtomicEdits?: boolean }).__vmfAtomicEdits !== true)
-        throw new Error("Unsupported model declaration in atomic edit.");
-    if (active !== undefined) {
-        active.mutation = undefined;
+    __vmfRequireEditable(origin);
+    const frame = active ?? maintenance?.frame;
+    if (frame) {
+        frame.mutation = undefined;
         if (managed) {
             const sessions = new Set<Session>();
             collectSessions(sessions, origin);
-            active.captures.push({ first: active.effects.length, sessions });
+            frame.captures!.push({ first: frame.effects.length, sessions });
         }
-        return active;
+        return frame;
     }
-    __vmfRequireEditable();
     return watched ? { origin, effects: [] } : undefined;
+}
+
+function parents(source: object): object[] {
+    const path: object[] = [];
+    for (let p = linkOf(source)?.owner; p; p = linkOf(p)?.owner) path.push(p);
+    return path;
 }
 
 /** @internal Completes what {@link __vmfBegin} opened: an edit of its own is recorded and reported to listeners. */
 export function __vmfEnd(frame: Frame | undefined): void {
-    if (frame !== undefined && frame !== active) {
-        complete(frame);
-    }
+    if (frame === undefined) return;
+    if (frame.pendingRules) {
+        const pending = frame.pendingRules;
+        frame.pendingRules = undefined;
+        const previous = maintenance;
+        // An ordinary source only needs per-write routing once a rule adds more writes.
+        if (!previous && frame !== active) {
+            if (managed) {
+                const sessions = new Set<Session>();
+                collectSessions(sessions, frame.origin);
+                for (const e of frame.effects) if (!e.info?.inverse) collectSessions(sessions, e.change.source);
+                frame.captures = [{ first: 0, sessions }];
+            }
+            frame.paths = frame.effects.map(e => parents(e.change.source));
+        }
+        try {
+            for (const [rule, change] of pending) {
+                if (rule.running) throw new Error("Cyclic maintenance of " + change.property);
+                maintenance = { frame, owner: change.source };
+                rule.running = true;
+                try { runSynchronous(() => rule.run(snapshotChange(change))); }
+                finally { rule.running = false; }
+            }
+        } catch (error) {
+            frame.ruleFailure ??= { error };
+            throw error;
+        } finally {
+            maintenance = previous;
+            if (!previous) {
+                created = undefined;
+                frame.group = undefined;
+            }
+            // Keep applied writes and publish them even on an ordinary failure (U4).
+            if (!previous && frame !== active) complete(frame);
+        }
+    } else if (frame !== active && !maintenance) complete(frame);
 }
 
 /** @internal Registers a state change that was just applied, with the way back and the way forward again. */
 export function __vmfEffect(frame: Frame, change: ModelChange, undo: () => void, redo: () => void, info?: ReplayInfo): void {
     if (managed && frame.captures?.length && !info?.inverse) collectSessions(frame.captures.at(-1)!.sessions, change.source);
-    frame.effects.push({ journalOpposite: frame.journalOpposite, mutation: frame.mutation ??= {}, change: { ...change, isReplay: false }, undo, redo, info });
-    if (atomicRoot && listening) {
+    const rule = listening && watchAt(change.source, linkOf(change.source))?.rules?.get(change.property);
+    if (rule) {
+        frame.group ??= {};
+        (frame.pendingRules ??= []).push([rule, change]);
+    }
+    frame.effects.push({ group: frame.group, journalOpposite: frame.journalOpposite, mutation: frame.mutation ??= {},
+        change: { ...change, isReplay: false }, undo, redo, info });
+    if ((atomicRoot || maintenance) && listening) {
         // A later write can move the source. Route this change through the parents
         // it had at the write, while letting callbacks read the committed model.
-        const path: object[] = [];
-        for (let p = linkOf(change.source)?.owner; p; p = linkOf(p)?.owner) path.push(p);
-        (frame.paths ??= []).push(path);
+        (frame.paths ??= []).push(parents(change.source));
     }
     if (journals && !info?.inverse && !frame.journalOpposite) captureJournal(change);
 }
 
 /** @internal Rejects a change outside of an edit while an edit is undone or redone. */
-export function __vmfRequireEditable(): void {
+export function __vmfRequireEditable(origin?: object): void {
+    if (origin && (atomicRoot || maintenance) && (origin as { __vmfAtomicEdits?: boolean }).__vmfAtomicEdits !== true)
+        throw new Error("Unsupported model declaration in atomic edit.");
+    if (origin && maintenance) {
+        let node: object | undefined = origin;
+        while (node && node !== maintenance.owner) node = linkOf(node)?.owner;
+        if (!node && !created?.has(linkOf(origin)!)) throw new Error("Maintenance may only write the local subtree.");
+    }
+    if (queryDepth) throw new Error("Cannot write from a delegated query.");
     if (atomicRoot && !active) throw new Error("Cannot write during atomic delivery.");
     if (replaying && active === undefined) {
         throw new Error("A model cannot be edited while an edit is undone or redone.");
@@ -269,7 +352,7 @@ export function __vmfWatched(model: object): boolean {
     for (let current: object | undefined = model; current !== undefined;) {
         const link = linkOf(current);
         const watch = watchAt(current, link);
-        if (watch !== undefined && (watch.listeners.length > 0 || watch.recorder !== undefined || watch.undoHistory || watch.captures?.size || watch.journal || watch.pending != null)) {
+        if (watch !== undefined && (watch.rules?.size || watch.listeners.length > 0 || watch.recorder !== undefined || watch.undoHistory || watch.captures?.size || watch.journal || watch.pending != null)) {
             return true;
         }
         current = link?.owner;
@@ -333,7 +416,7 @@ export function __vmfJournal(root: object, sink: JournalSink): () => void {
 
 /** @internal Publication is safe after the entire mutation has been delivered. */
 export function __vmfJournalBoundary(): void {
-    if (active || replaying || deliveries) throw new Error("Wait for the edit or notification to complete.");
+    if (active || replaying || deliveries || queryDepth || maintenance) throw new Error("Wait for the edit or notification to complete.");
 }
 
 function captureJournal(change: ModelChange): void {
@@ -349,6 +432,16 @@ function captureJournal(change: ModelChange): void {
         }
         current = link?.owner;
     }
+}
+
+// A maintained source is one recorder item. Replay and notification retain all its effects.
+function recordedChanges(effects: readonly Effect[]): ModelChange[] {
+    const result: ModelChange[] = [];
+    for (let i = 0; i < effects.length; i++) {
+        const effect = effects[i];
+        if (!effect.group || effect.group !== effects[i - 1]?.group) result.push(effect.change);
+    }
+    return result;
 }
 
 /** Record native changes for custom tooling. A published ModelEdit survives clear and close. */
@@ -380,7 +473,7 @@ export class ChangeRecorder {
         }
     }
 
-    get changes(): readonly ModelChange[] { return this.#effects.map(effect => effect.change); }
+    get changes(): readonly ModelChange[] { return recordedChanges(this.#effects); }
     get transactions(): readonly ModelEdit[] { return this.#transactions.slice(); }
 
     publishTransaction(): ModelEdit {
@@ -566,7 +659,7 @@ export class ModelEdit {
     }
 
     get changes(): readonly ModelChange[] {
-        return this.#effects.map(effect => effect.change);
+        return recordedChanges(this.#effects);
     }
 
     get canUndo(): boolean { return valid(this.#effects, true); }
@@ -590,6 +683,33 @@ export class ModelChanges {
 
     constructor(readonly model: object) {
         this.#watch = watchOf(model);
+    }
+
+    /** Maintain dependent model state on a local scalar or ordinary positional list before delivery. */
+    maintain(property: string, run: ModelChangeListener): () => void {
+        __vmfRequireAtomicIdle();
+        const source = this.model as { __vmfAtomicEdits?: boolean; __vmfMaintenanceSources?: readonly string[] };
+        if (source.__vmfAtomicEdits !== true || !source.__vmfMaintenanceSources?.includes(property))
+            throw new TypeError("Expected a writable scalar or ordinary positional list.");
+        if (typeof run !== "function" || run.constructor?.name === "AsyncFunction")
+            throw new TypeError("Maintenance rules must be synchronous.");
+        const watch = this.#watch;
+        const rules = watch.rules ??= new Map<string, Rule>();
+        if (rules.has(property)) throw new Error("Duplicate maintenance rule.");
+        const rule = { run, running: false };
+        rules.set(property, rule);
+        listening++;
+        watch.counts.listeners++;
+        trackWatch(this.model, watch.counts);
+        return () => {
+            __vmfRequireAtomicIdle();
+            if (rules.get(property) !== rule) return;
+            rules.delete(property);
+            if (!watch.counts.collected) {
+                listening--;
+                watch.counts.listeners--;
+            }
+        };
     }
 
     /** Observe nonempty explicit scopes on this root. The returned function unsubscribes. */
@@ -627,6 +747,7 @@ export class ModelChanges {
      * atomic body. Listeners run after commit.
      */
     atomicEdit<T>(body: () => T): T {
+        if (maintenance || queryDepth) throw new Error("Cannot start an atomic edit inside a rule or query.");
         if ((this.model as { __vmfAtomicEdits?: boolean }).__vmfAtomicEdits !== true) {
             throw new Error("Atomic edits require a supported generated mutable root.");
         }
@@ -643,6 +764,7 @@ export class ModelChanges {
                 let result: T;
                 try {
                     result = runSynchronous(body);
+                    if (frame.ruleFailure) throw frame.ruleFailure.error;
                 } catch (error) {
                     active = undefined;
                     for (let index = frame.effects.length - 1; index >= 0; index--) {
@@ -956,8 +1078,17 @@ function isObject(error: unknown): error is object {
 }
 
 function replay(effects: readonly Effect[], backwards: boolean, applied?: (sequence: readonly Effect[]) => void): void {
-    if (atomicRoot || active || replaying) throw new Error("Cannot replay inside another edit.");
-    const sequence = backwards ? [...effects].reverse().map(reversed) : effects;
+    if (queryDepth || maintenance || atomicRoot || active || replaying) throw new Error("Cannot replay inside another edit.");
+    let sequence = backwards ? [...effects].reverse().map(reversed) : effects;
+    // A recorder can see the same saved operation twice in succession (undo, redo).
+    if (sequence.some(e => e.group)) {
+        const groups = new Map<object, object>();
+        sequence = sequence.map(effect => {
+            if (!effect.group) return effect;
+            if (!groups.has(effect.group)) groups.set(effect.group, {});
+            return { ...effect, group: groups.get(effect.group) };
+        });
+    }
     if (!applied && !valid(sequence, false)) throw new Error("Stale model edit.");
     const captures: Capture[] | undefined = managed ? [] : undefined;
     replaying = true;

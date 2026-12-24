@@ -2,6 +2,22 @@
   "model": "delegation",
   "scenarios": [
     {
+      "id": "delegated-queries-after-copy-and-load",
+      "requires": ["behavior", "json"],
+      "rules": ["B6"],
+      "steps": [
+        {"new": "r", "type": "Reading", "with": {"count": 3}},
+        {"call": "r.doubled", "result": 6},
+        {"copy": "r", "as": "copy"},
+        {"write": "r", "as": "d"},
+        {"read": "d", "type": "Reading", "as": "loaded"},
+        {"set": "r.count", "value": 4},
+        {"call": "copy.doubled", "result": 6},
+        {"call": "loaded.doubled", "result": 6},
+        {"call": "r.doubled", "result": 8}
+      ]
+    },
+    {
       "id": "calls-receive-the-object-and-arguments",
       "from": "parentcontainment01 CodeEntity.root, vflow VFlow.connect",
       "requires": ["behavior"],

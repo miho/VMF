@@ -99,6 +99,11 @@ public class DelegationInfo {
 
     public static DelegationInfo newInstance(Model model, Method m, DelegationInfo constructorDelegationInfo) {
         DelegateTo delegation = m.getAnnotation(DelegateTo.class);
+        if (delegation != null && delegation.query()
+                && (m.getReturnType() == void.class || java.lang.reflect.Modifier.isStatic(m.getModifiers())
+                || delegation.className().isBlank())) {
+            throw new IllegalArgumentException("A query requires a bound instance method returning a value: " + m);
+        }
 
         String className = delegation==null?(constructorDelegationInfo==null?"":constructorDelegationInfo.fullTypeName):delegation.className();
 
@@ -140,6 +145,10 @@ public class DelegationInfo {
 
         if(delegation==null) {
             return null;
+        }
+
+        if (delegation.query()) {
+            throw new IllegalArgumentException("A construction hook cannot be a query: " + clazz.getName());
         }
 
         List<String> paramTypes = new ArrayList<>();
@@ -195,6 +204,11 @@ public class DelegationInfo {
         method+=")";
 
         return method;
+    }
+
+    public boolean isQuery() {
+        var binding = sourceMethod == null ? null : sourceMethod.getAnnotation(DelegateTo.class);
+        return binding != null && binding.query();
     }
 
     public boolean isVoid() {

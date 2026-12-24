@@ -18,6 +18,9 @@
 
     public void ReplaceBehavior(Behavior behavior)
     {
+#[[#if !VMF_LEGACY_RUNTIME]]#
+        global::Mihosoft.Vmf.Runtime.ModelBehavior.RequireReplaceable(${type.fixedBehavior});
+#[[#endif]]#
         global::System.ArgumentNullException.ThrowIfNull(behavior);
         __vmfBehaviorOverride = behavior;
     }
@@ -36,6 +39,10 @@
 #foreach($method in $type.behavior.methods)
     [global::Mihosoft.Vmf.Runtime.ModelOperation("${method.logicalName}")]
     public ${method.objectOverride}${method.returnType} ${method.name}(${method.parameters}) =>
+#if($method.query == "true")
+        global::Mihosoft.Vmf.Runtime.ModelBehavior.Query(() => __vmfGetBehavior().${method.name}(${method.arguments}));
+#else
         __vmfGetBehavior().${method.name}(${method.arguments});
+#end
 
 #end

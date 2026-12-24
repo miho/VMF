@@ -23,6 +23,9 @@
 
     protected void __vmfSetBehaviorOverride(Behavior behavior)
     {
+#[[#if !VMF_LEGACY_RUNTIME]]#
+        global::Mihosoft.Vmf.Runtime.ModelBehavior.RequireReplaceable(__vmfFixedBehavior);
+#[[#endif]]#
         global::System.ArgumentNullException.ThrowIfNull(behavior);
         if (!__vmfAcceptsBehavior(behavior))
         {
@@ -33,6 +36,8 @@
     }
 
 #end
+    protected ${type.hierarchicalBehavior.acceptModifier}bool __vmfFixedBehavior => ${type.fixedBehavior};
+
     protected ${type.hierarchicalBehavior.acceptModifier}bool __vmfAcceptsBehavior(
 #if($type.hierarchicalBehavior.hasParent)
         ${type.hierarchicalBehavior.rootType}.Behavior behavior) => behavior is Behavior;
@@ -123,6 +128,9 @@
 #end
     ${method.access} ${method.modifier}${method.returnType} ${method.bodyName}(${method.parameters})
     {
+#if($method.query == "true")
+        return global::Mihosoft.Vmf.Runtime.ModelBehavior.Query(() => ${method.defaultFactory}.${method.name}(${method.arguments}));
+#else
         if (BehaviorOverride is { } replacement)
         {
 #if($method.isVoid)
@@ -138,6 +146,7 @@
         ${method.defaultFactory}.${method.name}(${method.arguments});
 #else
         return ${method.defaultFactory}.${method.name}(${method.arguments});
+#end
 #end
     }
 #end

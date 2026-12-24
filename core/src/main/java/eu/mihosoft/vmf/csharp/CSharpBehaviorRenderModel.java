@@ -118,6 +118,7 @@ final class CSharpBehaviorRenderModel {
                 "parameters", String.join(", ", publicParameters),
                 "bindingParameters", String.join(", ", bindingParameters), "parameterArguments", parameterArguments,
                 "arguments", arguments.isEmpty() ? "this" : "this, " + parameterArguments,
+                "query", Boolean.toString(method.isQuery()),
                 "objectOverride", CSharpCapabilities.isObjectOverride(owner, method) ? "override " : "");
     }
 

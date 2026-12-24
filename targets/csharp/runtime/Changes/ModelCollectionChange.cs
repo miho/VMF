@@ -42,6 +42,8 @@ public readonly struct ModelChangeSource
     internal bool IsTracked => owner is not null;
     internal object Owner => owner!;
     internal string Name => modelName!;
+    internal ModelChanges.MaintenanceRule? Maintenance =>
+        owner is null ? null : link!.ObservationOf(owner)?.Stream?.Rule(modelName!);
     internal void RequireKeyChange(object? value) => link!.RequireKeyChange(owner!, modelName!, value);
 
     internal Action<ModelChange>? CaptureDelivery(IContainment? relationship = null) =>
@@ -209,6 +211,7 @@ public sealed class ModelCollectionChange : ModelChange
     public override void Apply(object target)
     {
         ArgumentNullException.ThrowIfNull(target);
+        if (ApplyGroup(target)) return;
         if (IsModelReference && !ReferenceEquals(target, Source)
             && (!allowCompatibleNulls || Removed.Any(entry => entry.Value is not null) || Added.Any(entry => entry.Value is not null)))
         {

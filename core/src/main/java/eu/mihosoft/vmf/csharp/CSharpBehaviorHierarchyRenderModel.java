@@ -21,7 +21,7 @@ import java.util.stream.Collectors;
 final class CSharpBehaviorHierarchyRenderModel {
     private static final List<String> RESERVED = List.of("Behavior", "BehaviorOverride", "ReplaceBehavior",
             "DefaultBehavior", "CreateDefaultBehavior", "__vmfApplyDeclaredDefaults", "__vmfRunBehaviorHook",
-            "__vmfAcceptsBehavior", "__vmfSetBehaviorOverride", "__vmfBehaviorOverride",
+            "__vmfFixedBehavior", "__vmfAcceptsBehavior", "__vmfSetBehaviorOverride", "__vmfBehaviorOverride",
             "__vmfDefaultBehavior", "__vmfBehaviorLock", "__vmfGetDefaultBehavior");
 
     private final CSharpRenderModel model;

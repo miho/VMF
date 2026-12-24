@@ -514,6 +514,8 @@ final class CSharpRenderModel {
                 entry("isBase", hasSubtypes || type.isInterfaceOnly()),
                 entry("immutable", immutableType),
                 entry("atomicEdits", type.isAtomicEditSupported()),
+                entry("maintenanceSources", type.getMaintenanceSources()),
+                entry("fixedBehavior", type.hasQueryMethods()),
                 entry("readOnly", view),
                 entry("descriptorGroups", descriptors.groups(type, declarationName, view)),
                 entry("constructor", immutableType ? immutable.constructorProperties(type, storageProperties) : List.of()),

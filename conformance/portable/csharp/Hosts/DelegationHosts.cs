@@ -111,6 +111,21 @@ namespace Vmf.Portable.Hosts
 
 namespace Eu.Mihosoft.Vmf.Portable.Delegation
 {
+    public sealed partial class Reading
+    {
+        private static partial Behavior CreateDefaultBehavior() => new DefaultReading();
+
+        public sealed class DefaultReading : Behavior
+        {
+            public int Doubled(Reading caller)
+            {
+                if (caller.Count == -1) caller.Count = 42;
+                if (caller.Count == -2) caller.Notes.Add("invalid");
+                return 2 * caller.Count;
+            }
+        }
+    }
+
     public sealed partial class Counter
     {
         private static partial Behavior CreateDefaultBehavior() => new global::Vmf.Portable.Hosts.CounterDefault();

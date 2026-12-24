@@ -12,20 +12,54 @@ internal sealed class AtomicEdits(object root)
     private readonly List<Action> observers = [];
     private bool committed;
     private bool delivering;
+    private int queryDepth;
+    private object? ruleOwner;
+    private HashSet<ContainmentLink>? created;
+    private object? publishingGroup;
+    private Exception? ruleFailure;
+    internal static object? PublishingGroup => current?.publishingGroup;
     private object Root => root;
 
     internal static bool Active => current != null;
     internal static bool Recording => current is { committed: false };
+
+    internal static T Query<T>(Func<T> body)
+    {
+        var outer = current;
+        var scope = current ??= new AtomicEdits(new object()) { committed = true, delivering = true };
+        scope.queryDepth++;
+        try { return body(); }
+        finally
+        {
+            scope.queryDepth--;
+            current = outer;
+        }
+    }
 
     internal static void RequireIdle()
     {
         if (Active) throw new InvalidOperationException("Cannot change a recording session during an atomic edit.");
     }
 
+    internal static void Created(ContainmentLink link)
+    {
+        if (current?.ruleOwner != null)
+            (current.created ??= new(ReferenceEqualityComparer.Instance)).Add(link);
+    }
+
     internal static void CheckWrite(object? owner)
     {
         if (current is null) return;
+        if (current.queryDepth != 0) throw new InvalidOperationException("Cannot write from a delegated query.");
         if (current.committed) throw new InvalidOperationException("Cannot write during atomic delivery.");
+        if (current.ruleOwner is { } source)
+        {
+            object? node = owner;
+            while (node is not null && !ReferenceEquals(node, source))
+                node = (node as IModelLinkAccess)?.VmfContainmentLink.Owner;
+            if (node is null && (owner is not IModelLinkAccess entry || current.created?.Contains(entry.VmfContainmentLink) != true))
+                throw new InvalidOperationException("Maintenance may only write the local subtree.");
+        }
         if (owner is not IModelLinkAccess { VmfSupportsAtomicEdit: true })
             throw new NotSupportedException("Unsupported model declaration in atomic edit.");
     }
@@ -85,11 +119,67 @@ internal sealed class AtomicEdits(object root)
         }
     }
 
+    // Ordinary writes retain applied effects (U4). Run their listeners after
+    // removing the private scope so they can perform fresh edits.
+    internal static void Maintain(ModelChanges.MaintenanceRule rule, ModelChange change, Action publish)
+    {
+        if (current is { } outer)
+        {
+            outer.ApplyRule(rule, change, publish);
+            return;
+        }
+        using var operation = UndoHistory.BeginOperation();
+        var scope = current = new AtomicEdits(change.Source);
+        Exception? failure;
+        try
+        {
+            try { scope.ApplyRule(rule, change, publish); }
+            catch (Exception error) { scope.ruleFailure = error; }
+            scope.Rewind();
+            failure = Dispatch(scope.commit, scope.ruleFailure);
+        }
+        finally { current = null; }
+        ModelObserverFailures.Rethrow(Dispatch(scope.observers, failure));
+    }
+
+    private void ApplyRule(ModelChanges.MaintenanceRule rule, ModelChange change, Action publish)
+    {
+        var previous = ruleOwner;
+        if (previous is null)
+        {
+            var group = new object();
+            commit.Add(() => publishingGroup = group);
+        }
+        commit.Add(publish);
+        ruleOwner = change.Source;
+        try { rule.Invoke(change); }
+        catch (Exception error)
+        {
+            ruleFailure ??= error;
+            throw;
+        }
+        finally
+        {
+            ruleOwner = previous;
+            if (previous is null)
+            {
+                created = null;
+                commit.Add(() => publishingGroup = null);
+            }
+        }
+    }
+
+    private void Rewind()
+    {
+        for (int i = restore.Count - 1; i >= 0; i--) restore[i]();
+        committed = true;
+    }
+
     internal static void Run(object root, Action action)
     {
         if (current is { } outer)
         {
-            if (!ReferenceEquals(outer.Root, root) || outer.committed)
+            if (!ReferenceEquals(outer.Root, root) || outer.committed || outer.ruleOwner != null || outer.queryDepth != 0)
                 throw new InvalidOperationException("Cannot start a different atomic edit during an atomic edit.");
             action();
             return;
@@ -97,14 +187,15 @@ internal sealed class AtomicEdits(object root)
         if (root is not IModelLinkAccess { VmfSupportsAtomicEdit: true } || root is IReadOnlyModelView)
             throw new NotSupportedException("Regenerate the model or use a supported atomic root.");
         var scope = current = new AtomicEdits(root);
+        if (ModelChange.InReplay) scope.publishingGroup = new object();
         try
         {
-            try { action(); }
-            finally
+            try
             {
-                for (int i = scope.restore.Count - 1; i >= 0; i--) scope.restore[i]();
+                action();
+                ModelObserverFailures.Rethrow(scope.ruleFailure);
             }
-            scope.committed = true;
+            finally { scope.Rewind(); }
             Exception? failure = Dispatch(scope.commit, null);
             scope.delivering = true;
             ModelObserverFailures.Rethrow(Dispatch(scope.observers, failure));

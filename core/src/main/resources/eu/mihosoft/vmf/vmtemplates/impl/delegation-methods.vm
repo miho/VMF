@@ -35,6 +35,16 @@
 #end
   $delegate.methodDeclaration {
 
+#if($delegate.query)
+    return ${VMFPKG_INT}.AtomicEdit.query(() -> {
+      if ($delegate.varName == null) {
+        var __vmf_queryBinding = new ${delegate.fullTypeName}();
+        __vmf_queryBinding.setCaller(this);
+        $delegate.varName = __vmf_queryBinding;
+      }
+      return $delegate.varName.${delegate.methodName}(#foreach($p in ${delegate.paramNames})$p#if($foreach.hasNext), #end#end);
+    });
+#else
 #if(!${type.immutable})## if mutable
     if(this.__vmf_dynamicBehavior!=null) {
     
@@ -50,6 +60,7 @@
     }
 
     #if(!${delegate.isVoid()})return#end $delegate.varName.${delegate.methodName}(#foreach($p in ${delegate.paramNames})$p#if($foreach.hasNext), #end#end);
+#end
   }
 #end##                                          ## not interface-only
 #end## for each delegate

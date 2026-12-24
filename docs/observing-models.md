@@ -293,6 +293,72 @@ root.vmf().atomicEdit(publish);
 | Recorder on failure | Captures applied changes. A later undo is observable too. | The failed attempt contributes no recorded changes or journal operations. |
 | Listener throws after commit | Applied changes remain. | Committed changes remain. The error propagates. |
 
+### Read a delegated query
+
+A title might need approval again after a rename. Put the read in a delegated
+method and make the promise explicit in the shared model declaration.
+
+```java
+@DelegateTo(className = "example.Approval", query = true)
+boolean hasApproval();
+```
+
+The implementation can read `approvedBy` from its caller. Direct and reflective
+calls see the tentative state inside an atomic edit and the restored state after
+rollback. VMF guards generated writes during initialization, binding and the
+call, including outside edits. Keep the entire implementation synchronous and
+free of side effects. VMF cannot undo changes to host state, caches or I/O.
+
+The default is `query = false`. Every effective delegated method must opt in.
+An inherited method keeps its declaration. An override makes a fresh promise.
+An unmarked override on a possible child type rules out the containing root,
+even when the list is empty. A type-level construction hook also rules it out.
+A type with an effective query has fixed per-instance behavior. Install host
+bindings before use. Clones and loaded objects resolve the default behavior.
+
+### Maintain dependent properties
+
+Use a rule when a write changes the meaning of another stored value. For
+example, invalidate approval on **every** rename, even when an editor writes
+the title directly. Register the rule on the instance before editing.
+
+| Target | Registration |
+|---|---|
+| Java | `var rule = doc.vmf().changes().maintain("name", c -> doc.setApprovedBy(""));` |
+| C# | `using var rule = doc.VmfChanges.Maintain("name", c => doc.ApprovedBy = "");` |
+| TypeScript | `const off = doc.vmfChanges.maintain("name", () => { doc.approvedBy = ""; });` |
+| Python | `off = doc.vmf_changes.maintain("name", clear_approval)` |
+
+Python's `clear_approval(change)` assigns `doc.approved_by = ""`. To stop,
+unsubscribe the Java subscription, dispose the C# registration or call
+`off()` in TypeScript or Python. Registrations belong to one instance.
+Register them again on an editable copy or after loading a snapshot.
+
+A rule gets the local change, including the owner, model property name and
+the operation's values and positions. For a list of parsed numbers, removing
+index 1 from `[1, 2.0, .5, 3.]` removes the spelling `2.0`. Removing index 1
+again removes `.5`. The first rule finishes before the second removal starts.
+
+- Each generated, atomic-eligible owner supports one synchronous rule per
+  writable scalar value or ordinary ordered, non-unique, unbounded list,
+  including containment lists. Use the original model property name on
+  every target. Unsupported sources and duplicate registrations fail up front.
+- Write through generated setters and collections on the owner or its
+  contained objects. A rule can initialize new metadata before attaching it.
+  Keep reciprocal endpoints inside the subtree. A rule may trigger another
+  rule. Re-entering an active rule fails.
+- An ordinary write runs its rule before delivering the changes. A rule
+  failure leaves applied writes in place. In an atomic edit a rule failure
+  aborts the outer edit even if the body catches it. Public atomic callbacks
+  run after commit and must stay read-only.
+- `UndoHistory` and `ChangeRecorder` treat a maintained operation as one reversible
+  item. Replay restores the recorded writes without running rules again.
+  Listeners and journals still receive individual changes. A journal reader
+  reconstructs the stored values without any registrations.
+
+Use `afterEdit` to react to a **completed** action. A write there starts a
+new action. A maintenance rule participates in the original one.
+
 ### Validate before commit
 
 A draft can be incomplete in either kind of edit. For a Publish command,
@@ -355,16 +421,18 @@ history one action to undo.
   multi-valued containment. Add, remove, replace, reorder and reparent within
   one tree. Ordinary lists may declare a minimum size. Non-unique lists of
   model objects with a finite upper bound remain outside the profile, as do
-  `@SyncWith`, delegates, open generic types and immutable types. An unsupported
+  `@SyncWith`, construction hooks, unmarked delegates, open generic types and
+  immutable types. [Delegated queries](#read-a-delegated-query) can opt in. An unsupported
   root rejects the call before the body runs. `@PortableJournal` checks a
   separate contract.
 - VMF tracks model writes without cloning the tree. A runtime may save the
   original contents of a touched map or set. Use one synchronous writer.
   This provides no isolation from concurrent readers. Application state,
   files and network calls are outside the model. Validation stays explicit.
-- Nested atomic calls on the same root join the outer atomic body. Only an
+- Nested atomic calls on the same root join the outer atomic body. An
   exception escaping that body triggers rollback. Catching an inner failure
-  lets the remaining writes commit. An ordinary edit inside the atomic body
+  lets the remaining writes commit unless a maintenance rule failed.
+  An ordinary edit inside the atomic body
   shares its grouping. A surrounding ordinary edit cannot undo an already
   successful atomic call if the surrounding code later throws.
 - Install listeners and open history, recorders and journals before the call.

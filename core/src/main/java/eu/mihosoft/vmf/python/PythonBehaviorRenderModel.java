@@ -184,7 +184,8 @@ final class PythonBehaviorRenderModel {
                     .distinct()
                     .map(PythonNames::quoted)
                     .collect(Collectors.toList());
-            result.add("vmf.declare_behavior(" + source.typeName(type) + ", " + PythonNames.tupleLiteral(names) + ")");
+            result.add("vmf.declare_behavior(" + source.typeName(type) + ", " + PythonNames.tupleLiteral(names)
+                    + (type.hasQueryMethods() ? ", True" : "") + ")");
         }
         return result;
     }
@@ -268,6 +269,7 @@ final class PythonBehaviorRenderModel {
             arguments.add(local);
         }
         String call = behavior(method) + "." + bhName + "(" + String.join(", ", arguments) + ")";
+        if (method.isQuery()) call = "vmf.delegated_query(lambda: " + call + ")";
         boolean returnsValue = method.getReturnType().getKind() != CallableType.Kind.VOID;
         String retType = PythonCapabilities.isToString(method)
                 ? "str" : resultType(method.getReturnType());
@@ -295,6 +297,7 @@ final class PythonBehaviorRenderModel {
                     .append(resultType(method.getReturnType())).append(": ...\n    ");
             counts.add(String.valueOf(method.getParameters().size()));
             String call = behavior(method) + "." + bhName + "(" + String.join(", ", arguments) + ")";
+            if (method.isQuery()) call = "vmf.delegated_query(lambda: " + call + ")";
             branches.append("        if len(args) == ").append(method.getParameters().size()).append(":\n");
             if (method.getReturnType().getKind() == CallableType.Kind.VOID) {
                 branches.append("            ").append(call).append("\n            return None\n");
