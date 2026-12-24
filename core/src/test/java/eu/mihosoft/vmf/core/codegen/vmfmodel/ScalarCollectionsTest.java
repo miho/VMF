@@ -27,6 +27,7 @@ import eu.mihosoft.vcollections.VMap;
 import eu.mihosoft.vmf.GenerationTarget;
 import eu.mihosoft.vmf.VMF;
 import eu.mihosoft.vmf.core.Annotation;
+import eu.mihosoft.vmf.core.Contains;
 import eu.mihosoft.vmf.core.DefaultValue;
 import eu.mihosoft.vmf.core.Immutable;
 import eu.mihosoft.vmf.core.InterfaceOnly;
@@ -41,6 +42,7 @@ import eu.mihosoft.vmf.core.codegen.ResolvedModel.ValueType;
 import eu.mihosoft.vmf.core.io.MemoryResourceSet;
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.Test;
 
@@ -65,6 +67,24 @@ interface ScalarCollectionBase {
 
 interface ScalarCollectionChild extends ScalarCollectionBase {
     VMap<Long, Character> getStatusById();
+}
+
+interface SequenceEntry {}
+
+interface UnboundedSequences {
+    String[] getPlain();
+    @Multiplicity(lower = 0) String[] getZero();
+    @Multiplicity(lower = 1) List<String> getOne();
+    @Multiplicity(lower = 2, kind = Multiplicity.Kind.SEQUENCE) String[] getTwo();
+
+    @Contains SequenceEntry[] getPlainEntries();
+    @Contains @Multiplicity(lower = 0) SequenceEntry[] getZeroEntries();
+    @Contains @Multiplicity(lower = 1) SequenceEntry[] getOneEntries();
+    @Contains @Multiplicity(lower = 2) List<SequenceEntry> getTwoEntries();
+}
+
+interface BoundedContainment {
+    @Contains @Multiplicity(upper = 2) SequenceEntry[] getEntries();
 }
 
 @InterfaceOnly
@@ -142,6 +162,23 @@ interface MixedExecutableCollectionDefaults {
 }
 
 public class ScalarCollectionsTest {
+    @Test
+    public void lowerBoundsPreserveOrdinaryListStorageForAtomicEdits() {
+        var model = model(SequenceEntry.class, UnboundedSequences.class, BoundedContainment.class);
+        assertTrue(model.findType("UnboundedSequences").orElseThrow().isAtomicEditSupported());
+        assertFalse(model.findType("BoundedContainment").orElseThrow().isAtomicEditSupported());
+        var minima = Map.of("plain", 0, "zero", 0, "one", 1, "two", 2);
+        for (String suffix : List.of("", "Entries")) {
+            for (var entry : minima.entrySet()) {
+                var sequence = property(model, "UnboundedSequences", entry.getKey() + suffix);
+                assertEquals(entry.getValue().intValue(), sequence.getLowerBound());
+                assertEquals(-1, sequence.getUpperBound());
+                assertTrue(sequence.isOrdered());
+                assertFalse(sequence.isUnique());
+            }
+        }
+    }
+
     @Test
     public void csharpSupportsInheritedTypedCollectionsAndMaps() {
         ResolvedModel model = model(ScalarCollectionBase.class, ScalarCollectionChild.class);

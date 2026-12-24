@@ -10,6 +10,7 @@ from eu.mihosoft.vmf.portable.collections.model import (
 )
 from eu.mihosoft.vmf.portable.references.model import Directory, EntityOneB, EntityOneC, EntityTwoB, EntityTwoC, Partner
 from eu.mihosoft.vmf.portable.tree.model import Box, Node
+from eu.mihosoft.vmf.portable.validation.model import Row, Sheet, Workbook
 
 if not __debug__:
     raise RuntimeError("Enable Python assertions for conformance checks")
@@ -563,6 +564,54 @@ def atomic_opposites() -> None:
         assert h.redo() == "applied" and member.teams[0] is second_team
 
 
+def list_minima() -> None:
+    book, left, right = Workbook(), Sheet(), Sheet()
+    book.sheets.add(left)
+    book.sheets.add(right)
+    columns, rows = left.columns, left.rows
+    a, b = Row(label="A"), Row(label="B")
+    columns.add("Title")
+    rows.add(a)
+    rows.add(b)
+    right.columns.add("Title")
+    right.rows.add(Row())
+    right.rows.add(Row())
+    changes = book.vmf_changes
+    with vmf.UndoHistory.open(book) as history:
+        with changes.atomic_edit():
+            columns.clear()
+            rows.clear()
+            columns.add("Name")
+            rows.add(b)
+            rows.add(a)
+            book.require_valid()
+        assert history.undo() == "applied" and not history.can_undo
+        assert list(columns) == ["Title"] and len(rows) == 2 and rows[0] is a and rows[1] is b
+
+        events: list[str] = []
+        changes.add_listener(lambda c: events.append(c.property))
+        changes.after_edit(lambda _: events.append("batch"))
+        with vmf.ChangeRecorder.open(book) as recorder:
+            try:
+                with changes.atomic_edit():
+                    columns.clear()
+                    a.sheet = right
+                    book.require_valid()
+                raise AssertionError("Undersized lists accepted")
+            except vmf.ModelValidationError as error:
+                assert len(error.issues) == 2
+            assert not events and not recorder.changes and not history.can_undo and history.can_redo
+            assert list(columns) == ["Title"] and len(rows) == 2 and rows[0] is a and rows[1] is b
+            assert a.sheet is left and b.sheet is left and len(right.rows) == 2
+        assert history.redo() == "applied" and not history.can_redo
+        assert list(columns) == ["Name"] and len(rows) == 2 and rows[0] is b and rows[1] is a
+        assert a.sheet is left and b.sheet is left
+
+        with changes.atomic_edit():
+            columns.clear()
+        assert not columns and len(book.validate()) == 1
+
+
 def atomic_moves() -> None:
     try:
         with Catalog().vmf_changes.atomic_edit():
@@ -746,6 +795,7 @@ edit_api()
 atomic_membership()
 atomic_keys()
 atomic_opposites()
+list_minima()
 atomic_moves()
 failed_move()
 deferred_capture()

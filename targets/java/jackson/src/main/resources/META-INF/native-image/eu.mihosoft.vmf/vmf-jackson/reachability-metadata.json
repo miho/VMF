@@ -42,6 +42,7 @@
     {"type": "java.lang.String"},
     {"type": "java.lang.constant.Constable"},
     {"type": "java.lang.constant.ConstantDesc"},
+    {"type": "java.math.BigDecimal"},
     {"type": "java.math.BigInteger"},
     {"type": "java.util.AbstractCollection"},
     {"type": "java.util.AbstractList"},

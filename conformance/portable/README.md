@@ -199,10 +199,10 @@ installed codecs, and takes replacement behaviors from its `replacements`.
 
 | Target | Models generated | Scenarios passed | Known failures |
 |---|---|---|---|
-| Java | 25 of 25 | 316 of 316 (2 identity-equality scenarios excluded) | none |
-| C# | 25 of 25 | 316 of 316 (2 identity-equality scenarios excluded) | none |
-| TypeScript | 25 of 25 | 314 of 314 (4 equality-mode scenarios excluded) | none |
-| Python | 25 of 25 | 316 of 316 (2 identity-equality scenarios excluded) | none |
+| Java | 25 of 25 | 317 of 317 (2 identity-equality scenarios excluded) | none |
+| C# | 25 of 25 | 317 of 317 (2 identity-equality scenarios excluded) | none |
+| TypeScript | 25 of 25 | 315 of 315 (4 equality-mode scenarios excluded) | none |
+| Python | 25 of 25 | 317 of 317 (2 identity-equality scenarios excluded) | none |
 
 Each reader also runs 135 scenarios from its three peers. Across the 12 directed pairs,
 that gives 468 cross-language JSON reads and 156 cross-language Protobuf reads.
@@ -283,7 +283,7 @@ behavior.
 | MultiplicityTest (8), ManagedSettingsTest (6), KeyedPropertyTest (14), CollectionContractTest (9), ReferenceEndsTest (18), 2025 and 2026 | sets, ordered sets, bounds, maps, keyed containment, collection defaults | collections | `collections.json` (29) |
 | OneToOneReassignmentTest (11), OneToManyReassignmentTest (13, 2026) | reference takeover | core R2 | `references.json` (6) |
 | ContainmentCycleTest (6, 2026) | cycle rejection | core C5 | `containment.json` (3) |
-| ModelValidationTest (3, 2026) | multiplicities, ranges, lengths, patterns, paths | validation | `validation.json` (12) |
+| ModelValidationTest (3, 2026), [#163](https://github.com/miho/VMF/issues/163) | multiplicities, ranges, lengths, patterns, paths | validation | `validation.json` (13) |
 | ReadOnlyExternalListTest (6, 2026) | live read-only lists | views | `views.json` (2) |
 | parentcontainment01 (2), delegationinherit, vflow delegates | `@DelegateTo` methods and construction hooks | behavior | `behavior.json` (8) |
 | ExternalTypesTest (2), journalvalues, devcom, vmf-jackson external_types01 | enums, UUIDs, untyped values, host value types | externals | `externals.json` (14) |

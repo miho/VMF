@@ -4,6 +4,7 @@ import { ListChild, ListChildProperties, ListModel, Reference } from "./build/ge
 import { Bin, Binding, Catalog, Inventory, Item, Member, Part, Product, Rate, Roster, Stock, Team } from "./build/generated/eu/mihosoft/vmf/portable/collections/model.g.js";
 import { Directory, EntityOneB, EntityOneC, EntityTwoB, EntityTwoC, Partner } from "./build/generated/eu/mihosoft/vmf/portable/references/model.g.js";
 import { Box, Node } from "./build/generated/eu/mihosoft/vmf/portable/tree/model.g.js";
+import { Row, Sheet, Workbook } from "./build/generated/eu/mihosoft/vmf/portable/validation/model.g.js";
 
 function check(ok: boolean, message: string): void {
     if (!ok) throw new Error(message);
@@ -448,6 +449,58 @@ function atomicOpposites(): void {
     h.close();
 }
 
+function listMinima(): void {
+    const book = new Workbook(), left = new Sheet(), right = new Sheet();
+    book.sheets.add(left);
+    book.sheets.add(right);
+    const { columns, rows } = left;
+    const a = new Row(), b = new Row();
+    a.label = "A";
+    b.label = "B";
+    columns.add("Title");
+    rows.add(a);
+    rows.add(b);
+    right.columns.add("Title");
+    right.rows.add(new Row());
+    right.rows.add(new Row());
+    const history = UndoHistory.open(book), changes = book.vmfChanges;
+    changes.atomicEdit(() => {
+        columns.clear();
+        rows.clear();
+        columns.add("Name");
+        rows.add(b);
+        rows.add(a);
+        book.requireValid();
+    });
+    check(history.undo() === "applied" && !history.canUndo, "one step for both lists");
+    check([...columns].join() === "Title" && rows.count === 2 && rows.at(0) === a && rows.at(1) === b, "undo refill");
+
+    const events: string[] = [], recorder = ChangeRecorder.open(book);
+    changes.addListener(c => events.push(c.property));
+    changes.afterEdit(() => events.push("batch"));
+    try {
+        changes.atomicEdit(() => {
+            columns.clear();
+            a.sheet = right;
+            book.requireValid();
+        });
+        throw new Error("Undersized lists accepted");
+    } catch (error) {
+        if (!(error instanceof vmf.ModelValidationError) || error.issues.length !== 2) throw error;
+    }
+    check(!events.length && !recorder.changes.length && !history.canUndo && history.canRedo, "silent validation failure");
+    check([...columns].join() === "Title" && rows.count === 2 && rows.at(0) === a && rows.at(1) === b, "rollback order");
+    check(a.sheet === left && b.sheet === left && right.rows.count === 2, "rollback parent links");
+    recorder.close();
+    check(history.redo() === "applied" && !history.canRedo, "redo preserved");
+    check([...columns].join() === "Name" && rows.count === 2 && rows.at(0) === b && rows.at(1) === a, "redo refill");
+    check(a.sheet === left && b.sheet === left, "redo parent links");
+
+    changes.atomicEdit(() => columns.clear());
+    check(!columns.count && book.validate().length === 1, "draft without explicit validation");
+    history.close();
+}
+
 function atomicMoves(): void {
     try {
         new Catalog().vmfChanges.atomicEdit(() => { throw new Error("Unsupported root entered the body"); });
@@ -609,6 +662,7 @@ editApi();
 atomicMembership();
 atomicKeys();
 atomicOpposites();
+listMinima();
 atomicMoves();
 failedMove();
 deferredCapture();

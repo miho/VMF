@@ -1,5 +1,6 @@
 package eu.mihosoft.vmf.portable;
 
+import eu.mihosoft.vmf.jackson.VMFJsonSchemaGenerator;
 import eu.mihosoft.vmf.portable.collections.Binding;
 import eu.mihosoft.vmf.portable.collections.Inventory;
 import eu.mihosoft.vmf.portable.collections.Item;
@@ -21,8 +22,12 @@ import eu.mihosoft.vmf.portable.tree.Box;
 import eu.mihosoft.vmf.portable.tree.Node;
 import eu.mihosoft.vmf.portable.documents.Catalog;
 import eu.mihosoft.vmf.portable.documents.Tool;
+import eu.mihosoft.vmf.portable.validation.Row;
+import eu.mihosoft.vmf.portable.validation.Sheet;
+import eu.mihosoft.vmf.portable.validation.Workbook;
 import eu.mihosoft.vmf.runtime.core.VMFReferences;
 import eu.mihosoft.vmf.runtime.core.ChangeRecorder;
+import eu.mihosoft.vmf.runtime.core.ModelValidationException;
 import eu.mihosoft.vmf.runtime.core.UndoHistory;
 import eu.mihosoft.vmf.runtime.core.VObject;
 import eu.mihosoft.vmf.runtime.core.journal.JournalBinding;
@@ -393,7 +398,65 @@ final class AtomicEdits {
         }
     }
 
+    private static void listMinima() {
+        var schema = VMFJsonSchemaGenerator.newInstance().generateSchema(Sheet.class);
+        var fields = VMFJsonSchemaGenerator.createObjectMapper().valueToTree(schema).path("properties");
+        require(fields.path("columns").path("minItems").asInt() == 1);
+        require(fields.path("rows").path("minItems").asInt() == 2);
+
+        var book = Workbook.newInstance();
+        var left = Sheet.newInstance();
+        var right = Sheet.newInstance();
+        book.getSheets().addAll(List.of(left, right));
+        var columns = left.getColumns();
+        var rows = left.getRows();
+        var a = Row.newBuilder().withLabel("A").build();
+        var b = Row.newBuilder().withLabel("B").build();
+        columns.add("Title");
+        rows.addAll(List.of(a, b));
+        right.getColumns().add("Title");
+        right.getRows().addAll(List.of(Row.newInstance(), Row.newInstance()));
+        try (var history = UndoHistory.open(book)) {
+            book.vmf().atomicEdit(() -> {
+                columns.clear();
+                rows.clear();
+                columns.add("Name");
+                rows.addAll(List.of(b, a));
+                book.vmf().content().requireValid();
+            });
+            require(history.undo() == UndoHistory.Result.APPLIED && !history.canUndo());
+            require(columns.equals(List.of("Title")) && rows.size() == 2 && rows.get(0) == a && rows.get(1) == b);
+
+            var events = new ArrayList<String>();
+            book.vmf().changes().addListener(c -> events.add(c.propertyName()));
+            book.vmf().changes().afterEdit(batch -> events.add("batch"));
+            try (var recorder = ChangeRecorder.open(book)) {
+                try {
+                    book.vmf().atomicEdit(() -> {
+                        columns.clear();
+                        a.setSheet(right);
+                        book.vmf().content().requireValid();
+                    });
+                    throw new AssertionError("Undersized lists accepted");
+                } catch (ModelValidationException ex) {
+                    require(ex.getReport().getIssues().size() == 2);
+                }
+                require(events.isEmpty() && recorder.changes().isEmpty() && !history.canUndo() && history.canRedo());
+                require(columns.equals(List.of("Title")) && rows.size() == 2 && rows.get(0) == a && rows.get(1) == b);
+                require(a.getSheet() == left && b.getSheet() == left && right.getRows().size() == 2);
+            }
+            require(history.redo() == UndoHistory.Result.APPLIED && !history.canRedo());
+            require(columns.equals(List.of("Name")) && rows.size() == 2 && rows.get(0) == b && rows.get(1) == a);
+            require(a.getSheet() == left && b.getSheet() == left);
+
+            // Without requireValid the same list can be left incomplete as a draft.
+            book.vmf().atomicEdit(columns::clear);
+            require(columns.isEmpty() && !book.vmf().content().validate().isValid());
+        }
+    }
+
     static void check() {
+        listMinima();
         sortAndRollback();
         membership();
         keyed();

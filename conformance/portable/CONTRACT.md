@@ -740,6 +740,9 @@ the failure rules below to writes already made.
   tree has the same completion and history boundary. It defers live delivery until the model is
   committed. A listener failure at this point propagates and leaves the committed changes intact.
   Nested calls on the same root join the outer atomic body. There are no nested savepoints.
+  An ordinary ordered, non-unique list with no upper limit retains atomic edit support when
+  it declares a lower bound (K5). Validation stays explicit (L2). An edit may clear and
+  refill the list or leave a draft below its minimum.
 - **U7** A failure escaping the atomic body restores fields, membership, list order, identity and
   inverse links before returning to the caller. It emits no live change or completion and leaves
   recordings, journal operations and both history stacks untouched. An unsupported root rejects
@@ -767,6 +770,8 @@ the failure rules below to writes already made.
 The U4 tests move a child and fail after the move. An ordinary edit retains
 the new parent. One undo restores the same instance at its original index and
 delivers another change. The atomic tests restore the child silently.
+The [workbook](models/eu/mihosoft/vmf/portable/validation/vmfmodel/Workbook.java) tests
+check list minima, rollback after explicit validation and preservation of redo.
 The shared `Roster` and `Directory` fixtures exercise U8 and U9. Java and C# also
 publish a mixed membership and reference frame after an empty failed attempt and
 replay it on a fresh checkpoint.

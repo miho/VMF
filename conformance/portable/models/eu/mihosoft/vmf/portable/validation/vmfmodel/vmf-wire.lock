@@ -12,6 +12,8 @@ field.Part 3 label single/string
 field.Part 4 level single/float32
 field.Part 5 note single/string
 
+field.Row 1 label single/string
+
 field.Segment 1 code single/string
 field.Segment 2 lanes single/int32
 field.Segment 3 parts list/msg:Part
@@ -19,10 +21,18 @@ field.Segment 4 ratio single/float64
 field.Segment 5 serial single/int64
 field.Segment 6 start single/float64
 
+field.Sheet 1 columns list/string
+field.Sheet 2 rows list/msg:Row
+
 field.Window 1 ratio single/float64
 field.Window 2 start single/float64
+
+field.Workbook 1 sheets list/msg:Sheet
 
 type 1 Network direct
 type 2 Part direct
 type 3 Segment direct
 type 4 Window variant
+type 5 Row direct
+type 6 Sheet direct
+type 7 Workbook direct

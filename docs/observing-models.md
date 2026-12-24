@@ -302,6 +302,11 @@ describe the rejected state. The live model, undo position and journal
 remain where they started. Ordinary `edit` leaves the writes visible.
 [Compare the same failed publish in the tutorials](https://miho.github.io/VMF-Tutorials/#java-04d).
 
+For example, a sheet can declare `@Multiplicity(lower = 2)` on its row list.
+An atomic edit can clear the list and refill it. If only one row remains,
+`requireValid()` throws and the escaping error restores the original rows
+in order. Omit the check to keep the one-row draft.
+
 ### Maps, sets and two-way references
 
 The same call covers managed maps, scalar sets, ordered sets, sets of model
@@ -348,10 +353,11 @@ history one action to undo.
   generated trees with primitive and string fields, plain references, ordinary
   lists, managed scalar collections, the sets and maps above, and single or
   multi-valued containment. Add, remove, replace, reorder and reparent within
-  one tree. Models with unsupported explicit
-  list multiplicities, `@SyncWith`, delegates, open generic or immutable types
-  remain outside the profile. An unsupported root rejects the call before
-  the body runs. `@PortableJournal` checks a separate contract.
+  one tree. Ordinary lists may declare a minimum size. Non-unique lists of
+  model objects with a finite upper bound remain outside the profile, as do
+  `@SyncWith`, delegates, open generic types and immutable types. An unsupported
+  root rejects the call before the body runs. `@PortableJournal` checks a
+  separate contract.
 - VMF tracks model writes without cloning the tree. A runtime may save the
   original contents of a touched map or set. Use one synchronous writer.
   This provides no isolation from concurrent readers. Application state,

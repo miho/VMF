@@ -894,7 +894,8 @@ public class Prop {
         if (getSyncInfo() != null) return false;
         if (isManagedValues() || isMapType() || isReferenceSet()) return true;
         if (isCollectionType()) {
-            if (hasExplicitMultiplicity() || !isOrdered() || isUnique()) return false;
+            // A lower bound is checked by validation and does not change ordinary list storage.
+            if (getUpperBound() != -1 || !isOrdered() || isUnique()) return false;
             String element = getGenericPackageName() + "." + getGenericTypeName();
             return getGenericType() != null || MAP_SCALAR_TYPES.stream().anyMatch(type -> type.getName().equals(element));
         }

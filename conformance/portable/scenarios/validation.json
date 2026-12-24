@@ -2,6 +2,28 @@
   "model": "validation",
   "scenarios": [
     {
+      "id": "unbounded-list-minima",
+      "rules": ["F3", "K5", "L2", "L7"],
+      "requires": ["reflection", "collections", "validation"],
+      "steps": [
+        {"new": "book", "type": "Workbook"},
+        {"new": "sheet", "type": "Sheet"},
+        {"add": "book.sheets", "obj": "sheet"},
+        {"vmfAnnotation": "sheet.columns", "key": "vmf:constraint:multiplicity", "value": "lower=1,upper=-1,ordered=true,unique=false"},
+        {"vmfAnnotation": "sheet.rows", "key": "vmf:constraint:multiplicity", "value": "lower=2,upper=-1,ordered=true,unique=false"},
+        {"new": "first", "type": "Row"},
+        {"add": "sheet.rows", "obj": "first"},
+        {"validate": "book", "issues": [
+          {"code": "vmf.multiplicity", "path": "/sheets/0/columns"},
+          {"code": "vmf.multiplicity", "path": "/sheets/0/rows"}
+        ]},
+        {"add": "sheet.columns", "value": "Title"},
+        {"new": "second", "type": "Row"},
+        {"add": "sheet.rows", "obj": "second"},
+        {"validate": "book", "issues": []}
+      ]
+    },
+    {
       "id": "valid-tree-has-no-issues",
       "from": "ModelValidationTest.checksDeclaredBoundsAndValuesOnRootAndChildren",
       "rules": ["L1", "L2"],

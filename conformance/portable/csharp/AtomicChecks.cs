@@ -2,6 +2,7 @@ using Eu.Mihosoft.Vmf.Portable.Tree;
 using Eu.Mihosoft.Vmf.Portable.Documents;
 using Members = Eu.Mihosoft.Vmf.Portable.Collections;
 using Links = Eu.Mihosoft.Vmf.Portable.References;
+using Sheets = Eu.Mihosoft.Vmf.Portable.Validation;
 using Mihosoft.Vmf.Runtime;
 
 namespace Vmf.Portable;
@@ -240,8 +241,68 @@ internal static class AtomicChecks
         }
     }
 
+    private static void ListMinima()
+    {
+        var schema = Sheets.ModelSnapshot.GenerateJsonSchema<Sheets.Sheet>();
+        var fields = System.Text.Json.Nodes.JsonNode.Parse(schema)!["properties"]!;
+        Require(fields["columns"]!["minItems"]!.GetValue<int>() == 1);
+        Require(fields["rows"]!["minItems"]!.GetValue<int>() == 2);
+
+        var book = new Sheets.Workbook();
+        var left = new Sheets.Sheet();
+        var right = new Sheets.Sheet();
+        book.Sheets.AddRange([left, right]);
+        var columns = left.Columns;
+        var rows = left.Rows;
+        var a = new Sheets.Row { Label = "A" };
+        var b = new Sheets.Row { Label = "B" };
+        columns.Add("Title");
+        rows.AddRange([a, b]);
+        right.Columns.Add("Title");
+        right.Rows.AddRange([new Sheets.Row(), new Sheets.Row()]);
+        using var history = UndoHistory.Open(book);
+        book.AtomicEdit(() =>
+        {
+            columns.Clear();
+            rows.Clear();
+            columns.Add("Name");
+            rows.AddRange([b, a]);
+            book.RequireValid();
+        });
+        Require(history.Undo() == UndoResult.Applied && !history.CanUndo);
+        Require(columns.SequenceEqual(["Title"]) && rows.Count == 2 && rows[0] == a && rows[1] == b);
+
+        List<string> events = [];
+        using var live = book.VmfChanges.AddListener(c => events.Add(c.PropertyName));
+        using var done = book.VmfChanges.AfterEdit(_ => events.Add("batch"));
+        using (var recorder = ChangeRecorder.Open(book))
+        {
+            try
+            {
+                book.AtomicEdit(() =>
+                {
+                    columns.Clear();
+                    a.Sheet = right;
+                    book.RequireValid();
+                });
+                throw new Exception("Undersized lists accepted");
+            }
+            catch (ModelValidationException ex) { Require(ex.Report.Issues.Count == 2); }
+            Require(events.Count == 0 && recorder.Changes.Count == 0 && !history.CanUndo && history.CanRedo);
+            Require(columns.SequenceEqual(["Title"]) && rows.Count == 2 && rows[0] == a && rows[1] == b);
+            Require(a.Sheet == left && b.Sheet == left && right.Rows.Count == 2);
+        }
+        Require(history.Redo() == UndoResult.Applied && !history.CanRedo);
+        Require(columns.SequenceEqual(["Name"]) && rows.Count == 2 && rows[0] == b && rows[1] == a);
+        Require(a.Sheet == left && b.Sheet == left);
+
+        book.AtomicEdit(columns.Clear);
+        Require(columns.Count == 0 && book.Validate().Count == 1);
+    }
+
     internal static void Check()
     {
+        ListMinima();
         SynchronousCallbacks();
         Membership();
         KeyedEdits.Check();
