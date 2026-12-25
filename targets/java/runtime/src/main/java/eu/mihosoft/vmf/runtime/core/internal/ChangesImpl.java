@@ -620,14 +620,17 @@ public class ChangesImpl implements Changes {
             throw new IllegalArgumentException("Expected a writable scalar, single contained child or ordinary positional list: " + property);
         var owner = (VObjectInternalModifiable) model;
         int id = owner._vmf_getPropertyIdByName(property);
-        var source = owner._vmf_getPropertyValueById(id);
+        // Only lists need a cleanup handle. A subscription must not retain
+        // the child that happened to occupy a slot at registration time.
+        var collection = isObservedCollection(owner._vmf_getPropertyTypes()[id])
+                ? owner._vmf_getPropertyValueById(id) : null;
         var entry = new Maintenance(model, property, rule);
         if (rules == null) rules = new HashMap<>();
         if (rules.putIfAbsent(property, entry) != null)
             throw new IllegalStateException("A maintenance rule already exists for " + property);
-        if (source instanceof ObservableModelList) ((ObservableModelList<?>) source).maintenance = entry;
-        if (source instanceof ContainmentList) ((ContainmentList<?>) source).maintenance = entry;
-        else if (isContainmentProperty(owner, id)) {
+        if (collection instanceof ObservableModelList) ((ObservableModelList<?>) collection).maintenance = entry;
+        if (collection instanceof ContainmentList) ((ContainmentList<?>) collection).maintenance = entry;
+        else if (collection == null && isContainmentProperty(owner, id)) {
             if (slots == null) slots = new HashMap<>();
             slots.put(id, entry);
         }
@@ -635,8 +638,8 @@ public class ChangesImpl implements Changes {
             AtomicEdit.requireIdle();
             if (!rules.remove(property, entry)) return;
             if (slots != null) slots.remove(id);
-            if (source instanceof ObservableModelList) ((ObservableModelList<?>) source).maintenance = null;
-            if (source instanceof ContainmentList) ((ContainmentList<?>) source).maintenance = null;
+            if (collection instanceof ObservableModelList) ((ObservableModelList<?>) collection).maintenance = null;
+            if (collection instanceof ContainmentList) ((ContainmentList<?>) collection).maintenance = null;
         };
     }
 
