@@ -245,6 +245,44 @@ public class SetterIdentityTest {
     }
 
     @Test
+    public void bulkSortMaintainsTheListWithoutVacatingAnEqualSiblingSlot() {
+        var slot = number(1);
+        var parent = binary("+", slot, null);
+        var high = number(2);
+        var low = number(1);
+        var equal = number(1);
+        var arguments = parent.getArguments();
+        arguments.addAll(List.of(high, low, equal));
+        var events = new ArrayList<String>();
+        var changes = parent.vmf().changes();
+        changes.maintain("left", change -> Assert.fail("the slot never moved"));
+        changes.maintain("arguments", change -> {
+            assertArgumentOrder(parent, low, equal, high);
+            Assert.assertSame(slot, parent.getLeft());
+            events.add("rule");
+        });
+        arguments.addChangeListener(change -> events.add("listener"));
+        Runnable sort = () -> arguments.sort(Comparator.comparingDouble(e -> ((NumberExpression) e).getValue()));
+        try (var history = UndoHistory.open(parent)) {
+            Assert.assertThrows(IllegalStateException.class, () -> parent.vmf().atomicEdit(() -> {
+                sort.run();
+                throw new IllegalStateException("cancel sort");
+            }));
+            assertArgumentOrder(parent, high, low, equal);
+            Assert.assertEquals(List.of("rule"), events);
+            parent.vmf().atomicEdit(sort);
+            Assert.assertEquals(List.of("rule", "rule", "listener"), events);
+            Assert.assertEquals(UndoHistory.Result.APPLIED, history.undo());
+            assertArgumentOrder(parent, high, low, equal);
+            Assert.assertEquals(UndoHistory.Result.APPLIED, history.redo());
+            assertArgumentOrder(parent, low, equal, high);
+            Assert.assertSame(slot, parent.getLeft());
+            Assert.assertSame(parent, slot.getParent());
+            Assert.assertEquals(2, Collections.frequency(events, "rule"));
+        }
+    }
+
+    @Test
     public void swappingContainedChildrenRetainsIdentityAndParent() {
         BinaryExpression parent = BinaryExpression.newInstance();
         NumberExpression first = number(1);

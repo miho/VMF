@@ -69,8 +69,12 @@
                 // between them and still belong here after one occurrence is removed.
                 java.util.Set<Object> remainingChildren = null;
                 if (removed.size() > 1) {
-                    remainingChildren = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-                    remainingChildren.addAll(this.__vmf_prop_${prop.name});
+                    // Size the identity snapshot for the live list. A sort can report
+                    // every child as removed even though all are still present.
+                    java.util.List<?> liveChildren = __vmf_get_prop_${prop.name}__vmf_RawList();
+                    remainingChildren = java.util.Collections.newSetFromMap(
+                            new java.util.IdentityHashMap<>(liveChildren.size()));
+                    remainingChildren.addAll(liveChildren);
                 }
                 removedChildren:
                 for (Object child : removed) {
