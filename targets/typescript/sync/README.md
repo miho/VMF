@@ -6,11 +6,8 @@ your mappings and saved sessions before upgrading.
 
 ## Installation
 
-For the current stable release, use the [Sync installation table](https://github.com/miho/VMF/blob/main/examples/sync/README.md).
-It installs the runtime from npm and Sync from the matching release archive.
-
-For versions with both packages on npm, replace `X.Y.Z` with the version
-matching your generator.
+Replace `X.Y.Z` with the version matching your generator. Pin Sync and the
+runtime to the same version.
 
 ```sh
 npm install --save-exact @mihosoft/vmf-runtime@X.Y.Z @mihosoft/vmf-sync@X.Y.Z

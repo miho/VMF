@@ -514,12 +514,23 @@ follow within two days. In **Settings → Trusted Publisher**, select GitHub Act
 - **Workflow filename:** `publish-runtimes.yml`
 - **Environment:** *(blank)* for runtime, `vmf-sync` for [Sync](#sync-packages)
 
-Preview the two new bindings with the [npm CLI](https://docs.npmjs.com/cli/commands/npm-trust/).
-These commands print the configuration locally without starting the two-day
-window. They do not check account permissions.
+Before tagging, sign in as a maintainer and check both packages with the
+[npm CLI](https://docs.npmjs.com/cli/commands/npm-trust/). Confirm that each
+entry matches the workflow and environment above and allows direct publication.
 
 ```sh
-npm trust github @mihosoft/vmf-sync --repo miho/VMF --file publish-runtimes.yml --env vmf-sync --allow-publish --dry-run --json
+npm trust list @mihosoft/vmf-runtime
+npm trust list @mihosoft/vmf-sync
+```
+
+A successful runtime upload only verifies the runtime publisher. If Sync
+returns HTTP 404 on `PUT`, check its own entry before retrying. For a missing
+publisher, preview the corresponding command below. Remove `--dry-run` only
+for that package when ready to register it and publish.
+
+```sh
+npm trust github @mihosoft/vmf-runtime --repo miho/VMF --file publish-runtimes.yml --allow-publish --dry-run
+npm trust github @mihosoft/vmf-sync --repo miho/VMF --file publish-runtimes.yml --env vmf-sync --allow-publish --dry-run
 ```
 
 In **Publish Target Runtimes**, `target=npm` selects npm alone. The default

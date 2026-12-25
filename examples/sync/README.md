@@ -15,14 +15,12 @@ receives any changes.
 
 Use the runtime and Sync packages from the same release. Regenerate
 both models and [check how failed edits should behave](../../docs/undo-history.md#migration).
-For TypeScript, npm installs the runtime from the registry and Sync from the
-[0.7.0 release](https://github.com/miho/VMF/releases/tag/v0.7.0).
 
 | Target | Dependency |
 |---|---|
 | Java | `implementation("eu.mihosoft.vmf:vmf-sync:0.7.0")` |
 | C# | `dotnet add package Mihosoft.Vmf.Sync --version 0.7.0` |
-| TypeScript | `npm install --save-exact @mihosoft/vmf-runtime@0.7.0 https://github.com/miho/VMF/releases/download/v0.7.0/mihosoft-vmf-sync-0.7.0.tgz` |
+| TypeScript | `npm install --save-exact @mihosoft/vmf-runtime@0.7.0 @mihosoft/vmf-sync@0.7.0` |
 | Python | `python -m pip install mihosoft-vmf-sync==0.7.0` |
 
 The
