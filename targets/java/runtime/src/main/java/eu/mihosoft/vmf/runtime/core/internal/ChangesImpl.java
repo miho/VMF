@@ -653,12 +653,15 @@ public class ChangesImpl implements Changes {
     public static Runnable slotRemoval(Object child) {
         if (!(child instanceof VObjectInternalModifiable)) return null;
         var owner = (VObjectInternalModifiable) ((VObjectInternalModifiable) child)._vmf_getContainer();
-        if (owner == null) return null;
+        return owner == null ? null : slotRemoval(owner, (VObject) child);
+    }
+
+    private static Runnable slotRemoval(VObjectInternalModifiable owner, VObject child) {
         var changes = owner._vmf_existingChanges();
         if (changes == null || changes.slots == null || !Maintenance.fresh()) return null;
         for (var entry : changes.slots.entrySet()) {
             if (owner._vmf_getPropertyValueById(entry.getKey()) == child)
-                return entry.getValue().assignment((VObject) child, null);
+                return entry.getValue().assignment(child, null);
         }
         return null;
     }

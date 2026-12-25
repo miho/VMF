@@ -60,9 +60,13 @@
     if(deepCopy) {
       if(other.__vmf_prop_${prop.name}!=null) {
 #if($prop.genericType)
-        // element type is a model type
+#if($prop.contained && !$prop.referenceSet && !$prop.crossRefProperty)
+        // Read the same backing list without wrapping its iterator for writes.
+        // Each insertion still goes through the destination's containment checks.
+        for($prop.genericType.typeName e : other.__vmf_get_prop_${prop.name}__vmf_RawList()) {
+#else
         for($prop.genericType.typeName e : other.__vmf_prop_${prop.name}) {
-          // TODO do a bulk operation instead
+#end
           ${VMFPKG_INT}.VObjectInternal eClone = e == null ? null :
               (${VMFPKG_INT}.VObjectInternal)(($prop.genericType.typeName)((VCloneableInternal)e)._vmf_deepCopy(identityMap));
 #if($prop.crossRefProperty && !$prop.contained && ${prop.referenceInfo.opposite.propType} == "COLLECTION")

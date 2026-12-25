@@ -1039,6 +1039,35 @@ public class SetterIdentityTest {
     }
 
     @Test
+    public void cloningSortedChildrenPreservesDistinctIdentitiesWithoutTouchingTheSource() {
+        var root = binary("+", number(1), null);
+        var first = number(1);
+        var second = number(1);
+        var high = number(2);
+        root.getArguments().addAll(List.of(high, first, second));
+        root.getArguments().sort(Comparator.comparingDouble(e -> ((NumberExpression) e).getValue()));
+        root.vmf().changes().maintain("arguments", change -> Assert.fail("source list changed"));
+        root.vmf().changes().addListener(change -> Assert.fail("source received a change"));
+
+        var copy = root.clone();
+
+        assertArgumentOrder(root, first, second, high);
+        Assert.assertEquals(root, copy);
+        var children = copy.getArguments();
+        Assert.assertNotSame(children.get(0), children.get(1));
+        Assert.assertNotSame(copy.getLeft(), children.get(0));
+        Assert.assertNotSame(copy.getLeft(), children.get(1));
+        for (int i = 0; i < children.size(); i++) {
+            Assert.assertNotSame(root.getArguments().get(i), children.get(i));
+            Assert.assertSame(copy, children.get(i).getParent());
+        }
+        copy.setRight(children.get(1));
+        Assert.assertEquals(2, children.size());
+        Assert.assertSame(copy, copy.getRight().getParent());
+        assertArgumentOrder(root, first, second, high);
+    }
+
+    @Test
     public void deepCopyCopiesContainedChildren() {
         BinaryExpression root = binary("+", binary("*", number(1), number(2)), number(3));
 

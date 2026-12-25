@@ -126,19 +126,27 @@ public final class ContainmentList<T> extends CheckedContainmentView<T> implemen
     }
 
     private List<Runnable> slotRemovals(List<T> added) {
+        if (added.isEmpty()) return null;
+        if (added.size() == 1) {
+            var rule = ChangesImpl.slotRemoval(added.get(0));
+            return rule == null ? null : Collections.singletonList(rule);
+        }
+        return bulkSlotRemovals(added);
+    }
+
+    private List<Runnable> bulkSlotRemovals(List<T> added) {
         List<Runnable> removals = null;
-        java.util.IdentityHashMap<T, Boolean> moved = null;
+        IdentityHashMap<T, Boolean> moved = null;
         for (int i = 0; i < added.size(); i++) {
             T child = added.get(i);
             var rule = ChangesImpl.slotRemoval(child);
             if (rule == null) continue;
-            if (removals == null) removals = new ArrayList<>();
-            // A repeated list entry releases its former slot just once.
-            if (added.size() > 1) {
-                if (moved == null) moved = new java.util.IdentityHashMap<>();
-                if (moved.put(child, Boolean.TRUE) != null) continue;
+            if (removals == null) {
+                removals = new ArrayList<>();
+                moved = new IdentityHashMap<>();
             }
-            removals.add(rule);
+            // A repeated list entry releases its former slot just once.
+            if (moved.put(child, Boolean.TRUE) == null) removals.add(rule);
         }
         return removals;
     }

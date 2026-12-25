@@ -199,13 +199,13 @@ installed codecs, and takes replacement behaviors from its `replacements`.
 
 | Target | Models generated | Scenarios passed | Known failures |
 |---|---|---|---|
-| Java | 25 of 25 | 317 of 317 (2 identity-equality scenarios excluded) | none |
-| C# | 25 of 25 | 317 of 317 (2 identity-equality scenarios excluded) | none |
-| TypeScript | 25 of 25 | 315 of 315 (4 equality-mode scenarios excluded) | none |
-| Python | 25 of 25 | 317 of 317 (2 identity-equality scenarios excluded) | none |
+| Java | 25 of 25 | 318 of 318 (2 identity-equality scenarios excluded) | none |
+| C# | 25 of 25 | 318 of 318 (2 identity-equality scenarios excluded) | none |
+| TypeScript | 25 of 25 | 316 of 316 (4 equality-mode scenarios excluded) | none |
+| Python | 25 of 25 | 318 of 318 (2 identity-equality scenarios excluded) | none |
 
-Each reader also runs 135 scenarios from its three peers. Across the 12 directed pairs,
-that gives 468 cross-language JSON reads and 156 cross-language Protobuf reads.
+Each reader also runs 138 scenarios from its three peers. Across the 12 directed pairs,
+that gives 480 cross-language JSON reads and 156 cross-language Protobuf reads.
 
 Every one of the 91 portable rules in [CONTRACT.md](CONTRACT.md) is checked by at least two scenarios across all
 applicable targets. All four targets check `edits`, `reference-usages`, `typed-properties`, `incremental-queries` and `sync` across
