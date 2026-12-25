@@ -33,7 +33,7 @@ then reads `build/workshops.json` and checks identity and the inverse link.
 
 ## Build and pack the library yourself
 
-For VMF 0.6.0, use NuGet.org for `Mihosoft.Vmf.Generation` and `Mihosoft.Vmf.Runtime`.
+For VMF 0.7.0, use NuGet.org for `Mihosoft.Vmf.Generation` and `Mihosoft.Vmf.Runtime`.
 With the JDK, .NET SDK and Gradle wrapper installed, run
 `dotnet build examples/csharp-generation/Workshop.Model -c Release`.
 The generator comes from Maven Central. Use `PrivateAssets="all"` for Generation.

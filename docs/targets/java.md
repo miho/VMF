@@ -1,8 +1,6 @@
 # Java language mapping
 
-This guide describes the [0.7 development build](../0.7.md).
-Use the matching generator and runtime for all examples. Commands explicitly
-marked 0.6.0 install the current stable release.
+This guide describes [VMF 0.7.0](../0.7.md). Use the matching generator and runtime for all examples.
 
 Java hosts the generator and serves as a reference implementation. The
 [portable contract](../../conformance/portable/CONTRACT.md) applies to Java

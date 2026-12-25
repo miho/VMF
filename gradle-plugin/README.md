@@ -4,7 +4,7 @@ For a project using the [stable release](https://plugins.gradle.org/plugin/eu.mi
 
 ```gradle
 plugins {
-    id 'eu.mihosoft.vmf' version '0.6.0'
+    id 'eu.mihosoft.vmf' version '0.7.0'
 }
 
 repositories {
@@ -26,12 +26,8 @@ The main source set writes Java to `build/generated-src/vmf-main` and the
 additional targets to sibling directories with `-csharp`, `-typescript` and
 `-python` suffixes. See the [language guides](../docs/targets/).
 
-## Test the 0.7 snapshot
+## Upgrading to 0.7
 
-Use the [candidate tutorials](https://github.com/miho/VMF-Tutorials/tree/stabilize-0.7#vmf-versions)
-with their pinned bundle, or run `./gradlew publishToMavenLocal` at the
-VMF repository root. For a local Maven build, put `mavenLocal()` first in
-both `pluginManagement.repositories` in `settings.gradle` and the project's
-`repositories`. Set the plugin version to `0.7.0-SNAPSHOT`. Keep the
-generator and every runtime on the same revision, regenerate all targets
-and [migrate edit calls](../docs/0.7.md).
+Match the generator and runtime versions, regenerate all targets and
+[migrate edit calls](../docs/0.7.md). The [tutorials](https://github.com/miho/VMF-Tutorials#vmf-versions)
+show how to build a project with published packages.

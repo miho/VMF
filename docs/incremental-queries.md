@@ -200,7 +200,7 @@ From the checkout, use `gradlew.bat` on Windows or `./gradlew` on Linux.
 ./gradlew :vmf:packCSharpRuntime :vmf:packCSharpQuery
 ```
 
-For Java, add `eu.mihosoft.vmf:vmf-query:0.7.0-SNAPSHOT` from Maven local.
+For Java, add `eu.mihosoft.vmf:vmf-query:0.7.0` from Maven local.
 For .NET 10, add a project reference to `targets/csharp/query/Mihosoft.Vmf.Query.csproj`
 or restore `Mihosoft.Vmf.Query` from `core/build/query-packages` with its runtime
 from `core/build/target-runtimes`. Generate models using the same snapshot.

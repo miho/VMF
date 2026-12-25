@@ -1,8 +1,6 @@
 # TypeScript language mapping
 
-This guide describes the [0.7 development build](../0.7.md).
-Use the matching generator and runtime for all examples. Commands explicitly
-marked 0.6.0 install the current stable release.
+This guide describes [VMF 0.7.0](../0.7.md). Use the matching generator and runtime for all examples.
 
 How the rules of the [portable contract](../../conformance/portable/CONTRACT.md) appear in the generated
 TypeScript API. Rule ids (T1, C2, ...) refer to the contract.
@@ -29,7 +27,7 @@ documents.
 
 Generated code is an ES2022 module that imports the runtime as `@mihosoft/vmf-runtime` (`targets/typescript/runtime/`).
 `./gradlew :vmf:packTypeScriptRuntime` packs it as `core/build/target-runtimes/mihosoft-vmf-runtime-<version>.tgz`, which
-`npm install` accepts. With VMF 0.6.0, use `npm install --save-exact @mihosoft/vmf-runtime@0.6.0`.
+`npm install` accepts. With VMF 0.7.0, use `npm install --save-exact @mihosoft/vmf-runtime@0.7.0`.
 This version preserves shared immutable references across all four targets.
 
 Generated code and runtime belong to one VMF version. The generated classes call functions of the runtime that

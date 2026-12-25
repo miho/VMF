@@ -386,7 +386,7 @@ call [`requireValid`](model-validation.md#check-an-edit) as the last line
 of the atomic body and catch the validation error outside. The diagnostics
 describe the rejected state. The live model, undo position and journal
 remain where they started. Ordinary `edit` leaves the writes visible.
-[Compare the same failed publish in the candidate tutorials](https://github.com/miho/VMF-Tutorials/blob/stabilize-0.7/start/java/lessons/04d.md).
+[Compare the same failed publish in the tutorials](https://github.com/miho/VMF-Tutorials/blob/master/start/java/lessons/04d.md).
 
 For example, a sheet can declare `@Multiplicity(lower = 2)` on its row list.
 An atomic edit can clear the list and refill it. If only one row remains,
@@ -432,7 +432,7 @@ history one action to undo.
   causes the operation to throw. Let the exception escape to roll back earlier
   writes in the body. An ordinary one-way reference has no opposite to update.
 
-### Boundaries in the snapshot
+### Atomic edit boundaries in 0.7
 
 - Regenerate the model and use the matching runtime. The generator checks the
   root and its possible contained types. The shared profile covers mutable

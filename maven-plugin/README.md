@@ -1,11 +1,9 @@
 # VMF Maven plugin
 
 The VMF Maven plugin generates Java model classes during a normal Maven build, and on request C#, TypeScript, and Python
-from the same model. The example uses Maven 3.9, JDK 21, and VMF 0.6.0 from Maven Central.
+from the same model. The example uses Maven 3.9, JDK 21, and VMF 0.7.0 from Maven Central.
 
-For the [0.7 development build](../docs/0.7.md), install the plugin and
-libraries from the same local build, set `vmf.version` to `0.7.0-SNAPSHOT`
-and regenerate all targets. Keep the stable coordinates below together.
+When [upgrading to 0.7](../docs/0.7.md), match the plugin and runtime versions and regenerate all targets.
 
 ## Generate your model
 
@@ -14,7 +12,7 @@ the plugin goal in your POM.
 
 ```xml
 <properties>
-    <vmf.version>0.6.0</vmf.version>
+    <vmf.version>0.7.0</vmf.version>
 </properties>
 
 <dependencies>

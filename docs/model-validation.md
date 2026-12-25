@@ -70,7 +70,7 @@ with dependencies across properties or objects.
 
 ## Check an edit
 
-In 0.7.0-SNAPSHOT, drafts can stay incomplete. Use `validate` to display
+In 0.7.0, drafts can stay incomplete. Use `validate` to display
 diagnostics. Call `requireValid` at the point where errors should stop an
 action. Both inspect the current object and its containment tree. Warnings
 alone pass. Catch the exception **outside** the atomic body to allow rollback.

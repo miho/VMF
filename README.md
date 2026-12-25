@@ -45,9 +45,9 @@ diagram.vmfChanges.edit(() => {
 history.undo(); // Restores both coordinates.
 ```
 
-The editors use [VMF 0.7.0-SNAPSHOT](https://github.com/miho/VMF/releases/tag/v0.7.0-SNAPSHOT.071cbefb).
+The editors use [VMF 0.7.0](https://github.com/miho/VMF/releases/tag/v0.7.0).
 All four languages support [`UndoHistory` and `ChangeRecorder`](docs/undo-history.md) alongside [`JournalRecorder`](docs/change-journal.md#record-a-live-model).
-The snapshot adds `publishSegment()` for incremental replay, portable maps, sets and reciprocal links, and
+VMF 0.7 adds `publishSegment()` for incremental replay, portable maps, sets and reciprocal links, and
 [explicit validation before an atomic edit commits](docs/model-validation.md#check-an-edit).
 Mark a recording root with [`@PortableJournal`](docs/change-journal.md#check-a-journal-root-during-generation)
 to check its declarations during generation. An ordinary `edit` keeps writes on failure.
@@ -56,13 +56,12 @@ and silently restores fields, lists, managed maps, sets and parent links if the 
 Keyed lists and sets restore the original keys and owners, including after a rename and move.
 Two-way references roll back together when all affected objects belong to the same tree.
 [Try the same failed publish with both calls](https://miho.github.io/VMF-Tutorials/#java-04d).
-[VMF 0.6.0](https://github.com/miho/VMF/releases/tag/v0.6.0) remains the stable release.
 
-**[0.7 release notes and four-language API guide](docs/0.7.md)** · Development snapshot only.
-The [candidate tutorials](https://github.com/miho/VMF-Tutorials/tree/stabilize-0.7#topics) cover approval rules,
-delegated queries and explicit validation. The public editors above use an earlier snapshot.
+**[0.7 release notes and four-language API guide](docs/0.7.md)** ·
+The [tutorials](https://github.com/miho/VMF-Tutorials#topics) cover approval rules,
+delegated queries, maintenance and explicit validation.
 
-**[Upgrading from 0.6 to the 0.7 development build](docs/undo-history.md#migration)** ·
+**[Upgrading from 0.6 to 0.7](docs/undo-history.md#migration)** ·
 Match the generator, build plugin and runtime, then regenerate your models.
 The old TypeScript and Python `edit(root, action)` helper rolled back on failure.
 To keep rollback on supported trees, use `root.vmfChanges.atomicEdit(action)`
@@ -114,9 +113,9 @@ parents' lists for you.
 ## What do the four targets have in common?
 
 VMF generates native code for **Java**, **C# (.NET 10)**, **TypeScript (ES2022)** and **Python (3.10+)** from the same model.
-The table covers [VMF 0.6.0](https://github.com/miho/VMF/tree/v0.6.0). Jackson 2 model snapshots and Draft-07 schemas are stable in Java. Protobuf v1 model snapshots are stable on all four targets.
+The table covers [VMF 0.7.0](https://github.com/miho/VMF/tree/v0.7.0). Jackson 2 model snapshots and Draft-07 schemas are stable in Java. Protobuf v1 model snapshots are stable on all four targets.
 
-**Sync is a preview API.** The [Sync packages](examples/sync/README.md#install-vmf-sync-060) have the same version as the runtime. Local mappings, journal sessions and saved session formats may change between releases.
+**Sync is a preview API.** The [Sync packages](examples/sync/README.md#install-vmf-sync-070) have the same version as the runtime. Local mappings, journal sessions and saved session formats may change between releases.
 
 | All four targets | Java and C# additions |
 |:---|:---|
@@ -125,7 +124,7 @@ The table covers [VMF 0.6.0](https://github.com/miho/VMF/tree/v0.6.0). Jackson 2
 | **Collections**<br>Lists, sets, ordered sets, maps and keyed containment | List sorting and removal by predicate |
 | **Reflection**<br>Annotations, object creation and delegated methods | Static type catalog and reflective writes |
 | **Validation**<br>Multiplicity, range, length and pattern constraints | Custom rules and validation across references |
-| **Events and history**<br>Local and recursive listeners, recording and undo/redo | Property and collection listeners, transactions |
+| **Editing**<br>Listeners, grouped and atomic edits, maintenance, recording and undo/redo (history preview) | Property and collection listeners, transactions |
 | **Snapshots**<br>Plain and reference-aware JSON, [Protobuf v1](docs/protobuf-and-grpc.md) | XML, YAML and feature bundles |
 | **Journals** (preview)<br>[Portable edits](docs/change-journal.md#portable-journal-formats) in JSON and typed Protobuf | [Extended edits](conformance/portable/CONTRACT.md#extended-journal-profile) in JSON, YAML and XML |
 
@@ -161,26 +160,26 @@ The [Workshop example](examples/csharp-workshop/README.md) exchanges plain and r
 
 To run the playlist example locally, [choose a setup guide for your language](https://github.com/miho/VMF-Tutorials#choose-a-language).
 
-Download the VMF 0.6.0 Javadoc archives from Maven Central for
-[core](https://repo.maven.apache.org/maven2/eu/mihosoft/vmf/vmf/0.6.0/vmf-0.6.0-javadoc.jar),
-[runtime](https://repo.maven.apache.org/maven2/eu/mihosoft/vmf/vmf-runtime/0.6.0/vmf-runtime-0.6.0-javadoc.jar) or
-[Jackson](https://repo.maven.apache.org/maven2/eu/mihosoft/vmf/vmf-jackson/0.6.0/vmf-jackson-0.6.0-javadoc.jar).
+Download the VMF 0.7.0 Javadoc archives from Maven Central for
+[core](https://repo.maven.apache.org/maven2/eu/mihosoft/vmf/vmf/0.7.0/vmf-0.7.0-javadoc.jar),
+[runtime](https://repo.maven.apache.org/maven2/eu/mihosoft/vmf/vmf-runtime/0.7.0/vmf-runtime-0.7.0-javadoc.jar) or
+[Jackson](https://repo.maven.apache.org/maven2/eu/mihosoft/vmf/vmf-jackson/0.7.0/vmf-jackson-0.7.0-javadoc.jar).
 Extract the JAR and open `index.html`.
 
 For Maven projects, see the [VMF Maven plugin guide](maven-plugin/README.md).
 
-VMF 0.6.0 generates Java, C#, TypeScript and Python models from the same declarations.
-Regenerate your models when upgrading and use the matching 0.6.0 runtime from
-[Maven Central](https://central.sonatype.com/artifact/eu.mihosoft.vmf/vmf-runtime/0.6.0),
-[NuGet](https://www.nuget.org/packages/Mihosoft.Vmf.Runtime/0.6.0),
-[npm](https://www.npmjs.com/package/@mihosoft/vmf-runtime/v/0.6.0) or
-[PyPI](https://pypi.org/project/mihosoft-vmf-runtime/0.6.0/).
+VMF 0.7.0 generates Java, C#, TypeScript and Python models from the same declarations.
+Regenerate your models when upgrading and use the matching 0.7.0 runtime from
+[Maven Central](https://central.sonatype.com/artifact/eu.mihosoft.vmf/vmf-runtime/0.7.0),
+[NuGet](https://www.nuget.org/packages/Mihosoft.Vmf.Runtime/0.7.0),
+[npm](https://www.npmjs.com/package/@mihosoft/vmf-runtime/v/0.7.0) or
+[PyPI](https://pypi.org/project/mihosoft-vmf-runtime/0.7.0/).
 
 For the stable release, apply the [Gradle plugin](gradle-plugin/README.md) with the matching version.
 
 ```gradle
 plugins {
-  id "eu.mihosoft.vmf" version "0.6.0"
+  id "eu.mihosoft.vmf" version "0.7.0"
 }
 ```
 
@@ -243,7 +242,7 @@ plugin required by the file is missing, loading reports its type name.
 
 ### Snapshots
 
-Development builds of `main` use the `-SNAPSHOT` suffix. Once a build is published, add the Maven Central snapshot repository for plugins in `settings.gradle` and for dependencies such as `vmf-jackson` in `build.gradle`. The examples below use `0.7.0-SNAPSHOT`.
+Development builds of `main` use the `-SNAPSHOT` suffix. Once a build is published, add the Maven Central snapshot repository for plugins in `settings.gradle` and for dependencies such as `vmf-jackson` in `build.gradle`. The examples below use `0.7.1-SNAPSHOT`.
 
 ```gradle
 // settings.gradle
@@ -262,7 +261,7 @@ pluginManagement {
 ```gradle
 // build.gradle
 plugins {
-  id "eu.mihosoft.vmf" version "0.7.0-SNAPSHOT"
+  id "eu.mihosoft.vmf" version "0.7.1-SNAPSHOT"
 }
 
 repositories {

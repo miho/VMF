@@ -7,14 +7,11 @@ npm and PyPI packages can use Trusted Publishing from
 local `scripts/publish-runtimes.sh` and `scripts/publish-runtimes.ps1` scripts.
 
 <a id="next-release-scope"></a>
-## VMF 0.7.0 stabilization
+## VMF 0.7.0 release scope
 
-See the [draft 0.7 release notes](0.7.md) for user-visible changes and migration steps.
-
-The feature set is frozen. Keep `publication.version=0.7.0-SNAPSHOT` during
-qualification. Build packages locally and use isolated consumers. A stable
-release needs a separate publication decision and verification with final
-coordinates. Keep the registry versions and npm default tag unchanged.
+See the [0.7 release notes](0.7.md) for user-visible changes and migration steps.
+The feature set is frozen. Verify the final coordinates before publication.
+Keep gRPC adapters and the separate query packages out of the release bundle.
 
 - Match generator, plugin and runtime. Regenerate models on all four targets.
   [Migrate Python and TypeScript callers](undo-history.md#migration) to the
@@ -32,10 +29,9 @@ coordinates. Keep the registry versions and npm default tag unchanged.
   builds and all 16 JSON and Protobuf journal pairs. Replay archived recordings.
   Check VMF-Text, the simulation kernel and the tutorials using the candidate
   packages. Exercise Flow, Sync and Replay including structural undo.
-- The [README](../README.md) snapshot link identifies the build used by the
-  public editors. When the tutorials move to a new snapshot, check its revision
-  and SHA-256 against [the published tutorial pin](https://github.com/miho/VMF-Tutorials/blob/master/config/prepare-vmf.py)
-  before updating that link. Local rehearsals leave the public link unchanged.
+- Verify the [published tutorials](https://github.com/miho/VMF-Tutorials) and
+  VMF-Text against the released packages. Check the version used by each
+  public editor against the [README](../README.md).
 - Run the manual [VMF CI workflow](../.github/workflows/gradle.yml) for
   C++ exchange and packaged queries. The Linux JDK 17 job also tests Jackson
   2.22.1. Repeat `test verifyPackagedJackson verifyJacksonCompatibility` in
@@ -310,7 +306,7 @@ pluginManagement {
 
 ```groovy
 plugins {
-    id 'eu.mihosoft.vmf' version '0.7.0-SNAPSHOT'
+    id 'eu.mihosoft.vmf' version '0.7.1-SNAPSHOT'
 }
 
 repositories {
@@ -323,8 +319,8 @@ repositories {
 
 dependencies {
     // only if needed
-    implementation 'eu.mihosoft.vmf:vmf-jackson:0.7.0-SNAPSHOT'
-    implementation 'eu.mihosoft.vmf:vmf-protobuf:0.7.0-SNAPSHOT'
+    implementation 'eu.mihosoft.vmf:vmf-jackson:0.7.1-SNAPSHOT'
+    implementation 'eu.mihosoft.vmf:vmf-protobuf:0.7.1-SNAPSHOT'
 }
 ```
 
@@ -582,11 +578,11 @@ Once NuGet indexes the release, verify the indexed version against the same gene
 Replace the version below with the release being checked. The public check uses nuget.org alone.
 
 ```sh
-./gradlew :vmf:verifyPublishedCSharpRuntime '-PvmfPublishedVersion=0.6.0'
+./gradlew :vmf:verifyPublishedCSharpRuntime '-PvmfPublishedVersion=0.7.0'
 ```
 
-Use the [0.6.0 generator](https://github.com/miho/VMF/tree/v0.6.0) with the 0.6.0 runtimes.
-The optional 0.6.0 Sync packages use the same version. Their entire API remains in preview.
+Use the [0.7.0 generator](https://github.com/miho/VMF/tree/v0.7.0) with the 0.7.0 runtimes.
+The optional 0.7.0 Sync packages use the same version. Their entire API remains in preview.
 
 The [0.5.0 generator](https://github.com/miho/VMF/tree/v0.5.0) pairs with the 0.5.0 runtime in each registry.
 Generator [`72a71381`](https://github.com/miho/VMF/tree/72a71381) pairs with `0.5.0-preview.2`

@@ -59,7 +59,7 @@ does not start a recorder, verify individual edits or change the wire format.
 
 ## Record a live model
 
-In 0.7.0-SNAPSHOT, open `JournalRecorder` on the same root you edit in Java, C#, TypeScript or Python.
+In 0.7.0, open `JournalRecorder` on the same root you edit in Java, C#, TypeScript or Python.
 Save a checkpoint first. Each call to `publishFrame` verifies the pending writes on a private model
 and returns the frame, or an empty result if there were no writes. The starting sequence defaults to
 zero. Pass the current sequence when continuing a recording.

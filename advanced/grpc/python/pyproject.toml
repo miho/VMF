@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mihosoft-vmf-grpc"
-version = "0.7.0.dev0"
+version = "0.7.0"
 description = "VMF Protobuf marshallers for grpcio and grpc.aio."
 readme = "README.md"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.10"
-dependencies = ["mihosoft-vmf-runtime==0.7.0.dev0", "grpcio>=1.60,<2"]
+dependencies = ["mihosoft-vmf-runtime==0.7.0", "grpcio>=1.60,<2"]
 
 [project.urls]
 Repository = "https://github.com/miho/VMF.git"

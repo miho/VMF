@@ -11,25 +11,17 @@ vertices. Renaming a step should update the selected vertex without moving it. D
 two outgoing arrows should ask the user to resolve the ambiguity before either editor
 receives any changes.
 
-## Choose a matching build
+## Install VMF Sync 0.7.0
 
-This checkout tests the 0.7 snapshot. Use the runtime and Sync packages
-from the same build and regenerate the models. Keep the 0.6.0 commands
-below with the [0.6.0 example sources](https://github.com/miho/VMF/tree/v0.6.0/examples/sync).
-See [0.7 migration](../../docs/0.7.md) for changes to edit calls.
-
-## Install VMF Sync 0.6.0
-
-The table is for the published 0.6 release. For a 0.7 development build,
-use the runtime and Sync packages from the same local build. Regenerate
+Use the runtime and Sync packages from the same release. Regenerate
 both models and [check how failed edits should behave](../../docs/undo-history.md#migration).
 
 | Target | Dependency |
 |---|---|
-| Java | `implementation("eu.mihosoft.vmf:vmf-sync:0.6.0")` |
-| C# | `dotnet add package Mihosoft.Vmf.Sync --version 0.6.0` |
-| TypeScript | `npm install --save-exact @mihosoft/vmf-runtime@0.6.0 @mihosoft/vmf-sync@0.6.0` |
-| Python | `python -m pip install mihosoft-vmf-sync==0.6.0` |
+| Java | `implementation("eu.mihosoft.vmf:vmf-sync:0.7.0")` |
+| C# | `dotnet add package Mihosoft.Vmf.Sync --version 0.7.0` |
+| TypeScript | `npm install --save-exact @mihosoft/vmf-runtime@0.7.0 @mihosoft/vmf-sync@0.7.0` |
+| Python | `python -m pip install mihosoft-vmf-sync==0.7.0` |
 
 The
 [workflow](src/main/vmf/probe/workflow/vmfmodel/Workflow.java) and
@@ -202,7 +194,7 @@ mapping operations, while a native setter may emit extra VMF events.
 ./gradlew :vmf:packTypeScriptSync :vmf:packPythonSync :vmf:verifyPackedSync
 ```
 
-For Java, add `eu.mihosoft.vmf:vmf-sync:0.7.0-SNAPSHOT` from Maven local.
+For Java, resolve `eu.mihosoft.vmf:vmf-sync` from Maven local using the checkout version.
 For .NET, restore `Mihosoft.Vmf.Sync` from `core/build/sync-packages` and
 the matching runtime from `core/build/target-runtimes`. Generate the models
 with the same version. Install [`@mihosoft/vmf-sync`](../../targets/typescript/sync/README.md)

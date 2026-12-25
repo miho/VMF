@@ -1,6 +1,6 @@
 # Managed maps and generic model interfaces
 
-Managed maps and generic model interfaces are available in VMF 0.5.0. Use the same version of the generator, build plugin, runtime and optional Jackson module, then regenerate the model sources. VMF 0.6.0 uses VCollections 0.3.7. VMF 0.7.0-SNAPSHOT now depends on VCollections 0.3.8 from Maven Central. [VMF build instructions](../README.md#building-vmf-core-runtime-and-plugin)
+Managed maps and generic model interfaces are available in VMF 0.5.0. Use the same version of the generator, build plugin, runtime and optional Jackson module, then regenerate the model sources. VMF 0.6.0 uses VCollections 0.3.7. VMF 0.7.0 now depends on VCollections 0.3.8 from Maven Central. [VMF build instructions](../README.md#building-vmf-core-runtime-and-plugin)
 
 ## Declare a managed map
 

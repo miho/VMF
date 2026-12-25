@@ -1,8 +1,6 @@
 # Python language mapping
 
-This guide describes the [0.7 development build](../0.7.md).
-Use the matching generator and runtime for all examples. Commands explicitly
-marked 0.6.0 install the current stable release.
+This guide describes [VMF 0.7.0](../0.7.md). Use the matching generator and runtime for all examples.
 
 How the rules of the [portable contract](../../conformance/portable/CONTRACT.md) appear in the generated
 Python API. Rule ids (T1, C2, ...) refer to the contract.
@@ -311,7 +309,7 @@ Mutable types declaring `@Id` (`str` or canonical UUID) serialize their declared
 target ID and omit synthetic `@vmf-id` (J7). `@WireName` JSON overrides (`format = WireName.JSON`) and default `@WireName` names are applied automatically. Strict JSON parsing rejects duplicate keys, trailing garbage,
 and non-canonical numbers, and round-trips full 64-bit signed integers exactly. Reference-aware snapshots
 preserve shared immutable instances and identify members of immutable reference sets (J2). Plain snapshots
-write every occurrence inline. With VMF 0.6.0, use `pip install mihosoft-vmf-runtime==0.6.0`.
+write every occurrence inline. With VMF 0.7.0, use `pip install mihosoft-vmf-runtime==0.7.0`.
 The [0.5.0a1 preview](https://pypi.org/project/mihosoft-vmf-runtime/0.5.0a1/) predates this identity fix.
 
 ## Validation (L)

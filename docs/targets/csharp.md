@@ -1,8 +1,6 @@
 # C# language mapping
 
-This guide describes the [0.7 development build](../0.7.md).
-Use the matching generator and runtime for all examples. Commands explicitly
-marked 0.6.0 install the current stable release.
+This guide describes [VMF 0.7.0](../0.7.md). Use the matching generator and runtime for all examples.
 
 How the rules of the [portable contract](../../conformance/portable/CONTRACT.md) appear in the generated C#
 API. Rule ids (T1, C2, ...) refer to the contract.
@@ -42,17 +40,15 @@ the library project. Applications consuming its NuGet package need only .NET.
 
 ### Install the published runtime
 
-These commands target the published 0.6 release. For the 0.7 candidate,
-use the matching local NuGet package, [regenerate the model](../undo-history.md#migration)
-and keep the generator and runtime versions identical.
+[Regenerate the model](../undo-history.md#migration) when upgrading.
 
-Use the .NET 10 SDK with the [VMF 0.6.0 generator](https://github.com/miho/VMF/tree/v0.6.0)
-and [Mihosoft.Vmf.Runtime 0.6.0](https://www.nuget.org/packages/Mihosoft.Vmf.Runtime/0.6.0).
+Use the .NET 10 SDK with the [VMF 0.7.0 generator](https://github.com/miho/VMF/tree/v0.7.0)
+and [Mihosoft.Vmf.Runtime 0.7.0](https://www.nuget.org/packages/Mihosoft.Vmf.Runtime/0.7.0).
 
 ```sh
 dotnet new console -n PanelDemo --no-restore --framework net10.0
 cd PanelDemo
-dotnet add package Mihosoft.Vmf.Runtime --version 0.6.0
+dotnet add package Mihosoft.Vmf.Runtime --version 0.7.0
 ```
 
 For manual integration, link the generated file from the Java project's output in the application project.
@@ -144,7 +140,7 @@ The [gRPC client](../../advanced/sync/transport/csharp/Program.cs) demonstrates 
 
 ### Native collection binding
 
-VMF 0.6.0 exposes `INotifyCollectionChanged` and `INotifyPropertyChanged` on live ordered
+VMF 0.7.0 exposes `INotifyCollectionChanged` and `INotifyPropertyChanged` on live ordered
 collections and their read-only projections. This covers scalar and reference lists, containment
 lists, keyed lists and ordered sets. Bind WPF directly to `workshop.Stations` or
 `workshop.AsReadOnly().Stations`. To observe a read-only list in application code, use its native
