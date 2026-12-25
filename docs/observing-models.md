@@ -339,10 +339,30 @@ the operation's values and positions. For a list of parsed numbers, removing
 index 1 from `[1, 2.0, .5, 3.]` removes the spelling `2.0`. Removing index 1
 again removes `.5`. The first rule finishes before the second removal starts.
 
+For a single `@Contains` property, register on the owner. For example, a rule
+on `call.rest` can add a leading space to a newly attached parameter. By the
+time the rule runs, `call.rest` already points to that parameter and its parent
+link is set. The next line of the edit sees the corrected text.
+
+| Assignment | What the rule receives |
+|---|---|
+| Attach or clear | The child and a null value on the empty side |
+| Replace A with B | One pair of old and new identities, even if A and B have equal contents |
+| Assign A again | No call |
+| Move A from X to Y | X's removal rule first, then Y's assignment rule, after the move |
+
+The old and new values are available through `change.propertyChange().orElseThrow()`
+in Java, `OldValue` and `NewValue` in C#, `oldValue` and `newValue` in TypeScript,
+and `old_value` and `new_value` in Python. Native listeners can still receive a
+removal and an insertion separately. A recursive observer follows the new
+subtree before a local listener can edit it.
+
 - Each generated, atomic-eligible owner supports one synchronous rule per
-  writable scalar value or ordinary ordered, non-unique, unbounded list,
-  including containment lists. Use the original model property name on
-  every target. Unsupported sources and duplicate registrations fail up front.
+  writable scalar value, single contained child or ordinary ordered,
+  non-unique, unbounded list, including containment lists. Use the original
+  model property name on every target. Container inverses and non-owning
+  references are ineligible. Unsupported sources and duplicate registrations
+  fail up front.
 - Write through generated setters and collections on the owner or its
   contained objects. A rule can initialize new metadata before attaching it.
   Keep reciprocal endpoints inside the subtree. A rule may trigger another

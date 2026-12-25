@@ -107,10 +107,15 @@ final class CreationJournalConformance {
                 return node(id);
             }
         };
-        for (String mode : List.of("one-way", "late-one-way", "mutual", "late-tracked", "tracked")) {
+        for (String mode : List.of("one-way", "late-one-way", "mutual", "initial-mutual", "late-tracked", "tracked")) {
+            boolean initial = mode.equals("initial-mutual");
+            boolean mutual = mode.equals("mutual") || initial;
             boolean late = mode.startsWith("late-") || mode.equals("mutual");
-            boolean mutual = mode.equals("mutual");
             boolean tracked = mode.endsWith("tracked");
+            var targets = new java.util.ArrayList<>(List.of("left", "right"));
+            if (!initial) targets.add("b");
+            if (tracked) targets.add("b");
+            if (late) targets.add("a");
             ChangeJournal journal = null;
             if (write) {
                 var working = dependencyCheckpoint();
@@ -118,6 +123,9 @@ final class CreationJournalConformance {
                 var right = working.getChildren().get(1);
                 var a = node("a");
                 var b = node("b");
+                // A cycle present at attachment needs both definitions up front.
+                // A cycle created by callbacks needs two separate reference writes.
+                if (initial) { a.setAnchor(b); b.setAnchor(a); }
                 var watchLeft = left.vmf().changes().addPropertyListener("inset", change -> {
                     right.setInset(b);
                     if (tracked) b.setAnchor(working);
@@ -130,7 +138,7 @@ final class CreationJournalConformance {
                             .map(change -> ((ArchiveNode) change.object()).getName())
                             .collect(java.util.stream.Collectors.toList());
                     // The triggering edit is recorded before the edits its listeners made (portable contract H4).
-                    check(nativeHistory.equals(tracked ? List.of("left", "right", "b") : List.of("left", "right")),
+                    check(nativeHistory.equals(targets),
                             "native history records the initiating attachment first: " + nativeHistory);
                     journal = recorder.finish();
                 } finally {
@@ -146,15 +154,20 @@ final class CreationJournalConformance {
                 var recorded = VMFJournalCodec.read(Files.readString(path), format);
                 var operations = recorded.transactions().get(0).operations();
                 check(recorded.wireVersion() == 1 && recorded.transactions().size() == 1
-                                && operations.size() == (tracked ? 3 : 2)
-                                && operations.get(0).target().equals("left") && operations.get(1).target().equals("right"),
+                                && operations.stream().map(op -> op.target())
+                                        .collect(java.util.stream.Collectors.toList()).equals(targets),
                         "V1 attachment operations keep their causal order");
                 check(operations.get(0).created().stream().map(Creation::id).collect(java.util.stream.Collectors.toList())
-                                .equals(mutual ? List.of("b", "a") : List.of("a"))
-                                && operations.get(1).created().size() == (mutual ? 0 : 1),
-                        "only mutual definitions share the first operation");
+                                .equals(initial ? List.of("b", "a") : List.of("a"))
+                                && operations.get(1).created().size() == (initial ? 0 : 1),
+                        "only preexisting mutual definitions share the first operation");
+                if (!initial) {
+                    var link = operations.get(2);
+                    check(link.property().equals("anchor") && link.after().get(0).equals(new Value(ValueKind.REFERENCE, "a")),
+                            "the callback records B's first reference to A");
+                }
                 if (tracked) {
-                    var edit = operations.get(2);
+                    var edit = operations.get(3);
                     check(edit.target().equals("b") && edit.property().equals("anchor")
                                     && edit.before().get(0).equals(new Value(ValueKind.REFERENCE, "a"))
                                     && edit.after().get(0).equals(new Value(ValueKind.REFERENCE, "root")),
@@ -210,7 +223,8 @@ final class CreationJournalConformance {
                     left.setInset(outer);
                     var history = working.vmf().changes().all();
                     // The triggering edit is recorded before the edits its listeners made (portable contract H4).
-                    check(history.size() == 2 && history.get(0).object() == left && history.get(1).object() == right,
+                    check(history.size() == (dependent ? 2 : 3) && history.get(0).object() == left
+                                    && history.get(1).object() == right && (dependent || history.get(2).object() == outer),
                             "independent and dependent creations record the triggering edit first");
                     Files.writeString(path, VMFJournalCodec.write(recorder.finish(), VMFDocumentFormat.JSON));
                 } finally {
@@ -219,8 +233,9 @@ final class CreationJournalConformance {
             }
             var journal = VMFJournalCodec.read(Files.readString(path), VMFDocumentFormat.JSON);
             var operations = journal.transactions().get(0).operations();
-            check(journal.wireVersion() == 1 && journal.transactions().size() == 1 && operations.size() == 2
+            check(journal.wireVersion() == 1 && journal.transactions().size() == 1 && operations.size() == (dependent ? 2 : 3)
                             && operations.get(0).target().equals("left") && operations.get(1).target().equals("right")
+                            && (dependent || operations.get(2).target().equals("outer"))
                             && operations.get(0).created().size() == (dependent ? 2 : 1),
                     "the left edge retains its causal position, with transitive definitions when needed");
             var checkpoint = dependencyCheckpoint();
@@ -229,7 +244,7 @@ final class CreationJournalConformance {
             var second = replay.getChildren().get(1);
             check(dependent ? first.getInset() == second.getAnchor()
                             : first.getName().equals("outer-edited") && second.getInset().getName().equals("inner"),
-                    "independent initialization remains late and dependent references retain the introduced identity");
+                    "independent initialization is recorded and dependent references retain the introduced identity");
         }
     }
 
@@ -268,7 +283,7 @@ final class CreationJournalConformance {
                         var history = root.vmf().changes().all();
                         // The triggering edit is recorded before the edits its listeners made (portable contract H4).
                         check(history.stream().map(change -> change.propertyName()).collect(java.util.stream.Collectors.toList())
-                                .equals(ownedByEdge ? List.of(edge, "name") : List.of(edge, "name", "inset")),
+                                .equals(List.of(edge, "name", ownedByEdge ? "name" : "inset")),
                                 "native callback history order");
                         Files.writeString(path, VMFJournalCodec.write(recorder.finish(), VMFDocumentFormat.JSON));
                     } finally {
@@ -278,9 +293,11 @@ final class CreationJournalConformance {
                 var recorded = VMFJournalCodec.read(Files.readString(path), VMFDocumentFormat.JSON);
                 var ops = recorded.transactions().get(0).operations();
                 check(recorded.wireVersion() == 1 && recorded.transactions().size() == 1
-                        && ops.size() == (ownedByEdge ? 2 : 3)
+                        && ops.size() == 3
                         && ops.get(0).property().equals(edge) && ops.get(0).created().get(0).id().equals("fresh")
-                        && ops.get(1).property().equals("name") && (ownedByEdge || ops.get(2).property().equals("inset")),
+                        && ops.get(1).target().equals("root") && ops.get(1).property().equals("name")
+                        && ops.get(2).target().equals(ownedByEdge ? "fresh" : "root")
+                        && ops.get(2).property().equals(ownedByEdge ? "name" : "inset"),
                         "causal edge replay precedes the observer's scalar edit and any resulting ownership");
                 var checkpoint = node("root");
                 var replay = JournalReplayer.replay(checkpoint, binding, "observer-init", recorded);
@@ -288,7 +305,7 @@ final class CreationJournalConformance {
                 var child = value instanceof Iterable<?> ? ((Iterable<?>) value).iterator().next() : value;
                 check(replay.getName().equals("root-edited") && replay.getInset() == child
                         && ((ArchiveNode) child).getName().equals("fresh-edited")
-                        && checkpoint.getName().equals("root"), "fresh creation preserves unobserved initialization");
+                        && checkpoint.getName().equals("root"), "fresh creation preserves callback initialization");
             }
         }
     }

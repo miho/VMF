@@ -197,7 +197,9 @@ writes and roll back silently when the body throws. See
 
 [Delegated queries](../observing-models.md#read-a-delegated-query) can read tentative values.
 Register [maintenance rules](../observing-models.md#maintain-dependent-properties) before editing
-to update dependent properties in the same operation.
+to update dependent properties in the same operation. For a single `@Contains`
+property, register on the owner. The rule receives `change.newValue`
+after the parent links settle. Clearing the property supplies a null value.
 
 For [edit completion (U1–U11, preview)](../observing-models.md#explicit-edit-completion), register
 `site.vmfChanges.afterEdit(batch => refresh(batch.changes))` and wrap synchronous writes in

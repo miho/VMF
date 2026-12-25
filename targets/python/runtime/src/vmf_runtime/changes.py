@@ -322,6 +322,11 @@ def _vmf_effect(
         if watch and watch.rules and (rule := watch.rules.get(change.property)):
             if frame.group is None:
                 frame.group = object()
+                # A transfer may release the child before reaching a maintained destination.
+                for i in range(len(frame.effects) - 1, -1, -1):
+                    if frame.effects[i].mutation is not frame.mutation:
+                        break
+                    frame.effects[i] = replace(frame.effects[i], group=frame.group)
             if frame.pending_rules is None:
                 frame.pending_rules = []
             frame.pending_rules.append((rule, change))
@@ -734,12 +739,12 @@ class ModelChanges:
         self._watch = _watch_of(model)
 
     def maintain(self, property: str, rule: ModelChangeListener) -> Callable[[], None]:
-        """Maintain dependent state after each local scalar or ordinary positional list write."""
+        """Maintain dependent state after each local scalar, single contained child or ordinary positional list write."""
         global _listening
         _require_atomic_idle()
         owner = type(self.model)
         if not getattr(owner, "_vmf_atomic_edits", False) or property not in getattr(owner, "_vmf_maintenance_sources", ()):
-            raise ValueError("Expected a writable scalar or ordinary positional list.")
+            raise ValueError("Expected a writable scalar, single contained child or ordinary positional list.")
         if not callable(rule) or inspect.iscoroutinefunction(rule):
             raise TypeError("Maintenance rules must be synchronous.")
         watch = self._watch

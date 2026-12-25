@@ -1,4 +1,4 @@
-"""Exercise edit completion and rollback U1-U10 against generated models, alongside typescript/edits.ts."""
+"""Exercise edit completion and rollback U1-U11 against generated models, alongside typescript/edits.ts."""
 
 import gc
 import weakref
@@ -12,6 +12,7 @@ from eu.mihosoft.vmf.portable.collections.model import (
 )
 from eu.mihosoft.vmf.portable.references.model import Directory, EntityOneB, EntityOneC, EntityTwoB, EntityTwoC, Partner
 from eu.mihosoft.vmf.portable.tree.model import Box, Node
+from eu.mihosoft.vmf.portable.documents.model import Catalog as Document, Section
 from eu.mihosoft.vmf.portable.validation.model import Row, Sheet, Workbook
 
 if not __debug__:
@@ -841,6 +842,143 @@ def queries() -> None:
         assert reading.doubled() == 6 and other.add(1) == 6
 
 
+def observe_new_child() -> None:
+    for first in (True, False):
+        old, child = Box(), Box(name="before")
+        owner = Box(inner=old)
+
+        def listen(event):
+            if not event.is_replay and event.property == "inner" and owner.inner is child:
+                child.name = "during"
+
+        if first:
+            owner.vmf_changes.add_listener(listen, "local")
+        with vmf.UndoHistory.open(owner) as h:
+            if not first:
+                owner.vmf_changes.add_listener(listen, "local")
+            with owner.vmf_changes.edit():
+                owner.inner = child
+            assert child.name == "during" and h.undo() == "applied" and owner.inner is old
+            assert child.name == "before" and child.outer is None
+            assert h.redo() == "applied" and owner.inner is child
+            assert child.outer is owner and child.name == "during"
+
+
+def maintained_slot(atomic: bool) -> None:
+    owner, a, b = Box(), Box(), Box()
+    changes = owner.vmf_changes
+    calls, events = [], []
+    abort = ValueError("cancel")
+
+    def observe(event):
+        if not event.is_replay:
+            assert owner.inner is None or owner.inner.name == "ready"
+            events.append(event.property)
+
+    def update(event):
+        old, new = event.old_value, event.new_value
+        assert event.source is owner and event.property == "inner" and owner.inner is new
+        assert old is None or old.outer is None
+        assert new is None or new.outer is owner
+        calls.extend((old, new))
+        owner.name = "empty" if new is None else "full"
+        if new is not None:
+            new.name = "ready"
+        if new is b and old is None:
+            raise abort
+
+    changes.add_listener(observe)
+    try:
+        changes.maintain("outer", update)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Container accepted")
+    changes.maintain("inner", update)
+    with vmf.UndoHistory.open(owner) as h, vmf.ChangeRecorder.open(owner) as r:
+        if atomic:
+            for caught in (True, False):
+                try:
+                    with changes.atomic_edit():
+                        if caught:
+                            try:
+                                owner.inner = b
+                            except ValueError as error:
+                                assert error is abort
+                        else:
+                            owner.inner = a
+                            raise abort
+                except ValueError as error:
+                    assert error is abort
+                else:
+                    raise AssertionError("Missing rollback")
+                assert owner.inner is owner.name is a.outer is b.outer is None
+                assert a.name is b.name is None and not events and not r.changes and not h.can_undo
+                calls.clear()
+        b.name = "ready"
+        with changes.atomic_edit() if atomic else changes.edit():
+            owner.inner = a
+            assert owner.name == "full" and a.name == b.name
+            owner.inner = a
+            owner.inner = b
+            owner.inner = None
+            assert owner.name == "empty" and (not events) == atomic
+        assert len(calls) == 6 and all(x is y for x, y in zip(calls, (None, a, a, b, b, None)))
+        assert events and len(r.changes) == 3
+        assert h.undo() == "applied" and not h.can_undo and owner.name is a.name is None
+        assert h.redo() == "applied" and owner.name == "empty" and a.name == "ready"
+        assert len(calls) == 6 and a.outer is b.outer is None
+        try:
+            with changes.edit():
+                owner.inner = b
+        except ValueError as error:
+            assert error is abort
+        else:
+            raise AssertionError("Missing live rule failure")
+        assert owner.inner is b and b.outer is owner and owner.name == "full"
+        assert h.undo() == "applied" and owner.inner is None and owner.name == "empty"
+
+
+def slot_transfer() -> None:
+    child, equal = Section(), Section()
+    x, y = Document(main=child), Document(main=equal)
+    order = []
+
+    def source(event):
+        assert x.main is None and y.main is child
+        x.title = "moved"
+        order.append("source")
+
+    def destination(event):
+        assert x.main is None and event.old_value is (child if y.main is None else equal)
+        order.append("remove" if y.main is None else "destination")
+
+    x.vmf_changes.maintain("main", source)
+    y.vmf_changes.maintain("main", destination)
+    with y.vmf_changes.edit():
+        y.main = child
+    with y.vmf_changes.atomic_edit():
+        y.sections.add(child)
+    assert y.main is None and y.sections[0] is child and x.title == "moved"
+    assert order == ["source", "destination", "remove"]
+
+    doc, section = Document(), Section()
+    doc.sections.add(section)
+
+    def update(event):
+        assert not len(doc.sections)
+        section.name = "front"
+
+    doc.vmf_changes.maintain("main", update)
+    with vmf.UndoHistory.open(doc) as h, vmf.ChangeRecorder.open(doc) as r:
+        with doc.vmf_changes.atomic_edit():
+            doc.main = section
+        assert len(r.changes) == 1 and section.name == "front"
+        assert h.undo() == "applied" and doc.main is None
+        assert doc.sections[0] is section and section.name is None
+        assert h.redo() == "applied" and doc.main is section
+
+
 def maintenance() -> None:
     doc = q.Reading()
     changes = doc.vmf_changes
@@ -987,6 +1125,10 @@ outside_owner()
 maintained_children()
 
 maintenance()
+observe_new_child()
+maintained_slot(False)
+maintained_slot(True)
+slot_transfer()
 
 queries()
 

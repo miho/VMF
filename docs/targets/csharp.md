@@ -227,7 +227,9 @@ properties, created through the constructor: `new ImmutableType(name: "a")`.
 
 [Delegated queries](../observing-models.md#read-a-delegated-query) can read tentative values.
 Register [maintenance rules](../observing-models.md#maintain-dependent-properties) before editing
-to update dependent properties in the same operation.
+to update dependent properties in the same operation. For a single `@Contains`
+property, register on the owner. The rule receives `change.NewValue`
+after the parent links settle. Clearing the property supplies a null value.
 
 For [edit completion (U1–U11, preview)](../observing-models.md#explicit-edit-completion),
 use `x.VmfChanges.AfterEdit(listener)`. Both edit methods take a synchronous action.

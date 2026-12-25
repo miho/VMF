@@ -121,36 +121,55 @@ internal sealed class AtomicEdits(object root)
 
     // Ordinary writes retain applied effects (U4). Run their listeners after
     // removing the private scope so they can perform fresh edits.
-    internal static void Maintain(ModelChanges.MaintenanceRule rule, ModelChange change, Action publish)
+    internal static void Group(object owner, Action action)
     {
         if (current is { } outer)
         {
-            outer.ApplyRule(rule, change, publish);
+            outer.Group(action);
             return;
         }
         using var operation = UndoHistory.BeginOperation();
-        var scope = current = new AtomicEdits(change.Source);
-        Exception? failure;
+        var scope = current = new AtomicEdits(owner);
+        Exception? failure = null;
         try
         {
-            try { scope.ApplyRule(rule, change, publish); }
-            catch (Exception error) { scope.ruleFailure = error; }
+            try { scope.Group(action); }
+            catch (Exception error) { failure = error; }
             scope.Rewind();
-            failure = Dispatch(scope.commit, scope.ruleFailure);
+            failure = Dispatch(scope.commit, failure ?? scope.ruleFailure);
         }
         finally { current = null; }
         ModelObserverFailures.Rethrow(Dispatch(scope.observers, failure));
     }
 
-    private void ApplyRule(ModelChanges.MaintenanceRule rule, ModelChange change, Action publish)
+    private bool grouping;
+
+    private void Group(Action action)
+    {
+        if (grouping)
+        {
+            action();
+            return;
+        }
+        var group = new object();
+        grouping = true;
+        commit.Add(() => publishingGroup = group);
+        try { action(); }
+        finally
+        {
+            grouping = false;
+            created = null;
+            commit.Add(() => publishingGroup = null);
+        }
+    }
+
+    internal static void Maintain(ModelChanges.MaintenanceRule rule, ModelChange change, Action? publish) =>
+        Group(change.Source, () => current!.ApplyRule(rule, change, publish));
+
+    private void ApplyRule(ModelChanges.MaintenanceRule rule, ModelChange change, Action? publish)
     {
         var previous = ruleOwner;
-        if (previous is null)
-        {
-            var group = new object();
-            commit.Add(() => publishingGroup = group);
-        }
-        commit.Add(publish);
+        if (publish != null) commit.Add(publish);
         ruleOwner = change.Source;
         try { rule.Invoke(change); }
         catch (Exception error)
@@ -158,15 +177,7 @@ internal sealed class AtomicEdits(object root)
             ruleFailure ??= error;
             throw;
         }
-        finally
-        {
-            ruleOwner = previous;
-            if (previous is null)
-            {
-                created = null;
-                commit.Add(() => publishingGroup = null);
-            }
-        }
+        finally { ruleOwner = previous; }
     }
 
     private void Rewind()

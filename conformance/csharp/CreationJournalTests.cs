@@ -24,6 +24,27 @@ public class CreationJournalTests
         _ => throw new ArgumentException("Checkpoint value needs a stable ID.")
     });
 
+    [Fact]
+    public void DirectListenerCanInitializeAnAttachedChildBeforeTheHistoryRelay()
+    {
+        var root = new ArchiveNode();
+        var child = new ArchiveNode { Name = "before" };
+        using var listener = root.VmfChanges.AddDirectPropertyListener(e =>
+        {
+            if (ReferenceEquals(e.NewValue, child)) child.Name = "during";
+        });
+        using var history = UndoHistory.Open(root);
+        root.VmfChanges.Edit(() => root.Inset = child);
+        listener.Dispose();
+        Assert.Equal("during", child.Name);
+        Assert.Equal(UndoResult.Applied, history.Undo());
+        Assert.Null(root.Inset);
+        Assert.Equal("before", child.Name);
+        Assert.Equal(UndoResult.Applied, history.Redo());
+        Assert.Same(child, root.Inset);
+        Assert.Equal("during", child.Name);
+    }
+
     [Theory]
     [InlineData("inset", ModelChangeScope.Local)]
     [InlineData("inset", ModelChangeScope.Recursive)]
@@ -33,7 +54,7 @@ public class CreationJournalTests
     [InlineData("trail", ModelChangeScope.Recursive)]
     [InlineData("peers", ModelChangeScope.Local)]
     [InlineData("peers", ModelChangeScope.Recursive)]
-    public void NewReferencesRetainInitializationBeforeRecursiveObservation(string edge, ModelChangeScope scope)
+    public void NewReferencesRetainCallbackInitialization(string edge, ModelChangeScope scope)
     {
         var root = new ArchiveNode { Name = "root" };
         var fresh = new ArchiveNode { Name = "fresh" };
@@ -55,7 +76,7 @@ public class CreationJournalTests
             case "peers": root.Peers.Add(fresh); break;
         }
         // The triggering edit is recorded before the edits its listeners made (portable contract H4).
-        Assert.Equal(ownedByEdge ? [edge, "name"] : new[] { edge, "name", "inset" },
+        Assert.Equal(new[] { edge, "name", ownedByEdge ? "name" : "inset" },
             root.VmfChanges.History.Select(change => change.PropertyName));
         string wire = JournalJson.Write(recorder.Finish());
         Verify(wire);
@@ -72,9 +93,11 @@ public class CreationJournalTests
             var journal = JournalJson.Read(text);
             var frame = Assert.Single(journal.Transactions);
             Assert.Equal(1, journal.WireVersion);
-            Assert.Equal(ownedByEdge ? [edge, "name"] : new[] { edge, "name", "inset" },
+            Assert.Equal(new[] { edge, "name", ownedByEdge ? "name" : "inset" },
                 frame.Operations.Select(operation => operation.Property));
             Assert.Equal("fresh", Assert.Single(frame.Operations[0].Created).Id);
+            Assert.Equal("root", frame.Operations[1].Target);
+            Assert.Equal(ownedByEdge ? "fresh" : "root", frame.Operations[2].Target);
             var checkpoint = new ArchiveNode { Name = "root" };
             var replay = JournalReplayer.Replay(checkpoint, binding, "observer-init", journal, ModelSnapshot.Registry);
             var child = edge switch
@@ -120,7 +143,8 @@ public class CreationJournalTests
         using var recorder = JournalRecorder<ArchiveNode>.Start(root, ModelSnapshot.Registry, binding, "observer-dependencies", 0);
         left.Inset = outer;
         // The triggering edit is recorded before the edits its listeners made (portable contract H4).
-        Assert.Equal(new[] { left, right }, root.VmfChanges.History.Select(change => Assert.IsType<ArchiveNode>(change.Source)));
+        Assert.Equal(dependent ? [left, right] : new[] { left, right, outer },
+            root.VmfChanges.History.Select(change => Assert.IsType<ArchiveNode>(change.Source)));
         string wire = JournalJson.Write(recorder.Finish());
         Verify(wire);
         string? exchange = Environment.GetEnvironmentVariable("VMF_CONFORMANCE_CREATION_JOURNAL");
@@ -136,7 +160,8 @@ public class CreationJournalTests
             var journal = JournalJson.Read(text);
             Assert.Equal(1, journal.WireVersion);
             var operations = Assert.Single(journal.Transactions).Operations;
-            Assert.Equal(["left", "right"], operations.Select(operation => operation.Target));
+            Assert.Equal(dependent ? ["left", "right"] : new[] { "left", "right", "outer" },
+                operations.Select(operation => operation.Target));
             Assert.Equal(dependent ? 2 : 1, operations[0].Created.Count);
             var replay = JournalReplayer.Replay(Checkpoint(), binding, "observer-dependencies", journal, ModelSnapshot.Registry);
             var first = Assert.IsType<ArchiveNode>(replay.Children[0].Inset);
@@ -159,18 +184,25 @@ public class CreationJournalTests
     [InlineData("one-way")]
     [InlineData("late-one-way")]
     [InlineData("mutual")]
+    [InlineData("initial-mutual")]
     [InlineData("late-tracked")]
     [InlineData("tracked")]
-    public void NestedDeferredDefinitionsReserveIdsAndPreserveTheirObservedInitialState(string mode)
+    public void NestedDefinitionsPreserveInitialStateAndCallbackEdits(string mode)
     {
-        bool mutual = mode == "mutual";
-        bool late = mutual || mode.StartsWith("late-", StringComparison.Ordinal);
+        bool initial = mode == "initial-mutual";
+        bool mutual = mode == "mutual" || initial;
+        bool late = mode == "mutual" || mode.StartsWith("late-", StringComparison.Ordinal);
         bool tracked = mode.EndsWith("tracked", StringComparison.Ordinal);
+        List<string> targets = ["left", "right"];
+        if (!initial) targets.Add("b");
+        if (tracked) targets.Add("b");
+        if (late) targets.Add("a");
         var root = Checkpoint();
         var left = root.Children[0];
         var right = root.Children[1];
         var a = new ArchiveNode { Name = "a" };
         var b = new ArchiveNode { Name = "b" };
+        if (initial) { a.Anchor = b; b.Anchor = a; }
         var binding = new JournalBinding("conformance.creation-journal.cross-definitions", 1, value => ((ArchiveNode)value).Name!);
         using var watchLeft = left.VmfChanges.AddPropertyListener("inset", _ =>
         {
@@ -182,7 +214,7 @@ public class CreationJournalTests
         using var recorder = JournalRecorder<ArchiveNode>.Start(root, ModelSnapshot.Registry, binding, "cross-definitions", 0);
         left.Inset = a;
         // The triggering edit is recorded before the edits its listeners made (portable contract H4).
-        Assert.Equal(tracked ? ["left", "right", "b"] : new[] { "left", "right" },
+        Assert.Equal(targets,
             root.VmfChanges.History.Select(change => ((ArchiveNode)change.Source).Name));
         var recorded = recorder.Finish();
         string? exchange = Environment.GetEnvironmentVariable("VMF_CONFORMANCE_CREATION_JOURNAL");
@@ -205,14 +237,18 @@ public class CreationJournalTests
         {
             Assert.Equal(1, journal.WireVersion);
             var operations = Assert.Single(journal.Transactions).Operations;
-            Assert.Equal(tracked ? 3 : 2, operations.Count);
-            Assert.Equal("left", operations[0].Target);
-            Assert.Equal("right", operations[1].Target);
-            Assert.Equal(mutual ? ["b", "a"] : new[] { "a" }, operations[0].Created.Select(definition => definition.Id));
-            Assert.Equal(mutual ? 0 : 1, operations[1].Created.Count);
+            Assert.Equal(targets, operations.Select(operation => operation.Target));
+            Assert.Equal(initial ? ["b", "a"] : new[] { "a" }, operations[0].Created.Select(definition => definition.Id));
+            Assert.Equal(initial ? 0 : 1, operations[1].Created.Count);
+            if (!initial)
+            {
+                var link = Assert.IsType<JournalSet>(operations[2]);
+                Assert.Equal("anchor", link.Property);
+                Assert.Equal(("REFERENCE", "a"), (link.After.Kind, link.After.Text));
+            }
             if (tracked)
             {
-                var edit = Assert.IsType<JournalSet>(operations[2]);
+                var edit = Assert.IsType<JournalSet>(operations[3]);
                 Assert.Equal("b", edit.Target);
                 Assert.Equal("anchor", edit.Property);
                 Assert.Equal(("REFERENCE", "a"), (edit.Before.Kind, edit.Before.Text));

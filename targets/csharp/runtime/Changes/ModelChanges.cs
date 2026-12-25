@@ -334,11 +334,23 @@ public sealed partial class ModelChanges
         }
     }
 
+    // A local or direct callback may immediately mutate the new subtree.
+    // Attach every recursive relay before the first callback, in either order.
+    private static IContainment? PrepareAttachment(ObservationRegistration[] groups, ModelChange change,
+        IContainment? relationship)
+    {
+        if (relationship is null || change is not ModelContainmentPropertyChange { NewValue: not null })
+            return relationship;
+        foreach (var registration in groups) registration.Group.ReconcileChange(change, relationship);
+        return null;
+    }
+
     private static void Deliver(ObservationRegistration[] groups, List<Recording>? recorders, ModelChange change,
         IContainment? relationship)
     {
         using var operation = UndoHistory.BeginOperation(delivery: true);
         PrepareJournalEdit(recorders, change);
+        relationship = PrepareAttachment(groups, change, relationship);
         if ((recorders is not null || groups.Length > 1) && change is
             ({ Kind: ModelChangeKind.Property, IsInverse: false } and not ReciprocalReferenceChange
             or { Kind: ModelChangeKind.List or ModelChangeKind.Map or ModelChangeKind.Set,

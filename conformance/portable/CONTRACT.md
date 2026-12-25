@@ -771,11 +771,17 @@ the failure rules below to writes already made.
   A successful body gives history one step. Preflight projected keys in replay order and reject a stale step
   before writing if a later entry has claimed a required key.
 - **U11** `maintain(property, rule)` registers one synchronous rule on a writable, atomic-eligible
-  instance for a scalar value or an ordinary ordered, non-unique list without an upper bound,
-  including containment. Use the model name. Reject duplicate rules, unsupported sources and
+  instance for a scalar value, a single owning containment or an ordinary ordered, non-unique
+  list without an upper bound, including containment. Use the model name. Container inverses
+  and non-owning single references are ineligible. Reject duplicate rules, unsupported sources and
   registration changes during an atomic edit or rule. Copying and loading omit registrations.
   Run the rule on each fresh local operation with its source, property and ordered change details
-  before returning or publishing to observers. Its guarded writes to the local subtree, including
+  before returning or publishing to observers. A single owning setter delivers one old/new
+  identity pair after the links settle, even for equal contents or a split notification (E6).
+  Assigning the same identity does nothing. A transfer runs the former slot's implicit removal
+  rule before the destination rule. Each sees the completed ownership change. Recursive observation
+  of an attached child precedes even a local callback's write to that child (E4, H4).
+  Its guarded writes to the local subtree, including
   newly created metadata, participate in the originating action. An active rule cannot re-enter.
   Ordinary failure follows U4. Rule failure invalidates the outer atomic edit under U7 even when
   caught. Observer failure after commit follows U6. Preserve each visible write in events and

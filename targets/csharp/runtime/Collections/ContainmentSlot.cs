@@ -69,6 +69,29 @@ public sealed class ContainmentSlot<TParent, TChild> : IContainment, IContainmen
             }
         }
 
+        // Preserve the native event sequence. The rule sees a single
+        // assignment, with both ends settled and the transfer guards released.
+        Action? rules = incoming?.CurrentCollection?.RemovalRule;
+        rules += Assignment(value);
+        if (rules is null) Install(previousChild, value, outgoing, incoming);
+        else AtomicEdits.Group(Owner, () =>
+        {
+            Install(previousChild, value, outgoing, incoming);
+            rules();
+        });
+    }
+
+    Action? IContainment.RemovalRule => Assignment(null);
+
+    private Action? Assignment(TChild? value)
+    {
+        if (changeSource.Maintenance is not { } rule) return null;
+        var change = changeSource.CreateContainment(child, value, () => Value, next => Value = (TChild?)next);
+        return () => AtomicEdits.Maintain(rule, change, null);
+    }
+
+    private void Install(TChild? previousChild, TChild? value, ContainmentLink? outgoing, ContainmentLink? incoming)
+    {
         Exception? failure = null;
         updating = true;
         outgoing?.Reserve(destination: null);

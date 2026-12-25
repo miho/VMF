@@ -30,6 +30,19 @@
   }
   // ----------------------------------------
 
+  var __vmf_rules = ${VMFPKG_INT}.ChangesImpl.slotRules(__vmf_changes, ${foreach.index},
+      this.__vmf_prop_${prop.name}, ${prop.javaVariableName});
+  if (__vmf_rules == null) {
+    __vmf_replace_${prop.name}(${prop.javaVariableName});
+  } else {
+    ${VMFPKG_INT}.AtomicEdit.group(this, () -> {
+      __vmf_replace_${prop.name}(${prop.javaVariableName});
+      __vmf_rules.run();
+    });
+  }
+}
+
+private void __vmf_replace_${prop.name}(${prop.typeName} ${prop.javaVariableName}) {
   try (${VMFPKG_INT}.ContainmentList.Attachment attachment = ${VMFPKG_INT}.ContainmentList.attaching(this, ${prop.javaVariableName}, ${foreach.index});
        ${VMFPKG_INT}.ContainmentMutation mutation = ${VMFPKG_INT}.ContainmentMutation.open()) {
 

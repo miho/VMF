@@ -95,7 +95,7 @@ public interface Changes {
     Subscription addListener(ChangeListener l, boolean recursive);
 
     /**
-     * Installs one synchronous rule on a local scalar or ordinary positional list.
+     * Installs one synchronous rule on a local scalar, single contained child or ordinary positional list.
      * Each new write runs the rule before delivery. Record the dependent model
      * writes alongside the source, so replay can restore them without rerunning
      * the rule. Use atomicEdit for rollback. Registrations belong to one instance.

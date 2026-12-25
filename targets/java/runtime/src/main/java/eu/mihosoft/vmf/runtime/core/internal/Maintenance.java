@@ -50,6 +50,10 @@ final class Maintenance {
         run(new ListChangeImpl(owner, property, (CollectionChangeEvent) event), publish);
     }
 
+    Runnable assignment(VObject oldChild, VObject newChild) {
+        return () -> run(new PropChangeImpl(owner, property, oldChild, newChild, ""), null);
+    }
+
     void run(Change change, Runnable publish) {
         AtomicEdit.maintain(owner, publish, () -> {
             if (running) throw new IllegalStateException("Cyclic maintenance of " + property);

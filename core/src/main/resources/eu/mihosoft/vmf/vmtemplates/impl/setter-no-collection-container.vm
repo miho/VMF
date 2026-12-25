@@ -44,7 +44,12 @@ ERROR: @DEVS: ONLY USE THIS 'setter-no-collection-container' FOR PROPERTIES WITH
     // ----------------------------------------  
     ${VMFPKG_INT}.ContainmentList.requireDetachable(this);
     try (${VMFPKG_INT}.ContainmentMutation mutation = ${VMFPKG_INT}.ContainmentMutation.open()) {
-      this._vmf_unregisterFromContainers();
+      var __vmf_rule = ${VMFPKG_INT}.ChangesImpl.slotRemoval(this);
+      if (__vmf_rule == null) this._vmf_unregisterFromContainers();
+      else ${VMFPKG_INT}.AtomicEdit.group(this, () -> {
+        this._vmf_unregisterFromContainers();
+        __vmf_rule.run();
+      });
     }
   } else {
     // ----------------------------------------

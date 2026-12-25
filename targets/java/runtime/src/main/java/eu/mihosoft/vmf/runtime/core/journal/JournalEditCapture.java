@@ -36,9 +36,10 @@ final class JournalEditCapture {
 
     void reserveCommittedEdit(Change change) {
         materializePendingIntroductions(change);
-        // Keep the causal position while allowing callbacks to finish initializing
-        // a new instance that the native stream does not observe yet.
-        var capture = introducedValues(change).findAny().isPresent()
+        // The relay observes a single child before callbacks. Freeze its initial
+        // values now so callback writes have their original replay preconditions.
+        // Unobserved introductions still include initialization during delivery.
+        var capture = introducedValues(change).findAny().isPresent() && !ownsSingleChild(change)
                 ? new CapturedOperations(captureOrder++, change)
                 : captureNow(change);
         preparedEdits.put(PreparedEditKey.from(change), capture);
@@ -108,6 +109,14 @@ final class JournalEditCapture {
                 prepared.materialize(this);
             }
         }
+    }
+
+    private static boolean ownsSingleChild(Change change) {
+        if (change.propertyChange().isEmpty()) return false;
+        var owner = JournalSupport.mutable(change.object());
+        int property = owner._vmf_getPropertyIdByName(change.propertyName());
+        for (int id : owner._vmf_getChildrenIndices()) if (id == property) return true;
+        return false;
     }
 
     private Stream<VObject> introducedValues(Change change) {

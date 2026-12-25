@@ -181,26 +181,27 @@ public final class AtomicEdit {
         return scope == null ? null : scope.publishingGroup;
     }
 
-    /** The source store already ran. Queue its publication before dependent
-     * stores, then compute the latter exactly once against the tentative state.
-     * An ordinary write retains applied stores even when the rule fails (U4).
-     * Its listeners can start fresh edits as soon as the operation is complete. */
-    static void maintain(VObject owner, Runnable publish, Runnable action) {
+    /** One recording item for the initiating write and all dependent stores.
+     * Link changes run with the caller's write permissions. Only the rule
+     * itself is confined to its owner. An ordinary failure retains writes. */
+    private boolean grouping;
+
+    public static void group(VObject owner, Runnable action) {
         var scope = current();
         if (scope != null) {
-            scope.rule(owner, publish, action);
+            scope.group(action);
             return;
         }
         try (var operation = ContainmentMutation.open()) {
             scope = new AtomicEdit(owner);
             CURRENT.set(scope);
             OPEN.incrementAndGet();
-            Throwable failure;
+            Throwable failure = null;
             try {
-                try { scope.rule(owner, publish, action); }
-                catch (RuntimeException | Error error) { scope.ruleFailure = error; }
+                try { scope.group(action); }
+                catch (RuntimeException | Error error) { failure = error; }
                 scope.rewind();
-                failure = dispatch(scope.commit, scope.ruleFailure);
+                failure = dispatch(scope.commit, failure == null ? scope.ruleFailure : failure);
             } finally {
                 CURRENT.remove();
                 OPEN.decrementAndGet();
@@ -209,13 +210,29 @@ public final class AtomicEdit {
         }
     }
 
+    private void group(Runnable action) {
+        if (grouping) {
+            action.run();
+            return;
+        }
+        var group = new Object();
+        grouping = true;
+        commit.add(() -> publishingGroup = group);
+        try { action.run(); }
+        finally {
+            grouping = false;
+            created = null;
+            commit.add(() -> publishingGroup = null);
+        }
+    }
+
+    static void maintain(VObject owner, Runnable publish, Runnable action) {
+        group(owner, () -> current().rule(owner, publish, action));
+    }
+
     private void rule(VObject owner, Runnable publish, Runnable action) {
         var previous = ruleOwner;
-        if (previous == null) {
-            var group = new Object();
-            commit.add(() -> publishingGroup = group);
-        }
-        commit.add(publish);
+        if (publish != null) commit.add(publish);
         ruleOwner = owner;
         try { action.run(); }
         catch (RuntimeException | Error error) {
@@ -223,10 +240,6 @@ public final class AtomicEdit {
             throw error;
         } finally {
             ruleOwner = previous;
-            if (previous == null) {
-                created = null;
-                commit.add(() -> publishingGroup = null);
-            }
         }
     }
 

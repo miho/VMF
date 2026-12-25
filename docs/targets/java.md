@@ -102,7 +102,9 @@ and an object of such a type must not change while it is a key in one.
 
 [Delegated queries](../observing-models.md#read-a-delegated-query) can read tentative values.
 Register [maintenance rules](../observing-models.md#maintain-dependent-properties) before editing
-to update dependent properties in the same operation.
+to update dependent properties in the same operation. For a single `@Contains`
+property, register on the owner. The rule receives `change.propertyChange().orElseThrow().newValue()`
+after the parent links settle. Clearing the property supplies a null value.
 
 For [edit completion (U1–U11, preview)](../observing-models.md#explicit-edit-completion),
 use `x.vmf().changes().afterEdit(listener)`. Both edit methods take a synchronous action.

@@ -3,6 +3,7 @@ import { UndoHistory, ChangeRecorder, type EditBatch, type ModelChange } from "@
 import { ListChild, ListChildProperties, ListModel, Reference } from "./build/generated/eu/mihosoft/vmf/portable/equality/model.g.js";
 import { Bin, Binding, Catalog, Inventory, Item, Member, Part, Product, Rate, Roster, Stock, Team } from "./build/generated/eu/mihosoft/vmf/portable/collections/model.g.js";
 import { Directory, EntityOneB, EntityOneC, EntityTwoB, EntityTwoC, Partner } from "./build/generated/eu/mihosoft/vmf/portable/references/model.g.js";
+import { Catalog as Document, Section } from "./build/generated/eu/mihosoft/vmf/portable/documents/model.g.js";
 import { Box, Node } from "./build/generated/eu/mihosoft/vmf/portable/tree/model.g.js";
 import * as q from "./build/generated/eu/mihosoft/vmf/portable/delegation/model.g.js";
 import { bindings, replacements } from "./hosts/delegation.js";
@@ -704,6 +705,111 @@ function queries(): void {
     }
 }
 
+function observeNewChild(): void {
+    for (const first of [true, false]) {
+        const owner = new Box(), old = new Box(), next = new Box();
+        owner.inner = old;
+        next.name = "before";
+        const listen = () => owner.vmfChanges.addListener(e => {
+            if (!e.isReplay && e.property === "inner" && owner.inner === next) next.name = "during";
+        }, "local");
+        if (first) listen();
+        const h = UndoHistory.open(owner);
+        if (!first) listen();
+        owner.vmfChanges.edit(() => { owner.inner = next; });
+        check(next.name === "during" && h.undo() === "applied" && owner.inner === old, "restore old child");
+        check(next.name === "before" && !next.outer, "undo edit by attachment listener");
+        check(h.redo() === "applied" && owner.inner === next && next.outer === owner && next.name === "during", "redo child");
+        h.close();
+    }
+}
+
+function maintainedSlot(atomic: boolean): void {
+    const owner = new Box(), a = new Box(), b = new Box(), changes = owner.vmfChanges;
+    const calls: unknown[] = [], events: string[] = [], abort = new Error("cancel");
+    changes.addListener(e => {
+        if (e.isReplay) return;
+        check(!owner.inner || owner.inner.name === "ready", "partial child");
+        events.push(e.property);
+    });
+    let rejected = false;
+    try { changes.maintain("outer", () => {}); } catch (error) { rejected = error instanceof TypeError; }
+    check(rejected, "container accepted");
+    changes.maintain("inner", e => {
+        const old = e.oldValue as Box | null, next = e.newValue as Box | null;
+        check(e.source === owner && e.property === "inner" && owner.inner === next, "slot identity");
+        check(!old?.outer && (!next || next.outer === owner), "incomplete links");
+        calls.push(old, next);
+        owner.name = !next ? "empty" : "full";
+        if (next) next.name = "ready";
+        if (next === b && !old) throw abort;
+    });
+    const h = UndoHistory.open(owner), r = ChangeRecorder.open(owner);
+    if (atomic) for (const caught of [true, false]) {
+        expectFailure(() => changes.atomicEdit(() => {
+            if (caught) {
+                try { owner.inner = b; } catch (error) { check(error === abort, "rule error"); }
+            } else { owner.inner = a; throw abort; }
+        }), abort);
+        check(!owner.inner && !owner.name && !a.outer && !b.outer && !a.name && !b.name, "rollback links and metadata");
+        check(!events.length && !r.changes.length && !h.canUndo, "leaked slot edit");
+        calls.length = 0;
+    }
+    b.name = "ready";
+    const body = () => {
+        owner.inner = a;
+        check(owner.name === "full" && a.name === b.name, "maintenance before next write");
+        owner.inner = a;
+        owner.inner = b;
+        owner.inner = null;
+        check(owner.name === "empty" && !events.length === atomic, "slot delivery");
+    };
+    if (atomic) changes.atomicEdit(body);
+    else changes.edit(body);
+    check(calls.length === 6 && [null, a, a, b, b, null].every((v, i) => calls[i] === v), "effective writes");
+    check(!!events.length && r.changes.length === 3, "one recorder item per slot change");
+    check(h.undo() === "applied" && !h.canUndo && !owner.name && !a.name, "undo slot");
+    check(h.redo() === "applied" && owner.name === "empty" && a.name === "ready", "redo slot");
+    check(calls.length === 6 && !a.outer && !b.outer, "repeated rule on replay");
+    expectFailure(() => changes.edit(() => { owner.inner = b; }), abort);
+    check(owner.inner === b && b.outer === owner && owner.name === "full", "lost ordinary writes");
+    check(h.undo() === "applied" && !owner.inner && owner.name === "empty", "undo live failure");
+    r.close(); h.close();
+}
+
+function slotTransfer(): void {
+    const child = new Section(), equal = new Section(), x = new Document(), y = new Document();
+    x.main = child;
+    y.main = equal;
+    const order: string[] = [];
+    x.vmfChanges.maintain("main", () => {
+        check(!x.main && y.main === child, "incomplete move");
+        x.title = "moved";
+        order.push("source");
+    });
+    y.vmfChanges.maintain("main", e => {
+        check(!x.main && e.oldValue === (!y.main ? child : equal), "transfer identity");
+        order.push(!y.main ? "remove" : "destination");
+    });
+    y.vmfChanges.edit(() => { y.main = child; });
+    y.vmfChanges.atomicEdit(() => { y.sections.add(child); });
+    check(!y.main && y.sections.at(0) === child && x.title === "moved", "slot to list");
+    check(order.join() === "source,destination,remove", "implicit removal order");
+
+    const doc = new Document(), section = new Section();
+    doc.sections.add(section);
+    doc.vmfChanges.maintain("main", () => {
+        check(!doc.sections.count, "old list still owns child");
+        section.name = "front";
+    });
+    const h = UndoHistory.open(doc), r = ChangeRecorder.open(doc);
+    doc.vmfChanges.atomicEdit(() => { doc.main = section; });
+    check(r.changes.length === 1 && section.name === "front", "split list to slot transfer");
+    check(h.undo() === "applied" && !doc.main && doc.sections.at(0) === section && !section.name, "undo transfer");
+    check(h.redo() === "applied" && doc.main === section, "redo transfer");
+    r.close(); h.close();
+}
+
 function maintenance(): void {
     const doc = new q.Reading(), changes = doc.vmfChanges;
     doc.notes.addAll(["a", "b", "c", "d"]);
@@ -807,6 +913,10 @@ outsideOwner();
 maintainedChildren();
 
 maintenance();
+observeNewChild();
+maintainedSlot(false);
+maintainedSlot(true);
+slotTransfer();
 
 queries();
 

@@ -91,6 +91,7 @@ public sealed partial class ModelChanges
     {
         using var operation = UndoHistory.BeginOperation(delivery: true);
         PrepareJournalEdit(recorders, change);
+        relationship = PrepareAttachment(groups, change, relationship);
         var notification = new ModelPropertyNotification(change);
         HashSet<ModelChanges>? delivered = groups.Length > 1 ? new(ReferenceEqualityComparer.Instance) : null;
         HashSet<ModelChanges>? merged = null;

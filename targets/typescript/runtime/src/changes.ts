@@ -309,7 +309,14 @@ export function __vmfEffect(frame: Frame, change: ModelChange, undo: () => void,
     if (managed && frame.captures?.length && !info?.inverse) collectSessions(frame.captures.at(-1)!.sessions, change.source);
     const rule = listening && watchAt(change.source, linkOf(change.source))?.rules?.get(change.property);
     if (rule) {
-        frame.group ??= {};
+        if (!frame.group) {
+            frame.group = {};
+            // A transfer can release the child before reaching its maintained
+            // destination. Include only earlier effects of this same write.
+            for (let i = frame.effects.length - 1; i >= 0 && frame.effects[i].mutation === frame.mutation; i--) {
+                frame.effects[i] = { ...frame.effects[i], group: frame.group };
+            }
+        }
         (frame.pendingRules ??= []).push([rule, change]);
     }
     frame.effects.push({ group: frame.group, journalOpposite: frame.journalOpposite, mutation: frame.mutation ??= {},
@@ -685,12 +692,12 @@ export class ModelChanges {
         this.#watch = watchOf(model);
     }
 
-    /** Maintain dependent model state on a local scalar or ordinary positional list before delivery. */
+    /** Maintain dependent model state on a local scalar, single contained child or ordinary positional list before delivery. */
     maintain(property: string, run: ModelChangeListener): () => void {
         __vmfRequireAtomicIdle();
         const source = this.model as { __vmfAtomicEdits?: boolean; __vmfMaintenanceSources?: readonly string[] };
         if (source.__vmfAtomicEdits !== true || !source.__vmfMaintenanceSources?.includes(property))
-            throw new TypeError("Expected a writable scalar or ordinary positional list.");
+            throw new TypeError("Expected a writable scalar, single contained child or ordinary positional list.");
         if (typeof run !== "function" || run.constructor?.name === "AsyncFunction")
             throw new TypeError("Maintenance rules must be synchronous.");
         const watch = this.#watch;

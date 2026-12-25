@@ -260,6 +260,8 @@ class $type.implementation.typeName implements ${type.typeName}, __VMF_TYPE_$typ
   // --------------------------------------------------------------------
 
  private ${VMFPKG_INT}.ChangesImpl __vmf_changes;
+
+ @Override public ${VMFPKG_INT}.ChangesImpl _vmf_existingChanges() { return __vmf_changes; }
  private ${VMFPKG}.VMF vmf;
 
   @Override

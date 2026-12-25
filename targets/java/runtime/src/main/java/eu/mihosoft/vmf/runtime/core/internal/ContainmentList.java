@@ -105,11 +105,10 @@ public final class ContainmentList<T> extends CheckedContainmentView<T> implemen
         var restoredLinks = restoredLinksPending;
         restoredLinksPending = null;
         int count = listenerCount();
-        if (AtomicEdit.recording() || (maintenance != null && Maintenance.fresh())) {
+        var removals = internalRemoval ? null : slotRemovals(event.added().elements());
+        if (removals != null || AtomicEdit.recording() || (maintenance != null && Maintenance.fresh())) {
             var change = new Change<>(this, (VListChangeEvent<T>) event, internalRemoval, restoredLinks != null);
-            if (!internalRemoval) updateParentLinks(restoredLinks == null ? change : restoredLinks);
-            if (maintenance != null && Maintenance.fresh()) maintenance.list(change, () -> publish(change));
-            else AtomicEdit.signal(() -> publish(change));
+            stage(change, internalRemoval ? null : restoredLinks == null ? change : restoredLinks, null, removals);
             return;
         }
         if (internalRemoval && count == 0) return;
@@ -124,6 +123,40 @@ public final class ContainmentList<T> extends CheckedContainmentView<T> implemen
                 updateParentLinks(restoredLinks == null ? event : restoredLinks);
             }
         }
+    }
+
+    private List<Runnable> slotRemovals(List<T> added) {
+        List<Runnable> removals = null;
+        java.util.IdentityHashMap<T, Boolean> moved = null;
+        for (int i = 0; i < added.size(); i++) {
+            T child = added.get(i);
+            var rule = ChangesImpl.slotRemoval(child);
+            if (rule == null) continue;
+            if (removals == null) removals = new ArrayList<>();
+            // A repeated list entry releases its former slot just once.
+            if (added.size() > 1) {
+                if (moved == null) moved = new java.util.IdentityHashMap<>();
+                if (moved.put(child, Boolean.TRUE) != null) continue;
+            }
+            removals.add(rule);
+        }
+        return removals;
+    }
+
+    private void stage(VListChangeEvent<T> event, VListChangeEvent<T> links,
+                       Attachment attachment, List<Runnable> removals) {
+        if (removals == null) {
+            if (links != null) updateParentLinks(links, attachment);
+            if (maintenance != null && Maintenance.fresh()) maintenance.list(event, () -> publish(event));
+            else AtomicEdit.signal(() -> publish(event));
+            return;
+        }
+        AtomicEdit.group(containingModel(), () -> {
+            updateParentLinks(links, attachment);
+            AtomicEdit.signal(() -> publish(event));
+            for (var removal : removals) removal.run();
+            if (maintenance != null) maintenance.list(event, null);
+        });
     }
 
     // At commit inverse maintenance has already been logged as raw stores.
@@ -782,11 +815,10 @@ public final class ContainmentList<T> extends CheckedContainmentView<T> implemen
             commitIteratorPosition();
             var linkEvent = new RangeChange<>(this, index, outgoing, incoming, getEventInfo());
             int observers = listenerCount();
-            if (AtomicEdit.recording() || (maintenance != null && Maintenance.fresh())) {
+            var removals = slotRemovals(incoming.elements());
+            if (removals != null || AtomicEdit.recording() || (maintenance != null && Maintenance.fresh())) {
                 var event = new RangeChange<>(this, index, range(index, removed), range(index, added), getEventInfo());
-                updateParentLinks(linkEvent, attachment);
-                if (maintenance != null && Maintenance.fresh()) maintenance.list(event, () -> publish(event));
-                else AtomicEdit.signal(() -> publish(event));
+                stage(event, linkEvent, attachment, removals);
             } else if (observers == 0) {
                 updateParentLinks(linkEvent, attachment);
             } else {

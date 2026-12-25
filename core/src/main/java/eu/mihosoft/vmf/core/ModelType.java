@@ -945,14 +945,14 @@ public class ModelType {
                 .collect(java.util.stream.Collectors.toList());
     }
 
-    /** Local maintenance consumes scalar assignments and ordinary positional
+    /** Local maintenance consumes scalar and owning child assignments and positional
      * list deltas. Relationship inverses are generated separately. */
     public List<String> getMaintenanceSources() {
         return getImplementation().getProperties().stream()
                 .filter(prop -> !prop.isReadOnly() && !prop.isContainer() && !prop.isCrossRefProperty()
                         && !prop.isManagedValues() && !prop.isMapType() && !prop.isReferenceSet()
                         && (prop.isCollectionType() ? prop.isOrdered() && !prop.isUnique() && prop.getUpperBound() == -1
-                            : !prop.isContainmentProperty() && prop.getType() == null))
+                            : prop.isContained() || prop.getType() == null))
                 .map(Prop::getName).collect(java.util.stream.Collectors.toList());
     }
 

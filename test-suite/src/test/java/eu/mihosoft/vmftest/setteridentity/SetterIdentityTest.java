@@ -26,6 +26,7 @@ package eu.mihosoft.vmftest.setteridentity;
 
 import eu.mihosoft.vmf.runtime.core.Change;
 import eu.mihosoft.vmf.runtime.core.TraversalListener;
+import eu.mihosoft.vmf.runtime.core.UndoHistory;
 import eu.mihosoft.vmf.runtime.core.VIterator;
 import eu.mihosoft.vmf.runtime.core.VObject;
 import org.junit.Assert;
@@ -75,6 +76,44 @@ public class SetterIdentityTest {
 
         Assert.assertEquals(sum, sameSum);
         Assert.assertNotEquals(sum, otherSum);
+    }
+
+    @Test
+    public void maintainsEqualChildrenByIdentityAcrossSlotsWithASharedInverse() {
+        var left = number(1);
+        var right = number(1);
+        var owner = binary("+", left, right);
+        Assert.assertEquals(left, right);
+        var order = new ArrayList<String>();
+        var changes = owner.vmf().changes();
+        changes.maintain("right", change -> {
+            Assert.assertSame(right, change.propertyChange().orElseThrow().oldValue());
+            Assert.assertNull(owner.getRight());
+            Assert.assertSame(right, owner.getLeft());
+            order.add("right");
+        });
+        changes.maintain("left", change -> {
+            var assignment = change.propertyChange().orElseThrow();
+            Assert.assertSame(left, assignment.oldValue());
+            Assert.assertSame(right, assignment.newValue());
+            Assert.assertNull(left.getParent());
+            Assert.assertSame(owner, right.getParent());
+            right.setValue(2);
+            order.add("left");
+        });
+        try (var history = UndoHistory.open(owner)) {
+            owner.vmf().atomicEdit(() -> owner.setLeft(right));
+            Assert.assertEquals(2, right.getValue(), 0);
+            Assert.assertEquals(UndoHistory.Result.APPLIED, history.undo());
+            Assert.assertSame(left, owner.getLeft());
+            Assert.assertSame(right, owner.getRight());
+            Assert.assertEquals(left, right);
+            Assert.assertEquals(UndoHistory.Result.APPLIED, history.redo());
+            Assert.assertSame(right, owner.getLeft());
+            Assert.assertNull(owner.getRight());
+            Assert.assertEquals(2, right.getValue(), 0);
+            Assert.assertEquals(List.of("right", "left"), order);
+        }
     }
 
     @Test

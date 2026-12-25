@@ -14,7 +14,9 @@ internal sealed class JournalEditCapture(SnapshotRegistry registry, Func<object,
     internal void Committed(ModelChange edit)
     {
         MaterializePendingIntroductions(edit);
-        var captured = IntroducedValues(edit).Any()
+        // A newly owned child's callback writes are recorded separately.
+        // Their old values must still be present in the creation record.
+        var captured = edit is not ModelContainmentPropertyChange && IntroducedValues(edit).Any()
             ? new CapturedOperations(nextOrder++, edit)
             : CaptureNow(edit);
         committedEdits.Add(edit, captured);

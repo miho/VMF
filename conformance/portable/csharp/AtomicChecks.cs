@@ -354,6 +354,149 @@ internal static class AtomicChecks
         }
     }
 
+    private static void ObserveNewChild()
+    {
+        foreach (bool first in new[] { true, false })
+        {
+            var old = new Box();
+            var owner = new Box { Inner = old };
+            var next = new Box { Name = "before" };
+            IDisposable Listen() => owner.VmfChanges.AddLocalListener(e =>
+            {
+                if (!e.IsReplay && e.PropertyName == "inner" && ReferenceEquals(owner.Inner, next)) next.Name = "during";
+            });
+            using var early = first ? Listen() : null;
+            using var h = UndoHistory.Open(owner);
+            using var late = first ? null : Listen();
+            owner.Edit(() => owner.Inner = next);
+            Require(next.Name == "during");
+            Require(h.Undo() == UndoResult.Applied && ReferenceEquals(owner.Inner, old));
+            Require(next.Name == "before" && next.Outer == null);
+            Require(h.Redo() == UndoResult.Applied && ReferenceEquals(owner.Inner, next));
+            Require(next.Name == "during" && ReferenceEquals(next.Outer, owner));
+        }
+    }
+
+    private static void MaintainedSlot(bool atomic)
+    {
+        var owner = new Box();
+        var a = new Box();
+        var b = new Box();
+        var abort = new ArgumentException("cancel");
+        List<object?> calls = [];
+        int events = 0;
+        using var watch = owner.VmfChanges.AddListener(e =>
+        {
+            if (e.IsReplay) return;
+            Require(owner.Inner == null || owner.Inner.Name == "ready");
+            events++;
+        });
+        try
+        {
+            owner.VmfChanges.Maintain("outer", _ => {});
+            throw new Exception("Container accepted");
+        }
+        catch (ArgumentException) { }
+        using var rule = owner.VmfChanges.Maintain("inner", e =>
+        {
+            var old = (Box?)e.OldValue;
+            var next = (Box?)e.NewValue;
+            Require(ReferenceEquals(e.Source, owner) && e.PropertyName == "inner" && ReferenceEquals(owner.Inner, next));
+            Require(old?.Outer == null && (next == null || ReferenceEquals(next.Outer, owner)));
+            calls.Add(old);
+            calls.Add(next);
+            owner.Name = next == null ? "empty" : "full";
+            if (next != null) next.Name = "ready";
+            if (ReferenceEquals(next, b) && old == null) throw abort;
+        });
+        using var h = UndoHistory.Open(owner);
+        using var r = ChangeRecorder.Open(owner);
+        if (atomic)
+        {
+            foreach (bool caught in new[] { true, false })
+            {
+                try
+                {
+                    owner.AtomicEdit(() =>
+                    {
+                        if (caught)
+                        {
+                            try { owner.Inner = b; }
+                            catch (ArgumentException ex) { Require(ex == abort); }
+                        }
+                        else { owner.Inner = a; throw abort; }
+                    });
+                    throw new Exception("Missing rollback");
+                }
+                catch (ArgumentException ex) { Require(ex == abort); }
+                Require(owner.Inner == null && owner.Name == null && a.Outer == null && b.Outer == null);
+                Require(a.Name == null && b.Name == null && events == 0 && r.Changes.Count == 0 && !h.CanUndo);
+                calls.Clear();
+            }
+        }
+        b.Name = "ready";
+        void Body()
+        {
+            owner.Inner = a;
+            Require(owner.Name == "full" && a.Name == b.Name);
+            owner.Inner = a;
+            owner.Inner = b;
+            owner.Inner = null;
+            Require(owner.Name == "empty" && (events == 0) == atomic);
+        }
+        if (atomic) owner.AtomicEdit(Body);
+        else owner.Edit(Body);
+        Require(calls.SequenceEqual([null, a, a, b, b, null], ReferenceEqualityComparer.Instance));
+        Require(events > 0 && r.Changes.Count == 3);
+        Require(h.Undo() == UndoResult.Applied && !h.CanUndo && owner.Name == null && a.Name == null);
+        Require(h.Redo() == UndoResult.Applied && owner.Name == "empty" && a.Name == "ready");
+        Require(calls.Count == 6 && a.Outer == null && b.Outer == null);
+        try { owner.Edit(() => owner.Inner = b); throw new Exception("Missing live rule failure"); }
+        catch (ArgumentException ex) when (ex == abort) { }
+        Require(ReferenceEquals(owner.Inner, b) && ReferenceEquals(b.Outer, owner) && owner.Name == "full");
+        Require(h.Undo() == UndoResult.Applied && owner.Inner == null && owner.Name == "empty");
+    }
+
+    private static void SlotTransfer()
+    {
+        var child = new Section();
+        var equal = new Section();
+        var x = new Catalog { Main = child };
+        var y = new Catalog { Main = equal };
+        List<string> order = [];
+        using var source = x.VmfChanges.Maintain("main", e =>
+        {
+            Require(x.Main == null && ReferenceEquals(y.Main, child));
+            x.Title = "moved";
+            order.Add("source");
+        });
+        using var destination = y.VmfChanges.Maintain("main", e =>
+        {
+            Require(x.Main == null && ReferenceEquals(e.OldValue, y.Main == null ? child : equal));
+            order.Add(y.Main == null ? "remove" : "destination");
+        });
+        y.Edit(() => y.Main = child);
+        y.AtomicEdit(() => y.Sections.Add(child));
+        Require(y.Main == null && ReferenceEquals(y.Sections[0], child) && x.Title == "moved");
+        Require(order.SequenceEqual(["source", "destination", "remove"]));
+
+        var doc = new Catalog();
+        var section = new Section();
+        doc.Sections.Add(section);
+        using var rule = doc.VmfChanges.Maintain("main", _ =>
+        {
+            Require(doc.Sections.Count == 0);
+            section.Name = "front";
+        });
+        using var h = UndoHistory.Open(doc);
+        using var r = ChangeRecorder.Open(doc);
+        doc.AtomicEdit(() => doc.Main = section);
+        Require(r.Changes.Count == 1 && section.Name == "front");
+        Require(h.Undo() == UndoResult.Applied && doc.Main == null);
+        Require(ReferenceEquals(doc.Sections[0], section) && section.Name == null);
+        Require(h.Redo() == UndoResult.Applied && ReferenceEquals(doc.Main, section));
+    }
+
     private static void Maintenance()
     {
         var doc = new Queries.Reading();
@@ -449,7 +592,7 @@ internal static class AtomicChecks
             }
             catch (ArgumentException error) when (error == abort) { }
         }
-        var original = root.Metadata[0];
+        var original = root.Metadata[0] ?? throw new Exception("Missing maintained child");
         Require(child.Key == "next" && original.Name == "literal");
         try { root.AtomicEdit(() => { root.Readings.RemoveAt(0); throw abort; }); throw new Exception("Missing rollback"); }
         catch (ArgumentException error) when (error == abort) { }
@@ -481,6 +624,10 @@ internal static class AtomicChecks
     internal static void Check()
     {
         Maintenance();
+        ObserveNewChild();
+        MaintainedSlot(false);
+        MaintainedSlot(true);
+        SlotTransfer();
         MaintainedChildren();
         OutsideOwner();
         DelegatedQueries();

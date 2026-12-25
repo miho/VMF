@@ -66,7 +66,14 @@ public class ContainmentLink
         var previous = CurrentCollection;
         if (previous is null || previous.FindChild(child) < 0) return false;
         previous.RequireWritable();
+        if (previous.RemovalRule is { } removal)
+            AtomicEdits.Group(previous.OwnerObject, () => { ReleaseChild(child); removal(); });
+        else ReleaseChild(child);
+        return true;
+    }
 
+    private void ReleaseChild(object child)
+    {
         Exception? failure = null;
         Reserve(destination: null);
         try
@@ -78,7 +85,6 @@ public class ContainmentLink
             Release();
         }
         ModelObserverFailures.Rethrow(failure);
-        return true;
     }
 
     internal void RequireAvailable()
@@ -197,6 +203,7 @@ public sealed class ContainmentLink<TParent, TChild> : ContainmentLink
 internal interface IContainment
 {
     string? PropertyName { get; }
+    Action? RemovalRule => null;
     bool ValidMembers(List<object?> members, Func<object, string, object?, object?> projected) => true;
     object OwnerObject { get; }
     ContainmentLink? OwnerLink { get; }
@@ -591,6 +598,18 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
             if (!remains) (outgoing ??= new ContainmentLink?[removed.Length])[position] = link;
         }
 
+        Action? removals = null;
+        if (incoming is not null)
+            foreach (var link in incoming) removals += link?.CurrentCollection?.RemovalRule;
+        if (removals is null) InstallRange(index, removed, added, positions, moveForward, incoming, outgoing, null);
+        else AtomicEdits.Group(Owner, () =>
+            InstallRange(index, removed, added, positions, moveForward, incoming, outgoing, removals));
+    }
+
+    private void InstallRange(int index, TChild[] removed, TChild[] added, int[]? positions, bool? moveForward,
+        ContainmentLink?[]? incoming, ContainmentLink?[]? outgoing, Action? removals)
+    {
+        int count = removed.Length;
         // The collection edit begins delivery before repairing the inverse links.
         // A group registered by an inverse callback only observes later list edits.
         var delivery = CaptureListDelivery();
@@ -632,7 +651,7 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
             Release(outgoing);
             updating = false;
         }
-        Report(delivery, index, removed, added, countBefore, ref failure, positions, moveForward: moveForward);
+        Report(delivery, index, removed, added, countBefore, ref failure, positions, moveForward: moveForward, removals: removals);
         ModelObserverFailures.Rethrow(failure);
     }
 
@@ -743,7 +762,8 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
     }
 
     private void Report(ListDelivery delivery, int index, TChild[] removed, TChild[] added, int countBefore,
-        ref Exception? failure, int[]? positions = null, bool transferRemoval = false, bool? moveForward = null)
+        ref Exception? failure, int[]? positions = null, bool transferRemoval = false, bool? moveForward = null,
+        Action? removals = null)
     {
         var rule = changeSource.Maintenance;
         if (AtomicEdits.Recording || rule != null)
@@ -754,9 +774,10 @@ public sealed partial class ContainmentList<TParent, TChild> : IContainmentColle
                 Report(CaptureListDelivery(), index, removed, added, countBefore, ref error, positions, transferRemoval, moveForward);
                 ModelObserverFailures.Rethrow(error);
             }
-            if (rule == null) AtomicEdits.Signal(Deliver);
-            else AtomicEdits.Maintain(rule, positions is not null ? SlotsChange(positions, removed, added, countBefore)
-                : RangeChange(index, removed, added, countBefore, transferRemoval, moveForward), Deliver);
+            if (rule == null || removals != null) AtomicEdits.Signal(Deliver);
+            removals?.Invoke();
+            if (rule != null) AtomicEdits.Maintain(rule, positions is not null ? SlotsChange(positions, removed, added, countBefore)
+                : RangeChange(index, removed, added, countBefore, transferRemoval, moveForward), removals == null ? Deliver : null);
             return;
         }
         if (!delivery.NeedsValues && changeSource.IsTracked) return;

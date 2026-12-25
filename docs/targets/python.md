@@ -185,7 +185,9 @@ escapes the body. See [supported trees and structural edits](../observing-models
 
 [Delegated queries](../observing-models.md#read-a-delegated-query) can read tentative values.
 Register [maintenance rules](../observing-models.md#maintain-dependent-properties) before editing
-to update dependent properties in the same operation.
+to update dependent properties in the same operation. For a single `@Contains`
+property, register on the owner. The rule receives `change.new_value`
+after the parent links settle. Clearing the property supplies a `None` value.
 
 For [edit completion (U1–U11, preview)](../observing-models.md#explicit-edit-completion), register
 `site.vmf_changes.after_edit(refresh)` and group writes with `with site.vmf_changes.edit():` or

@@ -190,7 +190,10 @@ For several groups, open a `ChangeRecorder` and call `publishTransaction()`
 lists the captured operations. A [maintenance rule](observing-models.md#maintain-dependent-properties)
 can add dependent writes to an operation. The recorder exposes one item for
 the source and replays its dependent writes with it. For example, undoing
-a rename can also restore the previous approval. Listeners still see both
+a rename can also restore the previous approval. Undoing a child replacement
+restores the original child and reverses the rule's edits to the incoming
+child, even though that child is now detached. Open history on a common
+ancestor to capture both sides of a transfer. Listeners still see individual
 changes. `transactions` contains the nonempty groups you
 published. Closing releases both collections. A saved transaction survives close.
 Trying to publish another transaction on a closed recorder throws an exception.

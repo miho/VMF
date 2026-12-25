@@ -591,6 +591,148 @@ final class AtomicEdits {
         } catch (IllegalStateException expected) { require(doc.getName() == null && doc.getKey() == null); }
     }
 
+    private static void observeNewChild() {
+        for (boolean first : new boolean[]{true, false}) {
+            var owner = Box.newInstance();
+            var old = Box.newInstance();
+            var next = Box.newInstance();
+            next.setName("before");
+            owner.setInner(old);
+            Runnable listen = () -> owner.vmf().changes().addLocalListener(e -> {
+                if (!e.isReplay() && "inner".equals(e.propertyName()) && owner.getInner() == next)
+                    next.setName("during");
+            });
+            if (first) listen.run();
+            try (var h = UndoHistory.open(owner)) {
+                if (!first) listen.run();
+                owner.vmf().edit(() -> owner.setInner(next));
+                require("during".equals(next.getName()));
+                require(h.undo() == UndoHistory.Result.APPLIED && owner.getInner() == old);
+                require("before".equals(next.getName()) && next.getOuter() == null);
+                require(h.redo() == UndoHistory.Result.APPLIED && owner.getInner() == next);
+                require("during".equals(next.getName()) && next.getOuter() == owner);
+            }
+        }
+    }
+
+    private static void maintainedSlot(boolean atomic) {
+        var owner = Box.newInstance();
+        var a = Box.newInstance();
+        var b = Box.newInstance();
+        var abort = new IllegalArgumentException("cancel");
+        var calls = new ArrayList<Box>();
+        var events = new ArrayList<String>();
+        var changes = owner.vmf().changes();
+        changes.addListener(e -> {
+            if (!e.isReplay()) {
+                require(owner.getInner() == null || "ready".equals(owner.getInner().getName()));
+                events.add(e.propertyName());
+            }
+        });
+        try {
+            changes.maintain("outer", e -> {});
+            throw new AssertionError("Container accepted");
+        } catch (IllegalArgumentException expected) { }
+        changes.maintain("inner", e -> {
+            var p = e.propertyChange().orElseThrow();
+            var old = (Box) p.oldValue();
+            var next = (Box) p.newValue();
+            require(e.object() == owner && e.propertyName().equals("inner") && owner.getInner() == next);
+            require(old == null || old.getOuter() == null);
+            require(next == null || next.getOuter() == owner);
+            calls.add(old);
+            calls.add(next);
+            owner.setName(next == null ? "empty" : "full");
+            if (next != null) next.setName("ready");
+            if (next == b && old == null) throw abort;
+        });
+        try (var h = UndoHistory.open(owner); var r = ChangeRecorder.open(owner)) {
+            if (atomic) {
+                for (boolean caught : new boolean[]{true, false}) {
+                    try {
+                        owner.vmf().atomicEdit(() -> {
+                            if (caught) {
+                                try { owner.setInner(b); } catch (IllegalArgumentException ex) { require(ex == abort); }
+                            } else {
+                                owner.setInner(a);
+                                throw abort;
+                            }
+                        });
+                        throw new AssertionError("Missing rollback");
+                    } catch (IllegalArgumentException ex) { require(ex == abort); }
+                    require(owner.getInner() == null && owner.getName() == null && a.getOuter() == null && b.getOuter() == null);
+                    require(a.getName() == null && b.getName() == null && events.isEmpty() && r.changes().isEmpty() && !h.canUndo());
+                    calls.clear();
+                }
+            }
+            b.setName("ready");
+            Runnable body = () -> {
+                owner.setInner(a);
+                require("full".equals(owner.getName()) && a.getName().equals(b.getName()));
+                owner.setInner(a);
+                owner.setInner(b);
+                owner.setInner(null);
+                require("empty".equals(owner.getName()) && events.isEmpty() == atomic);
+            };
+            if (atomic) owner.vmf().atomicEdit(body);
+            else owner.vmf().edit(body);
+            require(calls.size() == 6 && calls.get(0) == null && calls.get(1) == a && calls.get(2) == a
+                    && calls.get(3) == b && calls.get(4) == b && calls.get(5) == null);
+            require(!events.isEmpty() && r.changes().size() == 3);
+            require(h.undo() == UndoHistory.Result.APPLIED && !h.canUndo() && owner.getName() == null && a.getName() == null);
+            require(h.redo() == UndoHistory.Result.APPLIED && "empty".equals(owner.getName()) && "ready".equals(a.getName()));
+            require(calls.size() == 6 && a.getOuter() == null && b.getOuter() == null);
+            try {
+                owner.vmf().edit(() -> owner.setInner(b));
+                throw new AssertionError("Missing live rule failure");
+            } catch (IllegalArgumentException ex) { require(ex == abort); }
+            require(owner.getInner() == b && b.getOuter() == owner && "full".equals(owner.getName()));
+            require(h.undo() == UndoHistory.Result.APPLIED && owner.getInner() == null && "empty".equals(owner.getName()));
+        }
+    }
+
+    private static void slotTransfer() {
+        var x = Catalog.newInstance();
+        var y = Catalog.newInstance();
+        var child = eu.mihosoft.vmf.portable.documents.Section.newInstance();
+        x.setMain(child);
+        var equal = eu.mihosoft.vmf.portable.documents.Section.newInstance();
+        y.setMain(equal);
+        require(child.vmf().content().equals(equal));
+        var order = new ArrayList<String>();
+        x.vmf().changes().maintain("main", e -> {
+            require(x.getMain() == null && y.getMain() == child);
+            x.setTitle("moved");
+            order.add("source");
+        });
+        y.vmf().changes().maintain("main", e -> {
+            require(x.getMain() == null);
+            var p = e.propertyChange().orElseThrow();
+            require(p.oldValue() == (y.getMain() == null ? child : equal));
+            order.add(y.getMain() == null ? "remove" : "destination");
+        });
+        y.vmf().edit(() -> y.setMain(child));
+        y.vmf().atomicEdit(() -> y.getSections().add(child));
+        require(y.getMain() == null && y.getSections().get(0) == child && "moved".equals(x.getTitle()));
+        require(order.equals(List.of("source", "destination", "remove")));
+
+        // Taking a child from an unmaintained list still makes one reversible item.
+        var doc = Catalog.newInstance();
+        var section = eu.mihosoft.vmf.portable.documents.Section.newInstance();
+        doc.getSections().add(section);
+        doc.vmf().changes().maintain("main", e -> {
+            require(doc.getSections().isEmpty());
+            section.setName("front");
+        });
+        try (var h = UndoHistory.open(doc); var r = ChangeRecorder.open(doc)) {
+            doc.vmf().atomicEdit(() -> doc.setMain(section));
+            require(r.changes().size() == 1 && section.getName().equals("front"));
+            require(h.undo() == UndoHistory.Result.APPLIED && doc.getMain() == null);
+            require(doc.getSections().get(0) == section && section.getName() == null);
+            require(h.redo() == UndoHistory.Result.APPLIED && doc.getMain() == section);
+        }
+    }
+
     private static void maintainedChildren() {
         var root = Panel.newInstance();
         var child = Reading.newInstance();
@@ -642,6 +784,10 @@ final class AtomicEdits {
     static void check() {
         queries();
         maintenance();
+        observeNewChild();
+        maintainedSlot(false);
+        maintainedSlot(true);
+        slotTransfer();
         maintainedChildren();
         outsideOwner();
         listMinima();

@@ -66,7 +66,7 @@ public sealed partial class ModelChanges
         ContainmentEdits.WhenReady(this, local.Owner, action);
     }
 
-    // A newly attached subtree becomes observable only after its insertion callbacks return.
+    // Whether the recursive relay has reached this identity.
     internal bool ObservesRecursively(object identity) => recursive.Observes(identity);
 
     internal static bool HasObservedCollections(object owner) =>

@@ -495,7 +495,10 @@ JSON, XML, and YAML.
    the live notifications and the native history described in
    [observing model changes](observing-models.md).
 2. **Notification completion.** Associate each captured edit with the
-   corresponding native history entry. A new model object may be initialized
+   corresponding native history entry. Attaching a single contained child
+   records its initial state before a listener can edit it. If that listener
+   sets the child's name, the frame contains both the attachment and the
+   subsequent rename, in that order. A new model object may also be initialized
    during the notification that introduces it. Its creation definition includes
    initialization that occurs before those mutations become visible to the
    recording. Once an edit to that object is captured separately, the

@@ -167,7 +167,7 @@ public class ChangesImpl implements Changes {
 
     private ModelVersion modelVersion;
 
-    /** A newly attached subtree becomes observable only after its insertion callbacks return. */
+    /** Whether the recursive relay has reached this identity. */
     public boolean observesRecursively(Object identity) {
         return recursivePropertyRelays.containsKey(identity);
     }
@@ -223,6 +223,14 @@ public class ChangesImpl implements Changes {
         @Override public void prepare(PropertyChangeEvent event) {
             DeliveryOrder.prepare(this, event);
             if (recursive && capturesProperty(event)) journalCapture.accept(ChangesImpl.this.propertyChange(event));
+            // Even the first local listener can write to the newly attached subtree.
+            if (recursive && event.getNewValue() instanceof VObjectInternalModifiable
+                    && event.getSource() instanceof VObjectInternal) {
+                var owner = (VObjectInternal) event.getSource();
+                int id = owner._vmf_getPropertyIdByName(event.getPropertyName());
+                if (isContainmentProperty(owner, id) && owner._vmf_getPropertyValueById(id) == event.getNewValue())
+                    observeAttachedChild(owner, event.getNewValue());
+            }
         }
 
         @Override public void propertyChange(PropertyChangeEvent event) {
@@ -257,10 +265,7 @@ public class ChangesImpl implements Changes {
 
     private void observePropertyChange(PropertyChangeEvent event) {
         Object oldValue = event.getOldValue();
-        Object newValue = event.getNewValue();
-        if (ChangeInternal.CHANGE_TYPE_ORDINARY_PROPERTY.equals(propertyEventInfo(event))
-                || !(event.getSource() instanceof VObjectInternal)
-                || (!(oldValue instanceof VObjectInternalModifiable) && !(newValue instanceof VObjectInternalModifiable))) {
+        if (!(oldValue instanceof VObjectInternalModifiable) || !(event.getSource() instanceof VObjectInternal)) {
             firePropertyChange(event, recursivePropertyNames, changeListeners);
             return;
         }
@@ -273,7 +278,6 @@ public class ChangesImpl implements Changes {
         try {
             firePropertyChange(event, recursivePropertyNames, changeListeners);
         } finally {
-            if (owner._vmf_getPropertyValueById(propertyId) == newValue) observeAttachedChild(owner, newValue);
             stopObservingDetachedChild(owner, propertyId, null, oldValue);
         }
     }
@@ -605,6 +609,7 @@ public class ChangesImpl implements Changes {
     }
 
     private Map<String, Maintenance> rules;
+    private Map<Integer, Maintenance> slots;
 
     @Override public Subscription maintain(String property, ChangeListener rule) {
         AtomicEdit.requireIdle();
@@ -612,25 +617,57 @@ public class ChangesImpl implements Changes {
         Objects.requireNonNull(rule, "rule");
         if (!(model instanceof VObjectInternalModifiable)
                 || !((VObjectInternalModifiable) model)._vmf_supportsMaintenance(property))
-            throw new IllegalArgumentException("Expected a writable scalar or ordinary positional list: " + property);
+            throw new IllegalArgumentException("Expected a writable scalar, single contained child or ordinary positional list: " + property);
         var owner = (VObjectInternalModifiable) model;
-        var source = owner._vmf_getPropertyValueById(owner._vmf_getPropertyIdByName(property));
+        int id = owner._vmf_getPropertyIdByName(property);
+        var source = owner._vmf_getPropertyValueById(id);
         var entry = new Maintenance(model, property, rule);
         if (rules == null) rules = new HashMap<>();
         if (rules.putIfAbsent(property, entry) != null)
             throw new IllegalStateException("A maintenance rule already exists for " + property);
         if (source instanceof ObservableModelList) ((ObservableModelList<?>) source).maintenance = entry;
         if (source instanceof ContainmentList) ((ContainmentList<?>) source).maintenance = entry;
+        else if (isContainmentProperty(owner, id)) {
+            if (slots == null) slots = new HashMap<>();
+            slots.put(id, entry);
+        }
         return () -> {
             AtomicEdit.requireIdle();
             if (!rules.remove(property, entry)) return;
+            if (slots != null) slots.remove(id);
             if (source instanceof ObservableModelList) ((ObservableModelList<?>) source).maintenance = null;
             if (source instanceof ContainmentList) ((ContainmentList<?>) source).maintenance = null;
         };
     }
 
     public boolean maintains(String property) {
-        return rules != null && rules.containsKey(property) && Maintenance.fresh();
+        // An owning setter can signal removal and insertion separately.
+        // Its rule consumes one identity transition after both links settle.
+        return rules != null && rules.containsKey(property) && Maintenance.fresh()
+                && (slots == null || !slots.containsKey(((VObjectInternal) model)._vmf_getPropertyIdByName(property)));
+    }
+
+    public static Runnable slotRemoval(Object child) {
+        if (!(child instanceof VObjectInternalModifiable)) return null;
+        var owner = (VObjectInternalModifiable) ((VObjectInternalModifiable) child)._vmf_getContainer();
+        if (owner == null) return null;
+        var changes = owner._vmf_existingChanges();
+        if (changes == null || changes.slots == null || !Maintenance.fresh()) return null;
+        for (var entry : changes.slots.entrySet()) {
+            if (owner._vmf_getPropertyValueById(entry.getKey()) == child)
+                return entry.getValue().assignment((VObject) child, null);
+        }
+        return null;
+    }
+
+    public static Runnable slotRules(ChangesImpl changes, int id, VObject oldChild, VObject newChild) {
+        var removal = slotRemoval(newChild);
+        if (changes == null || changes.slots == null || !Maintenance.fresh()) return removal;
+        var rule = changes.slots.get(id);
+        if (rule == null) return removal;
+        var assignment = rule.assignment(oldChild, newChild);
+        if (removal == null) return assignment;
+        return () -> { removal.run(); assignment.run(); };
     }
 
     public void maintainProperty(String property, Object oldValue, Object value, String info, Runnable publish) {

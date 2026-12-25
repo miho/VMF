@@ -4,7 +4,7 @@ public sealed partial class ModelChanges
 {
     private Dictionary<string, MaintenanceRule>? rules;
 
-    /// <summary>Maintain local model state after each scalar or ordinary positional list write,
+    /// <summary>Maintain local model state after each scalar, single contained child or ordinary positional list write,
     /// before delivery. Rules are instance-local and synchronous. Use AtomicEdit for rollback.</summary>
     public IDisposable Maintain(string property, Action<ModelChange> rule)
     {
@@ -12,7 +12,7 @@ public sealed partial class ModelChanges
         ArgumentNullException.ThrowIfNull(property);
         RequireSynchronous(rule);
         if (local.Owner is not IModelLinkAccess owner || !owner.VmfMaintenanceSource(property))
-            throw new ArgumentException("Expected a writable scalar or ordinary positional list.", nameof(property));
+            throw new ArgumentException("Expected a writable scalar, single contained child or ordinary positional list.", nameof(property));
         rules ??= new(StringComparer.Ordinal);
         var item = new MaintenanceRule(rules, property, rule);
         if (!rules.TryAdd(property, item)) throw new InvalidOperationException("Duplicate maintenance rule.");
